@@ -38,6 +38,14 @@ When Flash is selected, the reference dialog offers the installed ACE-Step model
 
 The available controls depend on the model. They include steps, sampler, guidance, timestep shift, temperature, top P, top K, meter, language model planning, normalization and Flash streaming. Turbo's guidance is fixed. Requested durations range from 10 to 600 seconds. Rendered durations can vary slightly. Long tracks need more GPU memory and time.
 
+### Variations and model comparisons
+
+Press **V** on a take to create a linked variation. This brings the original settings into the studio, clears the seed and keeps the source available under **Versions**. When an imported track has no prompt, Gen Tracks sets it as the reference for an installed ACE-Step model and waits for your description. Click the source label in the draft to unlink it. **Reuse prompt** keeps the original seed and starts an independent draft.
+
+To compare checkpoints, enter a prompt and open the model menu, then choose **Compare models** (**Ctrl + Shift + G**). The count is per model. A batch can have up to 100 tracks in total. The queue groups takes by model to limit checkpoint changes. Each model receives the same seed for a given take number. Models interpret seeds differently, so listen for changes in the arrangement as well as the sound.
+
+Press **Ctrl + H** to browse a track’s source, variations, batch mates and references. Use **Compare** beside another version to audition the pair. These links survive clearing queue history.
+
 ### Queue
 
 Press **Ctrl + 3** for progress, take numbers, seeds and error details. Move a waiting take to the front, pause after the current take, cancel individual takes, or retry with the same recipe. Queued takes keep the model settings they had when submitted. Two consecutive failures pause remaining work for review.
@@ -81,6 +89,9 @@ Choose **Compare with reference** from a generated track’s menu to audition it
 | Ctrl + N / Ctrl + Enter | Focus prompt / Generate |
 | Ctrl + R / M / D / L | Reference, model settings, track details, vocals and lyrics |
 | Ctrl + K or Ctrl + F | Search |
+| Ctrl + Shift + P | Quick actions, playlists, albums and track playback |
+| Ctrl + Shift + G | Compare models |
+| Ctrl + B / Ctrl + H / V | Compare takes / Versions / Create variation |
 | Ctrl + O / Ctrl + Shift + O | Import files / Import folder |
 | Ctrl + G | List or grid |
 | Ctrl + Click / Shift + Click | Toggle a track / Extend selection |
@@ -150,6 +161,7 @@ These commands run without a display. Adjust IDs and paths to match the library.
 gen-tracks check --json
 gen-tracks import "$HOME/Music/Recordings" --json
 gen-tracks list "ambient" --json
+gen-tracks generate "Warm piano and brushed drums" --seconds 30 --model flash --compare turbo,xl-sft --count 2
 gen-tracks playlist create "Auditions" --json
 gen-tracks playlist smart "Finalists" --rules '{"min_rating":4,"review":"shortlist"}'
 

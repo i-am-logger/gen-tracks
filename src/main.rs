@@ -94,6 +94,12 @@ enum Command {
         prompt: String,
         #[arg(long, default_value = "flash")]
         model: String,
+        /// Additional models to run sequentially with the same seed per take.
+        #[arg(long, value_delimiter = ',')]
+        compare: Vec<String>,
+        /// Link generated takes to this track as variations.
+        #[arg(long)]
+        parent: Option<i64>,
         #[arg(long, default_value_t = 1)]
         count: u32,
         #[arg(long, default_value_t = 120)]
@@ -304,6 +310,8 @@ fn execute(action: Command) -> Result<Value> {
         Command::Generate {
             prompt,
             model,
+            compare,
+            parent,
             count,
             seconds,
             title,
@@ -319,7 +327,11 @@ fn execute(action: Command) -> Result<Value> {
             settings,
             enqueue,
         } => {
-            lib.config()?.check(&model)?;
+            let cfg = lib.config()?;
+            cfg.check(&model)?;
+            for other in &compare {
+                cfg.check(other)?;
+            }
             let mut opts = json!(lib.saved_tuning(&model)?);
             if let Some(data) = settings {
                 let new: Value = serde_json::from_str(&data)?;
@@ -339,6 +351,7 @@ fn execute(action: Command) -> Result<Value> {
             };
             let recipe = Recipe {
                 prompt,
+                parent,
                 model,
                 title,
                 genre,
@@ -361,7 +374,7 @@ fn execute(action: Command) -> Result<Value> {
                     "Queue is paused. Use resume or --enqueue."
                 );
             }
-            let ids = lib.enqueue(recipe, count, playlist)?;
+            let ids = lib.enqueue(recipe, count, playlist, &compare)?;
             if enqueue {
                 json!({"queued":ids})
             } else {

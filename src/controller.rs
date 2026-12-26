@@ -81,6 +81,8 @@ pub enum Action {
     Generate {
         recipe: Recipe,
         count: u32,
+        #[serde(default)]
+        compare: Vec<String>,
         playlist: Option<i64>,
     },
     Cancel {
@@ -344,10 +346,15 @@ impl Desk<'_> {
             Generate {
                 recipe,
                 count,
+                compare,
                 playlist,
             } => {
-                self.lib.config()?.check(&recipe.model)?;
-                let ids = self.lib.enqueue(recipe, count, playlist)?;
+                let cfg = self.lib.config()?;
+                cfg.check(&recipe.model)?;
+                for other in &compare {
+                    cfg.check(other)?;
+                }
+                let ids = self.lib.enqueue(recipe, count, playlist, &compare)?;
                 self.start()?;
                 (self.ui)(json!({"event":"enqueued","ids":ids}));
                 return Ok(());
@@ -623,7 +630,7 @@ mod tests {
             prompt: "Gentle layers".into(),
             ..Default::default()
         };
-        let ids = lib.enqueue(recipe, 2, None)?;
+        let ids = lib.enqueue(recipe, 2, None, &[])?;
         lib.claim()?.context("No first job")?;
         let (tx, rx) = mpsc::channel();
         let desktop = Controller::new(

@@ -200,6 +200,7 @@ ApplicationWindow {
             rows.push({line:true},{key:"review",label:qsTr("Rate & review"),icon:"star"},{key:"ref",label:qsTr("Use as reference"),icon:"audio-waveform"})
             if(win.availableTracks.length>1)rows.push({key:"compare",label:qsTr("Compare takes"),icon:"columns-2"})
             if(t.recipe.reference)rows.push({key:"original",label:qsTr("Compare with reference"),icon:"arrow-left-right"})
+            rows.push({key:"variation",label:qsTr("Create variation"),icon:"git-branch"},{key:"versions",label:qsTr("Versions"),icon:"git-fork"})
             if(t.recipe.prompt)rows.push({key:"reuse",label:qsTr("Reuse prompt"),icon:"rotate-ccw"})
             rows.push({key:"export",label:qsTr("Export"),icon:"download"},
                 {key:"file",label:qsTr("Show in folder"),icon:"folder-open"},
@@ -218,6 +219,8 @@ ApplicationWindow {
         case "ref": referenceDialog.show(t);break
         case "compare": compareDialog.show([t.id]);break
         case "original": compareDialog.show([t.id],true);break
+        case "variation": variation(t);break
+        case "versions": versionsDialog.show(t);break
         case "reuse": reuse(t.recipe);break
         case "export": exportDialog.show(t);break
         case "file": backend.showFile(t.path);break
@@ -231,7 +234,26 @@ ApplicationWindow {
             break
         }
     }
-    function reuse(r) {
+    function variation(t) {
+        if(!t)return
+        const r=ui.clone(t.recipe)
+        r.seed=null
+        r.parent=t.id
+        r.title=t.meta.title.slice(0,130)+" · "+qsTr("Variation")
+        r.genre=t.meta.genre
+        if(!r.prompt || !r.model) {
+            const compatible=win.models.find(m=>m.id!=="flash"&&m.ready)
+            if(!compatible){settingsDialog.show();return}
+            r.model=compatible.id
+            r.reference={path:t.path,title:t.meta.title,offset:null}
+            r.settings=null
+            r.key=t.meta.key
+            r.bpm=t.meta.bpm>=30&&t.meta.bpm<=300?t.meta.bpm:0
+        }
+        reuse(r,true)
+    }
+    function reuse(source,link=false) {
+        const r=Object.assign({},source,{parent:link?source.parent:null})
         const load=()=>{
             go("studio")
             compose.restore(r)
@@ -369,6 +391,12 @@ ApplicationWindow {
                             font.pixelSize:ui.sm
                             color:ui.active
                         }
+                        Btn {
+                            objectName:"quickActions";hint:qsTr("Quick actions")+"  ·  Ctrl+Shift+P"
+                            visible:!win.rail
+                            symbol:"command";implicitHeight:ui.px(38)
+                            onClicked:quickPalette.open()
+                        }
                         Field {
                             id:search
                             objectName:"search"
@@ -477,6 +505,9 @@ ApplicationWindow {
     NameDialog{id:nameDialog}
     TrackEditor{id:editor}
     ReviewDialog{id:reviewDialog}
+    CommandPalette{id:quickPalette}
+    ModelBatchDialog{id:modelBatchDialog}
+    VersionsDialog{id:versionsDialog}
     CompareDialog{id:compareDialog}
     AlbumDialog{id:albumDialog}
     SmartDialog{id:smartDialog}
@@ -531,6 +562,7 @@ ApplicationWindow {
         }
     }
     Timer{id:toastTimer;interval:4200;onTriggered:toast.close()}
+    Shortcut {sequence:"Ctrl+Shift+P";enabled:!win.modalOpen;onActivated:quickPalette.open()}
     Shortcut {sequence:"Ctrl+K";enabled:!win.modalOpen;onActivated:win.searchNow()}
     Shortcut {sequence:"Ctrl+F";enabled:!win.modalOpen;onActivated:win.searchNow()}
     Shortcut {sequence:"Ctrl+1";enabled:!win.modalOpen;onActivated:win.go("studio")}
@@ -541,6 +573,9 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+7";enabled:!win.modalOpen;onActivated:win.go("albums")}
     Shortcut {sequence:"Ctrl+Shift+M";enabled:!win.modalOpen;onActivated:smartDialog.show()}
     Shortcut {sequence:"Ctrl+Shift+A";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:albumDialog.show(win.reviewTarget)}
+    Shortcut {sequence:"Ctrl+Shift+G";enabled:!win.modalOpen&&win.page==="studio";onActivated:compose.generate(true)}
+    Shortcut {sequence:"V";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:win.variation(win.findTrack(win.reviewTarget[0]))}
+    Shortcut {sequence:"Ctrl+H";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:versionsDialog.show(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+B";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:compareDialog.show(win.reviewTarget)}
     Shortcut {sequence:"Ctrl+6";enabled:!win.modalOpen;onActivated:win.go("review")}
     Shortcut {sequence:"R";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:reviewDialog.show(win.reviewTarget)}

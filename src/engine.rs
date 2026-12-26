@@ -199,7 +199,7 @@ mod tests {
                 genre:"Ambient".into(),prompt:"Original instrumental soundscape with soft felt piano, delicate wooden chimes, and slowly opening warm analog pads, 80 BPM".into(),
                 bpm:80,seed:Some(142),..Default::default()};
             cfg.check(model)?;
-            lib.enqueue(r, count, Some(playlist))?;
+            lib.enqueue(r, count, Some(playlist), &[])?;
             expected += count;
         }
         let start = Instant::now();

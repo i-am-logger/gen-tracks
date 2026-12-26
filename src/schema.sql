@@ -41,3 +41,13 @@ CREATE TABLE IF NOT EXISTS jobs (
     stage TEXT DEFAULT '', progress REAL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS jobs_by_state ON jobs(state,id);
+-- Preserve batch membership after clearing the queue history.
+CREATE TABLE IF NOT EXISTS takes (
+    track INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE,
+    batch INTEGER NOT NULL, number INTEGER NOT NULL, total INTEGER NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS save_take AFTER UPDATE OF track ON jobs
+WHEN new.track IS NOT NULL BEGIN
+    INSERT OR IGNORE INTO takes(track,batch,number,total)
+        VALUES(new.track,new.batch,new.number,new.total);
+END;

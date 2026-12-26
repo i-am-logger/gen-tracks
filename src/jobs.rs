@@ -37,9 +37,12 @@ impl Library {
         mut recipe: Recipe,
         count: u32,
         playlist: Option<i64>,
+        compare: &[String],
     ) -> Result<Vec<i64>> {
+        let model_count = 1 + compare.len();
         ensure!(
-            (1..=100).contains(&count),
+            model_count <= crate::domain::MODELS.len()
+                && (1..=100 / model_count as u32).contains(&count),
             "Choose 1 to 100 tracks per batch."
         );
         if recipe.settings.is_none() {
@@ -49,7 +52,30 @@ impl Library {
         if let Some(reference) = &recipe.reference {
             crate::audio::check_reference(reference)?;
         }
+        let mut variants = vec![recipe.clone()];
+        for name in compare {
+            ensure!(
+                !variants.iter().any(|r| r.model == *name),
+                "Choose each model once."
+            );
+            let mut r = recipe.clone();
+            r.model = name.clone();
+            r.settings = Some(self.saved_tuning(name)?);
+            r.validate()?;
+            variants.push(r);
+        }
+        let total = count * model_count as u32;
         let tx = self.db.transaction_with_behavior(Immediate)?;
+        if let Some(id) = recipe.parent {
+            ensure!(
+                tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM tracks WHERE id=?)",
+                    [id],
+                    |row| row.get::<_, bool>(0)
+                )?,
+                "The source track was removed. Unlink it before generating."
+            );
+        }
         if let Some(list) = playlist {
             crate::rules::manual(&tx, list)?;
         }
@@ -59,20 +85,46 @@ impl Library {
             })?;
         let mut ids = vec![];
         let mut seeds = std::collections::BTreeSet::new();
-        let created = now();
+        let mut matched = Vec::with_capacity(count as usize);
         for i in 0..count {
             let mut take = recipe.take(i, count)?;
             while !seeds.insert(take.seed) {
                 take = recipe.take(i, count)?;
             }
-            tx.execute("INSERT INTO jobs(recipe,created,number,total,batch,position,playlist) VALUES(?,?,?,?,?,?,?)",
-                params![serde_json::to_string(&take)?,created,i+1,count,ids.first().unwrap_or(&0),position+i64::from(i)+1,playlist])
+            matched.push(take);
+        }
+        let created = now();
+        // Group by checkpoint to keep the model resident for consecutive takes.
+        for variant in variants {
+            for source in &matched {
+                let mut take = source.clone();
+                take.model = variant.model.clone();
+                take.settings = variant.settings.clone();
+                if model_count > 1 {
+                    let model = take.model.to_uppercase().replace('-', " ");
+                    let suffix = format!(" · {model}");
+                    let title = take.display_title();
+                    let tail = if count > 1 {
+                        title.rfind(" · ").unwrap_or(title.len())
+                    } else {
+                        title.len()
+                    };
+                    let name = title[..tail]
+                        .chars()
+                        .take(180 - suffix.chars().count() - title[tail..].chars().count())
+                        .collect::<String>();
+                    take.title = format!("{name}{suffix}{}", &title[tail..]);
+                }
+                let number = ids.len() + 1;
+                tx.execute("INSERT INTO jobs(recipe,created,number,total,batch,position,playlist) VALUES(?,?,?,?,?,?,?)",
+                params![serde_json::to_string(&take)?,created,number,total,ids.first().unwrap_or(&0),position+number as i64,playlist])
                 .context("Cannot save the batch. Check the destination playlist.")?;
-            let id = tx.last_insert_rowid();
-            if i == 0 {
-                tx.execute("UPDATE jobs SET batch=id WHERE id=?", [id])?;
+                let id = tx.last_insert_rowid();
+                if ids.is_empty() {
+                    tx.execute("UPDATE jobs SET batch=id WHERE id=?", [id])?;
+                }
+                ids.push(id);
             }
-            ids.push(id);
         }
         tx.commit()?;
         Ok(ids)
@@ -192,6 +244,80 @@ mod tests {
     use super::*;
     use crate::tuning::Tuning;
     #[test]
+    fn model_comparisons_are_atomic_and_batch_links_survive_clear() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut db = Library::open(dir.path())?;
+        let parent = db
+            .add_track(&Track {
+                path: "original.flac".into(),
+                ..Default::default()
+            })?
+            .unwrap();
+        let r = Recipe {
+            prompt: "soft piano".into(),
+            parent: Some(parent),
+            seed: Some(44),
+            ..Default::default()
+        };
+        let models = ["turbo".into(), "xl-sft".into()];
+        assert!(db.enqueue(r.clone(), 1, None, &["flash".into()]).is_err());
+        assert!(db.enqueue(r.clone(), 34, None, &models).is_err());
+        assert!(
+            db.enqueue(r.clone(), 1, None, &["turbo".into(), "missing".into()])
+                .is_err()
+        );
+        assert!(
+            db.enqueue(
+                Recipe {
+                    parent: Some(999),
+                    ..r.clone()
+                },
+                1,
+                None,
+                &models
+            )
+            .is_err()
+        );
+        assert!(db.jobs()?.is_empty());
+        let ids = db.enqueue(r, 2, None, &models)?;
+        assert_eq!(ids.len(), 6);
+        let mut tracks = vec![];
+        for i in 0..6 {
+            let job = db.claim()?.unwrap();
+            assert_eq!(job.batch, ids[0]);
+            assert_eq!(job.number, i + 1);
+            assert_eq!(job.recipe.parent, Some(parent));
+            assert_eq!(job.recipe.seed, Some(44 + i % 2));
+            assert_eq!(job.recipe.tuning().steps, [16, 8, 50][(i / 2) as usize]);
+            assert_eq!(
+                job.recipe.model,
+                ["flash", "turbo", "xl-sft"][(i / 2) as usize]
+            );
+            assert!(
+                job.recipe
+                    .title
+                    .ends_with(if i % 2 == 0 { "01" } else { "02" })
+            );
+            tracks.push(db.finish_track(
+                job.id,
+                &Track {
+                    path: format!("take-{i}.flac").into(),
+                    recipe: job.recipe,
+                    ..Default::default()
+                },
+            )?);
+        }
+        db.clear_history()?;
+        drop(db);
+        let db = Library::open(dir.path())?;
+        assert!(db.jobs()?.is_empty());
+        let t = db.track(tracks[4])?;
+        assert_eq!((t.batch, t.take, t.total), (ids[0], 5, 6));
+        assert_eq!(t.recipe.parent, Some(parent));
+        Ok(())
+    }
+
+    #[test]
     fn queue_is_serial_persistent_and_editable() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let mut lib = Library::open(dir.path())?;
@@ -202,7 +328,7 @@ mod tests {
             prompt: "Strings".into(),
             ..Recipe::default()
         };
-        let ids = lib.enqueue(r, 3, Some(list))?;
+        let ids = lib.enqueue(r, 3, Some(list), &[])?;
         let mut t = Tuning::defaults("turbo");
         t.steps = 17;
         lib.set_tuning("turbo", &t)?;
@@ -246,10 +372,10 @@ mod tests {
             prompt: "Groove".into(),
             ..Default::default()
         };
-        assert!(lib.enqueue(r.clone(), 0, None).is_err());
-        assert!(lib.enqueue(r.clone(), 3, Some(42)).is_err());
+        assert!(lib.enqueue(r.clone(), 0, None, &[]).is_err());
+        assert!(lib.enqueue(r.clone(), 3, Some(42), &[]).is_err());
         assert!(lib.jobs()?.is_empty());
-        lib.enqueue(r, 100, None)?;
+        lib.enqueue(r, 100, None, &[])?;
         assert_eq!(lib.jobs()?.len(), 100);
         assert_eq!(lib.cancel_waiting(None)?, 100);
         assert!(lib.claim()?.is_none());

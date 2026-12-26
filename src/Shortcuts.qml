@@ -11,7 +11,8 @@ Modal {
     Repeater {
         model:[
             [qsTr("Studio, tracks, queue, favorites, prompts"),"Ctrl  1–5"],
-            [qsTr("Compare takes"),"Ctrl  B"],
+            [qsTr("Compare takes"),"Ctrl  B"],[qsTr("Versions"),"Ctrl  H"],
+            [qsTr("Create variation"),"V"],[qsTr("Compare models"),"Ctrl Shift G"],
             [qsTr("Albums"),"Ctrl  7"],[qsTr("Create album"),"Ctrl  Shift  A"],
             [qsTr("New smart playlist"),"Ctrl  Shift  M"],
             [qsTr("Review"),"Ctrl  6"],[qsTr("Rate & review"),"R"],
@@ -19,7 +20,7 @@ Modal {
             [qsTr("Focus music prompt"),"Ctrl  N"],[qsTr("Generate"),"Ctrl  Enter"],
             [qsTr("Reference audio"),"Ctrl  R"],[qsTr("Model settings"),"Ctrl  M"],
             [qsTr("Track details"),"Ctrl  D"],[qsTr("Vocals & lyrics"),"Ctrl  L"],
-            [qsTr("Search tracks"),"Ctrl  K / F"],
+            [qsTr("Quick actions"),"Ctrl  Shift  P"],[qsTr("Search tracks"),"Ctrl  K / F"],
             [qsTr("Import audio files"),"Ctrl  O"],[qsTr("Import folder"),"Ctrl  Shift  O"],
             [qsTr("List or grid view"),"Ctrl  G"],[qsTr("New playlist"),"Ctrl  Shift  N"],
             [qsTr("Select all tracks"),"Ctrl  A"],[qsTr("Exit selection"),"Esc"],

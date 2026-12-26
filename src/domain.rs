@@ -43,6 +43,8 @@ pub struct Recipe {
     pub key: String,
     pub seed: Option<u32>,
     pub reference: Option<Reference>,
+    /// A creative relationship, independent of the optional audio input.
+    pub parent: Option<i64>,
     pub settings: Option<crate::tuning::Tuning>,
 }
 
@@ -61,6 +63,7 @@ impl Default for Recipe {
             key: String::new(),
             seed: None,
             reference: None,
+            parent: None,
             settings: None,
         }
     }
@@ -199,7 +202,13 @@ impl Recipe {
     pub fn take(&self, offset: u32, count: u32) -> Result<Self> {
         let mut recipe = self.clone();
         if count > 1 {
-            recipe.title = format!("{} · {:02}", self.display_title(), offset + 1);
+            let suffix = format!(" · {:02}", offset + 1);
+            recipe.title = self
+                .display_title()
+                .chars()
+                .take(180 - suffix.chars().count())
+                .collect::<String>()
+                + &suffix;
         }
         if self.instrumental {
             recipe.lyrics.clear();
@@ -281,6 +290,9 @@ pub struct Track {
     pub added: i64,
     pub played: i64,
     pub plays: u32,
+    pub batch: i64,
+    pub take: u32,
+    pub total: u32,
     pub source: String,
     pub meta: Metadata,
     pub recipe: Recipe,

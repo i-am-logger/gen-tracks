@@ -16,10 +16,10 @@ This is the project backlog for the studio, library and player. Each checked ite
 
 - [x] Switch between takes A and B at the same playback time, with optional loudness matching.
 - [x] Compare a take with its reference recording, including a selected excerpt.
-- [ ] Generate variations from an existing take with fresh seeds.
-- [ ] Trace parent takes, references, siblings and versions.
-- [ ] Compare multiple models with the same prompt in a sequential batch.
-- [ ] Search actions from a command palette.
+- [x] Generate variations from an existing take with fresh seeds.
+- [x] Trace parent takes, references, siblings and versions.
+- [x] Compare multiple models with the same prompt in a sequential batch.
+- [x] Search actions from a command palette.
 
 ## 3 · Run longer sessions
 

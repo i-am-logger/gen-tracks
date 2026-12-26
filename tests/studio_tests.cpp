@@ -851,6 +851,90 @@ private slots:
         QVERIFY(!playing());
         QVERIFY(last("played").isEmpty());
     }
+    void variationsAndMultiModelBatch() {
+        QTest::keyClick(window, Qt::Key_V);
+        QTRY_COMPARE(item("studio")->property("sourceId").toInt(),1);
+        QCOMPARE(item("studio")->property("seed").toString(),"");
+        QCOMPARE(item("studio")->property("prompt").toString(),"Bright arpeggios");
+        QCOMPARE(item("studio")->property("modelId").toString(),"flash");
+        QTRY_VERIFY(item("unlinkSource"));
+        capture("variation");
+        QTest::keyClick(window, Qt::Key_G, Qt::ShiftModifier|Qt::ControlModifier);
+        QTRY_VERIFY(popup("modelBatchDialog"));
+        QVERIFY(click("modelCountPlus"));
+        QVERIFY(click("addModelxl-sft"));
+        capture("compareModels");
+        QVERIFY(click("modelBatchDialogAccept"));
+        auto msg=last("generate");
+        QCOMPARE(msg.value("compare").toList(),QVariantList({"turbo","xl-sft"}));
+        QCOMPARE(msg.value("count").toInt(),2);
+        QCOMPARE(msg.value("recipe").toMap().value("parent").toInt(),1);
+        QVERIFY(msg.value("recipe").toMap().value("seed").isNull());
+        backend->receive({{"event","enqueued"},{"ids",QVariantList{51,52,53,54,55,56}}});
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("unlinkSource"));
+        QCOMPARE(item("studio")->property("sourceId").toInt(),0);
+
+        auto songs=tracks.value("tracks").toList();
+        for(int i=0;i<3;++i){
+            auto t=songs[i].toMap();
+            auto r=t.value("recipe").toMap();
+            if(i!=0)r["parent"]=1;
+            r["model"]=QStringList{"flash","turbo","xl-sft"}.at(i);
+            t["recipe"]=r;
+            t["batch"]=30+i%2;
+            t["total"]=2;
+            t["take"]=i==2?2:1;
+            songs[i]=t;
+        }
+        tracks["tracks"]=songs;
+        receive("library",tracks);
+        control(Qt::Key_2);
+        control(Qt::Key_H);
+        QTRY_VERIFY(popup("versionsDialog"));
+        QTRY_VERIFY(item("openVersion0"));
+        capture("versions");
+        QVERIFY(click("openVersion0"));
+        QTRY_COMPARE(window->findChild<QObject *>("versionsDialog")->property("focusId").toInt(),2);
+        QVERIFY(click("compareVersion0"));
+        QTRY_VERIFY(popup("compareDialog"));
+        QCOMPARE(last("compare").value("first").toInt(),2);
+        QCOMPARE(last("compare").value("second").toInt(),1);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY_WITH_TIMEOUT(!popup("compareDialog"),1200);
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(),1200);
+    }
+    void searchCommandsWithoutEditingThePrompt() {
+        control(Qt::Key_N);
+        type("electric dreams");
+        QTest::keyClick(window,Qt::Key_P,Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_VERIFY(popup("commandPalette"));
+        type("smart");
+        QTRY_COMPARE(item("commands")->property("count").toInt(),1);
+        QTest::keyClick(window,Qt::Key_Return);
+        QTRY_VERIFY(popup("smartDialog"));
+        QVERIFY(item("smartName")->property("text").toString().isEmpty());
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QCOMPARE(item("studio")->property("prompt").toString(),"electric dreams");
+        QVERIFY(click("quickActions"));
+        QTRY_VERIFY(popup("commandPalette"));
+        type("morning");
+        QTest::keyClick(window,Qt::Key_Return);
+        page("playlist");
+        QTRY_COMPARE(window->property("playlistId").toInt(),7);
+        QVERIFY(click("quickActions"));
+        QTRY_VERIFY(popup("commandPalette"));
+        type("night");
+        QTRY_VERIFY(item("commands")->property("count").toInt()>=2);
+        capture("commands");
+        QTest::keyClick(window,Qt::Key_Down);
+        QTest::keyClick(window,Qt::Key_Return);
+        QTRY_VERIFY(!modal());
+        QTRY_VERIFY(playing());
+        QCOMPARE(last("played").value("id").toInt(),6);
+    }
 };
 QTEST_MAIN(StudioTests)
 #include "studio_tests.moc"

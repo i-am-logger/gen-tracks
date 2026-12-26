@@ -21,6 +21,15 @@ impl Library {
         let db = Connection::open(dir.join("library.sqlite3"))?;
         db.busy_timeout(Duration::from_secs(8))?;
         db.execute_batch(include_str!("schema.sql"))?;
+        if db.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))? < 1 {
+            db.execute_batch(
+                "BEGIN IMMEDIATE;
+                INSERT OR IGNORE INTO takes(track,batch,number,total)
+                SELECT track,batch,number,total FROM jobs WHERE track IS NOT NULL;
+                PRAGMA user_version=1;
+                COMMIT;",
+            )?;
+        }
         Ok(Self {
             dir: dir.to_owned(),
             db,
@@ -248,8 +257,12 @@ impl Library {
                 } else {
                     "m.position > ?2 ORDER BY m.position"
                 };
-                let query=format!("SELECT m.position FROM members m JOIN tracks t ON t.id=m.track
-                    WHERE m.playlist=?1 AND NOT json_extract(t.document,'$.meta.trashed') AND {relative} LIMIT 1");
+                let query = format!(
+                    "SELECT m.position FROM members m JOIN tracks t ON t.id=m.track
+                    LEFT JOIN reviews r ON r.track=t.id
+                    WHERE m.playlist=?1 AND coalesce(r.decision,'')<>'archive'
+                    AND NOT json_extract(t.document,'$.meta.trashed') AND {relative} LIMIT 1"
+                );
                 tx.query_row(&query, params![list, from], |r| r.get(0))
                     .optional()?
                     .unwrap_or(from)
@@ -351,14 +364,18 @@ pub(crate) fn checked_name(name: &str) -> Result<&str> {
     );
     Ok(name)
 }
-const TRACKS: &str = "SELECT t.id,t.document,coalesce(r.rating,0),coalesce(r.decision,'')
-    FROM tracks t LEFT JOIN reviews r ON r.track=t.id";
+const TRACKS: &str = "SELECT t.id,t.document,coalesce(r.rating,0),coalesce(r.decision,''),
+    coalesce(k.batch,0),coalesce(k.number,0),coalesce(k.total,0)
+    FROM tracks t LEFT JOIN reviews r ON r.track=t.id LEFT JOIN takes k ON k.track=t.id";
 
 fn parse_track(row: &rusqlite::Row<'_>) -> Result<Track> {
     let mut t: Track = serde_json::from_str(&row.get::<_, String>(1)?)?;
     t.id = row.get(0)?;
     t.meta.rating = row.get(2)?;
     t.meta.review = row.get(3)?;
+    t.batch = row.get(4)?;
+    t.take = row.get(5)?;
+    t.total = row.get(6)?;
     Ok(t)
 }
 
@@ -373,6 +390,11 @@ fn get_track(db: &Connection, id: i64) -> Result<Track> {
 
 fn track_document(t: &Track) -> Result<String> {
     let mut doc = serde_json::to_value(t)?;
+    for key in ["batch", "total", "take"] {
+        doc.as_object_mut()
+            .context("Expected track details.")?
+            .remove(key);
+    }
     let meta = doc["meta"].as_object_mut().context("Missing metadata.")?;
     meta.remove("rating");
     meta.remove("review");

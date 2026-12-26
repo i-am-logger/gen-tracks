@@ -15,6 +15,8 @@ Rectangle {
     property bool instrumental: true
     property string language: "en"
     property int destination: 0
+    property int sourceId:0
+    readonly property var sourceTrack:win.findTrack(sourceId)
     property var reference: null
     property var overrideOptions: null
     property alias title: titleInput.text
@@ -28,9 +30,9 @@ Rectangle {
     readonly property var modelInfo: win.models.find(m=>m.id===creator.modelId)
     readonly property var modelSettings: overrideOptions || (backend.status.options ? backend.status.options.tuning[modelId] : null)
     readonly property var recipe: ({model:modelId, title:title, prompt:prompt,genre:genre,seconds:seconds, key:keyName, bpm:bpm,
-        reference:reference, instrumental:instrumental, lyrics:lyrics, language:language, seed:seed==="" ? null : Number(seed), settings:modelSettings})
+        parent:sourceId||null, reference:reference, instrumental:instrumental, lyrics:lyrics, language:language, seed:seed==="" ? null : Number(seed), settings:modelSettings})
     readonly property var draft: ({recipe:recipe, count:count, destination:destination, overridden:!!overrideOptions})
-    readonly property bool changed: !!reference || !!title || !!prompt || !!lyrics || !!genre || bpm!==0 || !!keyName || !!seed
+    readonly property bool changed: !!sourceId || !!reference || !!title || !!prompt || !!lyrics || !!genre || bpm!==0 || !!keyName || !!seed
     readonly property bool activeDetails: !!keyName || !!seed || !!bpm || destination>0
     signal edited()
     onDraftChanged: edited()
@@ -42,6 +44,7 @@ Rectangle {
 
     function restore(r) {
         if (!r) return
+        sourceId=r.parent||0
         reference=r.reference||null
         title=r.title||""
         prompt=r.prompt||""
@@ -101,14 +104,19 @@ Rectangle {
     function selectModel(id) {
         if (id!==modelId){overrideOptions=null; modelId=id}
     }
-    function generate() {
+    function generate(compare=false) {
         if(submitting)return
         countEditor.commit()
         if(!prompt.trim()) { focusPrompt(); win.notice(qsTr("Describe your music to start.")); return }
         if(!modelInfo || !modelInfo.ready){settingsDialog.show();return}
         if(!instrumental&&!lyrics.trim()){lyricsDialog.show();return}
+        if(compare)modelBatchDialog.show()
+        else submit(count,[])
+    }
+    function submit(takes,additional) {
+        if(submitting)return
         submitting=true
-        backend.request({op:"generate",recipe:recipe,count:count,playlist:destination||null})
+        backend.request({op:"generate",recipe:recipe,count:takes,compare:additional,playlist:destination||null})
     }
     function showGenre(anchor) {
         let rows=[{key:"",label:qsTr("Any genre"),selected:!genre},{key:"custom",label:qsTr("Custom genre"),icon:"plus"},{line:true}]
@@ -126,7 +134,8 @@ Rectangle {
         const rows=win.models.map(m=>({key:m.id,label:m.name,icon:ui.modelIcon(m.id),color:ui.modelColor(m.id),selected:m.id===modelId,
                                       disabled:!!reference&&m.id==="flash",sub:reference&&m.id==="flash"?qsTr("Remove reference to use Flash"):m.ready?tips[m.id]:qsTr("Files missing · Check settings")}))
         rows.push({line:true},{key:"settings",label:qsTr("Model settings"),icon:"sliders-horizontal"})
-        options.show(anchor,rows,k=>{if(k==="settings") tuningDialog.show();else selectModel(k)},ui.px(322))
+        rows.push({key:"compare",label:qsTr("Compare models"),icon:"columns-2"})
+        options.show(anchor,rows,k=>{if(k==="settings")tuningDialog.show();else if(k==="compare")generate(true);else selectModel(k)},ui.px(322))
     }
 
     Item {
@@ -181,6 +190,17 @@ Rectangle {
                     }
                 }
                 Item { Layout.fillWidth:true }
+                Btn {
+                    visible:!!creator.sourceId
+                    objectName:"unlinkSource"
+                    symbol:"git-branch";active:true
+                    implicitHeight:ui.px(30)
+                    text:creator.mini?qsTr("Variation"):creator.sourceTrack?qsTr("From %1").arg(creator.sourceTrack.meta.title):qsTr("Source removed")
+                    textSize:ui.sm
+                    Layout.maximumWidth:creator.mini?ui.px(121):Math.min(ui.px(250),creator.width*0.32)
+                    hint:qsTr("Unlink source")
+                    onClicked:creator.sourceId=0
+                }
                 Btn {
                     visible: creator.changed
                     hint: qsTr("Clear draft"); symbol:"rotate-ccw"

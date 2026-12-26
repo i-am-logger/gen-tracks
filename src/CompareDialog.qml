@@ -104,6 +104,7 @@ Modal {
         const start=index===1?offset:0
         return wave.slice(Math.floor(wave.length*start/track.duration),Math.ceil(wave.length*(start+length)/track.duration))
     }
+    onOpened:contentItem.forceActiveFocus()
     onAboutToHide:stopBoth()
     onClosed:{token++;pool=[];first=0;second=0;reference=null;busy=false}
     Shortcut{sequence:"A";enabled:dialog.keys;onActivated:dialog.listen(0)}

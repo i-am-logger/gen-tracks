@@ -140,6 +140,12 @@ Rectangle {
                     Txt {visible:!!panel.meta&&!!panel.meta.tags;text:panel.meta?panel.meta.tags:"";Layout.fillWidth:true;wrapMode:Text.Wrap}
                 }
                 Divider {Layout.fillWidth:true}
+                RowLayout {
+                    visible:panel.playable
+                    Layout.fillWidth:true
+                    Btn {objectName:"newVersion";Layout.fillWidth:true;kind:"outline";text:qsTr("Create variation");symbol:"git-branch";onClicked:panel.act("variation")}
+                    Btn {objectName:"viewVersions";Layout.fillWidth:true;kind:"outline";text:qsTr("Versions");symbol:"git-fork";onClicked:panel.act("versions")}
+                }
                 Btn {visible:panel.playable;Layout.fillWidth:true;kind:"outline";text:qsTr("Use as reference");symbol:"audio-waveform";onClicked:panel.act("ref")}
                 RowLayout {
                     visible:!!panel.r&&!!panel.r.prompt
