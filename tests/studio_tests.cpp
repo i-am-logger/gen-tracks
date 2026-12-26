@@ -409,7 +409,10 @@ private slots:
         QVERIFY(click("track0More"));
         QTRY_VERIFY(popup("options"));
         capture("playlistMenu");
-        QVERIFY(click("choice5"));
+        QVERIFY(click("choice3"));
+        QTRY_VERIFY(item("menuBack"));
+        capture("playlistActions");
+        QVERIFY(click("choice3"));
         QTRY_COMPARE(last("moveTrack").value("list").toInt(), 7);
         QCOMPARE(last("moveTrack").value("id").toInt(), 2);
         QCOMPARE(last("moveTrack").value("up").toBool(), false);
@@ -1353,6 +1356,39 @@ private slots:
         QTRY_COMPARE(window->property("density").toInt(),1);
         QTRY_COMPARE(window->property("accentStyle").toString(),"sky");
         QVERIFY(!window->property("motion").toBool());
+    }
+    void trackToolMenus() {
+        window->resize(760,590);
+        control(Qt::Key_2);
+        page("all");
+        QTRY_VERIFY(item("track0More"));
+        QVERIFY(click("track0More"));
+        QTRY_VERIFY(popup("options"));
+        auto *menu=window->findChild<QObject *>("options");
+        QVERIFY(menu);
+        QVERIFY(menu->property("y").toInt()>=0);
+        QVERIFY(menu->property("height").toInt()+menu->property("y").toInt()<=window->height());
+        capture("compactMenu");
+        QVERIFY(click("choice8"));
+        QTRY_VERIFY(item("menuBack"));
+        capture("audioTools");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!item("menuBack"));
+        QVERIFY(popup("options"));
+        QTest::keyClick(window,Qt::Key_Right);
+        QTRY_VERIFY(item("menuBack"));
+        QTest::keyClick(window,Qt::Key_Left);
+        QTRY_VERIFY(!item("menuBack"));
+        QVERIFY(click("choice8"));
+        QTRY_VERIFY(item("menuBack"));
+        QVERIFY(click("menuBack"));
+        QTRY_VERIFY(!item("menuBack"));
+        QVERIFY(click("choice8"));
+        QTRY_VERIFY(item("menuBack"));
+        QVERIFY(click("choice2"));
+        QTRY_VERIFY(popup("audioEdit"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
     }
 };
 QTEST_MAIN(StudioTests)

@@ -225,21 +225,35 @@ ApplicationWindow {
             rows=[{key:"info",label:qsTr("Track info"),icon:"info"},{key:"edit",label:qsTr("Edit details"),icon:"pencil"},
                 {key:"playlist",label:qsTr("Add to playlist"),icon:"list-plus"}]
             if(page==="playlist" && playlist && !playlist.rule){
-                rows.push({key:"remove",label:qsTr("Remove from playlist"),icon:"minus"})
-                rows.push({key:"up",label:qsTr("Move up"),icon:"arrow-up"},{key:"down",label:qsTr("Move down"),icon:"arrow-down"})
+                rows.push({label:qsTr("Playlist actions"),icon:"list-music",items:[
+                    {key:"up",label:qsTr("Move up"),icon:"arrow-up"},
+                    {key:"down",label:qsTr("Move down"),icon:"arrow-down"},
+                    {key:"remove",label:qsTr("Remove from playlist"),icon:"minus"}
+                ]})
             }
-            rows.push({line:true},{key:"review",label:qsTr("Rate & review"),icon:"star"},{key:"ref",label:qsTr("Use as reference"),icon:"audio-waveform"})
+            rows.push({line:true},{key:"review",label:qsTr("Rate & review"),icon:"star"})
             if(win.availableTracks.length>1)rows.push({key:"compare",label:qsTr("Compare takes"),icon:"columns-2"})
-            if(t.recipe.reference)rows.push({key:"original",label:qsTr("Compare with reference"),icon:"arrow-left-right"})
-            rows.push({key:"editAudio",label:qsTr("Edit audio"),icon:"scissors"},{key:"change",label:qsTr("Extend or replace"),icon:"replace"},{key:"analyze",label:qsTr("Audio analysis"),icon:"scan-line"})
-            rows.push({key:"stems",label:qsTr("Separate stems"),icon:"blend"},{key:"time",label:qsTr("Time lyrics"),icon:"file-music"})
-            rows.push({key:"variation",label:qsTr("Create variation"),icon:"git-branch"},{key:"versions",label:qsTr("Versions"),icon:"git-fork"})
-            if(t.recipe.prompt)rows.push({key:"reuse",label:qsTr("Reuse prompt"),icon:"rotate-ccw"})
-            rows.push({key:"export",label:qsTr("Export"),icon:"download"},
+            rows.push({key:"ref",label:qsTr("Use as reference"),icon:"audio-waveform"})
+            const versions=[
+                {key:"variation",label:qsTr("Create variation"),icon:"git-branch"},
+                {key:"versions",label:qsTr("Versions"),icon:"git-fork"}
+            ]
+            if(t.recipe.prompt)versions.push({key:"reuse",label:qsTr("Reuse prompt"),icon:"rotate-ccw"})
+            if(t.recipe.reference)versions.push({key:"original",label:qsTr("Compare with reference"),icon:"arrow-left-right"})
+            rows.push({label:qsTr("Versions & prompts"),icon:"git-branch",items:versions},
+                {label:qsTr("Audio tools"),icon:"sliders-horizontal",items:[
+                    {key:"editAudio",label:qsTr("Edit audio"),icon:"scissors"},
+                    {key:"change",label:qsTr("Extend or replace"),icon:"replace"},
+                    {key:"stems",label:qsTr("Separate stems"),icon:"blend"},
+                    {key:"analyze",label:qsTr("Audio analysis"),icon:"scan-line"},
+                    {key:"tags",label:qsTr("Suggest tags"),icon:"tags"},
+                    {key:"time",label:qsTr("Time lyrics"),icon:"file-music"}
+                ]},
+                {line:true},{key:"export",label:qsTr("Export"),icon:"download"},
                 {key:"file",label:qsTr("Show in folder"),icon:"folder-open"},
-                {line:true},{key:"trash",label:qsTr("Move to Trash"),icon:"trash-2",danger:true})
+                {key:"trash",label:qsTr("Move to Trash"),icon:"trash-2",danger:true})
         }
-        options.show(anchor,rows,k=>win.handleTrack(t,k),ui.px(242),true)
+        options.show(anchor,rows,k=>win.handleTrack(t,k),ui.px(268),true)
     }
     function handleTrack(t,k) {
         switch(k) {
@@ -256,6 +270,7 @@ ApplicationWindow {
         case "change": changeDialog.show(t);break
         case "stems": stemsDialog.show(t);break
         case "time": timingDialog.show(t);break
+        case "tags": suggest(t);break
         case "analyze": analysisDialog.show(t);break
         case "variation": variation(t);break
         case "versions": versionsDialog.show(t);break
