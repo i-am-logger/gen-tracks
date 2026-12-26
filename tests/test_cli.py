@@ -160,6 +160,53 @@ class DesktopCommands(unittest.TestCase):
         self.assertFalse(damaged.exists())
         self.assertFalse(list(self.root.glob(".gen-tracks-*")))
 
+    def test_nondestructive_editing_duration_metadata_and_loudness(self):
+        first, second = self.recording("one.flac", 6), self.recording("second.flac", 2)
+        original = first.read_bytes()
+        a = self.command("import", first)["ids"][0]
+        b = self.command("import", second)["ids"][0]
+        meta = self.command("edit", a, "--fields", json.dumps(dict(
+            favorite=True, rating=5, review="winner", album="Test", artist="Alice")))
+
+        def edit(**plan):
+            result = self.command("edit-audio", a, "--plan", json.dumps(plan))
+            return [self.command("show", i) for i in result["ids"]]
+
+        for invalid in [dict(start=-2), dict(end=9), dict(start=2, end=1),
+                        dict(mode="loop", repeats=80), dict(mode="split", cut=0),
+                        dict(mode="join", append=a), dict(mode="join", append=999),
+                        dict(high=99), dict(target=-60), dict(fade_in=5, fade_out=5)]:
+            self.command("edit-audio", a, "--plan", json.dumps(invalid), fails=True)
+        self.assertEqual(len(self.command("list")), 2)
+        trimmed, = edit(start=0.25, end=4.75, title="Fading", fade_in=1, fade_out=0.5)
+        self.assertAlmostEqual(trimmed["duration"], 4.5, places=2)
+        self.assertEqual(trimmed["meta"]["title"], "Fading")
+        self.assertEqual(trimmed["meta"]["artist"], "Alice")
+        self.assertEqual(trimmed["meta"]["album"], "Test")
+        self.assertEqual(trimmed["meta"]["rating"], 0)
+        self.assertFalse(trimmed["meta"]["favorite"] or trimmed["meta"]["review"])
+        self.assertLess(ord(trimmed["wave"][1]), ord(trimmed["wave"][130]))
+        self.assertLess(ord(trimmed["wave"][-2]), ord(trimmed["wave"][130]))
+        parts = edit(mode="split", cut=2.25)
+        self.assertEqual([t["duration"] for t in parts], [2.25, 3.75])
+        self.assertEqual([t["edit"]["part"] for t in parts], [1, 2])
+        loop, = edit(mode="loop", start=1, end=2.5, repeats=3)
+        self.assertAlmostEqual(loop["duration"], 4.5, places=2)
+        joined, = edit(mode="join", append=b, bass=2, mid=-1, high=3)
+        self.assertAlmostEqual(joined["duration"], 8, places=2)
+        self.assertEqual(joined["edit"]["plan"]["append"], b)
+        mastered, = edit(bass=-2, mid=2, high=1, target=-15)
+        level = self.command("analyze", mastered["id"])["lufs"]
+        self.assertAlmostEqual(level, -15, delta=0.35)
+        for track in [trimmed, *parts, joined, loop, mastered]:
+            self.assertEqual(track["recipe"]["parent"], a)
+            self.assertEqual(track["source"], "edit")
+            self.assertEqual(track["format"], "FLAC")
+            self.assertTrue(Path(track["path"]).is_file())
+        self.assertEqual(self.command("show", a)["meta"], meta)
+        self.assertEqual(first.read_bytes(), original)
+        self.assertFalse(list((self.root / "library").glob(".audition-*")))
+
     def test_sound_analysis_flags_duplicate_samples_but_never_changes_tags(self):
         source = self.recording("original.flac", 8)
         same, quiet = self.root / "different metadata.flac", self.root / "quiet.flac"

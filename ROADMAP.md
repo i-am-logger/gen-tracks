@@ -36,9 +36,9 @@ This is the project backlog for the studio, library and player. Each checked ite
 - [x] Measure loudness and estimate tempo and key from audio.
 - [x] Detect duplicates and flag near matches for review.
 - [x] Find tracks with a similar sound.
-- [ ] Trim, split and join tracks without overwriting originals.
-- [ ] Add fades, create loops and normalize loudness.
-- [ ] Provide equalizer controls and mastering presets.
+- [x] Trim, split and join tracks without overwriting originals.
+- [x] Add fades, create loops and normalize loudness.
+- [x] Provide equalizer controls and mastering presets.
 - [ ] Extend a track and regenerate a selected section with compatible ACE checkpoints.
 - [ ] Separate vocals and instruments with an available local separation model.
 

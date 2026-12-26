@@ -40,6 +40,10 @@ Rectangle {
             if(action==="shuffle"){playerBar.shuffle=value;return}
             if(action==="repeat"){playerBar.repeatMode=value;return}
             if(action==="volume"){playerBar.volume=value;return}
+            if(audioEditor.visible) {
+                if(audioEditor.sound&&["toggle","pause","stop"].includes(action))audioEditor.sound.pause()
+                return
+            }
             if(compareDialog.visible) {
                 if(action==="toggle" || (action==="play"&&!compareDialog.playing))compareDialog.toggle()
                 else if(action==="pause"||action==="stop")compareDialog.stopBoth()

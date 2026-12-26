@@ -1013,6 +1013,52 @@ private slots:
         QTest::keyClick(window,Qt::Key_Escape);
         QTRY_VERIFY(!modal());
     }
+    void previewAndSaveAnEdit() {
+        control(Qt::Key_T);
+        QTRY_VERIFY(popup("audioEdit"));
+        auto *dialog=window->findChild<QObject *>("audioEdit");
+        QVERIFY(click("modeloop"));
+        QVERIFY(click("repetitionsPlus"));
+        QVERIFY(click("editWave",0.25));
+        QVERIFY(click("fadeInPlus"));
+        QVERIFY(click("master"));
+        QVERIFY(click("eqwarm"));
+        QTest::qWait(50);
+        capture("mastering");
+        QVERIFY(click("targetLoudnessPlus"));
+        QVERIFY(click("tryEdit"));
+        auto msg=last("editAudio");
+        auto plan=msg.value("plan").toMap();
+        QCOMPARE(msg.value("id").toInt(),1);
+        QVERIFY(!msg.value("save").toBool());
+        QCOMPARE(plan.value("mode").toString(),"loop");
+        QCOMPARE(plan.value("start").toDouble(),15.5);
+        QCOMPARE(plan.value("fade_in").toDouble(),0.1);
+        QCOMPARE(plan.value("repeats").toInt(),3);
+        QCOMPARE(plan.value("bass").toInt(),3);
+        QCOMPARE(plan.value("target").toInt(),-15);
+        auto songs=tracks.value("tracks").toList();
+        backend->receive({{"event","audioPreview"},{"token",msg["token"]},{"tracks",QVariantList{songs[1]}}});
+        QTRY_VERIFY(dialog->property("playing").toBool());
+        QVERIFY(click("master"));
+        QTRY_COMPARE(last("closeEdit").value("token").toInt(),msg["token"].toInt());
+        QVERIFY(!dialog->property("playing").toBool());
+        QVERIFY(click("modesplit"));
+        QTest::qWait(35);
+        QVERIFY(click("tryEdit"));
+        msg=last("editAudio");
+        QCOMPARE(msg.value("plan").toMap().value("cut").toDouble(),31.);
+        backend->receive({{"event","audioPreview"},{"token",msg["token"]},{"tracks",QVariantList{songs[1],songs[2]}}});
+        QTRY_VERIFY(item("trySecond"));
+        QTest::qWait(50);
+        QVERIFY(click("trySecond"));
+        QTRY_COMPARE(dialog->property("part").toInt(),1);
+        QVERIFY(click("audioEditAccept"));
+        QTRY_COMPARE(last("saveEdit").value("token").toInt(),msg["token"].toInt());
+        backend->receive({{"event","audioSaved"},{"token",msg["token"]},{"value",QVariantMap{{"ids",QVariantList{1,2}}}}});
+        QTRY_VERIFY(!modal());
+        QVERIFY(last("played").isEmpty());
+    }
 };
 QTEST_MAIN(StudioTests)
 #include "studio_tests.moc"

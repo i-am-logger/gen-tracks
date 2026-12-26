@@ -6,6 +6,7 @@ mod bulk;
 mod config;
 mod controller;
 mod domain;
+mod edit;
 mod engine;
 mod flash;
 mod folder;
@@ -61,6 +62,12 @@ enum Command {
         query: Option<String>,
         #[arg(long)]
         trash: bool,
+    },
+    /// Edit into new linked tracks. Supply trim, split, loop, join or EQ options as JSON.
+    EditAudio {
+        id: i64,
+        #[arg(long)]
+        plan: String,
     },
     /// Measure loudness, estimate tempo and key, optionally search the local collection.
     Analyze {
@@ -257,6 +264,9 @@ fn execute(action: Command) -> Result<Value> {
                 .map(|t|json!({"id":t.id,"title":t.meta.title,"artist":t.meta.artist,"genre":t.meta.genre,"duration":t.duration,
                         "model":t.recipe.model,"favorite":t.meta.favorite,"rating":t.meta.rating,"review":t.meta.review,"path":t.path})).collect();
             json!(rows)
+        }
+        Command::EditAudio { id, plan } => {
+            edit::prepare(&lib, id, &serde_json::from_str(&plan)?, 0)?.save(&lib)?
         }
         Command::Analyze { id, similar } => analysis::analyze(&lib, id, similar, |_, _| true)?,
         Command::Show { id } => json!(lib.track(id)?),

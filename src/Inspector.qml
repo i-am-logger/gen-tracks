@@ -146,7 +146,11 @@ Rectangle {
                     Btn {objectName:"newVersion";Layout.fillWidth:true;kind:"outline";text:qsTr("Create variation");symbol:"git-branch";onClicked:panel.act("variation")}
                     Btn {objectName:"viewVersions";Layout.fillWidth:true;kind:"outline";text:qsTr("Versions");symbol:"git-fork";onClicked:panel.act("versions")}
                 }
-                Btn {visible:panel.playable;Layout.fillWidth:true;kind:"outline";text:qsTr("Audio analysis");symbol:"scan-line";onClicked:panel.act("analyze")}
+                RowLayout {
+                    Layout.fillWidth:true;visible:panel.playable
+                    Btn {Layout.fillWidth:true;kind:"outline";text:qsTr("Edit audio");symbol:"scissors";onClicked:panel.act("editAudio")}
+                    Btn {Layout.fillWidth:true;kind:"outline";text:qsTr("Audio analysis");symbol:"scan-line";onClicked:panel.act("analyze")}
+                }
                 Btn {visible:panel.playable;Layout.fillWidth:true;kind:"outline";text:qsTr("Use as reference");symbol:"audio-waveform";onClicked:panel.act("ref")}
                 RowLayout {
                     visible:!!panel.r&&!!panel.r.prompt

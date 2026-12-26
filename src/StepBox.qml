@@ -53,7 +53,7 @@ Rectangle {
             selectionColor: ui.accent
             selectedTextColor: ui.accentText
             Accessible.name: box.label
-            validator: DoubleValidator { bottom: 0; decimals: box.decimals; notation: DoubleValidator.StandardNotation; locale: "en_US" }
+            validator: DoubleValidator { bottom: Math.min(0, box.low / Math.pow(10, box.decimals)); decimals: box.decimals; notation: DoubleValidator.StandardNotation; locale: "en_US" }
             onEditingFinished: box.set(parseFloat(text)*Math.pow(10,box.decimals))
             onActiveFocusChanged: if (activeFocus) selectAll()
             Keys.onUpPressed: box.set(box.value + box.step)

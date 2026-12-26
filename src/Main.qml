@@ -202,7 +202,7 @@ ApplicationWindow {
             rows.push({line:true},{key:"review",label:qsTr("Rate & review"),icon:"star"},{key:"ref",label:qsTr("Use as reference"),icon:"audio-waveform"})
             if(win.availableTracks.length>1)rows.push({key:"compare",label:qsTr("Compare takes"),icon:"columns-2"})
             if(t.recipe.reference)rows.push({key:"original",label:qsTr("Compare with reference"),icon:"arrow-left-right"})
-            rows.push({key:"analyze",label:qsTr("Audio analysis"),icon:"scan-line"})
+            rows.push({key:"editAudio",label:qsTr("Edit audio"),icon:"scissors"},{key:"analyze",label:qsTr("Audio analysis"),icon:"scan-line"})
             rows.push({key:"variation",label:qsTr("Create variation"),icon:"git-branch"},{key:"versions",label:qsTr("Versions"),icon:"git-fork"})
             if(t.recipe.prompt)rows.push({key:"reuse",label:qsTr("Reuse prompt"),icon:"rotate-ccw"})
             rows.push({key:"export",label:qsTr("Export"),icon:"download"},
@@ -222,6 +222,7 @@ ApplicationWindow {
         case "ref": referenceDialog.show(t);break
         case "compare": compareDialog.show([t.id]);break
         case "original": compareDialog.show([t.id],true);break
+        case "editAudio": audioEditor.show(t);break
         case "analyze": analysisDialog.show(t);break
         case "variation": variation(t);break
         case "versions": versionsDialog.show(t);break
@@ -331,6 +332,12 @@ ApplicationWindow {
                 break
             case "backupError":win.notice(qsTr("Automatic backup failed"),qsTr("Details"),()=>win.error(e.message));break
             case "backupComplete":win.notice(qsTr("Library backed up"),qsTr("Show in folder"),()=>backend.showFile(e.path));break
+            case "audioSaved":{
+                const ids=e.value.ids
+                win.selectedId=ids[0]
+                win.notice(qsTr("Saved %Ln tracks","",ids.length),qsTr("Play"),()=>player.play(win.findTrack(ids[0]),0,ids.map(id=>win.findTrack(id)).filter(Boolean)))
+                break
+            }
             case "exportProgress":win.loadMessage=qsTr("Exporting %1 of %2").arg(e.number).arg(e.total);break
             case "copies":win.notice(qsTr("Export complete"),qsTr("Open folder"),()=>backend.openFolder(e.path));break
             case "exported":win.notice(qsTr("Export complete"),qsTr("Show in folder"),()=>backend.showFile(e.path));break
@@ -514,6 +521,7 @@ ApplicationWindow {
     NameDialog{id:nameDialog}
     TrackEditor{id:editor}
     ReviewDialog{id:reviewDialog}
+    AudioEditDialog{id:audioEditor}
     AnalysisDialog{id:analysisDialog}
     CommandPalette{id:quickPalette}
     ModelBatchDialog{id:modelBatchDialog}
@@ -586,6 +594,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+Shift+A";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:albumDialog.show(win.reviewTarget)}
     Shortcut {sequence:"Ctrl+Shift+G";enabled:!win.modalOpen&&win.page==="studio";onActivated:compose.generate(true)}
     Shortcut {sequence:"V";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:win.variation(win.findTrack(win.reviewTarget[0]))}
+    Shortcut {sequence:"Ctrl+T";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:audioEditor.show(win.findTrack(win.reviewTarget[0]),win.reviewTarget.length===2?win.reviewTarget[1]:0)}
     Shortcut {sequence:"Ctrl+Shift+I";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:analysisDialog.show(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+H";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:versionsDialog.show(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+B";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:compareDialog.show(win.reviewTarget)}

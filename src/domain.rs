@@ -294,6 +294,8 @@ pub struct Track {
     pub take: u32,
     pub total: u32,
     pub source: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub edit: Option<crate::edit::Origin>,
     pub meta: Metadata,
     pub recipe: Recipe,
     pub duration: f64,

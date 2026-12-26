@@ -57,6 +57,7 @@ ColumnLayout {
                      {key:"like",label:markFavorite?qsTr("Add to favorites"):qsTr("Remove from favorites"),icon:"heart"}]
         entries.push({key:"review",label:qsTr("Rate & review"),icon:"star"})
         entries.push({key:"album",label:qsTr("Create album"),icon:"disc-album"})
+        if(count===2)entries.push({key:"join",label:qsTr("Join"),icon:"merge"})
         entries.push({key:"copies",label:qsTr("Export tracks"),icon:"files"})
         if(inPlaylist&&!win.playlist.rule) entries.push({key:"remove",label:qsTr("Remove from playlist"),icon:"minus"})
         entries.push({line:true},{key:"trash",label:qsTr("Move to Trash"),icon:"trash-2",danger:true})
@@ -65,6 +66,7 @@ ColumnLayout {
             if(key==="like")editGroup({favorite:markFavorite})
             if(key==="album")albumDialog.show(chosen)
             if(key==="review")reviewDialog.show(chosen)
+            if(key==="join")audioEditor.show(win.findTrack(chosen[0]),chosen[1])
             if(key==="copies")exportSet.show(chosen)
             if(key==="remove"){
                 backend.request({op:"membership",list:win.playlistId,ids:chosen,present:false})

@@ -18,6 +18,9 @@ Modal {
             if(sibling.id===focusId)continue
             let role=""
             if(sibling.id===recipe.parent)role=qsTr("Source track")
+            else if(track.edit?.plan?.append===sibling.id)role=qsTr("Appended recording")
+            else if(sibling.edit?.plan?.append===focusId)role=qsTr("Joined track")
+            else if(sibling.recipe.parent===focusId&&sibling.edit)role=qsTr("Edit")
             else if(sibling.recipe.parent===focusId)role=qsTr("Variation")
             else if(track.batch&&sibling.batch===track.batch)role=qsTr("Same batch")
             else if(recipe.parent && recipe.parent===sibling.recipe.parent)role=qsTr("Same source")

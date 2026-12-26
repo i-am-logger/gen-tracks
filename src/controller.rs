@@ -130,6 +130,18 @@ pub enum Action {
     },
     Discover,
     Backup,
+    EditAudio {
+        id: i64,
+        token: u64,
+        plan: crate::edit::Plan,
+        save: bool,
+    },
+    SaveEdit {
+        token: u64,
+    },
+    CloseEdit {
+        token: u64,
+    },
     Export {
         id: i64,
         path: PathBuf,
@@ -429,6 +441,9 @@ impl Desk<'_> {
             | Artwork { .. }
             | Discover
             | Backup
+            | EditAudio { .. }
+            | SaveEdit { .. }
+            | CloseEdit { .. }
             | Export { .. }
             | ExportMany { .. }
             | ExportList { .. } => {
@@ -458,7 +473,7 @@ impl Desk<'_> {
                 self.queue()?;
                 self.library()?;
             }
-            Some("imported") => self.library()?,
+            Some("imported" | "audioSaved") => self.library()?,
             Some("index") if e["refresh"] == true => self.library()?,
             _ => {}
         }
@@ -525,6 +540,7 @@ fn run(
                 json!({"event":"backupError","message":format!("{e:#}")}),
             ));
         }
+        let mut preview = None;
         for a in io {
             let emit = |e| {
                 let _ = sender.send(Message::Update(e));
@@ -558,7 +574,7 @@ fn run(
                 emit(json!({"event":"mediaFinished"}));
                 continue;
             }
-            let res = Library::open(&dir).and_then(|lib| do_media(&lib, a, &emit));
+            let res = Library::open(&dir).and_then(|lib| do_media(&lib, a, &emit, &mut preview));
             match res {
                 Ok(v) => emit(v),
                 Err(e) => emit(json!({"event":"error","message":format!("{e:#}")})),
@@ -594,7 +610,12 @@ fn run(
     Ok(())
 }
 
-fn do_media(lib: &Library, a: Action, emit: &dyn Fn(Value)) -> Result<Value> {
+fn do_media(
+    lib: &Library,
+    a: Action,
+    emit: &dyn Fn(Value),
+    preview: &mut Option<crate::edit::Preview>,
+) -> Result<Value> {
     let progress = |done: usize, total: usize| {
         emit(
             json!({"event":"index","done":done,"total":total,"refresh":done==1||done.is_multiple_of(10)}),
@@ -631,6 +652,37 @@ fn do_media(lib: &Library, a: Action, emit: &dyn Fn(Value)) -> Result<Value> {
         Action::Import { paths } => {
             let result = import::import(lib, &paths, false, progress)?;
             Ok(json!({"event":"imported","value":result}))
+        }
+        Action::EditAudio {
+            id,
+            token,
+            plan,
+            save,
+        } => {
+            *preview = None;
+            let render = crate::edit::prepare(lib, id, &plan, token)?;
+            if save {
+                Ok(json!({"event":"audioSaved","token":token,"value":render.save(lib)?}))
+            } else {
+                let result = json!({"event":"audioPreview","token":token,"tracks":render.parts});
+                *preview = Some(render);
+                Ok(result)
+            }
+        }
+        Action::SaveEdit { token } => {
+            let render = preview
+                .as_ref()
+                .filter(|p| p.token == token)
+                .context("Preview is no longer available. Preview your changes again.")?;
+            let value = render.save(lib)?;
+            *preview = None;
+            Ok(json!({"event":"audioSaved","token":token,"value":value}))
+        }
+        Action::CloseEdit { token } => {
+            if preview.as_ref().is_some_and(|p| p.token == token) {
+                *preview = None;
+            }
+            Ok(json!({"event":"previewClosed","token":token}))
         }
         Action::Backup => Ok(json!({"event":"backupComplete","path":crate::backup::manual(lib)?})),
         Action::Export { id, path } => {

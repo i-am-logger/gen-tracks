@@ -64,6 +64,8 @@ Archived tracks are hidden from the main library, normal playlists and their exp
 
 ### Compare takes
 
+![Matched model takes in the synchronized A/B player](docs/compare.png)
+
 Select two tracks and press **Ctrl + B**, or choose **Compare** from the review page. The two menus let you change takes without leaving the comparison. Press **A** or **B** to hear the same point in either take, **Space** to pause and the arrow keys to move five seconds. Click a waveform to jump directly to that take. The stars and trophy save ratings and winners to your library.
 
 Choose **Compare with reference** from a generated track’s menu to audition its source. A selected 30-second excerpt starts at the offset saved with the prompt. Playback and loudness measurements cover the common length of the two recordings. **Match loudness** uses FFmpeg’s integrated EBU R128 levels and attenuates the louder side during the audition. Neither the files nor play counts change.
@@ -75,6 +77,14 @@ Press **Ctrl + Shift + I** to measure integrated loudness and estimate tempo and
 **Find similar tracks** scans the active library locally. It compares the whole decoded stream for matching audio, then suggests possible duplicates and other tracks with similar timbre, rhythm or pitch content. Click **Compare** to check by ear. Nothing is removed automatically. The similarity features and estimates use up to three minutes of audio per track. Measurements are cached until the source file changes.
 
 The analyzer uses [RustFFT](https://docs.rs/rustfft/latest/rustfft/) for spectral analysis, [tonal profile correlation](https://www.humdrum.org/tool/key/) for key estimates and the [FFmpeg hash muxer](https://ffmpeg.org/ffmpeg-formats.html#hash-1) on decoded audio for matching.
+
+### Edit audio
+
+Select a track and press **Ctrl + T**. Click the waveform to move the closest edge, or enter times in tenths of a second. Trim to the selection, split at one point, repeat a selection up to 16 times, or join it to another track. Selecting two tracks and choosing **Join** starts with both tracks in selection order.
+
+Use fades independently, or turn on **Mastering & EQ** to adjust three frequency bands and loudness from −24 to −9 LUFS. The presets set starting values you can change. Normalization uses two passes. **Preview edit** plays the actual rendered audio. With a split you can audition each part. Changes discard that preview and saving an unchanged preview uses the same render.
+
+The editor creates 48 kHz stereo FLAC files under **Edits** in the output folder. Each result has its own library entry and a link to its source in **Versions**. Original recordings stay in place. Credits and cover art carry over, ratings and review decisions start fresh.
 
 ## Listen and organize
 
@@ -103,6 +113,9 @@ The analyzer uses [RustFFT](https://docs.rs/rustfft/latest/rustfft/) for spectra
 | Ctrl + R / M / D / L | Reference, model settings, track details, vocals and lyrics |
 | Ctrl + K or Ctrl + F | Search |
 | Ctrl + Shift + P | Quick actions, playlists, albums and track playback |
+| Ctrl + T / Ctrl + Shift + I | Edit audio / Audio analysis |
+| Ctrl + Shift + E | Export selection or visible tracks |
+| Ctrl + Shift + M / Ctrl + Shift + A / Ctrl + 7 | Smart playlist / Create album / Albums |
 | Ctrl + Shift + G | Compare models |
 | Ctrl + B / Ctrl + H / V | Compare takes / Versions / Create variation |
 | Ctrl + O / Ctrl + Shift + O | Import files / Import folder |
@@ -188,6 +201,7 @@ gen-tracks list "ambient" --json
 gen-tracks generate "Warm piano and brushed drums" --seconds 30 --model flash --compare turbo,xl-sft --count 2
 gen-tracks playlist create "Auditions" --json
 gen-tracks analyze 1 --similar --json
+gen-tracks edit-audio 1 --plan '{"mode":"trim","start":1.2,"end":15,"fade_out":0.5,"target":-16}'
 gen-tracks backup --json
 gen-tracks playlist smart "Finalists" --rules '{"min_rating":4,"review":"shortlist"}'
 
@@ -217,11 +231,12 @@ cargo clippy --locked --all-targets -- -D warnings
 /usr/lib/qt6/bin/qmllint --unqualified disable src/*.qml
 ```
 
-The normal tests use temporary libraries, an offscreen window and real local audio decoders. Two opt-in tests run the actual local GPU models. The second needs a recording at least 31 seconds long and exercises a two-take XL SFT reference batch through the desktop window.
+The normal tests use temporary libraries, an offscreen window and real local audio decoders. The optional render checks run the actual local GPU models. The desktop check needs a recording at least 31 seconds long and exercises a two-take XL SFT reference batch through the desktop window.
 
 ```sh
 cargo test --locked engine::tests::local_render -- --ignored --nocapture
 python tests/render_studio.py ./build/gen-tracks /path/to/my-own-recording.flac
+python tests/render_compare.py ./build/gen-tracks
 ```
 
 [MIT license](LICENSE). The desktop shell uses the Omarchy app scaffold and an adapted [Omacut](https://github.com/omacom/omacut) file picker. Icons come from [Lucide](https://lucide.dev/license) under the [included terms](share/icons/LICENSE). See [artwork notes](docs/artwork.md) for the original preset images.

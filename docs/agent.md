@@ -12,6 +12,9 @@ Leave source audio in place until all jobs have finished. Generation waits by de
 Use `gen-tracks queue --json` to review jobs. The pause and resume commands affect the entire library queue.
 Run `gen-tracks edit ID --title "New title" --genre "Ambient" --artwork IMAGE --json` to change library metadata.
 Use `gen-tracks playlists --json` and `gen-tracks playlist create "Favorites" ID ID --json` to organize tracks.
+Use `gen-tracks analyze ID --similar --json` for key, tempo, loudness and similar tracks.
+Use `gen-tracks edit-audio ID --plan '{"mode":"split","cut":15.5}' --json` for a split into two new tracks.
+Use `gen-tracks backup --json` to take a snapshot of the library database and cover art.
 Run `gen-tracks export ID /new/path.flac --json` to write a tagged copy to a fresh path.
 A JSON recipe can include prompts, lyrics and local reference paths. Keep those private.
 Call `gen-tracks --help` and `gen-tracks generate --help` for more options.
