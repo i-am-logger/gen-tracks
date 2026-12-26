@@ -48,6 +48,18 @@ Item {
             fill:"#95080812";ink:solid?"#ff85b2":"white";implicitHeight:30;iconSize:16
             onClicked:win.favorite(card.track)
         }
+        Btn {
+            objectName:card.objectName+"Review"
+            visible:!collection.choosing&&!card.track.meta.trashed&&(hover.hovered||!!card.track.meta.rating||!!card.track.meta.review)
+            anchors.left:parent.left;anchors.top:parent.top;anchors.margins:8
+            symbol:card.track.meta.review?ui.decision(card.track.meta.review).icon:"star"
+            text:card.track.meta.rating?String(card.track.meta.rating):""
+            textSize:ui.px(12);pad:6
+            solid:!!card.track.meta.rating&&!card.track.meta.review
+            hint:qsTr("Rate & review")
+            fill:"#c2080812";ink:"#ffcf8f";implicitHeight:30;iconSize:16
+            onClicked:{win.selectedId=card.track.id;reviewDialog.show([card.track.id])}
+        }
         Rectangle {
             anchors.bottom:parent.bottom;anchors.right:parent.right;anchors.margins:9
             color:"#ac080812";width:timeLabel.implicitWidth+12;height:timeLabel.implicitHeight+6;radius:5

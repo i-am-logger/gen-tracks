@@ -55,11 +55,13 @@ ColumnLayout {
         const markFavorite=!chosen.every(id=>win.trackMap[id].meta.favorite)
         let entries=[{key:"genre",label:qsTr("Change genre"),icon:"tag"},
                      {key:"like",label:markFavorite?qsTr("Add to favorites"):qsTr("Remove from favorites"),icon:"heart"}]
+        entries.push({key:"review",label:qsTr("Rate & review"),icon:"star"})
         if(inPlaylist) entries.push({key:"remove",label:qsTr("Remove from playlist"),icon:"minus"})
         entries.push({line:true},{key:"trash",label:qsTr("Move to Trash"),icon:"trash-2",danger:true})
         options.show(anchor,entries,key=>{
             if(key==="genre")nameDialog.genre(true)
             if(key==="like")editGroup({favorite:markFavorite})
+            if(key==="review")reviewDialog.show(chosen)
             if(key==="remove"){
                 backend.request({op:"membership",list:win.playlistId,ids:chosen,present:false})
                 endSelection()
@@ -77,6 +79,7 @@ ColumnLayout {
         dragFrom=-1
         dragTo=-1
     }
+    property string reviewTab: ""
     property string genreFilter: ""
     property string modelFilter: ""
     property string sortMode:"newest"
@@ -87,9 +90,10 @@ ColumnLayout {
     readonly property bool hasFilter: !!query || !!genreFilter || !!modelFilter
     readonly property var sorts: [{key:"newest",label:qsTr("Newest first")},{key:"oldest",label:qsTr("Oldest first")},
          {key:"title",label:qsTr("Title A–Z")},{key:"artist",label:qsTr("Artist")},{key:"genre",label:qsTr("Genre")},
-         {key:"longest",label:qsTr("Longest first")},{key:"plays",label:qsTr("Most played")}]
+         {key:"longest",label:qsTr("Longest first")},{key:"plays",label:qsTr("Most played")},{key:"rating",label:qsTr("Highest rated")}]
     readonly property var rows: {
-        let items=shelf.inPlaylist?win.playlist.members.map(i=>win.trackMap[i]).filter(t=>t&&!t.meta.trashed)
+        let items=shelf.inPlaylist?win.playlist.members.map(i=>win.trackMap[i]).filter(t=>t&&!t.meta.trashed&&t.meta.review!=="archive")
+            :win.page==="review"?win.availableTracks.filter(t=>(t.meta.review||"")===reviewTab)
             :shelf.bin?win.tracks.filter(t=>t.meta.trashed):win.activeTracks.slice()
         if(win.page==="favorites")items=items.filter(t=>t.meta.favorite)
         if(win.page==="history")items=items.filter(t=>shelf.counts(t).played>0)
@@ -106,6 +110,7 @@ ColumnLayout {
         if(win.page==="history" && sortMode==="newest")items.sort((a,b)=>shelf.counts(b).played-shelf.counts(a).played)
         else if(sortMode==="newest" && shelf.inPlaylist)items.sort((a,b)=>b.added-a.added)
         else if(sortMode==="oldest")items.sort((a,b)=>a.added-b.added)
+        else if(sortMode==="rating")items.sort((a,b)=>(b.meta.rating||0)-(a.meta.rating||0))
         else if(sortMode==="longest")items.sort((a,b)=>b.duration-a.duration)
         else if(sortMode==="plays")items.sort((a,b)=>shelf.counts(b).plays-shelf.counts(a).plays)
         else if(["genre","artist","title"].includes(sortMode))items.sort((a,b)=>a.meta[sortMode].localeCompare(b.meta[sortMode]))
@@ -123,6 +128,11 @@ ColumnLayout {
     function playFromStart() { if(rows.length)player.play(rows[0],0,rows) }
     spacing:0
     readonly property int barHeight: ui.px(studio?(win.shortWindow?56:74):58)
+    ReviewTabs {
+        Layout.fillWidth:true
+        Layout.bottomMargin:ui.px(9)
+        visible:win.page==="review"
+    }
     RowLayout {
         visible:shelf.choosing
         Layout.fillWidth:true
@@ -255,10 +265,10 @@ ColumnLayout {
             visible:!shelf.rows.length
             symbol:shelf.hasFilter?"search":shelf.bin?"trash-2":shelf.inPlaylist?"list-music":win.page==="favorites"?"heart":"audio-lines"
             heading:win.loadMessage || (shelf.hasFilter?qsTr("No matches"):shelf.bin?qsTr("Trash is empty"):
-                    shelf.inPlaylist?qsTr("Your playlist is empty"):win.page==="favorites"?qsTr("No favorites yet"):
+                    win.page==="review"?qsTr("No tracks here yet"):shelf.inPlaylist?qsTr("Your playlist is empty"):win.page==="favorites"?qsTr("No favorites yet"):
                     win.page==="history"?qsTr("No recent plays"):qsTr("Your tracks will appear here"))
             explanation:shelf.hasFilter?qsTr("Try a different title, genre or tag."):shelf.inPlaylist?qsTr("Choose Add to playlist from a track’s menu."):
-                    win.page==="favorites"?qsTr("Click the heart next to a track to save it here."):shelf.bin?qsTr("Removed tracks can be restored here."):
+                    win.page==="review"?qsTr("Open a track and press R to review it."):win.page==="favorites"?qsTr("Click the heart next to a track to save it here."):shelf.bin?qsTr("Removed tracks can be restored here."):
                     win.page==="history"?qsTr("Play any track to start your listening history."):qsTr("Generate a track or drag audio files into this window.")
             action:shelf.hasFilter?qsTr("Clear filters"):shelf.studio?qsTr("Import audio"):win.page!=="all"?qsTr("All tracks"):qsTr("Go to Studio")
             onClicked: {

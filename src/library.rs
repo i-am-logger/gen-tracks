@@ -61,13 +61,11 @@ impl Library {
     pub fn tracks(&self) -> Result<Vec<Track>> {
         let mut query = self
             .db
-            .prepare("SELECT id,document FROM tracks ORDER BY added DESC,id DESC")?;
+            .prepare(&format!("{TRACKS} ORDER BY t.added DESC,t.id DESC"))?;
         let mut rows = query.query([])?;
         let mut tracks = Vec::new();
         while let Some(row) = rows.next()? {
-            let mut track: Track = serde_json::from_str(&row.get::<_, String>(1)?)?;
-            track.id = row.get(0)?;
-            tracks.push(track);
+            tracks.push(parse_track(row)?);
         }
         Ok(tracks)
     }
@@ -330,15 +328,45 @@ fn checked_name(name: &str) -> Result<&str> {
     );
     Ok(name)
 }
-fn get_track(db: &Connection, id: i64) -> Result<Track> {
-    let data: String = db
-        .query_row("SELECT document FROM tracks WHERE id=?1", [id], |r| {
-            r.get(0)
-        })
-        .with_context(|| format!("Track {id} is unavailable."))?;
-    let mut t: Track = serde_json::from_str(&data)?;
-    t.id = id;
+const TRACKS: &str = "SELECT t.id,t.document,coalesce(r.rating,0),coalesce(r.decision,'')
+    FROM tracks t LEFT JOIN reviews r ON r.track=t.id";
+
+fn parse_track(row: &rusqlite::Row<'_>) -> Result<Track> {
+    let mut t: Track = serde_json::from_str(&row.get::<_, String>(1)?)?;
+    t.id = row.get(0)?;
+    t.meta.rating = row.get(2)?;
+    t.meta.review = row.get(3)?;
     Ok(t)
+}
+
+fn get_track(db: &Connection, id: i64) -> Result<Track> {
+    let mut stmt = db.prepare_cached(&format!("{TRACKS} WHERE t.id=?1"))?;
+    let mut rows = stmt.query([id])?;
+    let row = rows
+        .next()?
+        .with_context(|| format!("Track {id} is unavailable."))?;
+    parse_track(row)
+}
+
+fn track_document(t: &Track) -> Result<String> {
+    let mut doc = serde_json::to_value(t)?;
+    let meta = doc["meta"].as_object_mut().context("Missing metadata.")?;
+    meta.remove("rating");
+    meta.remove("review");
+    Ok(serde_json::to_string(&doc)?)
+}
+
+fn store_review(db: &Connection, id: i64, m: &Metadata) -> Result<()> {
+    if m.rating == 0 && m.review.is_empty() {
+        db.execute("DELETE FROM reviews WHERE track=?", [id])?;
+    } else {
+        db.execute(
+            "INSERT INTO reviews(track,rating,decision) VALUES(?,?,?)
+            ON CONFLICT(track) DO UPDATE SET rating=excluded.rating,decision=excluded.decision",
+            params![id, m.rating, m.review],
+        )?;
+    }
+    Ok(())
 }
 pub fn store_new(db: &Connection, t: &Track) -> Result<Option<i64>> {
     let n = db.execute(
@@ -346,17 +374,24 @@ pub fn store_new(db: &Connection, t: &Track) -> Result<Option<i64>> {
         params![
             t.path.to_str().context("Use a UTF-8 filename.")?,
             t.added,
-            serde_json::to_string(t)?
+            track_document(t)?
         ],
     )?;
-    Ok((n > 0).then(|| db.last_insert_rowid()))
+    if n == 0 {
+        return Ok(None);
+    }
+    let id = db.last_insert_rowid();
+    if t.meta.rating > 0 || !t.meta.review.is_empty() {
+        store_review(db, id, &t.meta)?;
+    }
+    Ok(Some(id))
 }
 fn store_edit(db: &Connection, t: &Track) -> Result<()> {
     db.execute(
         "UPDATE tracks SET document=?1 WHERE id=?2",
-        params![serde_json::to_string(t)?, t.id],
+        params![track_document(t)?, t.id],
     )?;
-    Ok(())
+    store_review(db, t.id, &t.meta)
 }
 
 #[derive(Clone, Debug)]

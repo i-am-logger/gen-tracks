@@ -30,6 +30,13 @@ QtObject {
     readonly property color orange: light ? "#a7510d" : "#ffc68f"
     readonly property color pink: light ? "#b62769" : "#ff8bb3"
     readonly property color blue: light ? "#175fae" : "#83baff"
+    readonly property var decisions: [
+        {key:"shortlist",label:qsTr("Shortlist"),icon:"bookmark-check",color:active},
+        {key:"winner",label:qsTr("Winner"),icon:"trophy",color:orange},
+        {key:"archive",label:qsTr("Archive"),icon:"archive",color:muted},
+        {key:"",label:qsTr("Unreviewed"),icon:"headphones",color:soft}
+    ]
+    function decision(value) {return decisions.find(d=>d.key===value)||decisions[3]}
     function px(n) { return Math.round(n * scale) }
     function alpha(c, opacity) { return Qt.rgba(c.r, c.g, c.b, opacity) }
     function mix(a, b, ratio) {

@@ -11,7 +11,7 @@ AbstractButton {
     property color tint: current ? ui.active : ui.soft
     property color iconColor: current ? ui.active : ui.muted
     property bool compact: win.rail
-    implicitHeight: ui.px(small ? 36 : 41)
+    implicitHeight: ui.px(win.shortWindow ? (small ? 31 : 33) : small ? 36 : 41)
     hoverEnabled: true
     padding: 0
     Accessible.name: text

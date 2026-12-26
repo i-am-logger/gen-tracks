@@ -11,6 +11,8 @@ Modal {
     Repeater {
         model:[
             [qsTr("Studio, tracks, queue, favorites, prompts"),"Ctrl  1–5"],
+            [qsTr("Review"),"Ctrl  6"],[qsTr("Rate & review"),"R"],
+            [qsTr("Rate or clear"),"1–5 / 0"],[qsTr("Shortlist, winner, archive, unreviewed"),"S / W / A / U"],
             [qsTr("Focus music prompt"),"Ctrl  N"],[qsTr("Generate"),"Ctrl  Enter"],
             [qsTr("Reference audio"),"Ctrl  R"],[qsTr("Model settings"),"Ctrl  M"],
             [qsTr("Track details"),"Ctrl  D"],[qsTr("Vocals & lyrics"),"Ctrl  L"],

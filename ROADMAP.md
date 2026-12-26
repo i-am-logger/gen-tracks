@@ -4,8 +4,8 @@ This is the project backlog for the studio, library and player. Each checked ite
 
 ## 1 · Sort through a batch
 
-- [ ] Rate tracks from one to five stars, clear ratings and sort by rating.
-- [ ] Mark a winner, shortlist a take or archive a reject. Support multiple tracks, keyboard review and undo.
+- [x] Rate tracks from one to five stars, clear ratings and sort by rating.
+- [x] Mark a winner, shortlist a take or archive a reject. Support multiple tracks, keyboard review and undo.
 - [ ] Create a named collection from filters so new matches appear automatically.
 - [ ] Save a group as an album with credits and shared cover art.
 - [x] Reorder tracks by dragging in playlists.

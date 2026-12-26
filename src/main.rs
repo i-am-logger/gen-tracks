@@ -66,6 +66,12 @@ enum Command {
         genre: Option<String>,
         #[arg(long)]
         fields: Option<String>,
+        /// Give a track one to five stars. Zero clears the rating.
+        #[arg(long)]
+        rating: Option<u8>,
+        /// Mark a winner, shortlist, archive, or use "clear".
+        #[arg(long)]
+        review: Option<String>,
         /// Attach a local PNG, JPEG or WebP as the track's cover.
         #[arg(long)]
         artwork: Option<PathBuf>,
@@ -188,7 +194,7 @@ fn execute(action: Command) -> Result<Value> {
             let rows:Vec<_>=lib.tracks()?.into_iter().filter(|t|t.meta.trashed==trash)
                 .filter(|t|q.is_empty() || format!("{} {} {}",json!(t.meta),t.recipe.prompt,t.recipe.model).to_lowercase().contains(&q))
                 .map(|t|json!({"id":t.id,"title":t.meta.title,"artist":t.meta.artist,"genre":t.meta.genre,"duration":t.duration,
-                        "model":t.recipe.model,"favorite":t.meta.favorite,"path":t.path})).collect();
+                        "model":t.recipe.model,"favorite":t.meta.favorite,"rating":t.meta.rating,"review":t.meta.review,"path":t.path})).collect();
             json!(rows)
         }
         Command::Show { id } => json!(lib.track(id)?),
@@ -212,6 +218,8 @@ fn execute(action: Command) -> Result<Value> {
             title,
             genre,
             fields,
+            rating,
+            review,
             artwork,
         } => {
             let mut data: Value = serde_json::from_str(fields.as_deref().unwrap_or("{}"))?;
@@ -221,6 +229,16 @@ fn execute(action: Command) -> Result<Value> {
             }
             if let Some(genre) = genre {
                 data["genre"] = json!(genre);
+            }
+            if let Some(rating) = rating {
+                data["rating"] = json!(rating);
+            }
+            if let Some(decision) = review {
+                data["review"] = json!(if decision == "clear" {
+                    String::new()
+                } else {
+                    decision
+                });
             }
             if let Some(path) = artwork {
                 lib.track(id)?;

@@ -12,8 +12,8 @@ Rectangle {
         anchors.fill: parent
         anchors.leftMargin: nav.inset
         anchors.rightMargin: nav.inset
-        anchors.bottomMargin: 13
-        spacing: 3
+        anchors.bottomMargin: win.shortWindow ? 6 : 13
+        spacing: win.shortWindow ? 1 : 3
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: win.headerHeight
@@ -69,6 +69,10 @@ Rectangle {
             objectName: "navTracks"; Layout.fillWidth: true; text: qsTr("All tracks"); symbol: "library"
             current: win.page==="all"; badge: String(win.activeTracks.length)
             onClicked: win.go("all")
+        }
+        NavRow {
+            objectName: "navReview"; Layout.fillWidth: true; text: qsTr("Review"); symbol: "star"
+            current: win.page==="review"; onClicked: win.go("review")
         }
         NavRow {
             objectName: "navFavorites"; Layout.fillWidth: true; text: qsTr("Favorites"); symbol: "heart"

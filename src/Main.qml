@@ -28,7 +28,8 @@ ApplicationWindow {
     readonly property int headerHeight: ui.px(shortWindow?66:tallWindow?96:84)
     readonly property int gutter: ui.px(rail?20:wide?42:34)
     readonly property var tracks: backend.library.tracks || []
-    readonly property var activeTracks: tracks.filter(t=>!t.meta.trashed)
+    readonly property var availableTracks: tracks.filter(t=>!t.meta.trashed)
+    readonly property var activeTracks: availableTracks.filter(t=>t.meta.review!=="archive")
     readonly property var trackMap: {
         const map={}
         for(const t of tracks)map[t.id]=t
@@ -46,12 +47,12 @@ ApplicationWindow {
     readonly property var pending: jobs.filter(j=>j.state==="queued"||j.state==="running"||j.state==="canceling")
     readonly property var running: pending.find(j=>j.state!=="queued") || null
     readonly property bool paused: !!backend.queue.paused
-    readonly property bool isCollection: ["studio","all","favorites","history","trash","playlist"].includes(page)
+    readonly property bool isCollection: ["studio","all","favorites","history","trash","playlist","review"].includes(page)
     readonly property var selected: trackMap[selectedId] || player.current
     readonly property bool inspectorVisible: wide && showPanel && !!selected && page!=="trash"
     readonly property string heading: page==="playlist" ? (playlist ? playlist.name : qsTr("Playlist")) :
         ({"studio":qsTr("Studio"),"queue":qsTr("Queue"),"all":qsTr("All tracks"),"favorites":qsTr("Favorites"),
-          "history":qsTr("Recently played"),"trash":qsTr("Trash"),"prompts":qsTr("Saved prompts")})[page] || ""
+          "review":qsTr("Review"),"history":qsTr("Recently played"),"trash":qsTr("Trash"),"prompts":qsTr("Saved prompts")})[page] || ""
     property string page: "studio"
     property int playlistId: 0
     property int selectedId: 0
@@ -109,6 +110,18 @@ ApplicationWindow {
         if(!isCollection||page==="studio")go("all")
         search.forceActiveFocus()
         search.selectAll()
+    }
+    readonly property var reviewTarget: {
+        if(!isCollection || page==="trash")return null
+        if(collection.choosing)return collection.chosen.length?collection.chosen:null
+        if(!collection.rows.length)return null
+        const chosen = collection.ids.includes(selectedId) ? selectedId : collection.rows[0].id
+        return [chosen]
+    }
+    function mark(ids,fields) {
+        if(!ids || !ids.length)return
+        if(ids.length===1 && !collection.choosing)backend.request({op:"edit",id:ids[0],fields:fields})
+        else backend.request({op:"edit",ids:ids,fields:fields})
     }
     function favorite(track) {
         if(track)backend.request({op:"edit",id:track.id,fields:{favorite:!track.meta.favorite}})
@@ -169,7 +182,7 @@ ApplicationWindow {
                 rows.push({key:"remove",label:qsTr("Remove from playlist"),icon:"minus"})
                 rows.push({key:"up",label:qsTr("Move up"),icon:"arrow-up"},{key:"down",label:qsTr("Move down"),icon:"arrow-down"})
             }
-            rows.push({line:true},{key:"ref",label:qsTr("Use as reference"),icon:"audio-waveform"})
+            rows.push({line:true},{key:"review",label:qsTr("Rate & review"),icon:"star"},{key:"ref",label:qsTr("Use as reference"),icon:"audio-waveform"})
             if(t.recipe.prompt)rows.push({key:"reuse",label:qsTr("Reuse prompt"),icon:"rotate-ccw"})
             rows.push({key:"export",label:qsTr("Export"),icon:"download"},
                 {key:"file",label:qsTr("Show in folder"),icon:"folder-open"},
@@ -184,6 +197,7 @@ ApplicationWindow {
         case "playlist": addDialog.show(t); break
         case "remove": backend.request({op:"membership",list:playlistId,id:t.id,present:false});break
         case "up": case "down": collection.sortMode="position"; backend.request({op:"moveTrack",list:playlistId,id:t.id,up:k==="up"});break
+        case "review": reviewDialog.show([t.id]);break
         case "ref": referenceDialog.show(t);break
         case "reuse": reuse(t.recipe);break
         case "export": exportDialog.show(t);break
@@ -234,7 +248,7 @@ ApplicationWindow {
         function onLibraryChanged(){
             win.recentPlays={}
             player.refreshOrder()
-            if(player.idNow && !win.activeTracks.some(t=>t.id===player.idNow))player.stop()
+            if(player.idNow && !win.availableTracks.some(t=>t.id===player.idNow))player.stop()
         }
         function onEventReceived(e){
             switch(e.event){
@@ -280,6 +294,10 @@ ApplicationWindow {
                 if(e.fields.trashed!==undefined){
                     win.selectedId=0
                     win.notice(e.fields.trashed?qsTr("Moved to Trash"):qsTr("Track restored"),qsTr("Undo"),()=>backend.request({op:"undo"}))
+                }
+                if(e.fields.review!==undefined||e.fields.rating!==undefined) {
+                    const value=e.fields.review!==undefined?ui.decision(e.fields.review).label:e.fields.rating?qsTr("Rated %1 out of 5").arg(e.fields.rating):qsTr("Rating cleared")
+                    win.notice(value,qsTr("Undo"),()=>backend.request({op:"undo"}))
                 }
                 if(e.fields.title!==undefined){editor.close();win.notice(qsTr("Track details saved"))}
                 break
@@ -437,6 +455,7 @@ ApplicationWindow {
     Options{id:options}
     NameDialog{id:nameDialog}
     TrackEditor{id:editor}
+    ReviewDialog{id:reviewDialog}
     AddDialog{id:addDialog}
     ExportDialog{id:exportDialog}
     LyricsDialog{id:lyricsDialog}
@@ -495,6 +514,21 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+3";enabled:!win.modalOpen;onActivated:win.go("queue")}
     Shortcut {sequence:"Ctrl+4";enabled:!win.modalOpen;onActivated:win.go("favorites")}
     Shortcut {sequence:"Ctrl+5";enabled:!win.modalOpen;onActivated:win.go("prompts")}
+    Shortcut {sequence:"Ctrl+6";enabled:!win.modalOpen;onActivated:win.go("review")}
+    Shortcut {sequence:"R";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:reviewDialog.show(win.reviewTarget)}
+    Shortcut {sequence:"S";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:win.mark(win.reviewTarget,{review:"shortlist"})}
+    Shortcut {sequence:"W";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:win.mark(win.reviewTarget,{review:"winner"})}
+    Shortcut {sequence:"A";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:win.mark(win.reviewTarget,{review:"archive"})}
+    Shortcut {sequence:"U";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:win.mark(win.reviewTarget,{review:""})}
+    Instantiator {
+        model:6
+        delegate:Shortcut {
+            required property int index
+            sequence:String(index)
+            enabled:win.freeKeys&&!!win.reviewTarget
+            onActivated:win.mark(win.reviewTarget,{rating:index})
+        }
+    }
     Shortcut {sequence:"Ctrl+N";enabled:!win.modalOpen;onActivated:{win.go("studio");compose.focusPrompt()}}
     Shortcut {sequence:"Ctrl+Shift+N";enabled:!win.modalOpen;onActivated:nameDialog.playlist(null,null)}
     Shortcut {sequence:"Ctrl+Return";enabled:!win.modalOpen&&win.page==="studio";onActivated:compose.generate()}

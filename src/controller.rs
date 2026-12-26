@@ -551,7 +551,7 @@ pub fn export_playlist(lib: &Library, id: i64, path: &std::path::Path) -> Result
     writeln!(file, "#EXTM3U")?;
     for track in playlist.members {
         let t = lib.track(track)?;
-        if t.meta.trashed {
+        if t.meta.trashed || t.meta.review == "archive" {
             continue;
         }
         ensure!(
@@ -684,6 +684,16 @@ mod tests {
         send(json!({"op":"membership","list":list,"ids":[3,1],"present":false}));
         event(&rx, "library")?;
         assert_eq!(lib.playlists()?[0].members, vec![2]);
+        send(json!({"op":"edit","ids":[3,1],"fields":{"rating":5,"review":"shortlist"}}));
+        event(&rx, "batchEdited")?;
+        event(&rx, "library")?;
+        assert_eq!(lib.track(3)?.meta.review, "shortlist");
+        send(json!({"op":"undo"}));
+        event(&rx, "library")?;
+        assert_eq!(lib.track(1)?.meta.rating, 0);
+        send(json!({"op":"redo"}));
+        event(&rx, "library")?;
+        assert_eq!(lib.track(1)?.meta.rating, 5);
         send(json!({"op":"played","id":2}));
         send(json!({"op":"draft","value":{"count":7,"recipe":{"prompt":"piano"}}}));
         drop(desktop);

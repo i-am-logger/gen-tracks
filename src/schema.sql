@@ -9,6 +9,12 @@ CREATE TABLE IF NOT EXISTS tracks (
     added INTEGER NOT NULL, document TEXT NOT NULL CHECK(json_valid(document))
 );
 CREATE INDEX IF NOT EXISTS tracks_by_date ON tracks(added DESC);
+-- Separate review fields keep existing track documents readable by v0.1.
+CREATE TABLE IF NOT EXISTS reviews (
+    track INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE,
+    rating INTEGER NOT NULL DEFAULT 0 CHECK(rating BETWEEN 0 AND 5),
+    decision TEXT NOT NULL DEFAULT '' CHECK(decision IN ('', 'shortlist', 'winner', 'archive'))
+);
 CREATE TABLE IF NOT EXISTS playlists (
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE
 );

@@ -181,6 +181,18 @@ Item {
             spacing:1
             visible:!collection.choosing
             Btn {
+                objectName:lineItem.objectName+"Review"
+                visible:!lineItem.meta.trashed
+                readonly property var choice:ui.decision(lineItem.meta.review)
+                symbol:lineItem.meta.review?choice.icon:"star"
+                text:lineItem.meta.rating?String(lineItem.meta.rating):""
+                textSize:ui.px(12);pad:4;iconSize:ui.px(16)
+                solid:!!lineItem.meta.rating&&!lineItem.meta.review
+                ink:lineItem.meta.review?choice.color:lineItem.meta.rating||hovered?ui.orange:ui.faint
+                hint:qsTr("Rate & review")+"  ·  R"
+                onClicked:{win.selectedId=lineItem.track.id;reviewDialog.show([lineItem.track.id])}
+            }
+            Btn {
                 objectName:lineItem.objectName+"Heart"
                 visible:!lineItem.meta.trashed
                 symbol:"heart";solid:lineItem.meta.favorite

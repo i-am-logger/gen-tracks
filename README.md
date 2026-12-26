@@ -44,6 +44,12 @@ Press **Ctrl + 3** for progress, take numbers, seeds and error details. Move a w
 
 When you close the window during a render, **Finish and quit** lets the background process finish active work and any unpaused queue. Keep the computer signed in. Opening Gen Tracks again follows the current render. A killed render is marked interrupted on recovery and can be retried. Waiting jobs persist in SQLite.
 
+## Review takes
+
+Open **Review** with **Ctrl + 6**. Click the star next to any track or press **R** to rate it and choose a decision. The same controls work with a multi-selection. A rating and a review decision are independent. You can shortlist an unrated track. Use **Highest rated** in the sort menu to bring your best takes to the top.
+
+Archived tracks are hidden from the main library, normal playlists and their exports. Choose **Review → Archive** to play them, then press **U** to return one to the unreviewed list. Their files and playlist positions stay intact. Keyboard actions apply to the selected tracks or the current visible track. Without a selection they use the first visible track.
+
 ## Listen and organize
 
 ![Album grid with the track inspector, original prompt and playback controls](docs/library.png)
@@ -61,6 +67,9 @@ When you close the window during a render, **Finish and quit** lets the backgrou
 | Keys | Action |
 |---|---|
 | Ctrl + 1 / 2 / 3 / 4 / 5 | Studio, all tracks, queue, favorites, saved prompts |
+| Ctrl + 6 / R | Review collection / Rate current track or selection |
+| 1–5 / 0 | Give stars / Clear rating |
+| S / W / A / U | Shortlist, mark winner, archive or return to unreviewed |
 | Ctrl + N / Ctrl + Enter | Focus prompt / Generate |
 | Ctrl + R / M / D / L | Reference, model settings, track details, vocals and lyrics |
 | Ctrl + K or Ctrl + F | Search |

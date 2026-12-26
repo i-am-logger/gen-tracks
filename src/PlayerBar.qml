@@ -15,7 +15,7 @@ Rectangle {
     property real unmuted: 0.72
     property bool failed: false
     readonly property var sound: loader.item
-    readonly property var current: win.activeTracks.find(t=>t.id===idNow) || (win.isCollection && win.page!=="trash" && collection.rows.length ? collection.rows[0] : win.activeTracks[0]) || null
+    readonly property var current: win.availableTracks.find(t=>t.id===idNow) || (win.isCollection && win.page!=="trash" && collection.rows.length ? collection.rows[0] : win.activeTracks[0]) || null
     readonly property bool playing: !!sound && sound.playing
     readonly property real position: sound && current && sound.trackId===current.id ? sound.position : 0
     readonly property real fraction: current && current.duration>0 ? position/current.duration : 0
@@ -73,7 +73,7 @@ Rectangle {
         if(!sourcePlaylist)return
         const p=win.playlists.find(pl=>pl.id===sourcePlaylist)
         if(!p){sourcePlaylist=0;return}
-        const available=p.members.filter(id=>win.trackMap[id] && !win.trackMap[id].meta.trashed)
+        const available=p.members.filter(id=>win.trackMap[id] && !win.trackMap[id].meta.trashed && win.trackMap[id].meta.review!=="archive")
         originalOrder=available
         if(shuffle){
             const before=new Set(order)
@@ -117,7 +117,7 @@ Rectangle {
     function jump(delta) { if(current)seekTrack(current,(position+delta)/current.duration) }
     function skip(delta,ended) {
         if(!current)return
-        const live=new Set(win.activeTracks.map(t=>t.id))
+        const live=new Set(win.availableTracks.map(t=>t.id))
         let pool=order.filter(i=>live.has(i))
         if(!pool.length || !pool.includes(current.id)){
             if(win.isCollection && collection.rows.some(t=>t.id===current.id))pool=collection.rows.map(t=>t.id)

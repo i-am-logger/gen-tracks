@@ -681,6 +681,45 @@ private slots:
         QVERIFY(click("editorAccept"));
         QCOMPARE(last("edit").value("fields").toMap().value("artwork").toString(), key);
     }
+    void rateAndReviewTakes() {
+        QVERIFY(click("titleInput"));
+        type("saw5");
+        QVERIFY(last("edit").isEmpty());
+        QTest::keyClick(window,Qt::Key_Escape);
+        control(Qt::Key_6);
+        page("review");
+        QVERIFY(click("track0Review"));
+        QTRY_VERIFY(popup("reviewDialog"));
+        QVERIFY(click("reviewStar4"));
+        QVERIFY(click("markshortlist"));
+        capture("review");
+        QVERIFY(click("reviewDialogAccept"));
+        QTRY_VERIFY(!modal());
+        const auto fields=last("edit").value("fields").toMap();
+        QCOMPARE(fields.value("rating").toInt(),4);
+        QCOMPARE(fields.value("review").toString(),"shortlist");
+        auto songs=tracks.value("tracks").toList();
+        auto track=songs.front().toMap();
+        auto meta=track["meta"].toMap();
+        meta["rating"]=4;
+        meta["review"]="shortlist";
+        track["meta"]=meta;
+        songs[0]=track;
+        tracks["tracks"]=songs;
+        receive("library",tracks);
+        QTRY_COMPARE(item("trackList")->property("count").toInt(),5);
+        QVERIFY(click("reviewTabshortlist"));
+        QTRY_COMPARE(item("trackList")->property("count").toInt(),1);
+        QTest::keyClick(window,Qt::Key_5);
+        QTRY_COMPARE(last("edit").value("fields").toMap().value("rating").toInt(),5);
+        QTest::keyClick(window,Qt::Key_W);
+        QTRY_COMPARE(last("edit").value("fields").toMap().value("review").toString(),"winner");
+        control(Qt::Key_2);
+        control(Qt::Key_A);
+        QTest::keyClick(window,Qt::Key_A);
+        QTRY_COMPARE(last("edit").value("ids").toList().size(),6);
+        QCOMPARE(last("edit").value("fields").toMap().value("review").toString(),"archive");
+    }
 };
 QTEST_MAIN(StudioTests)
 #include "studio_tests.moc"

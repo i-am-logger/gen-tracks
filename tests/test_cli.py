@@ -89,6 +89,22 @@ class DesktopCommands(unittest.TestCase):
         self.assertEqual(self.command("list", "--trash")[0]["id"], a)
         self.assertEqual(first.read_bytes(), original)
 
+    def test_review_survives_metadata_edits_and_restoring(self):
+        path = self.recording()
+        before = path.read_bytes()
+        row = self.command("import", path)["ids"][0]
+        self.command("edit", row, "--rating", 4, "--review", "winner")
+        self.command("edit", row, "--rating", 6, fails=True)
+        self.command("edit", row, "--review", "unknown", fails=True)
+        self.command("edit", row, "--genre", "Pop")
+        self.assertEqual(self.command("show", row)["meta"]["review"], "winner")
+        self.command("edit", row, "--review", "archive")
+        self.assertEqual(self.command("list")[0]["rating"], 4)
+        self.command("edit", row, "--review", "clear", "--rating", 0)
+        meta = self.command("show", row)["meta"]
+        self.assertEqual((meta["review"], meta["rating"]), ("", 0))
+        self.assertEqual(path.read_bytes(), before)
+
     def test_custom_cover_follows_export_and_reimport(self):
         audio = self.recording()
         track = self.command("import", audio)["ids"][0]

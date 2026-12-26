@@ -226,6 +226,8 @@ pub struct Metadata {
     pub cover: u8,
     pub artwork: String,
     pub favorite: bool,
+    pub rating: u8,
+    pub review: String,
     pub trashed: bool,
 }
 
@@ -244,6 +246,14 @@ impl Metadata {
             "Shorten the title or genre."
         );
         ensure!(next.cover < 16, "Invalid cover selection.");
+        ensure!(next.rating <= 5, "Rate tracks from zero to five stars.");
+        ensure!(
+            matches!(
+                next.review.as_str(),
+                "" | "shortlist" | "winner" | "archive"
+            ),
+            "Choose shortlist, winner, archive, or an empty review."
+        );
         ensure!(next.bpm <= 999, "Invalid BPM.");
         for text in [
             &next.title,

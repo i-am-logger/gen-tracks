@@ -96,6 +96,24 @@ Rectangle {
                     Btn {Layout.fillWidth:true;kind:"outline";symbol:"download";text:qsTr("Export");onClicked:panel.act("export")}
                     Btn {kind:"outline";symbol:"list-plus";hint:qsTr("Add to playlist");onClicked:panel.act("playlist")}
                 }
+                RowLayout {
+                    visible:panel.playable
+                    Layout.fillWidth:true;spacing:4
+                    Stars {
+                        objectName:"infoStars"
+                        edge:ui.px(26);value:panel.meta?panel.meta.rating||0:0
+                        onRated:n=>win.mark([panel.track.id],{rating:n})
+                    }
+                    Item {Layout.fillWidth:true}
+                    Btn {
+                        readonly property var choice:ui.decision(panel.meta?panel.meta.review:"")
+                        Layout.maximumWidth:panel.width*0.48
+                        text:panel.meta && panel.meta.review?choice.label:qsTr("Review")
+                        ink:choice.color;symbol:choice.icon;pad:6;textSize:ui.px(13);arrow:true
+                        hint:qsTr("Rate & review")
+                        onClicked:reviewDialog.show([panel.track.id])
+                    }
+                }
                 Divider {Layout.fillWidth:true}
                 GridLayout {
                     columns:2
