@@ -50,6 +50,12 @@ Open **Review** with **Ctrl + 6**. Click the star next to any track or press **R
 
 Archived tracks are hidden from the main library, normal playlists and their exports. Choose **Review → Archive** to play them, then press **U** to return one to the unreviewed list. Their files and playlist positions stay intact. Keyboard actions apply to the selected tracks or the current visible track. Without a selection they use the first visible track.
 
+### Compare takes
+
+Select two tracks and press **Ctrl + B**, or choose **Compare** from the review page. The two menus let you change takes without leaving the comparison. Press **A** or **B** to hear the same point in either take, **Space** to pause and the arrow keys to move five seconds. Click a waveform to jump directly to that take. The stars and trophy save ratings and winners to your library.
+
+Choose **Compare with reference** from a generated track’s menu to audition its source. A selected 30-second excerpt starts at the offset saved with the prompt. Playback and loudness measurements cover the common length of the two recordings. **Match loudness** uses FFmpeg’s integrated EBU R128 levels and attenuates the louder side during the audition. Neither the files nor play counts change.
+
 ## Listen and organize
 
 ![Album grid with the track inspector, original prompt and playback controls](docs/library.png)

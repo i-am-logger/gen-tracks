@@ -40,6 +40,11 @@ Rectangle {
             if(action==="shuffle"){playerBar.shuffle=value;return}
             if(action==="repeat"){playerBar.repeatMode=value;return}
             if(action==="volume"){playerBar.volume=value;return}
+            if(compareDialog.visible) {
+                if(action==="toggle" || (action==="play"&&!compareDialog.playing))compareDialog.toggle()
+                else if(action==="pause"||action==="stop")compareDialog.stopBoth()
+                return
+            }
             if(["pause","stop","toggle"].includes(action)){
                 if(win.monitoring){win.stopMonitor();return}
                 if(referenceDialog.sound && referenceDialog.sound.playing){referenceDialog.sound.pause();return}

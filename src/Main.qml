@@ -198,6 +198,8 @@ ApplicationWindow {
                 rows.push({key:"up",label:qsTr("Move up"),icon:"arrow-up"},{key:"down",label:qsTr("Move down"),icon:"arrow-down"})
             }
             rows.push({line:true},{key:"review",label:qsTr("Rate & review"),icon:"star"},{key:"ref",label:qsTr("Use as reference"),icon:"audio-waveform"})
+            if(win.availableTracks.length>1)rows.push({key:"compare",label:qsTr("Compare takes"),icon:"columns-2"})
+            if(t.recipe.reference)rows.push({key:"original",label:qsTr("Compare with reference"),icon:"arrow-left-right"})
             if(t.recipe.prompt)rows.push({key:"reuse",label:qsTr("Reuse prompt"),icon:"rotate-ccw"})
             rows.push({key:"export",label:qsTr("Export"),icon:"download"},
                 {key:"file",label:qsTr("Show in folder"),icon:"folder-open"},
@@ -214,6 +216,8 @@ ApplicationWindow {
         case "up": case "down": collection.sortMode="position"; backend.request({op:"moveTrack",list:playlistId,id:t.id,up:k==="up"});break
         case "review": reviewDialog.show([t.id]);break
         case "ref": referenceDialog.show(t);break
+        case "compare": compareDialog.show([t.id]);break
+        case "original": compareDialog.show([t.id],true);break
         case "reuse": reuse(t.recipe);break
         case "export": exportDialog.show(t);break
         case "file": backend.showFile(t.path);break
@@ -473,6 +477,7 @@ ApplicationWindow {
     NameDialog{id:nameDialog}
     TrackEditor{id:editor}
     ReviewDialog{id:reviewDialog}
+    CompareDialog{id:compareDialog}
     AlbumDialog{id:albumDialog}
     SmartDialog{id:smartDialog}
     AddDialog{id:addDialog}
@@ -536,6 +541,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+7";enabled:!win.modalOpen;onActivated:win.go("albums")}
     Shortcut {sequence:"Ctrl+Shift+M";enabled:!win.modalOpen;onActivated:smartDialog.show()}
     Shortcut {sequence:"Ctrl+Shift+A";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:albumDialog.show(win.reviewTarget)}
+    Shortcut {sequence:"Ctrl+B";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:compareDialog.show(win.reviewTarget)}
     Shortcut {sequence:"Ctrl+6";enabled:!win.modalOpen;onActivated:win.go("review")}
     Shortcut {sequence:"R";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:reviewDialog.show(win.reviewTarget)}
     Shortcut {sequence:"S";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:win.mark(win.reviewTarget,{review:"shortlist"})}

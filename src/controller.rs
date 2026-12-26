@@ -102,6 +102,11 @@ pub enum Action {
     Import {
         paths: Vec<PathBuf>,
     },
+    Compare {
+        first: i64,
+        second: Option<i64>,
+        token: u64,
+    },
     Analyze {
         path: PathBuf,
     },
@@ -372,6 +377,7 @@ impl Desk<'_> {
                 return self.queue();
             }
             Import { .. }
+            | Compare { .. }
             | Analyze { .. }
             | Artwork { .. }
             | Discover
@@ -518,6 +524,15 @@ fn do_media(lib: &Library, a: Action, emit: &dyn Fn(Value)) -> Result<Value> {
             let id = crate::artwork::cache(&lib.dir, &path, None)?;
             Ok(json!({"event":"artwork","id":id,"path":path}))
         }
+        Action::Compare {
+            first,
+            second,
+            token,
+        } => Ok(
+            crate::listen::compare(lib, first, second, token).unwrap_or_else(
+                |e| json!({"event":"audition","token":token,"error":format!("{e:#}")}),
+            ),
+        ),
         Action::Analyze { path } => {
             ensure!(audio::audio_file(&path), "Choose an audio file.");
             let mut t = audio::inspect(&path)?;

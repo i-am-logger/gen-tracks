@@ -153,6 +153,12 @@ ColumnLayout {
             onClicked:if(shelf.chosen.length===shelf.rows.length)shelf.marked=[];else shelf.selectAll()
         }
         Btn {
+            visible:!shelf.bin&&shelf.chosen.length>=2
+            objectName:"selectionCompare";symbol:"columns-2";hint:qsTr("Compare takes")
+            text:shelf.compact?"":qsTr("Compare")
+            onClicked:compareDialog.show(shelf.chosen)
+        }
+        Btn {
             objectName:"selectionPlaylist"
             visible:!shelf.bin
             enabled:shelf.chosen.length>0
@@ -195,6 +201,14 @@ ColumnLayout {
             visible:!shelf.studio
             text:qsTr("%Ln tracks","",shelf.rows.length)
             color:ui.muted;font.pixelSize:ui.px(13)
+        }
+        Btn {
+            visible:win.page==="review"&&shelf.rows.length>0
+            objectName:"reviewCompare"
+            symbol:"columns-2";hint:qsTr("Compare takes")
+            text:shelf.compact?"":qsTr("Compare")
+            enabled:shelf.rows.length>1||win.activeTracks.length>1||!!shelf.rows[0]?.recipe.reference
+            onClicked:compareDialog.show(win.reviewTarget)
         }
         Btn {
             visible:win.page==="album"

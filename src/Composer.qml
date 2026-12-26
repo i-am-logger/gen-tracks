@@ -60,7 +60,7 @@ Rectangle {
         if (data && data.recipe) {
             restore(data.recipe)
             count=data.count || 1
-            destination=win.playlists.some(p=>p.id===data.destination) ? data.destination : 0
+            destination=win.manualPlaylists.some(p=>p.id===data.destination) ? data.destination : 0
             if(!data.overridden) overrideOptions=null
         } else if (!modelInfo || !modelInfo.ready) {
             let first=win.models.find(m=>m.ready)

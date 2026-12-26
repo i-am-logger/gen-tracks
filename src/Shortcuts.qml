@@ -11,6 +11,7 @@ Modal {
     Repeater {
         model:[
             [qsTr("Studio, tracks, queue, favorites, prompts"),"Ctrl  1–5"],
+            [qsTr("Compare takes"),"Ctrl  B"],
             [qsTr("Albums"),"Ctrl  7"],[qsTr("Create album"),"Ctrl  Shift  A"],
             [qsTr("New smart playlist"),"Ctrl  Shift  M"],
             [qsTr("Review"),"Ctrl  6"],[qsTr("Rate & review"),"R"],

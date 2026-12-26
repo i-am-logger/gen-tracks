@@ -792,6 +792,65 @@ private slots:
         page("playlist");
         QVERIFY(!item("track0"));
     }
+    void compareAudioAndReference() {
+        auto songs=tracks.value("tracks").toList();
+        auto song=songs.first().toMap();
+        auto r=recipe;
+        r["reference"]=QVariantMap{{"path",sample},{"offset",20},{"title","Quiet source"}};
+        song["recipe"]=r;
+        songs[0]=song;
+        tracks["tracks"]=songs;
+        receive("library",tracks);
+        control(Qt::Key_6);
+        page("review");
+        control(Qt::Key_B);
+        QTRY_VERIFY(popup("compareDialog"));
+        auto *compare=window->findChild<QObject *>("compareDialog");
+        auto request=last("compare");
+        QCOMPARE(request.value("first").toInt(),1);
+        QCOMPARE(request.value("second").toInt(),2);
+        backend->receive({{"event","audition"},{"duration",62},{"offset",0},{"token",request["token"]},{"levels",QVariantList{-18.,-12.}}});
+        QTRY_VERIFY(item("matchVolume")->isEnabled());
+        QVERIFY(click("compareWaveA",0.25));
+        QTRY_VERIFY(compare->property("playing").toBool());
+        QTRY_VERIFY(compare->property("cursor").toDouble()>15.);
+        QTest::keyClick(window,Qt::Key_B);
+        QTRY_COMPARE(compare->property("side").toInt(),1);
+        QTRY_VERIFY(compare->property("playing").toBool());
+        QTest::qWait(140);
+        QVERIFY(compare->property("cursor").toDouble()>15.);
+        QVERIFY(compare->property("cursor").toDouble()<19.);
+        capture("audition");
+        QTest::keyClick(window,Qt::Key_Space);
+        QTRY_VERIFY(!compare->property("playing").toBool());
+        QVERIFY(click("winnerB"));
+        QCOMPARE(last("edit").value("id").toInt(),2);
+        QCOMPARE(last("edit").value("fields").toMap().value("review").toString(),"winner");
+        QVERIFY(click("compareTrackB"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice0"));
+        QTRY_VERIFY(last("compare").value("second").isNull());
+        QTRY_VERIFY(!window->findChild<QObject *>("options")->property("visible").toBool());
+        backend->receive({{"event","audition"},{"duration",62},{"token",request["token"]},{"levels",QVariantList{-1.,-2.}}});
+        QVERIFY(compare->property("busy").toBool());
+        backend->receive({{"event","audition"},{"duration",30},{"offset",20},{"reference",songs[1]},
+                          {"token",last("compare")["token"]},{"levels",QVariantList{-8.,-9.}}});
+        QTRY_VERIFY(compare->property("ready").toBool());
+        QTest::qWait(45);
+        QVERIFY(click("compareWaveB",0.40));
+        QTRY_COMPARE(compare->property("side").toInt(),1);
+        QTRY_VERIFY(compare->property("playing").toBool());
+        auto *soundB=compare->property("now").value<QObject *>();
+        QTRY_VERIFY(soundB->property("position").toDouble()>=31.8);
+        QTRY_VERIFY(compare->property("cursor").toDouble()>11.8);
+        QVERIFY(compare->property("cursor").toDouble()<15.);
+        QVERIFY(!item("winnerB"));
+        capture("auditionRef");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(!playing());
+        QVERIFY(last("played").isEmpty());
+    }
 };
 QTEST_MAIN(StudioTests)
 #include "studio_tests.moc"

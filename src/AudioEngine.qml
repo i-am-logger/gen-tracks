@@ -6,6 +6,7 @@ Item {
     property real level: 0.72
     property int trackId: 0
     property int pendingStart: 0
+    property real fallbackDuration: 0
     property bool newTrack: false
     property bool playing: media.playing
     property real position: media.position / 1000
@@ -13,19 +14,23 @@ Item {
     signal finished()
     signal errorMessage(string message)
 
-    function begin(track, at) {
+    function cue(track, at) {
         const src=backend.localUrl(track.path)
         media.stop()
         trackId=track.id
+        fallbackDuration=track.duration*1000
         pendingStart=Math.max(0,Math.round(at*track.duration*1000))
         newTrack=true
         if (media.source.toString()!==src.toString()) media.source=src
         else if(media.seekable){media.position=pendingStart;pendingStart=0}
+    }
+    function begin(track, at) {
+        cue(track,at)
         media.play()
     }
     function seek(at) {
-        let position=Math.floor(Math.min(0.9999,Math.max(0,at))*media.duration)
-        if(media.seekable)media.position=position
+        let position=Math.floor(Math.min(0.9999,Math.max(0,at))*(media.duration || fallbackDuration))
+        if(media.seekable){pendingStart=0;media.position=position}
         else pendingStart=position
     }
     function resume() {media.play()}
