@@ -284,7 +284,7 @@ cargo clippy --locked --all-targets -- -D warnings
 /usr/lib/qt6/bin/qmllint --unqualified disable src/*.qml
 ```
 
-The normal tests use temporary libraries, an offscreen window and real local audio decoders. The optional render checks run the actual local GPU models. The desktop check needs a recording at least 31 seconds long and exercises a two-take XL SFT reference batch through the desktop window.
+The normal tests use temporary libraries, an offscreen window and real local audio decoders. To verify migration and recovery with a v0.1 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.1 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The desktop check needs a recording at least 31 seconds long and exercises a two-take XL SFT reference batch through the desktop window.
 
 ```sh
 cargo test --locked engine::tests::local_render -- --ignored --nocapture

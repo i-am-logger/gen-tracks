@@ -480,7 +480,7 @@ fn execute(action: Command) -> Result<Value> {
                 prompt,
                 change: extend
                     .map(|seconds| rework::Change::Extend { seconds })
-                    .or_else(|| match replace.as_slice() {
+                    .or(match replace.as_slice() {
                         [start, end] => Some(rework::Change::Replace {
                             start: *start,
                             end: *end,

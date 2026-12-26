@@ -1,6 +1,6 @@
 # Gen Tracks roadmap
 
-This is the project backlog for the studio, library and player. Each checked item is available in the app. Open items are ordered by what they depend on. A new feature counts as complete when the workflow works with local files and has passed its tests.
+**Version 0.2.0 · 35 of 35 workflows available.** This list tracks the original studio, library and player suggestions, starting with quick wins. Keep new suggestions in the relevant section as unchecked items until they work with local files and have passed their tests. The [guide](README.md) covers shortcuts, model requirements and recovery.
 
 ## 1 · Sort through a batch
 
