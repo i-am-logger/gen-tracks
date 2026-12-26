@@ -117,6 +117,7 @@ The separator uses the Python environment in ACE-Step and the [TorchAudio Hybrid
 - To create an album, select tracks and press **Ctrl + Shift + A**. Enter a name and optionally apply an artist or cover. Leave those blank to preserve individual credits and artwork. The **Albums** view (**Ctrl + 7**) groups tracks by the exact album name. Changes affect library metadata and future exports.
 - Create playlists with **Ctrl + Shift + N**. Use **Ctrl + P** on a selection to add tracks. Drag the handle in an unfiltered playlist in **Playlist order**, or use **Move up** and **Move down**. The playlist menu can rename, export or delete it. Deleting a playlist keeps the tracks.
 - Click the heart to save favorites. Shuffle, repeat, skip and seek in the bottom player while browsing or generating. Desktop media keys work through [MPRIS](https://specifications.freedesktop.org/mpris/latest/Player_Interface.html) after library playback starts. Temporary previews stay out of play history.
+- **Ctrl + Shift + Space** opens a compact player. Drag the window by its background. It shares playback, favorites, volume, repeat, shuffle and the queue with the main window. **Escape** hides it and keeps the track playing. The player requests always-on-top placement. The compositor decides how to honor that request.
 - Metadata changes and Trash are library operations. Renaming a track leaves the source filename and its embedded tags intact. Restore a track from Trash or remove its entry permanently while keeping its audio on disk.
 - Press **Ctrl + Shift + E** to export selected tracks, or all visible tracks when nothing is selected. Choose a new folder name and use fields such as `{number} - {artist} - {title}` for filenames. The playlist menu also exports copies in playlist order. Duplicate names get a number. A folder appears only after all tracks export successfully.
 - **Ctrl + E** writes a new FLAC, 320 kbps MP3, 24-bit WAV or JSON recipe. MP3 and FLAC include cover art. WAV supports fewer tags. Files are published atomically to a fresh name. M3U8 playlists refer to local audio paths. JSON recipes may contain your lyrics, prompt, settings and reference path.
@@ -147,6 +148,7 @@ The separator uses the Python environment in ACE-Step and the [TorchAudio Hybrid
 | Ctrl + A / Esc | Select all visible tracks / Exit selection |
 | Ctrl + Shift + N / Ctrl + P | New playlist / Playlist membership |
 | Ctrl + I / F2 / Ctrl + E | Track info / Edit metadata / Export |
+| Ctrl + Shift + Space | Toggle mini player |
 | Space / ← / → | Play or pause / Seek back or forward 10 seconds |
 | Ctrl + ← / Ctrl + → | Previous / Next |
 | Ctrl + Z / Ctrl + Shift + Z | Undo / Redo library metadata edits |

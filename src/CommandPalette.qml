@@ -28,6 +28,7 @@ Modal {
         add("disc-album",qsTr("Albums"),"Ctrl 7",()=>win.go("albums"))
         add("bookmark",qsTr("Saved prompts"),"Ctrl 5",()=>win.go("prompts"))
         add("database-backup",qsTr("Back up now"),"",()=>backend.request({op:"backup"}))
+        if(player.current)add("picture-in-picture-2",qsTr("Mini player"),"Ctrl Shift Space",()=>miniPlayer.toggle())
         add("settings",qsTr("Settings"),"Ctrl ,",()=>settingsDialog.show())
         add("audio-waveform",qsTr("Reference audio"),"Ctrl R",()=>referenceDialog.show(null))
         add("sliders-horizontal",qsTr("Model settings"),"Ctrl M",()=>tuningDialog.show())

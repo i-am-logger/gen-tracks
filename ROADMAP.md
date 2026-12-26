@@ -47,7 +47,7 @@ This is the project backlog for the studio, library and player. Each checked ite
 - [x] Enhance a prompt with a local language model.
 - [x] Draft and organize lyrics by section.
 - [x] Suggest genre and mood tags with a local model.
-- [ ] Provide a compact floating player.
+- [x] Provide a compact floating player.
 - [ ] Show full-screen artwork, an audio visualizer and timed lyrics.
 - [ ] Offer color and density choices with smooth transitions.
 - [x] Follow the Omarchy theme, text size and language. Allow rounded controls independently.

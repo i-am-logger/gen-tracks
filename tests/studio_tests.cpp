@@ -1203,6 +1203,44 @@ private slots:
         QVERIFY(click("editorAccept"));
         QTRY_COMPARE(last("edit").value("fields").toMap().value("tags").toString(),"warm, slow, gentle, piano");
     }
+    void compactPlayerSharesPlayback() {
+        auto *mini=window->findChild<QQuickWindow *>("miniPlayer");
+        QVERIFY(mini&&!mini->isVisible());
+        QVERIFY(click("play"));
+        QTRY_VERIFY(playing());
+        QVERIFY(click("timeline",0.5));
+        QTRY_VERIFY(item("player")->property("position").toDouble()>26);
+        QVERIFY(click("popPlayer"));
+        QVERIFY(QTest::qWaitForWindowExposed(mini));
+        QVERIFY(QTest::qWaitForWindowActive(mini));
+        QTRY_COMPARE(QGuiApplication::focusWindow(),mini);
+        QTRY_VERIFY(findItem(mini->contentItem(),"miniPlay"));
+        auto tap=[&](QString key){
+            auto *target=findItem(mini->contentItem(),key);
+            QVERIFY(target);
+            const QPoint pos=target->mapToScene(target->boundingRect().center()).toPoint();
+            QTest::mouseClick(mini,Qt::LeftButton,Qt::NoModifier,pos);
+        };
+        tap("miniPlay");
+        QTRY_VERIFY(!playing());
+        QVERIFY(item("player")->property("position").toDouble()>26);
+        auto first=item("player")->property("idNow");
+        const auto dir=qEnvironmentVariable("GEN_TRACKS_TEST_SHOTS");
+        if(!dir.isEmpty()){
+            QTest::qWait(110);
+            QVERIFY(mini->grabWindow().save(dir+"/mini.png"));
+        }
+        tap("miniNext");
+        QTRY_VERIFY(playing());
+        QVERIFY(first!=item("player")->property("idNow"));
+        QTest::keyClick(mini,Qt::Key_Space);
+        QTRY_VERIFY_WITH_TIMEOUT(!playing(),900);
+        QTest::keyClick(mini,Qt::Key_Space);
+        QTRY_VERIFY_WITH_TIMEOUT(playing(),900);
+        QTest::keyClick(mini,Qt::Key_Escape);
+        QTRY_VERIFY_WITH_TIMEOUT(!mini->isVisible(),900);
+        QVERIFY(playing());
+    }
 };
 QTEST_MAIN(StudioTests)
 #include "studio_tests.moc"

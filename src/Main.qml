@@ -284,13 +284,13 @@ ApplicationWindow {
     }
     onClosing: event=>{
         saveDraft()
-        if(allowExit)return
+        if(allowExit){miniPlayer.hide();return}
         if(dialogDepth>0){event.accepted=false;return}
         if(backend.mediaJobs || running || (pending.length && !paused)){
             event.accepted=false
             ask(qsTr("Finish work in the background?"),qsTr("The window will close. Gen Tracks will finish active work and any unpaused queue before quitting."),
                 qsTr("Finish and quit"),()=>{allowExit=true;win.close()},false)
-        }
+        }else miniPlayer.hide()
     }
     Timer { id:draftTimer; interval:400; onTriggered:win.saveDraft() }
     onRoundedChanged: if(ready)draftTimer.restart()
@@ -532,6 +532,7 @@ ApplicationWindow {
     AudioEditDialog{id:audioEditor}
     ChangeDialog{id:changeDialog}
     StemsDialog{id:stemsDialog}
+    MiniPlayer{id:miniPlayer}
     AssistDialog{id:assistDialog}
     AnalysisDialog{id:analysisDialog}
     CommandPalette{id:quickPalette}
@@ -605,6 +606,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+Shift+A";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:albumDialog.show(win.reviewTarget)}
     Shortcut {sequence:"Ctrl+Shift+G";enabled:!win.modalOpen&&win.page==="studio";onActivated:compose.generate(true)}
     Shortcut {sequence:"V";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:win.variation(win.findTrack(win.reviewTarget[0]))}
+    Shortcut {sequence:"Ctrl+Shift+Space";enabled:!win.modalOpen&&player.hasSong;onActivated:miniPlayer.toggle()}
     Shortcut {sequence:"Ctrl+J";enabled:!win.modalOpen;onActivated:{win.go("studio");assistDialog.show("prompt")}}
     Shortcut {sequence:"Ctrl+Shift+J";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:win.suggest(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+Shift+S";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:stemsDialog.show(win.findTrack(win.reviewTarget[0]))}

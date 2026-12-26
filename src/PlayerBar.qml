@@ -40,8 +40,9 @@ Rectangle {
             if(action==="shuffle"){playerBar.shuffle=value;return}
             if(action==="repeat"){playerBar.repeatMode=value;return}
             if(action==="volume"){playerBar.volume=value;return}
-            if(audioEditor.visible) {
-                if(audioEditor.sound&&["toggle","pause","stop"].includes(action))audioEditor.sound.pause()
+            for(const preview of [audioEditor,changeDialog,stemsDialog]) {
+                if(!preview.visible)continue
+                if(preview.sound&&["toggle","pause","stop"].includes(action))preview.sound.pause()
                 return
             }
             if(compareDialog.visible) {
@@ -122,6 +123,10 @@ Rectangle {
             sound.seek(at)
             backend.media.clock(Math.min(1,Math.max(0,at))*track.duration,true)
         }
+    }
+    function mute(){
+        if(volume===0)volume=unmuted
+        else {unmuted=volume;volume=0}
     }
     function jump(delta) { if(current)seekTrack(current,(position+delta)/current.duration) }
     function skip(delta,ended) {
@@ -271,10 +276,7 @@ Rectangle {
             Btn {
                 symbol:playerBar.volume===0?"volume-x":playerBar.volume<0.5?"volume-1":"volume-2"
                 hint:playerBar.volume===0?qsTr("Unmute"):qsTr("Mute")
-                onClicked:{
-                    if(playerBar.volume===0)playerBar.volume=playerBar.unmuted
-                    else{playerBar.unmuted=playerBar.volume;playerBar.volume=0}
-                }
+                onClicked:playerBar.mute()
             }
             VolumeControl {
                 objectName:"volume"
@@ -283,6 +285,12 @@ Rectangle {
                 value:playerBar.volume
                 onMoved:playerBar.volume=value
             }
+        }
+        Btn {
+            objectName:"popPlayer";symbol:"picture-in-picture-2"
+            active:miniPlayer.visible;hint:qsTr("Mini player")
+            enabled:playerBar.hasSong
+            onClicked:miniPlayer.toggle()
         }
         Btn {
             visible:!playerBar.narrow

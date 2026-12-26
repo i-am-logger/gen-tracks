@@ -20,6 +20,7 @@ Modal {
             [qsTr("Focus music prompt"),"Ctrl  N"],[qsTr("Generate"),"Ctrl  Enter"],
             [qsTr("Reference audio"),"Ctrl  R"],[qsTr("Model settings"),"Ctrl  M"],
             [qsTr("Track details"),"Ctrl  D"],[qsTr("Vocals & lyrics"),"Ctrl  L"],
+            [qsTr("Mini player"),"Ctrl  Shift  Space"],
             [qsTr("Enhance prompt"),"Ctrl  J"],[qsTr("Suggest tags"),"Ctrl  Shift  J"],
             [qsTr("Separate stems"),"Ctrl  Shift  S"],
             [qsTr("Extend or replace"),"Ctrl  Shift  T"],
