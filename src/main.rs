@@ -1,0 +1,427 @@
+mod artwork;
+mod audio;
+mod config;
+mod controller;
+mod domain;
+mod engine;
+mod flash;
+mod gui;
+mod import;
+mod jobs;
+mod library;
+mod process;
+mod step;
+mod tuning;
+
+use anyhow::{Context, Result, ensure};
+use clap::{Parser, Subcommand};
+use config::data_dir;
+use domain::Recipe;
+use library::Library;
+use serde_json::{Value, json};
+use std::{fs, path::PathBuf, time::Duration};
+
+#[derive(Parser)]
+#[command(
+    name = "gen-tracks",
+    version,
+    about = "Local music studio and ACE track library",
+    disable_help_subcommand = true
+)]
+struct Cli {
+    /// Write a JSON reply, including machine-readable errors on stderr.
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    action: Option<Command>,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Open the desktop studio and optionally import local audio.
+    Open { files: Vec<PathBuf> },
+    /// Check all local models and FFmpeg without loading the GPU.
+    Check,
+    /// Browse library metadata or filter by a search term.
+    List {
+        query: Option<String>,
+        #[arg(long)]
+        trash: bool,
+    },
+    /// Inspect a track, its recipe and its file.
+    Show { id: i64 },
+    /// Add files or directories by reference.
+    Import {
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
+    },
+    /// Index the local ACE test_outputs directory.
+    Scan,
+    /// Update metadata. Pass additional fields as a JSON object with --fields.
+    Edit {
+        id: i64,
+        #[arg(long)]
+        title: Option<String>,
+        #[arg(long)]
+        genre: Option<String>,
+        #[arg(long)]
+        fields: Option<String>,
+        /// Attach a local PNG, JPEG or WebP as the track's cover.
+        #[arg(long)]
+        artwork: Option<PathBuf>,
+    },
+    /// Export a tagged FLAC, WAV or MP3 copy, or a JSON recipe.
+    Export { id: i64, path: PathBuf },
+    /// List playlists in track order.
+    Playlists,
+    /// Create, rename or populate a playlist in the library.
+    Playlist {
+        #[command(subcommand)]
+        action: PlaylistAction,
+    },
+    /// Export a playlist as M3U8.
+    ExportPlaylist { id: i64, path: PathBuf },
+    /// Queue a sequential batch and wait for completion unless --enqueue is set.
+    Generate {
+        prompt: String,
+        #[arg(long, default_value = "flash")]
+        model: String,
+        #[arg(long, default_value_t = 1)]
+        count: u32,
+        #[arg(long, default_value_t = 120)]
+        seconds: u32,
+        #[arg(long, default_value = "")]
+        title: String,
+        #[arg(long, default_value = "")]
+        genre: String,
+        #[arg(long, default_value_t = 0)]
+        bpm: u16,
+        #[arg(long, default_value = "")]
+        key: String,
+        #[arg(long, default_value = "en")]
+        language: String,
+        #[arg(long)]
+        lyrics: Option<PathBuf>,
+        /// Guide timbre and style with a local track (ACE-Step models).
+        #[arg(long)]
+        reference: Option<PathBuf>,
+        /// Use a 30-second excerpt starting here, in seconds.
+        #[arg(long, requires = "reference")]
+        reference_start: Option<u32>,
+        #[arg(long)]
+        seed: Option<u32>,
+        #[arg(long)]
+        playlist: Option<i64>,
+        /// JSON overrides of the selected model's defaults.
+        #[arg(long)]
+        settings: Option<String>,
+        #[arg(long)]
+        enqueue: bool,
+    },
+    /// Show waiting, active and previous renders.
+    Queue,
+    /// Pause before the next take. The active take can finish.
+    Pause,
+    /// Resume the queue and run it to completion.
+    Resume,
+    /// Cancel one running or pending take.
+    Cancel { id: i64 },
+    /// Requeue a failed or canceled take.
+    Retry { id: i64 },
+    /// Install the optional command reference for local agents.
+    Skill {
+        #[command(subcommand)]
+        action: Skill,
+    },
+}
+
+#[derive(Subcommand)]
+enum PlaylistAction {
+    /// Create a named playlist with optional track IDs in playback order.
+    Create {
+        name: String,
+        ids: Vec<i64>,
+    },
+    Rename {
+        list: i64,
+        name: String,
+    },
+    /// Append tracks once, ignoring existing members.
+    Add {
+        list: i64,
+        #[arg(required = true)]
+        ids: Vec<i64>,
+    },
+    /// Keep the tracks in the library.
+    Remove {
+        list: i64,
+        #[arg(required = true)]
+        ids: Vec<i64>,
+    },
+    /// Move a track into the place occupied by another track.
+    Move {
+        list: i64,
+        id: i64,
+        target: i64,
+    },
+    /// Remove the playlist, keeping all audio and library entries.
+    Delete {
+        list: i64,
+    },
+}
+
+#[derive(Subcommand)]
+enum Skill {
+    Install,
+}
+
+fn execute(action: Command) -> Result<Value> {
+    let dir = data_dir()?;
+    let mut lib = Library::open(&dir)?;
+    let result = match action {
+        Command::Open { .. } => unreachable!(),
+        Command::Check => {
+            json!({"status":lib.config()?.info(),"options":lib.tunings()?,"data":dir})
+        }
+        Command::List { query, trash } => {
+            let q = query.unwrap_or_default().to_lowercase();
+            let rows:Vec<_>=lib.tracks()?.into_iter().filter(|t|t.meta.trashed==trash)
+                .filter(|t|q.is_empty() || format!("{} {} {}",json!(t.meta),t.recipe.prompt,t.recipe.model).to_lowercase().contains(&q))
+                .map(|t|json!({"id":t.id,"title":t.meta.title,"artist":t.meta.artist,"genre":t.meta.genre,"duration":t.duration,
+                        "model":t.recipe.model,"favorite":t.meta.favorite,"path":t.path})).collect();
+            json!(rows)
+        }
+        Command::Show { id } => json!(lib.track(id)?),
+        Command::Scan => {
+            let r = import::discover(&lib, |_, _| {})?;
+            if r["errors"].as_array().is_some_and(Vec::is_empty) {
+                lib.set("indexed", &true)?;
+            }
+            r
+        }
+        Command::Import { paths } => {
+            let report = import::import(&lib, &paths, false, |_, _| {})?;
+            ensure!(
+                report["errors"].as_array().is_none_or(Vec::is_empty),
+                "{report}"
+            );
+            report
+        }
+        Command::Edit {
+            id,
+            title,
+            genre,
+            fields,
+            artwork,
+        } => {
+            let mut data: Value = serde_json::from_str(fields.as_deref().unwrap_or("{}"))?;
+            ensure!(data.is_object(), "Use a JSON object for fields.");
+            if let Some(title) = title {
+                data["title"] = json!(title);
+            }
+            if let Some(genre) = genre {
+                data["genre"] = json!(genre);
+            }
+            if let Some(path) = artwork {
+                lib.track(id)?;
+                data["artwork"] = json!(artwork::cache(&dir, &path, None)?);
+            }
+            json!(lib.edit(id, &data)?.after)
+        }
+        Command::Export { id, path } => json!({"file":audio::export(&lib.track(id)?,&path,&dir)?}),
+        Command::Playlists => json!(lib.playlists()?),
+        Command::Playlist { action } => {
+            use PlaylistAction::*;
+            let list = match action {
+                Create { name, ids } => lib.playlist(None, &name, &ids)?,
+                Rename { list, name } => lib.playlist(Some(list), &name, &[])?,
+                Add { list, ids } => {
+                    lib.membership(list, &ids, true)?;
+                    list
+                }
+                Remove { list, ids } => {
+                    lib.membership(list, &ids, false)?;
+                    list
+                }
+                Move { list, id, target } => {
+                    lib.move_track(list, id, library::Destination::Track(target))?;
+                    list
+                }
+                Delete { list } => {
+                    lib.remove_playlist(list)?;
+                    return Ok(json!({"removed":list}));
+                }
+            };
+            json!(
+                lib.playlists()?
+                    .into_iter()
+                    .find(|p| p.id == list)
+                    .context("Playlist not found.")?
+            )
+        }
+        Command::ExportPlaylist { id, path } => {
+            controller::export_playlist(&lib, id, &path)?;
+            json!({"file":path})
+        }
+        Command::Generate {
+            prompt,
+            model,
+            count,
+            seconds,
+            title,
+            genre,
+            bpm,
+            key,
+            language,
+            lyrics,
+            reference,
+            reference_start,
+            seed,
+            playlist,
+            settings,
+            enqueue,
+        } => {
+            lib.config()?.check(&model)?;
+            let mut opts = json!(lib.saved_tuning(&model)?);
+            if let Some(data) = settings {
+                let new: Value = serde_json::from_str(&data)?;
+                for (key, value) in new.as_object().context("Use a JSON object for settings.")? {
+                    opts[key] = value.clone();
+                }
+            }
+            let reference = if let Some(path) = reference {
+                let t = audio::inspect(&path)?;
+                Some(domain::Reference {
+                    path: t.path,
+                    title: t.meta.title,
+                    offset: reference_start,
+                })
+            } else {
+                None
+            };
+            let recipe = Recipe {
+                prompt,
+                model,
+                title,
+                genre,
+                bpm,
+                key,
+                seed,
+                language,
+                seconds,
+                reference,
+                instrumental: lyrics.is_none(),
+                lyrics: lyrics
+                    .map(fs::read_to_string)
+                    .transpose()?
+                    .unwrap_or_default(),
+                settings: Some(serde_json::from_value(opts)?),
+            };
+            if !enqueue {
+                ensure!(
+                    lib.get::<bool>("paused")? != Some(true),
+                    "Queue is paused. Use resume or --enqueue."
+                );
+            }
+            let ids = lib.enqueue(recipe, count, playlist)?;
+            if enqueue {
+                json!({"queued":ids})
+            } else {
+                loop {
+                    engine::drain(&dir, &|event| eprintln!("{event}"))?;
+                    let jobs = ids
+                        .iter()
+                        .map(|&id| lib.job(id))
+                        .collect::<Result<Vec<_>>>()?;
+                    if jobs
+                        .iter()
+                        .all(|j| matches!(j.state.as_str(), "failed" | "canceled" | "complete"))
+                    {
+                        for job in &jobs {
+                            ensure!(
+                                job.state == "complete",
+                                "Job {} {}. {}",
+                                job.id,
+                                job.state,
+                                job.error
+                            );
+                        }
+                        break json!(jobs);
+                    }
+                    ensure!(
+                        lib.get::<bool>("paused")? != Some(true),
+                        "Queue paused. Open Gen Tracks to review."
+                    );
+                    std::thread::sleep(Duration::from_millis(500));
+                }
+            }
+        }
+        Command::Queue => lib.snapshot()?,
+        Command::Pause => {
+            lib.set("paused", &true)?;
+            lib.snapshot()?
+        }
+        Command::Resume => {
+            lib.set("paused", &false)?;
+            while !engine::drain(&dir, &|event| eprintln!("{event}"))? {
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            lib.snapshot()?
+        }
+        Command::Cancel { id } => {
+            lib.cancel_job(id)?;
+            json!(lib.job(id)?)
+        }
+        Command::Retry { id } => {
+            lib.retry(id)?;
+            json!(lib.job(id)?)
+        }
+        Command::Skill {
+            action: Skill::Install,
+        } => {
+            let root = config::home()?.join(".agents/skills/gen-tracks");
+            fs::create_dir_all(&root)?;
+            let path = root.join("SKILL.md");
+            let mut file = tempfile::NamedTempFile::new_in(root)?;
+            use std::io::Write;
+            file.write_all(include_bytes!("../docs/agent.md"))?;
+            file.persist_noclobber(&path)?;
+            json!({"file":path})
+        }
+    };
+    Ok(result)
+}
+
+fn main() {
+    let cli = Cli::try_parse().unwrap_or_else(|e| {
+        if !e.use_stderr() {
+            e.exit()
+        }
+        if std::env::args_os().any(|arg| arg == "--json") {
+            eprintln!("{}", json!({"error":e.to_string()}));
+        } else {
+            let _ = e.print();
+        }
+        std::process::exit(1)
+    });
+    let action = cli.action.unwrap_or(Command::Open { files: Vec::new() });
+    let result = if let Command::Open { files } = action {
+        gui::open(files)
+    } else {
+        execute(action).map(|v| {
+            if cli.json {
+                println!("{v}")
+            } else {
+                println!("{v:#}")
+            }
+        })
+    };
+    if let Err(e) = result {
+        if cli.json {
+            eprintln!("{}", json!({"error":format!("{e:#}")}));
+        } else {
+            eprintln!("Gen Tracks: {e:#}");
+        }
+        std::process::exit(1);
+    }
+}

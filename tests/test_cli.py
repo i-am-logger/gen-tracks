@@ -1,0 +1,162 @@
+"""Exercise the installed command protocol without a display, network or GPU."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+APP = Path(sys.argv.pop(1)).resolve()
+
+
+class DesktopCommands(unittest.TestCase):
+    def setUp(self):
+        workspace = TemporaryDirectory()
+        self.addCleanup(workspace.cleanup)
+        self.root = Path(workspace.name)
+        self.models = self.root / "Models"
+        self.models.mkdir()
+        self.env = dict(os.environ, HOME=str(self.root),
+                        GEN_TRACKS_HOME=str(self.root / "library"),
+                        GEN_TRACKS_MODELS=str(self.models),
+                        GEN_TRACKS_AUDIO=str(self.root / "music"))
+        for key in ("WAYLAND_DISPLAY", "DISPLAY", "QT_QPA_PLATFORM"):
+            self.env.pop(key, None)
+
+    def command(self, *arguments, fails=False):
+        result = subprocess.run([APP, *map(str, arguments), "--json"], capture_output=True,
+                                env=self.env, text=True, timeout=20)
+        self.assertEqual(result.returncode, int(fails), result.stderr)
+        if fails:
+            self.assertFalse(result.stdout)
+            return json.loads(result.stderr.splitlines()[-1])["error"]
+        return json.loads(result.stdout)
+
+    def recording(self, name="a café.flac", seconds=2):
+        path = self.root / name
+        subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi",
+                        "-i", "sine=frequency=320:sample_rate=48000", "-t", str(seconds),
+                        "-ac", "2", "-metadata", "genre=Ambient", path], check=True)
+        return path
+
+    def test_library_roundtrip(self):
+        first, second = self.recording(), self.recording("another take.flac")
+        original = first.read_bytes()
+        self.assertEqual(self.command("import", first, second)["added"], 2)
+        self.assertEqual(self.command("import", first)["added"], 0)
+        a = self.command("list", "café")[0]["id"]
+        b = self.command("list", "another")[0]["id"]
+        self.assertEqual(self.command("show", a)["sample_rate"], 48000)
+        self.command("edit", a, "--title", "New title", "--genre", "Downtempo",
+                     "--fields", '{"artist":"Test","bpm":88,"tags":"draft","favorite":true}')
+        self.assertEqual(self.command("list", "draft")[0]["genre"], "Downtempo")
+        self.command("edit", a, "--fields", '{"path":"/invalid"}', fails=True)
+        for fmt in ("flac", "mp3", "wav", "json"):
+            dest = self.root / f"saved.{fmt}"
+            self.command("export", a, dest)
+            if fmt == "json":
+                data = json.loads(dest.read_text())
+                self.assertEqual(data["metadata"]["bpm"], 88)
+                self.assertTrue(data["metadata"]["favorite"])
+                self.assertIn("recipe", data)
+            else:
+                out = subprocess.check_output(["ffprobe", "-v", "error", "-show_entries",
+                        "format_tags=title,artist,genre", "-of", "json", dest], text=True)
+                tags = json.loads(out)["format"]["tags"]
+                self.assertEqual(tags["title"], "New title")
+                self.assertEqual(tags["artist"], "Test")
+            self.command("export", a, dest, fails=True)
+        self.command("export", a, first, fails=True)
+        self.assertEqual(first.read_bytes(), original)
+
+        p = self.command("playlist", "create", "First playlist", b)["id"]
+        self.command("playlist", "rename", p, "Mix")
+        self.command("playlist", "add", p, a, b)
+        self.assertEqual(self.command("playlists")[0]["members"], [b, a])
+        self.command("playlist", "move", p, a, b)
+        saved = self.root / "mix.m3u8"
+        self.command("export-playlist", p, saved)
+        self.assertEqual(saved.read_text().splitlines()[2::2], [str(first), str(second)])
+        self.command("playlist", "remove", p, b)
+        self.assertEqual(self.command("playlists")[0]["members"], [a])
+        self.command("playlist", "delete", p)
+        self.assertEqual(self.command("playlists"), [])
+        self.command("edit", a, "--fields", '{"trashed":true}')
+        self.assertEqual([t["id"] for t in self.command("list")], [b])
+        self.assertEqual(self.command("list", "--trash")[0]["id"], a)
+        self.assertEqual(first.read_bytes(), original)
+
+    def test_custom_cover_follows_export_and_reimport(self):
+        audio = self.recording()
+        track = self.command("import", audio)["ids"][0]
+        cover = self.root / "sunrise picture.png"
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+                        "color=c=turquoise:s=138x86", "-frames:v", "1", "-update", "1", cover], check=True)
+        self.command("edit", track, "--fields", '{"artwork":"../../data"}', fails=True)
+        self.command("edit", track, "--artwork", audio, fails=True)
+        saved = self.command("edit", track, "--artwork", cover)
+        self.assertRegex(saved["artwork"], r"^[0-9a-f]{16}$")
+        cover.unlink()
+        for ext in ("mp3", "flac"):
+            path = self.root / f"new.{ext}"
+            self.command("export", track, path)
+            probe = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                    "-show_entries", "stream=width,height:stream_disposition=attached_pic", "-of", "json", path])
+            art = json.loads(probe)["streams"][0]
+            self.assertEqual(art["width"], 600)
+            self.assertEqual(art["height"], 600)
+            self.assertEqual(art["disposition"]["attached_pic"], 1)
+            new_id = self.command("import", path)["ids"][0]
+            self.assertTrue(self.command("show", new_id)["meta"]["artwork"])
+        self.command("edit", track, "--fields", '{"artwork":"","cover":5}')
+        self.assertEqual(self.command("show", track)["meta"]["artwork"], "")
+
+    def test_queue_never_starts_an_unavailable_model(self):
+        result = self.command("check")
+        self.assertEqual(len(result["status"]["models"]), 5)
+        self.assertFalse(any(m["ready"] for m in result["status"]["models"]))
+        self.command("generate", "Quiet night", "--enqueue", fails=True)
+        self.command("generate", "--not-an-option", fails=True)
+        self.assertEqual(self.command("queue")["jobs"], [])
+
+    def test_staged_batch_and_reference(self):
+        # Satisfy the file preflight only. The queue is paused throughout.
+        recording = self.recording("snippet.wav", 34)
+        root = self.models / "ACE-Step-1.5"
+        for path in ("acestep/inference.py", "checkpoints/vae/diffusion_pytorch_model.safetensors",
+                     "checkpoints/acestep-5Hz-lm-0.6B/model.safetensors",
+                     "checkpoints/Qwen3-Embedding-0.6B/model.safetensors",
+                     "checkpoints/acestep-v15-turbo/config.json",
+                     "checkpoints/acestep-v15-turbo/model.safetensors"):
+            sample = root / path
+            sample.parent.mkdir(parents=True, exist_ok=True)
+            sample.write_bytes(b"placeholder")
+        python = root / ".venv/bin/python"
+        python.parent.mkdir(parents=True)
+        python.symlink_to("/usr/bin/false")
+        self.command("pause")
+        params = ["generate", "Quiet night", "--model", "turbo", "--seconds", 25,
+                  "--seed", 77, "--reference", recording, "--reference-start", 2, "--enqueue"]
+        too_late = [*params[:-2], 5, "--enqueue"]
+        self.assertIn("30 seconds", self.command(*too_late, fails=True))
+        self.command(*params, "--count", 0, fails=True)
+        self.command(*params, "--settings", '{"steps":900}', fails=True)
+        self.assertEqual(self.command("queue")["jobs"], [])
+        ids = self.command(*params, "--count", 3, "--settings", '{"steps":9}')["queued"]
+        queue = self.command("queue")
+        self.assertTrue(queue["paused"])
+        self.assertEqual(len(queue["jobs"]), 3)
+        self.assertEqual([job["recipe"]["seed"] for job in queue["jobs"]], [77,78,79])
+        for job in queue["jobs"]:
+            self.assertEqual(job["recipe"]["reference"]["offset"], 2)
+            self.assertEqual(job["recipe"]["settings"]["steps"], 9)
+        self.assertEqual(self.command("cancel", ids[0])["state"], "canceled")
+        self.assertEqual(self.command("retry", ids[0])["state"], "queued")
+        self.assertEqual([j["id"] for j in self.command("queue")["jobs"]], [*ids[1:],ids[0]])
+
+
+if __name__ == "__main__":
+    unittest.main()

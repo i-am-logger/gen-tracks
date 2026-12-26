@@ -1,0 +1,168 @@
+![Gen Tracks studio showing three takes, a reference recording and a playable music library](docs/studio.png)
+
+# Gen Tracks
+
+Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch on your own GPU, listen to each result and keep the takes you like in playlists. The Qt Quick interface follows the desktop theme and text size. The screenshots show a demonstration library with **Use rounded studio controls** enabled in Settings.
+
+## Make a track
+
+1. Launch **Gen Tracks** from **Super + Space**. Press **Ctrl + N** and describe the music. For example, try *Soft electric piano, a loose halftime beat and brushed cymbals. Let the bass enter after a sparse intro.* Choose a title and genre, or leave them open.
+2. Select a model and duration. **Ctrl + M** opens its settings. Uncheck **Remember for this model** to tune only this draft. The sliders icon beside the duration opens the same controls.
+3. Use **Ctrl + D** for tempo, key, seed, exact duration and a destination playlist. For vocals, use **Ctrl + L** to enter lyrics and select a language.
+4. Set **Tracks** to 1–100 and press **Ctrl + Enter**. A batch renders **one take at a time**. Each finished track is ready to play immediately. Set a seed for consecutive numbered seeds, or leave it blank for different random seeds.
+5. Click a cover to play, click a waveform to seek, or choose **Track info** from the track menu. **F2** opens its editor. Choose **Reuse prompt** to load a previous take's settings or click the bookmark to keep a named prompt.
+
+### Guide a new track with a recording
+
+Press **Ctrl + R** or drop one local file on the upper part of Studio. Choose a file or a track from your library, preview it, then select **Use reference**. You can also open a track's ••• menu and choose **Use as reference**.
+
+Leave the excerpt switch off to let ACE-Step sample the recording. Turn it on to pick a specific 30 seconds by clicking the waveform or setting the start time. Use the prompt to describe the new arrangement, sound and mood. A reference guides the sound of a new composition. It does not guarantee the same notes, timing or voice.
+
+Use recordings you own or have permission to use. Keep the source file available until the batch finishes. A reference selected from disk stays separate from the library unless you also import it.
+
+![Selecting and auditioning a 30-second excerpt in the reference dialog](docs/reference.png)
+
+### Models
+
+| Selection | CLI ID | Default steps | Style reference | Best starting point |
+|---|---|---:|---|---|
+| ACE Music Flash | `flash` | 16 | No | Sketching from text and previewing during a render |
+| ACE-Step Turbo | `turbo` | 8 | Yes | Quick iterations with or without a recording |
+| ACE-Step XL SFT | `xl-sft` | 50 | Yes | Higher-quality passes with adjustable guidance |
+| ACE-Step XL Turbo | `xl-turbo` | 8 | Yes | Larger checkpoint at a low step count |
+| ACE-Step SFT | `sft` | 50 | Yes | Fine control with the smaller SFT model |
+
+When Flash is selected, the reference dialog offers the installed ACE-Step models. Confirming the reference applies the model you choose. Remove the reference to go back to Flash. With streaming enabled and a requested length of at least 30 seconds, Flash offers a short preview if it produces enough audio before completion.
+
+The available controls depend on the model. They include steps, sampler, guidance, timestep shift, temperature, top P, top K, meter, language model planning, normalization and Flash streaming. Turbo's guidance is fixed. Requested durations range from 10 to 600 seconds. Rendered durations can vary slightly. Long tracks need more GPU memory and time.
+
+### Queue
+
+Press **Ctrl + 3** for progress, take numbers, seeds and error details. Move a waiting take to the front, pause after the current take, cancel individual takes, or retry with the same recipe. Queued takes keep the model settings they had when submitted. Two consecutive failures pause remaining work for review.
+
+When you close the window during a render, **Finish and quit** lets the background process finish active work and any unpaused queue. Keep the computer signed in. Opening Gen Tracks again follows the current render. A killed render is marked interrupted on recovery and can be retried. Waiting jobs persist in SQLite.
+
+## Listen and organize
+
+![Album grid with the track inspector, original prompt and playback controls](docs/library.png)
+
+- Import audio files or a folder, or drag them into the lower part of Studio. Imports are indexed in place. Keep the source paths available.
+- Search titles, artists, albums, tags, notes, musical keys, prompts and lyrics. Filter by genre or model. Switch between a waveform list and an album grid with **Ctrl + G**.
+- Edit title, artist, album, genre, tempo, key, tags, notes and cover art. Embedded pictures are read on import. Pick a built-in cover or a local PNG, JPEG or WebP. The library keeps a square JPEG copy of custom art.
+- Create playlists with **Ctrl + Shift + N**. Use **Ctrl + P** on a selection to add tracks. Drag the handle in an unfiltered playlist in **Playlist order**, or use **Move up** and **Move down**. The playlist menu can rename, export or delete it. Deleting a playlist keeps the tracks.
+- Click the heart to save favorites. Shuffle, repeat, skip and seek in the bottom player while browsing or generating. Desktop media keys work through [MPRIS](https://specifications.freedesktop.org/mpris/latest/Player_Interface.html) after library playback starts. Temporary previews stay out of play history.
+- Metadata changes and Trash are library operations. Renaming a track leaves the source filename and its embedded tags intact. Restore a track from Trash or remove its entry permanently while keeping its audio on disk.
+- **Ctrl + E** writes a new FLAC, 320 kbps MP3, 24-bit WAV or JSON recipe. MP3 and FLAC include cover art. WAV supports fewer tags. Files are published atomically to a fresh name. M3U8 playlists refer to local audio paths. JSON recipes may contain your lyrics, prompt, settings and reference path.
+
+## Shortcuts
+
+| Keys | Action |
+|---|---|
+| Ctrl + 1 / 2 / 3 / 4 / 5 | Studio, all tracks, queue, favorites, saved prompts |
+| Ctrl + N / Ctrl + Enter | Focus prompt / Generate |
+| Ctrl + R / M / D / L | Reference, model settings, track details, vocals and lyrics |
+| Ctrl + K or Ctrl + F | Search |
+| Ctrl + O / Ctrl + Shift + O | Import files / Import folder |
+| Ctrl + G | List or grid |
+| Ctrl + Click / Shift + Click | Toggle a track / Extend selection |
+| Ctrl + A / Esc | Select all visible tracks / Exit selection |
+| Ctrl + Shift + N / Ctrl + P | New playlist / Playlist membership |
+| Ctrl + I / F2 / Ctrl + E | Track info / Edit metadata / Export |
+| Space / ← / → | Play or pause / Seek back or forward 10 seconds |
+| Ctrl + ← / Ctrl + → | Previous / Next |
+| Ctrl + Z / Ctrl + Shift + Z | Undo / Redo library metadata edits |
+| F5 / Ctrl + , | Reload library and queue / Settings |
+| F1 or Ctrl + ? | Keyboard shortcuts |
+| Ctrl + Q or Ctrl + W | Close the window |
+
+Playback shortcuts leave text fields alone while you type.
+
+## Build and install on Omarchy
+
+Use a current Rust toolchain (1.89 or newer), CMake 3.21+, a C++17 compiler, SQLite, Python, D-Bus, Qt 6.8+ with its Multimedia FFmpeg backend and FFmpeg with ffprobe. On Arch the packages are available through pacman. The desktop file picker uses xdg-desktop-portal.
+
+```sh
+omarchy pkg add base-devel cmake rust sqlite dbus python qt6-base qt6-declarative \
+    qt6-svg qt6-multimedia qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts
+bin/build
+bin/test
+cmake --install build --prefix "$HOME/.local"
+update-desktop-database "$HOME/.local/share/applications"
+gen-tracks check --json
+```
+
+Run these commands in the project directory. If Rust is already installed via rustup, leave `rust` out of the package command. `bin/build` also searches `~/.cargo/bin`. Keep `~/.local/bin` on the launcher's PATH. The executable embeds the QML, translations, icons, preset artwork and the ACE-Step bridge.
+
+### Local models and storage
+
+Settings takes the parent directory containing the two model installations. Pick only trusted installations because the app uses their local executables and Python environments. The default directory layout is below.
+
+```text
+~/Models/
+  ACE-Music-V1-Flash/
+    bin/acemusic
+    .venv/bin/python
+    models/{lm-int4,dit,decoder}/
+  ACE-Step-1.5/
+    .venv/bin/python
+    acestep/inference.py
+    checkpoints/
+      Qwen3-Embedding-0.6B/
+      vae/
+      acestep-5Hz-lm-{0.6B,1.7B}/
+      acestep-v15-{turbo,xl-sft,xl-turbo,sft}/
+  test_outputs/                    optional existing renders
+
+~/Music/Gen Tracks/                new FLAC files
+~/.local/share/gen-tracks/         SQLite library, artwork and private working files
+```
+
+The app uses each installed model independently. **Settings** shows missing files. `check` checks the files and tools without loading checkpoints. It cannot validate available VRAM or all Python packages. Generation uses a CUDA-capable NVIDIA GPU on this setup. The [ACE-Step 1.5](https://github.com/ACE-Music/ACE-Step-1.5) adapter uses int8 weights and CPU offload. The Flash adapter starts a temporary local service on loopback. Rendering sets the Hugging Face and Transformers offline flags. Model installations and weights are separate from this project.
+
+The first launch indexes audio in `test_outputs` when present, using the adjacent ACE reports for available prompts, genres, settings and seeds. Rescan from Settings after adding more files. Duplicate paths are skipped. The default data directory respects `XDG_DATA_HOME`. Override it with `GEN_TRACKS_HOME` for an independent library. `GEN_TRACKS_MODELS` and `GEN_TRACKS_AUDIO` set defaults until folders are saved in Settings.
+
+For a backup, close Gen Tracks, allow background rendering to finish and copy the whole library directory along with your music and reference recordings. The database stores file paths. The player and file picker use desktop services. MPRIS shares normal playing-track tags, and the app keeps prompts, reference paths and preview audio out of the media session.
+
+## Command line
+
+These commands run without a display. Adjust IDs and paths to match the library.
+
+```sh
+gen-tracks check --json
+gen-tracks import "$HOME/Music/Recordings" --json
+gen-tracks list "ambient" --json
+gen-tracks playlist create "Auditions" --json
+
+gen-tracks generate "Pulsing synth pads and soft live drums" \
+    --title "Night Signals" --model xl-sft --count 3 --seconds 90 \
+    --reference "$HOME/Music/my-recording.flac" --reference-start 12 \
+    --settings '{"steps":50,"temperature":0.8}' --playlist 1 --json
+
+gen-tracks queue --json
+gen-tracks show 1 --json
+gen-tracks edit 1 --title "Night Signals" --genre Synthwave --artwork ./cover.jpg
+gen-tracks export 1 ./night-signals.flac
+gen-tracks export-playlist 1 ./auditions.m3u8
+```
+
+Use `generate --enqueue` to submit without waiting. Use `pause` before staging a batch, then `resume` to run it. A single render lock covers every window and CLI process sharing a library. `retry ID` requeues a failed or canceled job. `generate` and `resume` write progress to stderr. Use `--help` on any command. `gen-tracks skill install` optionally installs the [agent command reference](docs/agent.md) under `~/.agents/skills/gen-tracks`.
+
+## Development
+
+Rust owns the library, queue, model workers, media processing and CLI. A C++ bridge connects Qt Quick, Qt Multimedia, D-Bus and the desktop file chooser. The bundled Python adapter calls ACE-Step's own inference API. The English, Danish and Arabic interface catalogs live in `src/i18n`. Model errors may include English diagnostics from the local runtime.
+
+```sh
+bin/test
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
+/usr/lib/qt6/bin/qmllint --unqualified disable src/*.qml
+```
+
+The normal tests use temporary libraries, an offscreen window and real local audio decoders. Two opt-in tests run the actual local GPU models. The second needs a recording at least 31 seconds long and exercises a two-take XL SFT reference batch through the desktop window.
+
+```sh
+cargo test --locked engine::tests::local_render -- --ignored --nocapture
+python tests/render_studio.py ./build/gen-tracks /path/to/my-own-recording.flac
+```
+
+[MIT license](LICENSE). The desktop shell uses the Omarchy app scaffold and an adapted [Omacut](https://github.com/omacom/omacut) file picker. Icons come from [Lucide](https://lucide.dev/license) under the [included terms](share/icons/LICENSE). See [artwork notes](docs/artwork.md) for the original preset images.

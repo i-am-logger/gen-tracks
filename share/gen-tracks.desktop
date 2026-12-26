@@ -1,0 +1,15 @@
+[Desktop Entry]
+Type=Application
+Name=Gen Tracks
+Name[da]=Gen Tracks
+Name[ar]=Gen Tracks
+GenericName=AI Music Studio
+Comment=Generate, organize and play music with local ACE models
+Comment[da]=Skab, organisér og afspil musik med lokale ACE-modeller
+Comment[ar]=أنشئ الموسيقى ونظّمها وشغّلها بنماذج ACE المحلية
+Exec=gen-tracks open %F
+Icon=gen-tracks
+Terminal=false
+Categories=AudioVideo;Audio;Music;Player;
+Keywords=ACE;Music;Tracks;AI;Studio;Flash;Turbo;
+StartupWMClass=gen-tracks

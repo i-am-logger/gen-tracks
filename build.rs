@@ -1,0 +1,54 @@
+use std::{
+    env,
+    path::{Path, PathBuf},
+    process::Command,
+};
+
+fn cmake(args: &[&str]) {
+    let status = Command::new("cmake")
+        .args(args)
+        .status()
+        .expect("Install CMake to compile the Qt shell");
+    assert!(status.success(), "CMake failed building the desktop shell.");
+}
+
+fn main() {
+    println!("cargo:rerun-if-env-changed=GEN_TRACKS_QT_BUILD");
+    for path in ["CMakeLists.txt", "src", "share"] {
+        println!("cargo:rerun-if-changed={path}");
+    }
+    // bin/build already compiled the Qt shell. A direct cargo build uses the
+    // same target in the Cargo output directory.
+    let folder = if let Some(path) = env::var_os("GEN_TRACKS_QT_BUILD") {
+        PathBuf::from(path)
+    } else {
+        let out = Path::new(&env::var_os("OUT_DIR").unwrap()).join("qt");
+        let path = out.to_str().unwrap();
+        cmake(&[
+            "-S",
+            ".",
+            "-B",
+            path,
+            "-DGT_SHELL_ONLY=ON",
+            "-DCMAKE_BUILD_TYPE=Release",
+        ]);
+        cmake(&["--build", path, "--target", "qt_shell", "-j", "6"]);
+        out
+    };
+    println!("cargo:rerun-if-changed={}/libqt_shell.a", folder.display());
+    println!("cargo:rustc-link-search=native={}", folder.display());
+    println!("cargo:rustc-link-lib=static=qt_shell");
+    for module in [
+        "Qt6QuickControls2",
+        "Qt6Quick",
+        "Qt6Qml",
+        "Qt6Network",
+        "Qt6DBus",
+        "Qt6Svg",
+        "Qt6Gui",
+        "Qt6Core",
+    ] {
+        pkg_config::probe_library(module).expect("Install the Qt 6 build dependencies");
+    }
+    println!("cargo:rustc-link-lib=stdc++");
+}

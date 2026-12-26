@@ -1,0 +1,532 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Controls.Material
+import QtQuick.Layouts
+
+ApplicationWindow {
+    id: win
+    width: 1380
+    height: 900
+    minimumWidth: 740
+    minimumHeight: 580
+    visible: true
+    title: "Gen Tracks"
+    font.family: ui.family
+    font.pixelSize: ui.body
+    color: ui.base
+    Material.theme: theme.light ? Material.Light : Material.Dark
+    Material.accent: ui.accent
+    Material.background: ui.modal
+    Material.foreground: ui.ink
+    Design { id: ui }
+    readonly property bool rtl: translator.rtl
+    readonly property bool rail: width < ui.px(1010)
+    readonly property bool shortWindow: height < ui.px(745)
+    readonly property bool tallWindow: height >= ui.px(970)
+    readonly property bool wide: width >= ui.px(1550)
+    readonly property int headerHeight: ui.px(shortWindow?66:tallWindow?96:84)
+    readonly property int gutter: ui.px(rail?20:wide?42:34)
+    readonly property var tracks: backend.library.tracks || []
+    readonly property var activeTracks: tracks.filter(t=>!t.meta.trashed)
+    readonly property var trackMap: {
+        const map={}
+        for(const t of tracks)map[t.id]=t
+        return map
+    }
+    readonly property int favoriteCount: activeTracks.filter(t=>t.meta.favorite).length
+    readonly property var playlists: backend.library.playlists || []
+    readonly property var presets: backend.library.presets || []
+    readonly property var playlist: playlists.find(p=>p.id===playlistId) || null
+    readonly property var models: backend.status.models || []
+    readonly property int modelCount: models.filter(m=>m.ready).length
+    readonly property var genres: [...new Set(activeTracks.map(t=>t.meta.genre).filter(Boolean))].sort()
+    readonly property var genreChoices: [...new Set(genres.concat(["Acoustic Folk","Afrobeats","Ambient","Blues","Cinematic","Classical","Country","Dance","Disco","Drum & Bass","Electronic","Funk","Hip-Hop","House","Indie Rock","Jazz","Latin","Lo-Fi","Metal","Neo-Soul","Pop","R&B","Reggae","Rock","Soul","Synthwave","Techno","Trap"]))].sort()
+    readonly property var jobs: backend.queue.jobs || []
+    readonly property var pending: jobs.filter(j=>j.state==="queued"||j.state==="running"||j.state==="canceling")
+    readonly property var running: pending.find(j=>j.state!=="queued") || null
+    readonly property bool paused: !!backend.queue.paused
+    readonly property bool isCollection: ["studio","all","favorites","history","trash","playlist"].includes(page)
+    readonly property var selected: trackMap[selectedId] || player.current
+    readonly property bool inspectorVisible: wide && showPanel && !!selected && page!=="trash"
+    readonly property string heading: page==="playlist" ? (playlist ? playlist.name : qsTr("Playlist")) :
+        ({"studio":qsTr("Studio"),"queue":qsTr("Queue"),"all":qsTr("All tracks"),"favorites":qsTr("Favorites"),
+          "history":qsTr("Recently played"),"trash":qsTr("Trash"),"prompts":qsTr("Saved prompts")})[page] || ""
+    property string page: "studio"
+    property int playlistId: 0
+    property int selectedId: 0
+    property var recentPlays: ({})
+    property bool rounded: false
+    property bool showPanel: true
+    property bool gridMode: false
+    property int dialogDepth: 0
+    property bool ready: false
+    property bool allowExit: false
+    property string loadMessage: ""
+    readonly property bool modalOpen: dialogDepth>0 || options.visible
+    readonly property bool typing: !!activeFocusItem && (activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit)
+    readonly property bool freeKeys: !modalOpen && !typing
+
+    // A short, optional preview of the running Flash take. It has no
+    // library identity and must never be entered in listening history.
+    property var liveClip:null
+    readonly property var monitor:liveSound.item
+    readonly property bool monitoring:!!monitor && monitor.playing
+    function stopMonitor(){ if(monitor)monitor.stop() }
+    function toggleMonitor(){
+        if(!liveClip)return
+        if(monitoring){stopMonitor();return}
+        if(player.playing)player.sound.pause()
+        liveSound.active=true
+        if(monitor)monitor.begin(liveClip,0)
+    }
+    Loader {id:liveSound;active:false;source:"AudioEngine.qml";visible:false}
+    Binding {target:win.monitor;property:"level";value:player.volume;when:!!win.monitor}
+    Connections {
+        target:win.monitor
+        ignoreUnknownSignals:true
+        function onErrorMessage(message){win.notice(qsTr("Preview unavailable. The full track will appear in your library."))}
+    }
+    onRunningChanged:{
+        if(liveClip && (!running || liveClip.id!==running.id || running.state==="canceling")){
+            stopMonitor()
+            liveClip=null
+            liveSound.active=false
+        }
+    }
+    function findTrack(id) { return trackMap[id] || null }
+    function go(tab,listId) {
+        body.forceActiveFocus()
+        if(page!==tab || listId!==playlistId) {
+            search.text=""
+            collection.reset()
+        }
+        page=tab
+        playlistId=listId || 0
+        if(page==="playlist") collection.sortMode="position"
+    }
+    function searchNow() {
+        if(!isCollection||page==="studio")go("all")
+        search.forceActiveFocus()
+        search.selectAll()
+    }
+    function favorite(track) {
+        if(track)backend.request({op:"edit",id:track.id,fields:{favorite:!track.meta.favorite}})
+    }
+    function inspect(track){
+        if(!track)return
+        selectedId=track.id
+        if(wide && !track.meta.trashed)showPanel=true
+        else infoDialog.open()
+    }
+    function toggleInspector() {
+        if(wide)showPanel=!showPanel
+        else if(selected) infoDialog.open()
+    }
+    function ask(title,message,action,fn,danger=true) {
+        confirm.heading=title
+        confirm.message=message
+        confirm.confirmText=action
+        confirm.run=fn
+        confirm.danger=danger
+        confirm.open()
+    }
+    function notice(message,action="",handler=null) {
+        toast.message=message
+        toast.action=action
+        toast.fn=handler
+        toast.open()
+        toastTimer.restart()
+    }
+    function error(message) {
+        compose.submitting=false
+        errorPopup.message=message
+        errorPopup.open()
+    }
+    function playlistMenu(anchor,p) {
+        options.show(anchor,[{key:"rename",label:qsTr("Rename playlist"),icon:"pencil"},
+            {key:"export",label:qsTr("Export playlist"),icon:"download"},
+            {line:true},{key:"delete",label:qsTr("Delete playlist"),icon:"trash-2",danger:true}],key=>{
+            if(key==="rename")nameDialog.playlist(p,null)
+            if(key==="export")backend.exportFile(p.id,p.name,"m3u8")
+            if(key==="delete")win.ask(qsTr("Delete playlist?"),qsTr("Remove “%1” from Playlists? All its tracks will stay in your library.").arg(p.name),
+                qsTr("Delete"),()=>{
+                    backend.request({op:"deletePlaylist",id:p.id})
+                    if(compose.destination===p.id)compose.destination=0
+                    if(playlistId===p.id)go("all")
+                })
+        },ui.px(241),true)
+    }
+    function trackMenu(anchor,t) {
+        if(!t)return
+        selectedId=t.id
+        let rows=[]
+        if(t.meta.trashed)rows=[{key:"restore",label:qsTr("Restore"),icon:"undo-2"},{key:"forget",label:qsTr("Remove from library"),icon:"trash-2",danger:true}]
+        else {
+            rows=[{key:"info",label:qsTr("Track info"),icon:"info"},{key:"edit",label:qsTr("Edit details"),icon:"pencil"},
+                {key:"playlist",label:qsTr("Add to playlist"),icon:"list-plus"}]
+            if(page==="playlist"){
+                rows.push({key:"remove",label:qsTr("Remove from playlist"),icon:"minus"})
+                rows.push({key:"up",label:qsTr("Move up"),icon:"arrow-up"},{key:"down",label:qsTr("Move down"),icon:"arrow-down"})
+            }
+            rows.push({line:true},{key:"ref",label:qsTr("Use as reference"),icon:"audio-waveform"})
+            if(t.recipe.prompt)rows.push({key:"reuse",label:qsTr("Reuse prompt"),icon:"rotate-ccw"})
+            rows.push({key:"export",label:qsTr("Export"),icon:"download"},
+                {key:"file",label:qsTr("Show in folder"),icon:"folder-open"},
+                {line:true},{key:"trash",label:qsTr("Move to Trash"),icon:"trash-2",danger:true})
+        }
+        options.show(anchor,rows,k=>win.handleTrack(t,k),ui.px(242),true)
+    }
+    function handleTrack(t,k) {
+        switch(k) {
+        case "info": inspect(t); break
+        case "edit": editor.show(t); break
+        case "playlist": addDialog.show(t); break
+        case "remove": backend.request({op:"membership",list:playlistId,id:t.id,present:false});break
+        case "up": case "down": collection.sortMode="position"; backend.request({op:"moveTrack",list:playlistId,id:t.id,up:k==="up"});break
+        case "ref": referenceDialog.show(t);break
+        case "reuse": reuse(t.recipe);break
+        case "export": exportDialog.show(t);break
+        case "file": backend.showFile(t.path);break
+        case "trash": case "restore":
+            if(k==="trash"&&player.idNow===t.id)player.stop()
+            backend.request({op:"edit",id:t.id,fields:{trashed:k==="trash"}})
+            break
+        case "forget":
+            ask(qsTr("Remove from library?"),qsTr("This removes “%1” and its library edits. Its audio file will stay on disk.").arg(t.meta.title),
+                qsTr("Remove"),()=>backend.request({op:"forget",id:t.id}))
+            break
+        }
+    }
+    function reuse(r) {
+        const load=()=>{
+            go("studio")
+            compose.restore(r)
+            compose.count=1
+            compose.destination=0
+            compose.focusPrompt()
+        }
+        if(compose.changed && JSON.stringify(compose.recipe)!==JSON.stringify(r))
+            ask(qsTr("Replace this draft?"),qsTr("The selected prompt and settings will replace your current draft."),qsTr("Replace"),load,false)
+        else load()
+    }
+    function saveDraft() {
+        if(!ready)return
+        backend.request({op:"draft",value:Object.assign({},compose.draft,{volume:player.volume, grid:gridMode, panel:showPanel,rounded:rounded})})
+    }
+    onClosing: event=>{
+        saveDraft()
+        if(allowExit)return
+        if(dialogDepth>0){event.accepted=false;return}
+        if(backend.mediaJobs || running || (pending.length && !paused)){
+            event.accepted=false
+            ask(qsTr("Finish work in the background?"),qsTr("The window will close. Gen Tracks will finish active work and any unpaused queue before quitting."),
+                qsTr("Finish and quit"),()=>{allowExit=true;win.close()},false)
+        }
+    }
+    Timer { id:draftTimer; interval:400; onTriggered:win.saveDraft() }
+    onRoundedChanged: if(ready)draftTimer.restart()
+    onGridModeChanged: if(ready)draftTimer.restart()
+    onShowPanelChanged: if(ready)draftTimer.restart()
+    Connections {
+        target:backend
+        function onFailed(message){win.error(message)}
+        function onLibraryChanged(){
+            win.recentPlays={}
+            player.refreshOrder()
+            if(player.idNow && !win.activeTracks.some(t=>t.id===player.idNow))player.stop()
+        }
+        function onEventReceived(e){
+            switch(e.event){
+            case "playCount":{
+                let stats=Object.assign({},win.recentPlays)
+                stats[e.id]=e
+                win.recentPlays=stats
+                break
+            }
+            case "draft":
+                compose.loadDraft(e.value)
+                if(e.value) {
+                    if(e.value.volume!==undefined)player.volume=e.value.volume
+                    win.gridMode=!!e.value.grid
+                    win.rounded=!!e.value.rounded
+                    win.showPanel=e.value.panel!==false
+                }
+                win.ready=true
+                break
+            case "index":win.loadMessage=qsTr("Indexing audio · %1 / %2").arg(e.done).arg(e.total);break
+            case "imported":
+                win.loadMessage=""
+                if(e.value.errors.length)win.error(e.value.errors.slice(0,5).join("\n"))
+                else if(!e.discover)win.notice(e.value.added ? qsTr("Added %Ln tracks","",e.value.added) : qsTr("No new audio files found."),qsTr("Library"),()=>win.go("all"))
+                break
+            case "mediaFinished":win.loadMessage="";break
+            case "reference":referenceDialog.loaded(e.track,e.path);break
+            case "preview": if(win.running && win.running.id===e.id)win.liveClip=e;break
+            case "rendered":win.notice(qsTr("“%1” is ready").arg(e.title),qsTr("Play"),()=>player.play(win.findTrack(e.track),0,win.activeTracks));break
+            case "autoPaused":win.notice(qsTr("Queue paused after two errors."),qsTr("Review"),()=>win.go("queue"));break
+            case "enqueued":
+                compose.submitting=false
+                body.forceActiveFocus()
+                win.notice(qsTr("Queued %Ln tracks","",e.ids.length),qsTr("View queue"),()=>win.go("queue"))
+                break
+            case "exported":win.notice(qsTr("Export complete"),qsTr("Show in folder"),()=>backend.showFile(e.path));break
+            case "batchEdited":
+                collection.endSelection()
+                win.selectedId=0
+                win.notice(qsTr("Updated %Ln tracks","",e.ids.length),qsTr("Undo"),()=>backend.request({op:"undo"}))
+                break
+            case "edited":
+                if(e.fields.trashed!==undefined){
+                    win.selectedId=0
+                    win.notice(e.fields.trashed?qsTr("Moved to Trash"):qsTr("Track restored"),qsTr("Undo"),()=>backend.request({op:"undo"}))
+                }
+                if(e.fields.title!==undefined){editor.close();win.notice(qsTr("Track details saved"))}
+                break
+            case "settingsSaved":win.rounded=settingsDialog.rounded;settingsDialog.close();win.notice(qsTr("Settings saved"));break
+            case "tuningSaved":
+                if(compose.modelId===e.model)compose.overrideOptions=null
+                tuningDialog.close()
+                win.notice(qsTr("Model settings saved"))
+                break
+            case "playlistSaved":
+                nameDialog.saved(e.id)
+                break
+            case "presetSaved":nameDialog.close();win.notice(qsTr("Prompt saved"));break
+            }
+        }
+    }
+    Item {
+        id:body
+        anchors.fill:parent
+        focus:true
+        LayoutMirroring.enabled:win.rtl
+        LayoutMirroring.childrenInherit:true
+        ColumnLayout {
+            anchors.fill:parent
+            spacing:0
+            RowLayout {
+                Layout.fillWidth:true;Layout.fillHeight:true
+                spacing:0
+                Navigation { Layout.preferredWidth:win.rail?72:ui.px(win.wide?240:214);Layout.fillHeight:true }
+                ColumnLayout {
+                    Layout.fillWidth:true;Layout.fillHeight:true
+                    Layout.leftMargin:win.gutter;Layout.rightMargin:win.gutter
+                    spacing:0
+                    RowLayout {
+                        Layout.fillWidth:true; Layout.preferredHeight:win.headerHeight
+                        spacing:12
+                        Txt {
+                            Layout.fillWidth:true
+                            text:win.heading
+                            font.weight:Font.Bold
+                            font.pixelSize:ui.px(29)
+                            font.letterSpacing:-0.7
+                        }
+                        Txt {
+                            objectName:"importProgress"
+                            visible:!!win.loadMessage
+                            text:win.loadMessage
+                            Layout.maximumWidth:Math.max(85,compose.width*0.21)
+                            font.pixelSize:ui.sm
+                            color:ui.active
+                        }
+                        Field {
+                            id:search
+                            objectName:"search"
+                            Layout.preferredWidth:Math.min(ui.px(330),Math.max(185,compose.width*0.29))
+                            symbol:"search"
+                            implicitHeight:ui.px(38)
+                            placeholderText:qsTr("Search tracks")
+                            trailing:activeFocus||!!text?36:width<ui.px(222)?12:62
+                            onTextEdited:{
+                                if(text && !win.isCollection) {win.page="all"; collection.reset()}
+                            }
+                            onAccepted:body.forceActiveFocus()
+                            Keys.onEscapePressed:{text="";body.forceActiveFocus()}
+                            Txt {
+                                anchors.right:parent.right;anchors.rightMargin:11;anchors.verticalCenter:parent.verticalCenter
+                                visible:!search.activeFocus && !search.text && search.width>=ui.px(222)
+                                text:"Ctrl K";font.pixelSize:ui.px(11);color:ui.faint
+                            }
+                            Btn {
+                                anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter
+                                visible:!!search.text
+                                hint:qsTr("Clear search");symbol:"x";iconSize:14
+                                onClicked:search.clear()
+                            }
+                        }
+                        Btn {
+                            objectName:"import"
+                            symbol:"import";text:qsTr("Import");kind:"outline";implicitHeight:ui.px(38)
+                            hint:qsTr("Import audio files")
+                            onClicked:backend.importFiles()
+                        }
+                        Btn {
+                            objectName:"newTrack"
+                            visible:win.page!=="studio"
+                            text:win.rail?"":qsTr("Create");symbol:"plus";kind:"primary";implicitHeight:ui.px(38)
+                            hint:qsTr("Go to Studio")
+                            onClicked:{win.go("studio");compose.focusPrompt()}
+                        }
+                    }
+                    Composer {
+                        id:compose
+                        Layout.fillWidth:true
+                        visible:win.page==="studio"
+                        onEdited:if(win.ready)draftTimer.restart()
+                    }
+                    JobStrip {
+                        visible:win.pending.length>0 && win.page!=="queue"
+                        Layout.topMargin:win.page==="studio"?14:0
+                        Layout.fillWidth:true
+                        Layout.bottomMargin:win.page==="studio"?0:12
+                    }
+                    Item {
+                        Layout.fillWidth:true;Layout.fillHeight:true
+                        visible:win.isCollection
+                        TrackCollection {
+                            id:collection;anchors.fill:parent
+                            query:search.text.trim().toLowerCase()
+                        }
+                    }
+                    QueuePage { Layout.fillWidth:true;Layout.fillHeight:true;visible:win.page==="queue" }
+                    PromptsPage { Layout.fillWidth:true;Layout.fillHeight:true;visible:win.page==="prompts" }
+                }
+                Inspector {
+                    visible:win.inspectorVisible
+                    Layout.preferredWidth:Math.max(ui.px(328),Math.min(460,win.width*0.218))
+                    Layout.fillHeight:true
+                    track:win.selected
+                }
+            }
+            PlayerBar {
+                id:player
+                Layout.fillWidth:true
+                onVolumeChanged: if(win.ready)draftTimer.restart()
+            }
+        }
+        DropArea {
+            id: drop
+            anchors.fill: parent
+            enabled: !win.modalOpen
+            property bool singleFile:false
+            onEntered: e=>{singleFile=e.hasUrls && e.urls.length===1;e.accepted=e.hasUrls}
+            readonly property bool canReference: containsDrag && win.page==="studio" && singleFile
+            readonly property bool asReference: canReference && drag.y <= height*0.44
+            onDropped: e=>{
+                if(!e.hasUrls)return
+                if(win.page==="studio" && e.urls.length===1 && e.y<=height*0.44)referenceDialog.dropFile(e.urls[0])
+                else backend.importUrls(e.urls)
+                e.acceptProposedAction()
+            }
+            Rectangle {
+                visible:drop.canReference
+                x:16;y:16;width:parent.width-32;height:parent.height*0.44-20
+                radius:ui.panel;border.width:2;border.color:drop.asReference?ui.active:ui.border;color:ui.alpha(ui.base,0.96)
+                Empty { anchors.fill:parent;symbol:"audio-waveform";heading:qsTr("Drop to use as a reference") }
+            }
+            Rectangle {
+                visible:drop.containsDrag
+                x:16;y:drop.canReference?parent.height*0.44+4:16;width:parent.width-32;height:parent.height-y-16
+                radius:ui.panel;border.width:2;border.color:drop.asReference?ui.border:ui.active;color:ui.alpha(ui.base,0.96)
+                Empty { anchors.fill:parent;symbol:"import";heading:qsTr("Drop audio to import") }
+            }
+        }
+    }
+    Options{id:options}
+    NameDialog{id:nameDialog}
+    TrackEditor{id:editor}
+    AddDialog{id:addDialog}
+    ExportDialog{id:exportDialog}
+    LyricsDialog{id:lyricsDialog}
+    DetailsDialog{id:detailsDialog}
+    ReferenceDialog{id:referenceDialog}
+    TuningDialog{id:tuningDialog}
+    SettingsDialog{id:settingsDialog}
+    Shortcuts{id:help}
+    Modal {
+        id:infoDialog;objectName:"trackInfo";heading:qsTr("Track info")
+        targetWidth:ui.px(486)
+        Inspector { Layout.fillWidth:true; Layout.preferredHeight:Math.min(win.height-155,desiredHeight);track:win.selected;inlinePanel:false }
+    }
+    Modal {
+        id:confirm;objectName:"confirm"
+        property var run:null
+        property string message:""
+        Txt {Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.soft;text:confirm.message}
+        onAccepted:{close(); if(run)run()}
+    }
+    Modal {
+        id:errorPopup;objectName:"error"
+        property string message:""
+        heading:qsTr("Something went wrong")
+        confirmText:qsTr("Close");cancelText:"";extraText:qsTr("Copy details")
+        onExtra:backend.copy(message)
+        onAccepted:close()
+        Txt {Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.soft;text:errorPopup.message}
+    }
+    Popup {
+        id:toast
+        property string message:""
+        property string action:""
+        property var fn:null
+        parent:Overlay.overlay
+        x:(win.width-width)/2
+        y:win.height-player.height-height-20
+        padding:10
+        leftPadding:18
+        focus:false
+        closePolicy:Popup.NoAutoClose
+        background:Rectangle{radius:ui.panel;color:ui.modal;border.color:ui.border}
+        contentItem:RowLayout {
+            spacing:10
+            Glyph{name:"circle-check";tint:ui.green}
+            Txt{text:toast.message;Layout.maximumWidth:win.width*0.48}
+            Btn{visible:!!toast.action;text:toast.action;ink:ui.active;onClicked:{toast.close();if(toast.fn)toast.fn()}}
+            Btn{symbol:"x";iconSize:15;hint:qsTr("Close");implicitHeight:28;onClicked:toast.close()}
+        }
+    }
+    Timer{id:toastTimer;interval:4200;onTriggered:toast.close()}
+    Shortcut {sequence:"Ctrl+K";enabled:!win.modalOpen;onActivated:win.searchNow()}
+    Shortcut {sequence:"Ctrl+F";enabled:!win.modalOpen;onActivated:win.searchNow()}
+    Shortcut {sequence:"Ctrl+1";enabled:!win.modalOpen;onActivated:win.go("studio")}
+    Shortcut {sequence:"Ctrl+2";enabled:!win.modalOpen;onActivated:win.go("all")}
+    Shortcut {sequence:"Ctrl+3";enabled:!win.modalOpen;onActivated:win.go("queue")}
+    Shortcut {sequence:"Ctrl+4";enabled:!win.modalOpen;onActivated:win.go("favorites")}
+    Shortcut {sequence:"Ctrl+5";enabled:!win.modalOpen;onActivated:win.go("prompts")}
+    Shortcut {sequence:"Ctrl+N";enabled:!win.modalOpen;onActivated:{win.go("studio");compose.focusPrompt()}}
+    Shortcut {sequence:"Ctrl+Shift+N";enabled:!win.modalOpen;onActivated:nameDialog.playlist(null,null)}
+    Shortcut {sequence:"Ctrl+Return";enabled:!win.modalOpen&&win.page==="studio";onActivated:compose.generate()}
+    Shortcut {sequence:"Ctrl+Enter";enabled:!win.modalOpen&&win.page==="studio";onActivated:compose.generate()}
+    Shortcut {sequence:"Ctrl+O";enabled:!win.modalOpen;onActivated:backend.importFiles()}
+    Shortcut {sequence:"Ctrl+Shift+O";enabled:!win.modalOpen;onActivated:backend.pickFolder("import","")}
+    Shortcut {sequence:"Ctrl+R";enabled:!win.modalOpen;onActivated:referenceDialog.show(null)}
+    Shortcut {sequence:"Ctrl+M";enabled:!win.modalOpen;onActivated:tuningDialog.show()}
+    Shortcut {sequence:"Ctrl+D";enabled:!win.modalOpen;onActivated:detailsDialog.show()}
+    Shortcut {sequence:"Ctrl+L";enabled:!win.modalOpen;onActivated:lyricsDialog.show()}
+    Shortcut {sequence:"Ctrl+,";enabled:!win.modalOpen;onActivated:settingsDialog.show()}
+    Shortcut {sequence:"Ctrl+I";enabled:!win.modalOpen&&!!win.selected;onActivated:win.inspect(win.selected)}
+    Shortcut {sequence:"Ctrl+E";enabled:!win.modalOpen&&!!win.selected;onActivated:exportDialog.show(win.selected)}
+    Shortcut {sequence:"F2";enabled:!win.modalOpen&&!!win.selected;onActivated:editor.show(win.selected)}
+    Shortcut {sequence:"Ctrl+P";enabled:!win.modalOpen&&!!win.selected&&win.page!=="trash";onActivated:{
+        if(collection.choosing && collection.chosen.length)addDialog.showMany(collection.chosen)
+        else addDialog.show(win.selected)
+    }}
+    Shortcut {sequence:"Ctrl+A";enabled:win.freeKeys&&win.isCollection;onActivated:collection.selectAll()}
+    Shortcut {sequence:"Space";enabled:win.freeKeys;onActivated:if(win.monitoring)win.stopMonitor();else player.toggleCurrent()}
+    Shortcut {sequence:"Left";enabled:win.freeKeys;onActivated:player.jump(-10)}
+    Shortcut {sequence:"Right";enabled:win.freeKeys;onActivated:player.jump(10)}
+    Shortcut {sequence:"Ctrl+Right";enabled:win.freeKeys;onActivated:player.skip(1,false)}
+    Shortcut {sequence:"Ctrl+Left";enabled:win.freeKeys;onActivated:player.skip(-1,false)}
+    Shortcut {sequence:"Ctrl+Z";enabled:win.freeKeys&&!!backend.library.undo;onActivated:backend.request({op:"undo"})}
+    Shortcut {sequence:"Ctrl+Shift+Z";enabled:win.freeKeys&&!!backend.library.redo;onActivated:backend.request({op:"redo"})}
+    Shortcut {sequence:"Ctrl+G";enabled:!win.modalOpen;onActivated:win.gridMode=!win.gridMode}
+    Shortcut {sequence:"F5";enabled:!win.modalOpen;onActivated:backend.request({op:"refresh"})}
+    Shortcut {sequence:"F1";enabled:!win.modalOpen;onActivated:help.open()}
+    Shortcut {sequence:"Ctrl+?";enabled:!win.modalOpen;onActivated:help.open()}
+    Shortcut {sequence:"?";enabled:win.freeKeys;onActivated:help.open()}
+    Shortcut {sequence:"Ctrl+Q";onActivated:win.close()}
+    Shortcut {sequence:"Ctrl+W";onActivated:win.close()}
+    Shortcut {sequence:"Escape";enabled:!win.modalOpen;onActivated:{if(search.activeFocus)search.clear();else if(collection.choosing)collection.endSelection();body.forceActiveFocus()}}
+}

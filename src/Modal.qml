@@ -1,0 +1,112 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Popup {
+    id: dialog
+    default property alias elements: contents.data
+    property string heading: ""
+    property string confirmText: ""
+    property string cancelText: qsTr("Cancel")
+    property string extraText: ""
+    property string extraIcon: ""
+    property string confirmIcon: ""
+    property bool danger: false
+    property bool canAccept: true
+    property bool protect: false
+    property int targetWidth: ui.px(480)
+    property int gap: ui.px(13)
+    property int inset: ui.px(23)
+    signal accepted()
+    signal extra()
+    signal dismiss()
+    padding: 0
+    width: Math.min(win.width-32,targetWidth)
+    height: Math.min(win.height-40, titleBar.implicitHeight + contents.implicitHeight + (footer.visible ? footer.implicitHeight + ui.px(16) : 0) + 2*inset + 10)
+    anchors.centerIn: Overlay.overlay
+    parent: Overlay.overlay
+    modal: true
+    dim: true
+    focus: true
+    closePolicy: protect ? Popup.NoAutoClose : Popup.CloseOnEscape
+    function requestClose() { if (protect) dismiss(); else close() }
+    onAboutToShow: { win.dialogDepth++; viewport.contentY=0 }
+    onClosed: win.dialogDepth = Math.max(0,win.dialogDepth-1)
+    Overlay.modal: Rectangle { color: ui.light ? "#68202238" : "#a004050b" }
+    enter: Transition {
+        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 125 }
+        NumberAnimation { property: "scale"; from: 0.984; to: 1; duration: 125; easing.type: Easing.OutCubic }
+    }
+    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 80 } }
+    background: Rectangle { color: ui.modal; border.color: ui.border; radius: ui.panel }
+    contentItem: ColumnLayout {
+        LayoutMirroring.enabled: win.rtl
+        LayoutMirroring.childrenInherit: true
+        spacing: 0
+        Keys.onEscapePressed: dialog.requestClose()
+        RowLayout {
+            id: titleBar
+            Layout.fillWidth: true
+            Layout.leftMargin: dialog.inset
+            Layout.rightMargin: dialog.inset-6
+            Layout.topMargin: dialog.inset-5
+            Layout.bottomMargin: 12
+            Txt {
+                text: dialog.heading
+                font.pixelSize: ui.px(21)
+                font.weight: Font.Bold
+                Layout.fillWidth: true
+            }
+            Btn { symbol: "x"; hint: qsTr("Close"); onClicked: dialog.requestClose() }
+        }
+        Flickable {
+            id: viewport
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            clip: true
+            boundsBehavior: Flickable.StopAtBounds
+            contentWidth: width
+            contentHeight: contents.implicitHeight + 2
+            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ColumnLayout {
+                id: contents
+                x: dialog.inset
+                width: viewport.width-2*dialog.inset
+                spacing: dialog.gap
+            }
+        }
+        RowLayout {
+            id: footer
+            Layout.fillWidth: true
+            Layout.leftMargin: dialog.inset
+            Layout.rightMargin: dialog.inset
+            Layout.topMargin: visible ? ui.px(16) : 0
+            Layout.bottomMargin: dialog.inset
+            spacing: 8
+            visible: !!dialog.confirmText || !!dialog.extraText
+            Btn {
+                visible: !!dialog.extraText
+                symbol: dialog.extraIcon
+                text: dialog.extraText
+                onClicked: dialog.extra()
+                Layout.maximumWidth: dialog.width*0.36
+            }
+            Item { Layout.fillWidth: true }
+            Btn {
+                text: dialog.cancelText; visible: !!text
+                onClicked: dialog.requestClose()
+                Layout.maximumWidth: dialog.width*0.32
+            }
+            Btn {
+                objectName: dialog.objectName+"Accept"
+                symbol: dialog.confirmIcon
+                text: dialog.confirmText
+                visible: !!text
+                enabled: dialog.canAccept
+                kind: dialog.danger ? "danger" : "primary"
+                onClicked: dialog.accepted()
+                Layout.maximumWidth: dialog.width*0.5
+            }
+        }
+    }
+}

@@ -1,0 +1,67 @@
+import QtQuick
+
+QtObject {
+    readonly property bool light: theme.light
+    readonly property string family: "Adwaita Sans"
+    readonly property real scale: Math.max(0.88, Math.min(1.35, theme.textSize / 12)) * (win.width >= 1840 ? 1.12 : 1)
+    readonly property int sm: px(12)
+    readonly property int body: px(14)
+    readonly property int radius: win.rounded ? 9 : Math.min(theme.radius, 16)
+    readonly property int panel: win.rounded ? 15 : theme.radius
+    readonly property color base: mix(light ? "#f7f8fb" : "#101115", theme.background, 0.32)
+    readonly property color side: mix(light ? "#eceef3" : "#16171c", theme.background, 0.35)
+    readonly property color ink: mix(light ? "#161724" : "#f9f9fc", theme.foreground, 0.10)
+    readonly property color soft: mix(base, ink, light ? 0.77 : 0.78)
+    readonly property color muted: mix(base, ink, light ? 0.65 : 0.60)
+    readonly property color faint: mix(base, ink, light ? 0.58 : 0.50)
+    readonly property color line: mix(base, ink, light ? 0.135 : 0.102)
+    readonly property color border: mix(base, ink, light ? 0.165 : 0.155)
+    readonly property color raised: light ? "#ffffff" : mix(base, ink, 0.060)
+    readonly property color modal: light ? "#ffffff" : mix(base, ink, 0.084)
+    readonly property color input: light ? mix(base, ink, 0.020) : mix(base, ink, 0.030)
+    readonly property color hover: alpha(ink, light ? 0.065 : 0.058)
+    readonly property color down: alpha(ink, 0.125)
+    readonly property color accent: mix(theme.accent, light ? "#4524ad" : "#ddc4ff", light ? 0.22 : 0.59)
+    readonly property color accentText: lum(accent) > 0.53 ? "#191426" : "#ffffff"
+    readonly property color active: light ? mix(accent, "#17142d", 0.13) : mix(accent, "#ffffff", 0.12)
+    readonly property color selected: alpha(accent, light ? 0.105 : 0.145)
+    readonly property color green: light ? "#167850" : "#77d7b1"
+    readonly property color danger: light ? "#b4394e" : "#ff879b"
+    readonly property color orange: light ? "#a7510d" : "#ffc68f"
+    readonly property color pink: light ? "#b62769" : "#ff8bb3"
+    readonly property color blue: light ? "#175fae" : "#83baff"
+    function px(n) { return Math.round(n * scale) }
+    function alpha(c, opacity) { return Qt.rgba(c.r, c.g, c.b, opacity) }
+    function mix(a, b, ratio) {
+        const x = Qt.tint(a,"transparent"), y = Qt.tint(b,"transparent")
+        return Qt.rgba(x.r + (y.r-x.r)*ratio, x.g + (y.g-x.g)*ratio, x.b + (y.b-x.b)*ratio, 1)
+    }
+    function lum(c) { return c.r*0.299 + c.g*0.587 + c.b*0.114 }
+    function time(sec) {
+        const n = Math.max(0,Math.floor(sec || 0))
+        return Math.floor(n/60) + ":" + String(n%60).padStart(2, "0")
+    }
+    function model(id) {
+        return ({"flash":"Flash", "turbo":"Turbo", "xl-sft":"XL SFT", "sft":"SFT", "xl-turbo":"XL Turbo"})[id] || qsTr("Imported")
+    }
+    function modelIcon(id) {
+        return ({"flash":"zap", "turbo":"gauge", "xl-sft":"gem", "sft":"layers", "xl-turbo":"rabbit"})[id] || "file-audio"
+    }
+    function modelColor(id) {
+        if(id === "flash") return orange
+        if(id === "xl-sft") return active
+        if(id === "turbo") return green
+        if(id === "xl-turbo") return blue
+        if(id === "sft") return pink
+        return muted
+    }
+    function stage(id) {
+        return ({"loading":qsTr("Loading model"),"checkpoint":qsTr("Loading checkpoint"),
+            "language":qsTr("Loading language model"),"reference":qsTr("Preparing reference"),"planning":qsTr("Planning"),
+            "composing":qsTr("Composing"),"decode":qsTr("Decoding audio"),
+            "diffusion":qsTr("Rendering"),"encoding":qsTr("Encoding audio"),
+            "saving":qsTr("Saving"),"complete":qsTr("Complete"),"failed":qsTr("Failed"),
+            "queued":qsTr("Waiting"),"canceling":qsTr("Canceling"),"canceled":qsTr("Canceled")})[id] || qsTr("Preparing")
+    }
+    function clone(object) { return JSON.parse(JSON.stringify(object)) }
+}

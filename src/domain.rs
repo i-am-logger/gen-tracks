@@ -1,0 +1,355 @@
+use anyhow::{Context, Result, ensure};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::{
+    fs::File,
+    io::Read,
+    path::PathBuf,
+    time::{SystemTime, UNIX_EPOCH},
+};
+
+pub fn now() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as i64
+}
+
+pub fn random_seed() -> Result<u32> {
+    let mut bytes = [0; 4];
+    File::open("/dev/urandom")?.read_exact(&mut bytes)?;
+    Ok(u32::from_ne_bytes(bytes) & 0x7fff_ffff)
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct Reference {
+    pub path: PathBuf,
+    pub title: String,
+    pub offset: Option<u32>,
+}
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Recipe {
+    pub title: String,
+    pub prompt: String,
+    pub model: String,
+    pub genre: String,
+    pub seconds: u32,
+    pub instrumental: bool,
+    pub lyrics: String,
+    pub language: String,
+    pub bpm: u16,
+    pub key: String,
+    pub seed: Option<u32>,
+    pub reference: Option<Reference>,
+    pub settings: Option<crate::tuning::Tuning>,
+}
+
+impl Default for Recipe {
+    fn default() -> Self {
+        Self {
+            title: String::new(),
+            prompt: String::new(),
+            model: "flash".into(),
+            genre: String::new(),
+            seconds: 120,
+            instrumental: true,
+            lyrics: String::new(),
+            language: "en".into(),
+            bpm: 0,
+            key: String::new(),
+            seed: None,
+            reference: None,
+            settings: None,
+        }
+    }
+}
+
+pub const MODELS: [(&str, &str); 5] = [
+    ("flash", "ACE Music Flash"),
+    ("turbo", "ACE-Step Turbo"),
+    ("xl-sft", "ACE-Step XL SFT"),
+    ("xl-turbo", "ACE-Step XL Turbo"),
+    ("sft", "ACE-Step SFT"),
+];
+
+pub fn model_name(id: &str) -> &'static str {
+    MODELS
+        .iter()
+        .find(|m| m.0 == id)
+        .map_or("Imported", |m| m.1)
+}
+
+impl Recipe {
+    pub fn validate(&self) -> Result<()> {
+        ensure!(MODELS.iter().any(|m| m.0 == self.model), "Unknown model");
+        self.tuning().validate(&self.model)?;
+        if let Some(reference) = &self.reference {
+            ensure!(
+                self.model != "flash",
+                "Choose an ACE-Step model for reference audio."
+            );
+            ensure!(
+                reference.path.is_absolute()
+                    && reference.path.is_file()
+                    && crate::audio::audio_file(&reference.path),
+                "Reference file missing or unsupported. Choose a local audio file."
+            );
+        }
+        ensure!(
+            self.model == "flash" || self.caption().chars().count() < 512,
+            "ACE-Step prompts including genre must be under 512 characters."
+        );
+        ensure!(
+            !self.prompt.trim().is_empty(),
+            "Describe your track before generating."
+        );
+        ensure!(
+            self.prompt.chars().count() <= 2000,
+            "Keep the prompt within 2,000 characters."
+        );
+        ensure!(
+            self.title.chars().count() <= 180 && self.genre.chars().count() <= 80,
+            "Shorten the title or genre."
+        );
+        ensure!(
+            self.instrumental || !self.lyrics.trim().is_empty(),
+            "Add lyrics or choose Instrumental."
+        );
+        ensure!(
+            self.lyrics.chars().count() <= 4095,
+            "Keep lyrics under 4,096 characters."
+        );
+        ensure!(
+            self.model != "flash"
+                || self.caption().chars().count()
+                    + if self.instrumental {
+                        0
+                    } else {
+                        self.lyrics.chars().count()
+                    }
+                    <= 4096,
+            "Flash accepts 4,096 characters across prompt and lyrics."
+        );
+        ensure!(
+            (10..=600).contains(&self.seconds),
+            "Choose a duration from 10 to 600 seconds."
+        );
+        ensure!(
+            self.bpm == 0 || (30..=300).contains(&self.bpm),
+            "Tempo must be between 30 and 300 BPM."
+        );
+        ensure!(
+            self.seed.is_none_or(|n| n <= 0x7fff_ffff),
+            "Seed must be between 0 and 2147483647."
+        );
+        ensure!(
+            self.language.len() <= 16
+                && self
+                    .language
+                    .chars()
+                    .all(|c| c.is_ascii_alphabetic() || c == '-'),
+            "Invalid vocal language."
+        );
+        ensure!(
+            self.key.chars().count() < 20 && !self.key.chars().any(char::is_control),
+            "Invalid musical key."
+        );
+        for field in [&self.title, &self.genre, &self.prompt, &self.lyrics] {
+            ensure!(
+                !field.contains('\0'),
+                "Remove null characters from the track."
+            );
+        }
+        Ok(())
+    }
+
+    pub fn caption(&self) -> String {
+        let prompt = self.prompt.trim();
+        let genre = self.genre.trim();
+        if genre.is_empty() || prompt.to_lowercase().contains(&genre.to_lowercase()) {
+            prompt.to_owned()
+        } else {
+            format!("{genre}, {prompt}")
+        }
+    }
+
+    pub fn display_title(&self) -> String {
+        if !self.title.trim().is_empty() {
+            return self.title.trim().to_owned();
+        }
+        let part = self
+            .prompt
+            .split([',', '.', '\n', ';', '!'])
+            .find(|s| !s.trim().is_empty())
+            .unwrap_or("Untitled");
+        let name = part
+            .split_whitespace()
+            .take(6)
+            .collect::<Vec<_>>()
+            .join(" ");
+        let mut chars = name.chars();
+        let Some(first) = chars.next() else {
+            return "Untitled".into();
+        };
+        first.to_uppercase().chain(chars.take(51)).collect()
+    }
+
+    pub fn take(&self, offset: u32, count: u32) -> Result<Self> {
+        let mut recipe = self.clone();
+        if count > 1 {
+            recipe.title = format!("{} · {:02}", self.display_title(), offset + 1);
+        }
+        if self.instrumental {
+            recipe.lyrics.clear();
+        }
+        recipe.seed = Some(match self.seed {
+            Some(s) => (s + offset) & 0x7fff_ffff,
+            None => random_seed()?,
+        });
+        Ok(recipe)
+    }
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Metadata {
+    pub title: String,
+    pub genre: String,
+    pub artist: String,
+    pub album: String,
+    pub tags: String,
+    pub notes: String,
+    pub bpm: u16,
+    pub key: String,
+    pub cover: u8,
+    pub artwork: String,
+    pub favorite: bool,
+    pub trashed: bool,
+}
+
+impl Metadata {
+    pub fn patch(&self, fields: &Value) -> Result<Self> {
+        let mut current = serde_json::to_value(self)?;
+        for (key, field) in fields.as_object().context("Expected track fields")? {
+            current[key] = field.clone();
+        }
+        let mut next: Self = serde_json::from_value(current)?;
+        next.title = next.title.trim().to_string();
+        next.genre = next.genre.trim().to_string();
+        ensure!(!next.title.is_empty(), "A track needs a title.");
+        ensure!(
+            next.title.chars().count() <= 240 && next.genre.chars().count() <= 80,
+            "Shorten the title or genre."
+        );
+        ensure!(next.cover < 16, "Invalid cover selection.");
+        ensure!(next.bpm <= 999, "Invalid BPM.");
+        for text in [
+            &next.title,
+            &next.genre,
+            &next.tags,
+            &next.notes,
+            &next.artist,
+            &next.album,
+            &next.key,
+        ] {
+            ensure!(
+                text.len() <= 32768 && !text.contains('\0'),
+                "Invalid or excessively long metadata."
+            );
+        }
+        Ok(next)
+    }
+}
+
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Track {
+    pub id: i64,
+    pub path: PathBuf,
+    pub added: i64,
+    pub played: i64,
+    pub plays: u32,
+    pub source: String,
+    pub meta: Metadata,
+    pub recipe: Recipe,
+    pub duration: f64,
+    pub format: String,
+    pub sample_rate: u32,
+    pub channels: u8,
+    pub bytes: u64,
+    // One printable ASCII character per bin, including silence.
+    pub wave: String,
+    #[serde(skip)]
+    pub attached_picture: Option<u64>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Job {
+    pub id: i64,
+    pub recipe: Recipe,
+    pub state: String,
+    pub number: u32,
+    pub total: u32,
+    pub batch: i64,
+    pub playlist: Option<i64>,
+    pub created: i64,
+    pub started: i64,
+    pub finished: i64,
+    pub error: String,
+    pub track: Option<i64>,
+    pub stage: String,
+    pub progress: f32,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Playlist {
+    pub id: i64,
+    pub name: String,
+    pub members: Vec<i64>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct Preset {
+    pub id: i64,
+    pub name: String,
+    pub recipe: Recipe,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn takes_get_distinct_seeds_and_titles() {
+        let r = Recipe {
+            prompt: "sun over the hills, brass music".into(),
+            seed: Some(2_147_483_647),
+            ..Recipe::default()
+        };
+        assert_eq!(r.take(1, 2).unwrap().title, "Sun over the hills · 02");
+        assert_eq!(r.take(1, 2).unwrap().seed, Some(0));
+        assert!(r.validate().is_ok());
+        assert!(
+            Recipe {
+                instrumental: false,
+                ..r
+            }
+            .validate()
+            .is_err()
+        );
+    }
+    #[test]
+    fn metadata_cannot_redirect_files() {
+        let m = Metadata {
+            title: "Birds".into(),
+            ..Metadata::default()
+        };
+        assert!(m.patch(&serde_json::json!({"path":"/tmp/file"})).is_err());
+        assert!(m.patch(&serde_json::json!({"title":"  "})).is_err());
+        assert_eq!(
+            m.patch(&serde_json::json!({"title":"雪"})).unwrap().title,
+            "雪"
+        );
+    }
+}

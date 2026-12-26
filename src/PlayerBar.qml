@@ -1,0 +1,287 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Rectangle {
+    id: playerBar
+    objectName: "player"
+    property int idNow: 0
+    property int sourcePlaylist: 0
+    property var order: []
+    property var originalOrder: []
+    property bool shuffle: false
+    property int repeatMode: 0
+    property real volume: 0.72
+    property real unmuted: 0.72
+    property bool failed: false
+    readonly property var sound: loader.item
+    readonly property var current: win.activeTracks.find(t=>t.id===idNow) || (win.isCollection && win.page!=="trash" && collection.rows.length ? collection.rows[0] : win.activeTracks[0]) || null
+    readonly property bool playing: !!sound && sound.playing
+    readonly property real position: sound && current && sound.trackId===current.id ? sound.position : 0
+    readonly property real fraction: current && current.duration>0 ? position/current.duration : 0
+    readonly property bool compact: width<ui.px(1050)
+    readonly property bool narrow: width<ui.px(830)
+    readonly property bool hasSong: !!current
+    color: ui.light ? "#ffffff" : ui.mix(ui.side,ui.ink,0.032)
+    implicitHeight: ui.px(win.shortWindow ? 74 : 88)
+    readonly property var mediaStatus: ({
+        id:current && idNow===current.id && !failed ? idNow : 0,
+        playing:playing,available:hasSong,duration:current?current.duration:0,
+        title:current?current.meta.title:"",artist:current?current.meta.artist:"",
+        album:current?current.meta.album:"",genre:current?current.meta.genre:"",
+        repeat:repeatMode,shuffle:shuffle,volume:volume
+    })
+    onMediaStatusChanged:backend.media.update(mediaStatus)
+    onPositionChanged:backend.media.clock(position,false)
+    Connections {
+        target:backend.media
+        function onControl(action,value){
+            if(action==="raise"){win.showNormal();win.raise();win.requestActivate();return}
+            if(action==="shuffle"){playerBar.shuffle=value;return}
+            if(action==="repeat"){playerBar.repeatMode=value;return}
+            if(action==="volume"){playerBar.volume=value;return}
+            if(["pause","stop","toggle"].includes(action)){
+                if(win.monitoring){win.stopMonitor();return}
+                if(referenceDialog.sound && referenceDialog.sound.playing){referenceDialog.sound.pause();return}
+            }
+            if(referenceDialog.visible || !playerBar.current)return
+            switch(action){
+            case "toggle":playerBar.toggleCurrent();break
+            case "play":if(!playerBar.playing)playerBar.toggleCurrent();break
+            case "pause":if(playerBar.playing)playerBar.sound.pause();break
+            case "stop":playerBar.stop();break
+            case "next":playerBar.skip(1,false);break
+            case "previous":playerBar.skip(-1,false);break
+            case "seek":
+                if(playerBar.position+value>playerBar.current.duration)playerBar.skip(1,false)
+                else playerBar.jump(value)
+                break
+            case "position":playerBar.seekTrack(playerBar.current,value/playerBar.current.duration);break
+            }
+        }
+    }
+    function permute(values,start) {
+        const array=values.filter(i=>i!==start)
+        for(let i=array.length-1;i>0;i--) {
+            let j=Math.floor(Math.random()*(i+1))
+            let val=array[i];array[i]=array[j];array[j]=val
+        }
+        if(start)array.unshift(start)
+        return array
+    }
+    function refreshOrder() {
+        if(!sourcePlaylist)return
+        const p=win.playlists.find(pl=>pl.id===sourcePlaylist)
+        if(!p){sourcePlaylist=0;return}
+        const available=p.members.filter(id=>win.trackMap[id] && !win.trackMap[id].meta.trashed)
+        originalOrder=available
+        if(shuffle){
+            const before=new Set(order)
+            const existing=new Set(available)
+            order=order.filter(id=>existing.has(id)).concat(permute(available.filter(id=>!before.has(id)),0))
+        } else order=available
+    }
+    function play(track, at, songs) {
+        if(!track || track.meta.trashed)return
+        win.stopMonitor()
+        if(songs){
+            sourcePlaylist=collection.inPlaylist && songs===collection.rows && !collection.hasFilter && collection.sortMode==="position" ? win.playlistId : 0
+            originalOrder=songs.map(t=>t.id)
+            order=shuffle?permute(originalOrder,track.id):originalOrder
+        }
+        failed=false
+        idNow=track.id
+        win.selectedId=track.id
+        loader.active=true
+        if(sound) sound.begin(track,Math.max(0,at||0))
+    }
+    function toggle(track,songs) {
+        if(!track)return
+        if(!sound || sound.trackId!==track.id || failed){play(track,0,songs||win.activeTracks);return}
+        if(playing)sound.pause()
+        else {win.stopMonitor();sound.resume()}
+    }
+    function toggleCurrent() {
+        const useCollection=win.isCollection && !idNow && win.page!=="trash" && collection.rows.length
+        if(useCollection)toggle(collection.rows[0],collection.rows)
+        else toggle(current,win.activeTracks)
+    }
+    function seekTrack(track, at, songs) {
+        if(!track)return
+        if(!sound || sound.trackId!==track.id || failed)play(track,at,songs||win.activeTracks)
+        else {
+            sound.seek(at)
+            backend.media.clock(Math.min(1,Math.max(0,at))*track.duration,true)
+        }
+    }
+    function jump(delta) { if(current)seekTrack(current,(position+delta)/current.duration) }
+    function skip(delta,ended) {
+        if(!current)return
+        const live=new Set(win.activeTracks.map(t=>t.id))
+        let pool=order.filter(i=>live.has(i))
+        if(!pool.length || !pool.includes(current.id)){
+            if(win.isCollection && collection.rows.some(t=>t.id===current.id))pool=collection.rows.map(t=>t.id)
+            else pool=win.activeTracks.map(t=>t.id)
+            originalOrder=pool
+            order=pool
+        }
+        if(!pool.length)return
+        if(ended && repeatMode===2) {play(current,0);return}
+        let next=pool.indexOf(current.id)+delta
+        if(ended && next>=pool.length && repeatMode===0){
+            if(sound){sound.pause(); sound.seek(0)}
+            return
+        }
+        next=(next+pool.length)%pool.length
+        play(win.findTrack(pool[next]),0)
+    }
+    function stop() {
+        if(sound)sound.stop()
+        idNow=0;sourcePlaylist=0;order=[];originalOrder=[]
+    }
+
+    Loader {
+        id: loader
+        active: false
+        source: "AudioEngine.qml"
+        onStatusChanged: if(status===Loader.Error)win.error(qsTr("Could not load Qt Multimedia."))
+    }
+    Binding {target:playerBar.sound;property:"level";value:playerBar.volume;when:!!playerBar.sound}
+    Connections {
+        target:playerBar.sound
+        ignoreUnknownSignals:true
+        function onPlayed(id){ if(id)backend.request({op:"played",id:id}) }
+        function onFinished(){ Qt.callLater(()=>playerBar.skip(1,true)) }
+        function onErrorMessage(message){playerBar.failed=true;win.error(qsTr("Playback failed. %1").arg(message))}
+    }
+    onShuffleChanged: order=shuffle?permute(originalOrder,idNow):originalOrder
+    Divider {width:parent.width}
+    RowLayout {
+        anchors.fill:parent
+        anchors.leftMargin: ui.px(playerBar.narrow?12:24)
+        anchors.rightMargin: ui.px(playerBar.narrow?12:24)
+        spacing:ui.px(playerBar.compact?6:12)
+        Item {
+            implicitWidth: ui.px(win.shortWindow ? 46:54); implicitHeight:implicitWidth
+            Cover { visible:playerBar.hasSong; meta:playerBar.current?playerBar.current.meta:null;edge:parent.width }
+            Rectangle {
+                anchors.fill:parent;radius:ui.radius;visible:!playerBar.hasSong;color:ui.raised
+                Glyph { anchors.centerIn:parent;name:"disc-3";tint:ui.faint;edge:24 }
+            }
+            TapHandler { onTapped: if(playerBar.current)win.inspect(playerBar.current) }
+            HoverHandler {cursorShape:Qt.PointingHandCursor}
+        }
+        ColumnLayout {
+            Layout.preferredWidth:Math.min(ui.px(264),Math.max(ui.px(98),playerBar.width*0.144))
+            Layout.minimumWidth:74
+            spacing:5
+            Txt {
+                objectName:"nowTitle"
+                Layout.fillWidth:true
+                font.pixelSize:ui.px(14);font.weight:Font.DemiBold
+                text:playerBar.current?playerBar.current.meta.title:qsTr("Nothing playing")
+            }
+            Txt {
+                Layout.fillWidth:true
+                text:playerBar.current?[playerBar.current.meta.artist||playerBar.current.meta.genre,ui.model(playerBar.current.recipe.model)].filter(Boolean).join("  ·  ") : qsTr("Choose a track")
+                color:ui.muted;font.pixelSize:ui.sm
+            }
+            TapHandler { onTapped: if(playerBar.current)win.inspect(playerBar.current) }
+            HoverHandler {cursorShape:Qt.PointingHandCursor}
+        }
+        Btn {
+            visible:!playerBar.compact
+            enabled:playerBar.hasSong
+            objectName:"nowHeart"
+            symbol:"heart";solid:!!playerBar.current && playerBar.current.meta.favorite
+            ink:solid?ui.pink:ui.muted
+            hint:qsTr("Toggle favorite")
+            onClicked:win.favorite(playerBar.current)
+        }
+        RowLayout {
+            spacing:ui.px(3)
+            enabled:playerBar.hasSong
+            LayoutMirroring.enabled:false
+            LayoutMirroring.childrenInherit:true
+            Btn {
+                objectName:"shuffle";visible:!playerBar.narrow
+                symbol:"shuffle";hint:qsTr("Shuffle")
+                ink:playerBar.shuffle?ui.active:ui.muted;active:playerBar.shuffle
+                onClicked:playerBar.shuffle=!playerBar.shuffle
+            }
+            Btn {
+                objectName:"previous";symbol:"skip-back";solid:true
+                hint:qsTr("Previous track");onClicked:playerBar.skip(-1,false)
+                iconSize:ui.px(18)
+            }
+            Btn {
+                objectName:"play"
+                symbol:playerBar.playing?"pause":"play";solid:true
+                hint:playerBar.playing?qsTr("Pause"):qsTr("Play")
+                fill:ui.ink;ink:ui.base
+                iconSize:ui.px(19);implicitHeight:ui.px(42);corners:width/2
+                onClicked:playerBar.toggleCurrent()
+            }
+            Btn {
+                objectName:"next";symbol:"skip-forward";solid:true
+                hint:qsTr("Next track");onClicked:playerBar.skip(1,false)
+                iconSize:ui.px(18)
+            }
+            Btn {
+                objectName:"repeat"; visible:!playerBar.narrow
+                symbol:playerBar.repeatMode===2?"repeat-1":"repeat"
+                hint:[qsTr("Repeat off"),qsTr("Repeat all"),qsTr("Repeat one")][playerBar.repeatMode]
+                ink:playerBar.repeatMode?ui.active:ui.muted;active:!!playerBar.repeatMode
+                onClicked:playerBar.repeatMode=(playerBar.repeatMode+1)%3
+            }
+        }
+        RowLayout {
+            Layout.fillWidth:true
+            LayoutMirroring.enabled:false
+            LayoutMirroring.childrenInherit:true
+            spacing:ui.px(12)
+            Txt { text:ui.time(playerBar.position);font.pixelSize:ui.sm;color:ui.muted }
+            Wave {
+                id:timeline
+                objectName:"timeline"
+                Layout.fillWidth:true
+                Layout.minimumWidth:48
+                implicitHeight:ui.px(38)
+                resting:ui.mix(ui.base,ui.ink,0.40)
+                samples:playerBar.current?playerBar.current.wave:""
+                progress:playerBar.fraction
+                seekable:playerBar.hasSong
+                onSeek: at=>playerBar.seekTrack(playerBar.current,at)
+                ToolTip.visible: hoverAt>=0 && seekable
+                ToolTip.text:ui.time(Math.max(0,hoverAt)*(playerBar.current?playerBar.current.duration:0))
+            }
+            Txt { text:ui.time(playerBar.current?Math.round(playerBar.current.duration):0);font.pixelSize:ui.sm;color:ui.muted }
+        }
+        RowLayout {
+            spacing:2
+            Btn {
+                symbol:playerBar.volume===0?"volume-x":playerBar.volume<0.5?"volume-1":"volume-2"
+                hint:playerBar.volume===0?qsTr("Unmute"):qsTr("Mute")
+                onClicked:{
+                    if(playerBar.volume===0)playerBar.volume=playerBar.unmuted
+                    else{playerBar.unmuted=playerBar.volume;playerBar.volume=0}
+                }
+            }
+            VolumeControl {
+                objectName:"volume"
+                visible:!playerBar.narrow
+                implicitWidth:playerBar.compact?68:98
+                value:playerBar.volume
+                onMoved:playerBar.volume=value
+            }
+        }
+        Btn {
+            visible:!playerBar.narrow
+            symbol:"panel-right"
+            active:win.inspectorVisible
+            hint:qsTr("Track info")
+            enabled:playerBar.hasSong
+            onClicked:win.toggleInspector()
+        }
+    }
+}

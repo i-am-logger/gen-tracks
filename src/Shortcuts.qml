@@ -1,0 +1,35 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Layouts
+
+Modal {
+    id: keys
+    objectName:"help"
+    heading:qsTr("Keyboard shortcuts")
+    gap:9
+    targetWidth:ui.px(530)
+    Repeater {
+        model:[
+            [qsTr("Studio, tracks, queue, favorites, prompts"),"Ctrl  1–5"],
+            [qsTr("Focus music prompt"),"Ctrl  N"],[qsTr("Generate"),"Ctrl  Enter"],
+            [qsTr("Reference audio"),"Ctrl  R"],[qsTr("Model settings"),"Ctrl  M"],
+            [qsTr("Track details"),"Ctrl  D"],[qsTr("Vocals & lyrics"),"Ctrl  L"],
+            [qsTr("Search tracks"),"Ctrl  K / F"],
+            [qsTr("Import audio files"),"Ctrl  O"],[qsTr("Import folder"),"Ctrl  Shift  O"],
+            [qsTr("List or grid view"),"Ctrl  G"],[qsTr("New playlist"),"Ctrl  Shift  N"],
+            [qsTr("Select all tracks"),"Ctrl  A"],[qsTr("Exit selection"),"Esc"],
+            [qsTr("Add to playlist"),"Ctrl  P"],[qsTr("Track info"),"Ctrl  I"],
+            [qsTr("Edit track"),"F2"],[qsTr("Export"),"Ctrl  E"],
+            [qsTr("Play or pause"),"Space"],[qsTr("Seek 10 seconds"),"←   →"],
+            [qsTr("Previous or next"),"Ctrl  ←   →"],[qsTr("Undo or redo"),"Ctrl  Z / Shift  Z"],
+            [qsTr("Reload library"),"F5"],[qsTr("Settings"),"Ctrl  ,"],
+            [qsTr("Keyboard shortcuts"),"F1 / Ctrl  ?"],[qsTr("Quit"),"Ctrl  Q / W"]
+        ]
+        delegate:RowLayout {
+            required property var modelData
+            Layout.fillWidth:true
+            Txt{Layout.fillWidth:true;text:modelData[0];color:ui.soft;wrapMode:Text.Wrap}
+            Txt{text:modelData[1];color:ui.active;font.pixelSize:ui.px(13);font.weight:Font.DemiBold}
+        }
+    }
+}

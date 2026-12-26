@@ -1,0 +1,322 @@
+import QtQuick
+import QtQuick.Layouts
+
+Rectangle {
+    id: creator
+    objectName: "studio"
+    property string modelId: "flash"
+    property string genre: ""
+    property int seconds: 120
+    property int count: 1
+    property int bpm: 0
+    property string keyName: ""
+    property string seed: ""
+    property string lyrics: ""
+    property bool instrumental: true
+    property string language: "en"
+    property int destination: 0
+    property var reference: null
+    property var overrideOptions: null
+    property alias title: titleInput.text
+    property alias prompt: promptBox.text
+    property bool submitting: false
+    property int suggestion: 0
+    readonly property bool compact: width<ui.px(815)
+    readonly property bool mini: width<ui.px(635)
+    readonly property int inset: ui.px(compact ? 15 : 21)
+    readonly property int toolsHeight: ui.px(win.shortWindow ? 62 : 72)
+    readonly property var modelInfo: win.models.find(m=>m.id===creator.modelId)
+    readonly property var modelSettings: overrideOptions || (backend.status.options ? backend.status.options.tuning[modelId] : null)
+    readonly property var recipe: ({model:modelId, title:title, prompt:prompt,genre:genre,seconds:seconds, key:keyName, bpm:bpm,
+        reference:reference, instrumental:instrumental, lyrics:lyrics, language:language, seed:seed==="" ? null : Number(seed), settings:modelSettings})
+    readonly property var draft: ({recipe:recipe, count:count, destination:destination, overridden:!!overrideOptions})
+    readonly property bool changed: !!reference || !!title || !!prompt || !!lyrics || !!genre || bpm!==0 || !!keyName || !!seed
+    readonly property bool activeDetails: !!keyName || !!seed || !!bpm || destination>0
+    signal edited()
+    onDraftChanged: edited()
+    implicitHeight: toolsHeight + ui.px(win.shortWindow ? 134 : win.tallWindow ? 198 : 164)
+    radius: ui.panel
+    color: ui.light ? "#ffffff" : ui.mix(ui.raised,ui.accent,0.035)
+    border.color: titleInput.activeFocus || promptBox.editor.activeFocus ? ui.alpha(ui.active,0.76) : ui.alpha(ui.active,ui.light?0.41:0.29)
+    border.width: 1
+
+    function restore(r) {
+        if (!r) return
+        reference=r.reference||null
+        title=r.title||""
+        prompt=r.prompt||""
+        modelId=r.model||"flash"
+        genre=r.genre||""
+        seconds=r.seconds||120
+        instrumental=r.instrumental!==false
+        lyrics=r.lyrics||""
+        language=r.language||"en"
+        bpm=r.bpm||0
+        keyName=r.key||""
+        seed=r.seed===null||r.seed===undefined ? "" : String(r.seed)
+        overrideOptions=r.settings || null
+    }
+    function loadDraft(data) {
+        if (data && data.recipe) {
+            restore(data.recipe)
+            count=data.count || 1
+            destination=win.playlists.some(p=>p.id===data.destination) ? data.destination : 0
+            if(!data.overridden) overrideOptions=null
+        } else if (!modelInfo || !modelInfo.ready) {
+            let first=win.models.find(m=>m.ready)
+            if(first) modelId=first.id
+        }
+    }
+    function reset() {
+        const oldModel=modelId
+        restore({model:oldModel})
+        count=1
+        destination=0
+        focusPrompt()
+    }
+    function focusPrompt() { promptBox.editor.forceActiveFocus() }
+    property string lastIdea: ""
+    function inspire() {
+        if(prompt.trim() && prompt!==lastIdea) {
+            win.ask(qsTr("Replace your prompt?"),qsTr("This will replace the prompt with a new idea. Your other settings stay the same."),qsTr("Replace"),()=>applyIdea(),false)
+        } else applyIdea()
+    }
+    function applyIdea() {
+        const ideas=[
+            [qsTr("Luminous analog synths, a rolling bassline and soft gated drums. Start intimate, then open into a soaring nighttime chorus."),"Synthwave"],
+            [qsTr("An upright piano beside an open window, brushed snare, warm double bass and a mellow horn trading short phrases."),"Jazz"],
+            [qsTr("Fingerpicked acoustic guitar with a gentle pulse, bowed cello and a bright mandolin refrain."),"Acoustic Folk"],
+            [qsTr("Dusty electric piano, vinyl texture and a loose kick drum, with a quiet rain shower in the background."),"Lo-Fi"],
+            [qsTr("Muted strings give way to sweeping brass and spacious percussion. Build slowly to a triumphant ending."),"Cinematic"],
+            [qsTr("Tight four-on-the-floor drums, a pulsing synth sequence and crisp claps. Bring the groove back after a weightless breakdown."),"House"]]
+        const idea=ideas[suggestion%ideas.length]
+        suggestion++
+        const cycling=prompt===lastIdea
+        prompt=idea[0]
+        lastIdea=idea[0]
+        if(!genre || (cycling && ideas.some(i=>i[1]===genre))) genre=idea[1]
+        focusPrompt()
+        promptBox.editor.cursorPosition=prompt.length
+    }
+    function selectModel(id) {
+        if (id!==modelId){overrideOptions=null; modelId=id}
+    }
+    function generate() {
+        if(submitting)return
+        countEditor.commit()
+        if(!prompt.trim()) { focusPrompt(); win.notice(qsTr("Describe your music to start.")); return }
+        if(!modelInfo || !modelInfo.ready){settingsDialog.show();return}
+        if(!instrumental&&!lyrics.trim()){lyricsDialog.show();return}
+        submitting=true
+        backend.request({op:"generate",recipe:recipe,count:count,playlist:destination||null})
+    }
+    function showGenre(anchor) {
+        let rows=[{key:"",label:qsTr("Any genre"),selected:!genre},{key:"custom",label:qsTr("Custom genre"),icon:"plus"},{line:true}]
+        for (let name of win.genreChoices) rows.push({key:name,label:name,selected:name===genre})
+        options.show(anchor,rows,k=>{if(k==="custom") nameDialog.genre(); else genre=k},ui.px(216))
+    }
+    function showDuration(anchor) {
+        let rows=[15,30,60,90,120,180,210,240,300,360,600].map(n=>({key:n,label:ui.time(n),selected:n===seconds}))
+        rows.unshift({key:-1,label:qsTr("Custom time"),icon:"timer"})
+        options.show(anchor,rows,k=>{if(k===-1) detailsDialog.show(); else seconds=k},ui.px(186))
+    }
+    function showModel(anchor) {
+        const tips={"flash":qsTr("Fast drafts · ACE Music V1"),"turbo":qsTr("Quick renders · 8 steps by default"),
+            "xl-sft":qsTr("High quality · 50 steps by default"),"xl-turbo":qsTr("Larger model · 8 steps by default"),"sft":qsTr("Fine control · 50 steps by default")}
+        const rows=win.models.map(m=>({key:m.id,label:m.name,icon:ui.modelIcon(m.id),color:ui.modelColor(m.id),selected:m.id===modelId,
+                                      disabled:!!reference&&m.id==="flash",sub:reference&&m.id==="flash"?qsTr("Remove reference to use Flash"):m.ready?tips[m.id]:qsTr("Files missing · Check settings")}))
+        rows.push({line:true},{key:"settings",label:qsTr("Model settings"),icon:"sliders-horizontal"})
+        options.show(anchor,rows,k=>{if(k==="settings") tuningDialog.show();else selectModel(k)},ui.px(322))
+    }
+
+    Item {
+        id: composeTop
+        anchors { left:parent.left; right:parent.right; top:parent.top; margins:1 }
+        height: parent.height-creator.toolsHeight-1
+        clip: true
+        Ribbon {
+            id: ribbon
+            transform:Scale {origin.x:ribbon.width/2; xScale:win.rtl?-1:1}
+            anchors.right: parent.right
+            anchors.top: parent.top
+            readonly property bool crowded: promptBox.editor.lineCount>1 || (creator.prompt.length>0 && promptBox.editor.contentWidth>composeTop.width*0.72)
+            readonly property real freeSpace: composeTop.width-promptBox.editor.contentWidth
+            width: Math.min(composeTop.width*0.62, ui.px(880), creator.prompt && !crowded && !promptBox.editor.activeFocus ? freeSpace+22 : composeTop.width)
+            height: parent.height
+            opacity: promptBox.editor.activeFocus || crowded ? 0.14 : creator.compact ? 0.64 : 1
+            Behavior on opacity { NumberAnimation {duration:220} }
+        }
+        ColumnLayout {
+            anchors.fill:parent
+            anchors.leftMargin: creator.inset
+            anchors.rightMargin: creator.inset
+            anchors.topMargin: win.shortWindow ? 10 : ui.px(16)
+            anchors.bottomMargin: win.shortWindow ? 7 : ui.px(12)
+            spacing: win.shortWindow ? 4 : 7
+            RowLayout {
+                Layout.fillWidth:true; spacing: 6
+                Field {
+                    id: titleInput
+                    objectName: "titleInput"
+                    placeholderText: qsTr("Untitled track")
+                    maximumLength: 160
+                    font.pixelSize: ui.px(21)
+                    font.weight: Font.DemiBold
+                    font.letterSpacing: -0.36
+                    leftPadding:0
+                    rightPadding:0
+                    implicitHeight: ui.px(32)
+                    Layout.maximumWidth: composeTop.width*0.75
+                    Layout.fillWidth: true
+                    onAccepted: creator.focusPrompt()
+                    background: Item {
+                        visible: !titleInput.text && !titleInput.preeditText
+                        Row {
+                            spacing: 9
+                            anchors.left: parent.left
+                            anchors.verticalCenter: parent.verticalCenter
+                            Txt { text: titleInput.placeholderText; font: titleInput.font; color: ui.ink }
+                            Glyph { name: "pencil"; edge: ui.px(14); tint: ui.faint; anchors.verticalCenter: parent.verticalCenter }
+                        }
+                    }
+                }
+                Item { Layout.fillWidth:true }
+                Btn {
+                    visible: creator.changed
+                    hint: qsTr("Clear draft"); symbol:"rotate-ccw"
+                    implicitHeight:ui.px(30)
+                    onClicked: win.ask(qsTr("Clear this draft?"),qsTr("This clears the prompt, lyrics and track details."),qsTr("Clear draft"),()=>creator.reset())
+                }
+            }
+            Memo {
+                id: promptBox
+                objectName: "prompt"
+                Layout.fillWidth:true; Layout.fillHeight:true
+                Layout.preferredHeight: 40
+                textSize: ui.px(16)
+                emptyColor: ui.muted
+                framed: false
+                placeholder: qsTr("Describe the sound, mood, and instruments…")
+            }
+            RowLayout {
+                Layout.fillWidth:true
+                spacing: creator.mini ? 3 : 8
+                Btn {
+                    objectName: "inspire"
+                    symbol: "dices"; text: qsTr("Inspire me")
+                    implicitHeight: ui.px(32);textSize:ui.px(13)
+                    iconColor: ui.active
+                    pad:9;Layout.leftMargin: -9
+                    onClicked:creator.inspire()
+                }
+                Divider { implicitHeight: 15; color: ui.border }
+                Btn {
+                    objectName:"lyrics"
+                    symbol:creator.instrumental?"music-2":"mic-2"; text:creator.instrumental?qsTr("Instrumental"):qsTr("Lyrics")
+                    implicitHeight:ui.px(32);textSize:ui.px(13);pad:9
+                    active: !creator.instrumental
+                    hint: qsTr("Instrumental or vocals")
+                    onClicked: lyricsDialog.show()
+                }
+                Btn {
+                    objectName: "details"
+                    symbol:"settings-2";text:creator.compact ? qsTr("Details") : qsTr("Track details")
+                    implicitHeight:ui.px(32);textSize:ui.px(13);pad:9
+                    hint:qsTr("Duration, tempo, key, seed and playlist")
+                    active:creator.activeDetails
+                    onClicked:detailsDialog.show()
+                }
+                Btn {
+                    objectName:"reference"
+                    symbol:"audio-waveform";text:creator.reference?creator.reference.title:qsTr("Reference")
+                    Layout.maximumWidth:Math.min(ui.px(185),creator.width*0.25)
+                    implicitHeight:ui.px(32);textSize:ui.px(13);pad:9
+                    active:!!creator.reference
+                    hint:creator.reference?creator.reference.title:qsTr("Add reference audio")
+                    onClicked:referenceDialog.show(null)
+                }
+                Item {Layout.fillWidth:true}
+                Btn {
+                    symbol: "bookmark"; hint:qsTr("Save prompt")
+                    objectName:"savePrompt"
+                    implicitHeight:ui.px(32);pad:9
+                    fill: creator.prompt ? ui.hover : "transparent"
+                    onClicked: {if(creator.prompt.trim())nameDialog.preset();else {creator.focusPrompt();win.notice(qsTr("Enter a prompt to save it."))}}
+                }
+            }
+        }
+    }
+    Divider {
+        anchors.left:parent.left;anchors.right:parent.right;anchors.top:composeTop.bottom
+        anchors.leftMargin: 1; anchors.rightMargin: 1
+        color: ui.alpha(ui.active,0.16)
+    }
+    RowLayout {
+        id: tools
+        anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
+        anchors.leftMargin:creator.inset;anchors.rightMargin:creator.inset
+        height: creator.toolsHeight
+        spacing: ui.px(creator.compact?6:10)
+        Btn {
+            id:modelButton
+            objectName: "model"
+            text: ui.model(creator.modelId)
+            symbol: ui.modelIcon(creator.modelId)
+            iconColor: ui.modelColor(creator.modelId)
+            arrow:true;kind:"outline"; pad:creator.mini?8:12
+            hint: creator.modelInfo ? creator.modelInfo.name : qsTr("Select model")
+            implicitHeight: ui.px(39)
+            onClicked: creator.showModel(modelButton)
+        }
+        Btn {
+            id:genreButton
+            objectName: "genre"
+            text:creator.genre||qsTr("Genre");symbol: creator.compact?"":"guitar"
+            Layout.maximumWidth: ui.px(creator.compact?111:188)
+            implicitHeight: ui.px(39)
+            kind:"outline";arrow:true; pad:creator.mini?7:12
+            onClicked: creator.showGenre(genreButton)
+        }
+        Btn {
+            id:timeButton
+            objectName: "duration"
+            symbol: creator.mini?"":"clock-3"
+            text:ui.time(creator.seconds);kind:"outline";arrow:!creator.mini
+            hint:qsTr("Duration")
+            implicitHeight:ui.px(39);pad:creator.mini?8:12
+            onClicked:creator.showDuration(timeButton)
+        }
+        Btn {
+            objectName:"modelSettings"
+            symbol:"sliders-horizontal"
+            hint:qsTr("Model settings")
+            kind:"outline";active:!!creator.overrideOptions
+            implicitHeight:ui.px(39)
+            onClicked:tuningDialog.show()
+        }
+        Item {Layout.fillWidth:true}
+        Txt {
+            visible: !creator.compact
+            text:qsTr("Tracks"); color:ui.muted; font.pixelSize:ui.px(13);font.weight:Font.Medium
+        }
+        StepBox {
+            id:countEditor
+            objectName:"count"
+            label: qsTr("Tracks")
+            value:creator.count
+            implicitWidth:ui.px(creator.compact ? 88 : 102)
+            implicitHeight:ui.px(39)
+            onEdited: n=>creator.count=n
+        }
+        Btn {
+            objectName:"generate"
+            text: creator.mini ? "" : creator.submitting ? qsTr("Queuing…") : qsTr("Generate")
+            symbol:"sparkles"; hint: qsTr("Generate %Ln tracks","",creator.count) + "  ·  Ctrl+Enter"
+            enabled:!creator.submitting
+            kind:"primary"
+            implicitHeight:ui.px(41)
+            pad: creator.mini ? 0 : creator.compact ? 12 : 20
+            onClicked:creator.generate()
+        }
+    }
+}

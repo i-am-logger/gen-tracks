@@ -1,0 +1,694 @@
+//! One small mailbox for the UI. SQLite writes are transactional, model and
+//! media jobs run on separate threads, and all responses return as events.
+use crate::{
+    audio,
+    config::Config,
+    domain::Recipe,
+    engine, import,
+    library::{Change, Destination, Library},
+    tuning::Tuning,
+};
+use anyhow::{Context, Result, ensure};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::{
+    path::PathBuf,
+    sync::mpsc::{self, Receiver, Sender},
+    thread,
+    time::Duration,
+};
+
+#[derive(Deserialize, Debug)]
+#[serde(tag = "op", rename_all = "camelCase")]
+pub enum Action {
+    Refresh,
+    Edit {
+        #[serde(flatten)]
+        selection: Selection,
+        fields: Value,
+    },
+    Played {
+        id: i64,
+    },
+    Forget {
+        id: i64,
+    },
+    Undo,
+    Redo,
+    Playlist {
+        id: Option<i64>,
+        name: String,
+        #[serde(default)]
+        tracks: Vec<i64>,
+    },
+    DeletePlaylist {
+        id: i64,
+    },
+    Membership {
+        list: i64,
+        #[serde(flatten)]
+        selection: Selection,
+        present: bool,
+    },
+    MoveTrack {
+        list: i64,
+        id: i64,
+        up: Option<bool>,
+        target: Option<i64>,
+    },
+    Preset {
+        name: String,
+        recipe: Recipe,
+    },
+    DeletePreset {
+        id: i64,
+    },
+    Draft {
+        value: Value,
+    },
+    Settings {
+        config: Config,
+    },
+    Tuning {
+        model: String,
+        settings: Tuning,
+    },
+    Generate {
+        recipe: Recipe,
+        count: u32,
+        playlist: Option<i64>,
+    },
+    Cancel {
+        id: i64,
+    },
+    CancelWaiting {
+        batch: Option<i64>,
+    },
+    Retry {
+        id: i64,
+    },
+    Next {
+        id: i64,
+    },
+    Pause {
+        paused: bool,
+    },
+    ClearHistory,
+    Import {
+        paths: Vec<PathBuf>,
+    },
+    Analyze {
+        path: PathBuf,
+    },
+    Artwork {
+        path: PathBuf,
+    },
+    Discover,
+    Export {
+        id: i64,
+        path: PathBuf,
+    },
+    ExportList {
+        id: i64,
+        path: PathBuf,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+pub enum Selection {
+    Single { id: i64 },
+    Multiple { ids: Vec<i64> },
+}
+
+impl Selection {
+    fn ids(&self) -> &[i64] {
+        match self {
+            Self::Single { id } => std::slice::from_ref(id),
+            Self::Multiple { ids } => ids,
+        }
+    }
+}
+
+enum Message {
+    Command(String),
+    Update(Value),
+    Close,
+}
+
+pub struct Controller {
+    sender: Sender<Message>,
+    owner: Option<thread::JoinHandle<()>>,
+}
+
+type Ui = Box<dyn Fn(Value) + Send>;
+
+impl Controller {
+    pub fn new(dir: PathBuf, files: Vec<PathBuf>, ui: Ui) -> Self {
+        let (sender, rx) = mpsc::channel();
+        let tx = sender.clone();
+        let owner = thread::spawn(move || {
+            if let Err(e) = run(dir, files, tx, rx, &ui) {
+                ui(json!({"event":"error","message":format!("{e:#}")}));
+            }
+        });
+        Self {
+            sender,
+            owner: Some(owner),
+        }
+    }
+    pub fn send(&self, s: String) {
+        let _ = self.sender.send(Message::Command(s));
+    }
+}
+
+impl Drop for Controller {
+    fn drop(&mut self) {
+        let _ = self.sender.send(Message::Close);
+        if let Some(owner) = self.owner.take() {
+            let _ = owner.join();
+        }
+    }
+}
+
+struct Desk<'a> {
+    lib: Library,
+    ui: &'a Ui,
+    gpu: Sender<()>,
+    media: Sender<Action>,
+    undo: Vec<Vec<Change>>,
+    redo: Vec<Vec<Change>>,
+    external_result: Option<i64>,
+}
+
+impl Desk<'_> {
+    fn queue(&self) -> Result<()> {
+        (self.ui)(json!({"event":"queue","value":self.lib.snapshot()?}));
+        Ok(())
+    }
+    fn status(&self) -> Result<()> {
+        let mut info = self.lib.config()?.info();
+        info["options"] = self.lib.tunings()?;
+        info["storage"] = json!(self.lib.dir);
+        (self.ui)(json!({"event":"status","value":info}));
+        Ok(())
+    }
+    fn library(&self) -> Result<()> {
+        let mut data = self.lib.summary()?;
+        data["undo"] = json!(!self.undo.is_empty());
+        data["redo"] = json!(!self.redo.is_empty());
+        (self.ui)(json!({"event":"library","value":data}));
+        Ok(())
+    }
+    fn refresh(&self) -> Result<()> {
+        self.status()?;
+        self.library()?;
+        self.queue()
+    }
+    fn background(&self, a: Action) -> Result<()> {
+        self.media
+            .send(a)
+            .map_err(|_| anyhow::anyhow!("Media worker unavailable."))?;
+        (self.ui)(json!({"event":"mediaStarted"}));
+        Ok(())
+    }
+    fn start(&self) -> Result<()> {
+        self.gpu.send(()).context("Generation queue unavailable.")?;
+        self.queue()
+    }
+    fn resume_pending(&self) -> Result<()> {
+        if self
+            .lib
+            .jobs()?
+            .iter()
+            .any(|job| matches!(job.state.as_str(), "running" | "queued" | "canceling"))
+        {
+            self.gpu.send(()).context("Generation queue unavailable.")?;
+        }
+        Ok(())
+    }
+    fn command(&mut self, a: Action) -> Result<()> {
+        use Action::*;
+        match a {
+            Refresh => {
+                self.refresh()?;
+                return self.resume_pending();
+            }
+            Edit { selection, fields } => {
+                let mut c = self.lib.edit_many(selection.ids(), &fields)?;
+                c.retain(|change| change.before != change.after);
+                if !c.is_empty() {
+                    self.undo.push(c);
+                    if self.undo.len() > 100 {
+                        self.undo.remove(0);
+                    }
+                    self.redo.clear();
+                }
+                match selection {
+                    Selection::Single { id } => {
+                        (self.ui)(json!({"event":"edited","id":id,"fields":fields}))
+                    }
+                    Selection::Multiple { ids } => {
+                        (self.ui)(json!({"event":"batchEdited","ids":ids,"fields":fields}))
+                    }
+                }
+            }
+            Played { id } => {
+                let (played, plays) = self.lib.record_play(id)?;
+                (self.ui)(json!({"event":"playCount","id":id,"played":played,"plays":plays}));
+                return Ok(());
+            }
+            Forget { id } => {
+                self.lib.forget(id)?;
+                self.undo.retain(|batch| batch.iter().all(|c| c.id != id));
+                self.redo.retain(|batch| batch.iter().all(|c| c.id != id));
+                self.queue()?;
+            }
+            Undo | Redo => {
+                let reverse = matches!(a, Undo);
+                let (src, dst) = if reverse {
+                    (&mut self.undo, &mut self.redo)
+                } else {
+                    (&mut self.redo, &mut self.undo)
+                };
+                if let Some(c) = src.last() {
+                    self.lib.apply(c, reverse)?;
+                    dst.push(src.pop().unwrap());
+                }
+            }
+            Playlist { id, name, tracks } => {
+                let list = self.lib.playlist(id, &name, &tracks)?;
+                self.library()?;
+                (self.ui)(json!({"event":"playlistSaved","id":list}));
+                return Ok(());
+            }
+            DeletePlaylist { id } => {
+                self.lib.remove_playlist(id)?;
+                self.queue()?;
+            }
+            Membership {
+                list,
+                selection,
+                present,
+            } => {
+                self.lib.membership(list, selection.ids(), present)?;
+            }
+            MoveTrack {
+                list,
+                id,
+                up,
+                target,
+            } => {
+                let dest = if let Some(target) = target {
+                    Destination::Track(target)
+                } else {
+                    Destination::Adjacent(up.context("Choose a direction.")?)
+                };
+                self.lib.move_track(list, id, dest)?;
+            }
+            Preset { name, recipe } => {
+                self.lib.save_preset(&name, &recipe)?;
+                (self.ui)(json!({"event":"presetSaved"}));
+            }
+            DeletePreset { id } => self.lib.remove_preset(id)?,
+            Draft { value } => return self.lib.set("draft", &value),
+            Settings { config } => {
+                config.validate()?;
+                self.lib.set("config", &config)?;
+                self.status()?;
+                (self.ui)(json!({"event":"settingsSaved"}));
+                return Ok(());
+            }
+            Tuning { model, settings } => {
+                self.lib.set_tuning(&model, &settings)?;
+                self.status()?;
+                (self.ui)(json!({"event":"tuningSaved","model":model}));
+                return Ok(());
+            }
+            Generate {
+                recipe,
+                count,
+                playlist,
+            } => {
+                self.lib.config()?.check(&recipe.model)?;
+                let ids = self.lib.enqueue(recipe, count, playlist)?;
+                self.start()?;
+                (self.ui)(json!({"event":"enqueued","ids":ids}));
+                return Ok(());
+            }
+            Cancel { id } => {
+                self.lib.cancel_job(id)?;
+                return self.queue();
+            }
+            CancelWaiting { batch } => {
+                self.lib.cancel_waiting(batch)?;
+                return self.queue();
+            }
+            Retry { id } => {
+                self.lib.retry(id)?;
+                return self.start();
+            }
+            Next { id } => {
+                self.lib.move_next(id)?;
+                return self.queue();
+            }
+            Pause { paused } => {
+                self.lib.set("paused", &paused)?;
+                return if paused { self.queue() } else { self.start() };
+            }
+            ClearHistory => {
+                self.lib.clear_history()?;
+                return self.queue();
+            }
+            Import { .. }
+            | Analyze { .. }
+            | Artwork { .. }
+            | Discover
+            | Export { .. }
+            | ExportList { .. } => {
+                return self.background(a);
+            }
+        }
+        self.library()
+    }
+    fn update(&mut self, e: Value) -> Result<()> {
+        match e["event"].as_str() {
+            Some("following") => {
+                // A previous window or a CLI process may still own the GPU.
+                // Refresh the library only as new results become available.
+                let state = self.lib.snapshot()?;
+                let latest = state["jobs"]
+                    .as_array()
+                    .and_then(|jobs| jobs.iter().find_map(|job| job["track"].as_i64()));
+                if latest != self.external_result {
+                    self.library()?;
+                    self.external_result = latest;
+                }
+                (self.ui)(json!({"event":"queue","value":state}));
+                return Ok(());
+            }
+            Some("queue") => return self.queue(),
+            Some("rendered") => {
+                self.queue()?;
+                self.library()?;
+            }
+            Some("imported") => self.library()?,
+            Some("index") if e["refresh"] == true => self.library()?,
+            _ => {}
+        }
+        (self.ui)(e);
+        Ok(())
+    }
+}
+
+fn run(
+    dir: PathBuf,
+    files: Vec<PathBuf>,
+    sender: Sender<Message>,
+    rx: Receiver<Message>,
+    ui: &Ui,
+) -> Result<()> {
+    let lib = Library::open(&dir)?;
+    let (gpu, work) = mpsc::channel();
+    let (media, io) = mpsc::channel();
+    let mut desk = Desk {
+        lib,
+        ui,
+        gpu,
+        media,
+        undo: vec![],
+        redo: vec![],
+        external_result: None,
+    };
+    desk.refresh()?;
+    ui(json!({"event":"draft","value":desk.lib.get::<Value>("draft")?.unwrap_or(Value::Null)}));
+    let tx = sender.clone();
+    let folder = dir.clone();
+    let gpu_thread = thread::spawn(move || {
+        let notify = |e| {
+            let _ = tx.send(Message::Update(e));
+        };
+        while work.recv().is_ok() {
+            let mut following = false;
+            loop {
+                match engine::drain(&folder, &notify) {
+                    Ok(true) => {
+                        notify(json!({"event":if following {"following"} else {"queue"}}));
+                        break;
+                    }
+                    Ok(false) => {
+                        following = true;
+                        notify(json!({"event":"following"}));
+                        thread::sleep(Duration::from_secs(1));
+                    }
+                    Err(e) => {
+                        notify(json!({"event":"error","message":format!("{e:#}")}));
+                        break;
+                    }
+                }
+            }
+        }
+    });
+    let media_thread = thread::spawn(move || {
+        for a in io {
+            let emit = |e| {
+                let _ = sender.send(Message::Update(e));
+            };
+            let res = Library::open(&dir).and_then(|lib| do_media(&lib, a, &emit));
+            match res {
+                Ok(v) => emit(v),
+                Err(e) => emit(json!({"event":"error","message":format!("{e:#}")})),
+            }
+            emit(json!({"event":"mediaFinished"}));
+        }
+    });
+    desk.resume_pending()?;
+    if desk.lib.get::<bool>("indexed")? != Some(true)
+        && desk.lib.config()?.models.join("test_outputs").is_dir()
+    {
+        desk.background(Action::Discover)?;
+    }
+    if !files.is_empty() {
+        desk.background(Action::Import { paths: files })?;
+    }
+    for msg in rx {
+        let result = match msg {
+            Message::Command(s) => serde_json::from_str(&s)
+                .map_err(anyhow::Error::from)
+                .and_then(|a| desk.command(a)),
+            Message::Update(e) => desk.update(e),
+            Message::Close => break,
+        };
+        if let Err(e) = result {
+            ui(json!({"event":"error","message":format!("{e:#}")}));
+        }
+    }
+    drop(desk);
+    let _ = gpu_thread.join();
+    let _ = media_thread.join();
+    Ok(())
+}
+
+fn do_media(lib: &Library, a: Action, emit: &dyn Fn(Value)) -> Result<Value> {
+    let progress = |done: usize, total: usize| {
+        emit(
+            json!({"event":"index","done":done,"total":total,"refresh":done==1||done.is_multiple_of(10)}),
+        )
+    };
+    match a {
+        Action::Discover => {
+            let result = import::discover(lib, progress)?;
+            if result["errors"].as_array().is_some_and(Vec::is_empty) {
+                lib.set("indexed", &true)?;
+            }
+            Ok(json!({"event":"imported","discover":true,"value":result}))
+        }
+        Action::Artwork { path } => {
+            let id = crate::artwork::cache(&lib.dir, &path, None)?;
+            Ok(json!({"event":"artwork","id":id,"path":path}))
+        }
+        Action::Analyze { path } => {
+            ensure!(audio::audio_file(&path), "Choose an audio file.");
+            let mut t = audio::inspect(&path)?;
+            t.wave = audio::waveform(&t)?;
+            ensure!(t.wave.bytes().any(|b| b > 48), "The reference is silent.");
+            Ok(json!({"event":"reference","track":t,"path":path}))
+        }
+        Action::Import { paths } => {
+            let result = import::import(lib, &paths, false, progress)?;
+            Ok(json!({"event":"imported","value":result}))
+        }
+        Action::Export { id, path } => {
+            let dest = audio::export(&lib.track(id)?, &path, &lib.dir)?;
+            Ok(json!({"event":"exported","path":dest}))
+        }
+        Action::ExportList { id, path } => {
+            export_playlist(lib, id, &path)?;
+            Ok(json!({"event":"exported","path":path}))
+        }
+        _ => anyhow::bail!("Unknown media operation."),
+    }
+}
+
+pub fn export_playlist(lib: &Library, id: i64, path: &std::path::Path) -> Result<()> {
+    use std::io::Write;
+    let playlist = lib
+        .playlists()?
+        .into_iter()
+        .find(|p| p.id == id)
+        .context("Playlist is unavailable.")?;
+    let path = std::path::absolute(path)?;
+    ensure!(
+        path.extension()
+            .is_some_and(|ext| ext == "m3u8" || ext == "m3u"),
+        "Use an .m3u8 playlist filename."
+    );
+    ensure!(
+        !path.try_exists()?,
+        "Choose a new name to keep the original."
+    );
+    let mut file = tempfile::NamedTempFile::new_in(path.parent().context("Missing folder.")?)?;
+    writeln!(file, "#EXTM3U")?;
+    for track in playlist.members {
+        let t = lib.track(track)?;
+        if t.meta.trashed {
+            continue;
+        }
+        ensure!(
+            !t.path.to_string_lossy().contains(['\n', '\r']),
+            "The track path cannot contain a newline."
+        );
+        writeln!(
+            file,
+            "#EXTINF:{},{}\n{}",
+            t.duration.round(),
+            t.meta.title.replace(['\r', '\n'], " "),
+            t.path.display()
+        )?;
+    }
+    file.as_file().sync_all()?;
+    file.persist_noclobber(&path)?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::{Metadata, Track};
+
+    fn event(rx: &Receiver<Value>, name: &str) -> Result<Value> {
+        loop {
+            let e = rx.recv_timeout(Duration::from_secs(4))?;
+            ensure!(e["event"] != "error", "{}", e["message"]);
+            if e["event"] == name {
+                return Ok(e);
+            }
+        }
+    }
+
+    #[test]
+    fn reopening_during_background_render_follows_each_result() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let mut lib = Library::open(tmp.path())?;
+        lib.set("indexed", &true)?;
+        let lock = std::fs::File::create(tmp.path().join("render.lock"))?;
+        lock.lock()?;
+        let recipe = Recipe {
+            prompt: "Gentle layers".into(),
+            ..Default::default()
+        };
+        let ids = lib.enqueue(recipe, 2, None)?;
+        lib.claim()?.context("No first job")?;
+        let (tx, rx) = mpsc::channel();
+        let desktop = Controller::new(
+            tmp.path().to_owned(),
+            vec![],
+            Box::new(move |msg| {
+                let _ = tx.send(msg);
+            }),
+        );
+        let lock_guard = lock;
+        event(&rx, "draft")?;
+        event(&rx, "queue")?;
+        let track = |name: &str| Track {
+            path: tmp.path().join(format!("{name}.flac")),
+            meta: Metadata {
+                title: name.into(),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        lib.finish_track(ids[0], &track("First"))?;
+        lib.claim()?.context("No second job")?;
+        let first = event(&rx, "library")?;
+        assert_eq!(first["value"]["tracks"][0]["meta"]["title"], "First");
+        assert!(lib.running(ids[1])?);
+        lib.finish_track(ids[1], &track("Second"))?;
+        drop(lock_guard);
+        let both = event(&rx, "library")?;
+        assert_eq!(both["value"]["tracks"].as_array().unwrap().len(), 2);
+        drop(desktop);
+        Ok(())
+    }
+
+    #[test]
+    fn desktop_messages_round_trip_through_sqlite() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let lib = Library::open(temp.path())?;
+        lib.set("indexed", &true)?;
+        for i in 1..=3 {
+            lib.add_track(&Track {
+                path: temp.path().join(format!("Song {i}.flac")),
+                meta: Metadata {
+                    title: format!("Song {i}"),
+                    ..Default::default()
+                },
+                ..Default::default()
+            })?;
+        }
+        let (tx, rx) = mpsc::channel();
+        let desktop = Controller::new(
+            temp.path().into(),
+            vec![],
+            Box::new(move |msg| {
+                let _ = tx.send(msg);
+            }),
+        );
+        event(&rx, "draft")?;
+        let send = |v: Value| desktop.send(v.to_string());
+        send(json!({"op":"edit","id":2,"fields":{"title":"New name"}}));
+        event(&rx, "edited")?;
+        assert_eq!(lib.track(2)?.meta.title, "New name");
+        event(&rx, "library")?;
+        send(json!({"op":"edit","ids":[1,2],"fields":{"genre":"Pop"}}));
+        event(&rx, "batchEdited")?;
+        let state = event(&rx, "library")?;
+        assert_eq!(state["value"]["undo"], true);
+        send(json!({"op":"undo"}));
+        event(&rx, "library")?;
+        assert_eq!(lib.track(1)?.meta.genre, "");
+        assert_eq!(lib.track(2)?.meta.genre, "");
+        send(json!({"op":"redo"}));
+        event(&rx, "library")?;
+        assert_eq!(lib.track(2)?.meta.genre, "Pop");
+        send(json!({"op":"playlist","id":null,"name":"Favorites","tracks":[2,1]}));
+        let list = event(&rx, "playlistSaved")?["id"].as_i64().unwrap();
+        send(json!({"op":"membership","list":list,"id":3,"present":true}));
+        event(&rx, "library")?;
+        send(json!({"op":"moveTrack","list":list,"id":3,"target":2}));
+        event(&rx, "library")?;
+        assert_eq!(lib.playlists()?[0].members, vec![3, 2, 1]);
+        send(json!({"op":"moveTrack","list":list,"id":1,"up":true}));
+        event(&rx, "library")?;
+        assert_eq!(lib.playlists()?[0].members, vec![3, 1, 2]);
+        send(json!({"op":"membership","list":list,"ids":[3,1],"present":false}));
+        event(&rx, "library")?;
+        assert_eq!(lib.playlists()?[0].members, vec![2]);
+        send(json!({"op":"played","id":2}));
+        send(json!({"op":"draft","value":{"count":7,"recipe":{"prompt":"piano"}}}));
+        drop(desktop);
+        assert_eq!(lib.track(2)?.plays, 1);
+        assert_eq!(lib.get::<Value>("draft")?.unwrap()["count"], 7);
+        Ok(())
+    }
+}

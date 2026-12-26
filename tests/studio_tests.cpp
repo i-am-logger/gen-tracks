@@ -1,0 +1,686 @@
+// These tests use the production QML, desktop bridge and audio decoder. Only
+// the GPU and desktop file chooser are replaced, at their message boundaries.
+#include <QDBusConnection>
+#include <QDBusConnectionInterface>
+#include <QDBusInterface>
+#include <QDBusMessage>
+#include <QDragEnterEvent>
+#include <QDropEvent>
+#include <QFile>
+#include <QMimeData>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QProcess>
+#include <QQmlApplicationEngine>
+#include <QQmlContext>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QTemporaryDir>
+#include <QtTest>
+
+#include "artwork.h"
+#include "backend.h"
+#include "filepicker.h"
+#include "theme.h"
+#include "translator.h"
+
+class Picker final : public FilePicker {
+public:
+    bool multi = false;
+    QUrl saved;
+    void openAudio(bool multiple) override { multi = multiple; }
+    void openArtwork() override { multi = false; }
+    void saveAudio(const QUrl &url) override { saved = url; }
+    void folder(const QString &) override {}
+};
+
+static QQuickItem *findItem(QQuickItem *root, const QString &name) {
+    for (auto *child : root->childItems()) {
+        if (child->objectName() == name && child->isVisible())
+            return child;
+        if (auto *match = findItem(child, name))
+            return match;
+    }
+    return nullptr;
+}
+
+class StudioTests : public QObject {
+    Q_OBJECT
+
+    QTemporaryDir temp;
+    QString sample;
+    Picker picker;
+    std::unique_ptr<Translator> translator;
+    std::unique_ptr<Theme> theme;
+    std::unique_ptr<Backend> backend;
+    std::unique_ptr<QQmlApplicationEngine> engine;
+    QQuickWindow *window = nullptr;
+    QStringList warnings;
+    QList<QVariantMap> commands;
+    QVariantMap tracks, recipe, status;
+
+    void receive(QString kind, QVariant value) {
+        backend->receive({{"event", kind}, {"value", value}});
+    }
+    QVariantMap last(const QString &op) const {
+        for (auto i = commands.crbegin(); i != commands.crend(); ++i)
+            if (i->value("op") == op) return *i;
+        return {};
+    }
+    QQuickItem *item(const QString &name) {
+        return findItem(window->contentItem(), name);
+    }
+    bool click(const QString &name, double x = 0.5) {
+        auto *target = item(name);
+        if (!target || !target->isEnabled() || target->width() < 1 || target->height() < 1) {
+            qWarning() << "Missing, hidden or disabled" << name;
+            return false;
+        }
+        const auto pos = target->mapToScene(QPointF(x * target->width(), target->height() * 0.5)).toPoint();
+        if (!window->geometry().size().isValid() || !QRect(QPoint(0,0), window->size()).contains(pos))
+            return false;
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, pos);
+        QTest::qWait(24);
+        return true;
+    }
+    void type(const QByteArray &text) {
+        for (auto ch : text)
+            QTest::keyClick(window, ch);
+    }
+    void control(Qt::Key key) { QTest::keyClick(window, key, Qt::ControlModifier); }
+    bool popup(const QString &name) {
+        auto *obj = window->findChild<QObject *>(name);
+        return obj && obj->property("opened").toBool();
+    }
+    bool modal() const { return window->property("modalOpen").toBool(); }
+    bool playing() { return item("player")->property("playing").toBool(); }
+    void page(const QString &name) { QTRY_COMPARE(window->property("page").toString(), name); }
+    void capture(const QString &name) {
+        const auto dir = qEnvironmentVariable("GEN_TRACKS_TEST_SHOTS");
+        if (dir.isEmpty()) return;
+        QTest::qWait(170);
+        QVERIFY(window->grabWindow().save(dir + "/" + name + ".png"));
+    }
+
+private slots:
+    void initTestCase() {
+        Q_INIT_RESOURCE(studio);
+        QQuickStyle::setStyle("Material");
+        QVERIFY(temp.isValid());
+        sample = temp.filePath("quiet recording.flac");
+        // Actual stereo FLAC, silent even if the volume setting regresses.
+        QCOMPARE(QProcess::execute("ffmpeg", {"-nostdin", "-loglevel", "error", "-f", "lavfi",
+            "-i", "anullsrc=channel_layout=stereo:sample_rate=48000", "-t", "62", sample}), 0);
+    }
+    void init() {
+        engine.reset();
+        warnings.clear();
+        commands.clear();
+        translator = std::make_unique<Translator>(temp.filePath("language"));
+        QCoreApplication::installTranslator(translator.get());
+        theme = std::make_unique<Theme>(temp.path());
+        backend = std::make_unique<Backend>(Hooks{}, &picker);
+        engine = std::make_unique<QQmlApplicationEngine>();
+        installArtwork(*engine);
+        connect(engine.get(), &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
+            for (const auto &e : errors) warnings << e.toString();
+        });
+        connect(backend.get(), &Backend::sent, this, [&](const QVariantMap &m) {
+            // Round-trip exactly what Rust receives.
+            commands << QJsonDocument::fromJson(QJsonDocument::fromVariant(m).toJson()).toVariant().toMap();
+        });
+        engine->rootContext()->setContextProperty("translator", translator.get());
+        engine->rootContext()->setContextProperty("theme", theme.get());
+        engine->rootContext()->setContextProperty("backend", backend.get());
+        engine->load(QUrl("qrc:/Main.qml"));
+        QVERIFY2(!engine->rootObjects().isEmpty(), qPrintable(warnings.join('\n')));
+        window = qobject_cast<QQuickWindow *>(engine->rootObjects().at(0));
+        QVERIFY(window);
+        QVERIFY(QTest::qWaitForWindowExposed(window));
+        window->requestActivate();
+        QVERIFY(QTest::qWaitForWindowActive(window));
+
+        QVariantMap flash{{"steps", 16}, {"guidance", 1.0}, {"temperature", 1.0}, {"top_p", 0.95},
+                         {"top_k", 100}, {"sampler", "midpoint"}, {"shift", 1.0}, {"thinking", true},
+                         {"streaming", true}, {"normalize", true}, {"meter", ""}};
+        auto turbo = flash;
+        turbo["steps"] = 8;
+        turbo["sampler"] = "ode";
+        turbo["shift"] = 3.0;
+        auto xl = turbo;
+        xl["steps"] = 50;
+        xl["guidance"] = 7.0;
+        QVariantMap settings{{"flash", flash}, {"turbo", turbo}, {"xl-sft", xl}};
+        status = {{"config", QVariantMap{{"models", temp.path()}, {"music", temp.path()}}},
+                  {"storage", temp.path()},
+                  {"options", QVariantMap{{"tuning", settings}, {"defaults", settings}}},
+                  {"models", QVariantList{
+                        QVariantMap{{"id", "flash"}, {"name", "ACE Music Flash"}, {"ready", true}, {"reason", ""}},
+                        QVariantMap{{"id", "turbo"}, {"name", "ACE-Step Turbo"}, {"ready", true}, {"reason", ""}},
+                        QVariantMap{{"id", "xl-sft"}, {"name", "ACE-Step XL SFT"}, {"ready", true}, {"reason", ""}}
+                  }}};
+        receive("status", status);
+        recipe = {{"title", "Night lights"}, {"model", "flash"}, {"genre", "Electronic"},
+                  {"prompt", "Bright arpeggios"}, {"lyrics", ""}, {"key", "D minor"}, {"language", "en"},
+                  {"instrumental", true}, {"seconds", 62}, {"bpm", 90}, {"seed", 501}, {"settings", flash}};
+        QVariantMap metadata{{"title", "Night lights"}, {"genre", "Electronic"}, {"artist", "Studio"},
+                          {"album", ""}, {"notes", ""}, {"tags", "warm, slow"}, {"bpm", 90},
+                          {"key", "D minor"}, {"cover", 1}, {"favorite", false}, {"trashed", false}};
+        QVariantList songs;
+        const QStringList titles{"Night lights", "High tide", "Dawn", "In the woods", "First rain", "Night ride"};
+        for (int i = 0; i < titles.size(); ++i) {
+            metadata["title"] = titles[i];
+            metadata["cover"] = i;
+            metadata["genre"] = i%2 ? "Ambient" : "Electronic";
+            metadata["favorite"] = i==1;
+            songs << QVariantMap{{"id", i+1}, {"path", sample}, {"added", 1770000000000LL - i*60000},
+                        {"played", 0}, {"plays", 0}, {"source", "generated"}, {"meta", metadata},
+                        {"recipe", recipe}, {"duration", 62.0}, {"format", "FLAC"}, {"channels", 2},
+                        {"sample_rate", 48000}, {"bytes", 2048}, {"wave", QString("myphzbvpsht").repeated(36)}};
+        }
+        tracks = {{"tracks", songs},
+                  {"playlists", QVariantList{QVariantMap{{"id", 7}, {"name", "Morning"}, {"members", QVariantList{2,1}}}}},
+                  {"presets", QVariantList{QVariantMap{{"id", 45}, {"name", "Mood"}, {"recipe", recipe}}}},
+                  {"undo", true}, {"redo", false}};
+        receive("library", tracks);
+        receive("queue", QVariantMap{{"jobs", QVariantList{}}, {"paused", false}});
+        receive("draft", QVariantMap{{"volume", 0.0}});
+        QTRY_VERIFY(item("track0"));
+        QTest::qWait(40);
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+    void cleanup() {
+        engine.reset();
+        backend.reset();
+        theme.reset();
+        QCoreApplication::removeTranslator(translator.get());
+        translator.reset();
+        QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
+    void generateBatch() {
+        QVERIFY(click("titleInput"));
+        type("harbor");
+        QTest::keyClick(window, Qt::Key_Return);
+        type("quiet summer rain");
+        QVERIFY(click("countPlus"));
+        QVERIFY(click("countPlus"));
+        QCOMPARE(item("studio")->property("count").toInt(), 3);
+        QVERIFY(click("model"));
+        QTRY_VERIFY(popup("options"));
+        capture("models");
+        QVERIFY(click("choice2"));
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
+        QCOMPARE(item("studio")->property("modelId").toString(), "xl-sft");
+        QVERIFY(click("modelSettings"));
+        QTRY_VERIFY(popup("tuningDialog"));
+        QVERIFY(click("stepsMinus"));
+        QVERIFY(click("temperaturePlus"));
+        QVERIFY(click("saveTuning"));
+        capture("tune");
+        QVERIFY(click("tuningDialogAccept"));
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
+        QVERIFY(last("tuning").isEmpty());
+        QVERIFY(click("details"));
+        QTRY_VERIFY(popup("detailsDialog"));
+        QVERIFY(click("bpmField"));
+        type("135");
+        QVERIFY(click("seedField"));
+        type("123");
+        QVERIFY(click("secondsPlus"));
+        QVERIFY(click("destination"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice1"));
+        QTRY_VERIFY(!window->findChild<QObject *>("options")->property("visible").toBool());
+        capture("pickDestination");
+        QVERIFY(click("detailsDialogAccept"));
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
+        QVERIFY(click("lyrics"));
+        QTRY_VERIFY(popup("lyricsDialog"));
+        QVERIFY(click("withVocals"));
+        type("daylight on the water");
+        capture("vocals");
+        QVERIFY(click("lyricsDialogAccept"));
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
+        QVERIFY(click("promptInput"));
+        control(Qt::Key_Return);
+        QTRY_VERIFY(!last("generate").isEmpty());
+        const auto msg = last("generate");
+        QCOMPARE(msg.value("count").toInt(), 3);
+        QCOMPARE(msg.value("playlist").toInt(), 7);
+        const auto r = msg.value("recipe").toMap();
+        QCOMPARE(r.value("model").toString(), "xl-sft");
+        QCOMPARE(r.value("title").toString(), "harbor");
+        QCOMPARE(r.value("prompt").toString(), "quiet summer rain");
+        QCOMPARE(r.value("bpm").toInt(), 135);
+        QCOMPARE(r.value("seed").toInt(), 123);
+        QCOMPARE(r.value("seconds").toInt(), 125);
+        QCOMPARE(r.value("instrumental").toBool(), false);
+        QCOMPARE(r.value("lyrics").toString(), "daylight on the water");
+        QCOMPARE(r.value("settings").toMap().value("steps").toInt(), 49);
+        QCOMPARE(r.value("settings").toMap().value("temperature").toDouble(), 1.05);
+        backend->receive({{"event","enqueued"},{"ids",QVariantList{51,52,53}}});
+        QTRY_VERIFY(!item("studio")->property("submitting").toBool());
+    }
+
+    void previewAndUseReference() {
+        control(Qt::Key_R);
+        QTRY_VERIFY(popup("referenceDialog"));
+        QVERIFY(click("refTrack0"));
+        QVERIFY(click("excerpt"));
+        QVERIFY(click("referenceStartPlus"));
+        capture("excerpt");
+        QVERIFY(click("previewReference"));
+        auto *preview = window->findChild<QObject *>("referenceDialog");
+        QTRY_VERIFY(preview->property("sound").value<QObject *>());
+        auto *sound = preview->property("sound").value<QObject *>();
+        QTRY_VERIFY(sound->property("playing").toBool());
+        QTRY_VERIFY(sound->property("position").toDouble() > 1.0);
+        QVERIFY(click("refWave", 0.40));
+        QTRY_COMPARE(preview->property("offset").toInt(), 25);
+        QTRY_VERIFY(sound->property("position").toDouble() >= 25.0);
+        QVERIFY(click("referenceDialogAccept"));
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
+        QCOMPARE(item("studio")->property("modelId").toString(), "turbo");
+        type("mellow bells");
+        QVERIFY(click("generate"));
+        const auto r = last("generate").value("recipe").toMap();
+        QCOMPARE(r.value("prompt").toString(), "mellow bells");
+        QCOMPARE(r.value("reference").toMap().value("path").toString(), sample);
+        QCOMPARE(r.value("reference").toMap().value("offset").toInt(), 25);
+        QCOMPARE(r.value("settings").toMap().value("steps").toInt(), 8);
+        QVERIFY(last("played").isEmpty()); // Preview does not change listening history.
+        QVERIFY(click("model"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice0"));
+        QCOMPARE(item("studio")->property("modelId").toString(), "turbo");
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
+        QVERIFY(click("reference"));
+        QTRY_VERIFY(popup("referenceDialog"));
+        QVERIFY(click("pickReference"));
+        QVERIFY(!picker.multi);
+        emit picker.openSelected({QUrl::fromLocalFile(sample)});
+        QCOMPARE(last("analyze").value("path").toString(), sample);
+    }
+
+    void playbackFollowsPlaylistAndSurvivesNavigation() {
+        QVERIFY(click("playlist0"));
+        page("playlist");
+        QTRY_COMPARE(item("trackList")->property("count").toInt(), 2);
+        QCOMPARE(item("nowTitle")->property("text").toString(), "High tide");
+        QVERIFY(click("playAll"));
+        QTRY_VERIFY(playing());
+        QCOMPARE(last("played").value("id").toInt(), 2);
+        QCOMPARE(item("player")->property("volume").toDouble(), 0.0);
+        QVERIFY(click("timeline", 0.55));
+        QTRY_VERIFY(item("player")->property("position").toDouble() > 33);
+        QVERIFY(click("play"));
+        QTRY_VERIFY(!playing());
+        control(Qt::Key_1);
+        page("studio");
+        QCOMPARE(item("nowTitle")->property("text").toString(), "High tide");
+        QTest::keyClick(window, Qt::Key_Space);
+        QTRY_VERIFY(playing());
+        QTest::keyClick(window, Qt::Key_Left);
+        QTRY_VERIFY(item("player")->property("position").toDouble() < 28);
+        QVERIFY(click("next"));
+        QTRY_COMPARE(last("played").value("id").toInt(), 1);
+        QVERIFY(click("previous"));
+        QTRY_COMPARE(last("played").value("id").toInt(), 2);
+        QVERIFY(click("shuffle"));
+        QVERIFY(item("player")->property("shuffle").toBool());
+        QVERIFY(click("repeat"));
+        QCOMPARE(item("player")->property("repeatMode").toInt(), 1);
+        QVERIFY(click("track3Wave", 0.5));
+        QTRY_COMPARE(last("played").value("id").toInt(), 4);
+        QTRY_VERIFY(item("player")->property("position").toDouble() > 29);
+        capture("playing");
+        QVERIFY(click("track3Play"));
+        QTRY_VERIFY(!playing());
+    }
+
+    void editSearchAndExport() {
+        QVERIFY(click("track0Heart"));
+        auto cmd = last("edit");
+        QCOMPARE(cmd.value("id").toInt(), 1);
+        QVERIFY(cmd.value("fields").toMap().value("favorite").toBool());
+        control(Qt::Key_Z);
+        QVERIFY(!last("undo").isEmpty());
+        QVERIFY(click("track0More"));
+        QTRY_VERIFY(popup("options"));
+        capture("trackMenu");
+        QVERIFY(click("choice1"));
+        QTRY_VERIFY(popup("editor"));
+        type("slow days");
+        QVERIFY(click("editArtist"));
+        control(Qt::Key_A);
+        type("silver moon");
+        QVERIFY(click("editorAccept"));
+        cmd = last("edit");
+        QCOMPARE(cmd.value("id").toInt(), 1);
+        QCOMPARE(cmd.value("fields").toMap().value("title").toString(), "slow days");
+        QCOMPARE(cmd.value("fields").toMap().value("artist").toString(), "silver moon");
+        backend->receive({{"event", "edited"}, {"id", 1}, {"fields", cmd.value("fields")}});
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
+        control(Qt::Key_E);
+        QTRY_VERIFY(popup("exportDialog"));
+        QVERIFY(click("formatmp3"));
+        QVERIFY(click("exportDialogAccept"));
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
+        QVERIFY(picker.saved.fileName().endsWith(".mp3"));
+        emit picker.exportSelected(QUrl::fromLocalFile(temp.filePath("export")));
+        QCOMPARE(last("export").value("path").toString(), temp.filePath("export.mp3"));
+        control(Qt::Key_K);
+        page("all");
+        type("night warm");
+        QTRY_COMPARE(item("trackList")->property("count").toInt(), 2);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_COMPARE(item("trackList")->property("count").toInt(), 6);
+        QVERIFY(click("genreFilter"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice1"));
+        QTRY_COMPARE(item("trackList")->property("count").toInt(), 3);
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
+        control(Qt::Key_G);
+        QTRY_VERIFY(item("tile0"));
+        QVERIFY(click("navFavorites"));
+        QTRY_COMPARE(item("trackGrid")->property("count").toInt(), 1);
+        QVERIFY(click("import"));
+        QVERIFY(picker.multi);
+        emit picker.openSelected({QUrl::fromLocalFile(sample)});
+        QCOMPARE(last("import").value("paths").toList().first().toString(), sample);
+    }
+
+    void playlistAndPrompt() {
+        QVERIFY(click("newPlaylist"));
+        QTRY_VERIFY(popup("nameDialog"));
+        type("calm");
+        QTest::keyClick(window, Qt::Key_Return);
+        QCOMPARE(last("playlist").value("name").toString(), "calm");
+        backend->receive({{"event", "playlistSaved"}, {"id", 7}});
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
+        page("playlist");
+        QVERIFY(click("track0More"));
+        QTRY_VERIFY(popup("options"));
+        capture("playlistMenu");
+        QVERIFY(click("choice5"));
+        QTRY_COMPARE(last("moveTrack").value("list").toInt(), 7);
+        QCOMPARE(last("moveTrack").value("id").toInt(), 2);
+        QCOMPARE(last("moveTrack").value("up").toBool(), false);
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
+        control(Qt::Key_P);
+        QTRY_VERIFY(popup("addDialog"));
+        QVERIFY(click("addTo7"));
+        QCOMPARE(last("membership").value("id").toInt(), 2);
+        QCOMPARE(last("membership").value("present").toBool(), false);
+        QVERIFY(click("addDialogAccept"));
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
+        control(Qt::Key_1);
+        QVERIFY(click("inspire"));
+        QVERIFY(click("savePrompt"));
+        QTRY_VERIFY(popup("nameDialog"));
+        type("new sound");
+        QVERIFY(click("nameDialogAccept"));
+        QCOMPARE(last("preset").value("name").toString(), "new sound");
+        QVERIFY(!last("preset").value("recipe").toMap().value("prompt").toString().isEmpty());
+        backend->receive({{"event", "presetSaved"}});
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
+        control(Qt::Key_5);
+        page("prompts");
+        capture("prompts");
+    }
+
+    void liveQueue() {
+        QVariantList jobs;
+        const QStringList states{"running", "queued", "queued", "failed", "complete"};
+        for (int i = 0; i < states.size(); ++i) {
+            auto r = recipe;
+            r["title"] = QString("Night lights · %1").arg(i+1, 2, 10, QChar('0'));
+            r["seed"] = 501 + i;
+            jobs << QVariantMap{{"id", i+201}, {"recipe", r}, {"state", states[i]}, {"stage", "planning"},
+                                {"number", i+1}, {"total", 5}, {"batch", 9}, {"track", i==4?2:0}, {"progress", 0.2},
+                                {"error", "No space left on device"}};
+        }
+        receive("queue", QVariantMap{{"jobs", jobs}, {"paused", false}});
+        backend->receive({{"event", "progress"}, {"id", 201}, {"stage", "diffusion"}, {"progress", 0.68}});
+        backend->receive({{"event","preview"},{"id",201},{"path",sample},{"duration",24}});
+        QTRY_VERIFY(item("previewStrip"));
+        QTest::qWait(65);
+        capture("earlyPreview");
+        QVERIFY(click("previewStrip"));
+        QTRY_VERIFY_WITH_TIMEOUT(window->property("monitoring").toBool(), 2200);
+        QVERIFY(last("played").isEmpty());
+        QVERIFY(click("navQueue"));
+        QTRY_VERIFY(item("job0"));
+        QVERIFY(click("job0Preview"));
+        QTRY_VERIFY(!window->property("monitoring").toBool());
+        QCOMPARE(item("job0")->property("fraction").toDouble(), 0.68);
+        capture("queue");
+        QVERIFY(click("queuePause"));
+        QVERIFY(last("pause").value("paused").toBool());
+        QVERIFY(click("job2More"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice0"));
+        QCOMPARE(last("next").value("id").toInt(), 203);
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
+        QVERIFY(click("job1Stop"));
+        QCOMPARE(last("cancel").value("id").toInt(), 202);
+        QVERIFY(click("job3Retry"));
+        QCOMPARE(last("retry").value("id").toInt(), 204);
+        QVERIFY(click("job0Stop"));
+        QTRY_VERIFY(popup("confirm"));
+        QVERIFY(click("confirmAccept"));
+        QCOMPARE(last("cancel").value("id").toInt(), 201);
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
+    }
+
+    void noLostEditsAndSmallWindows() {
+        window->resize(750, 590);
+        QTest::qWait(60);
+        QVERIFY(click("titleInput"));
+        type("keep this");
+        QVERIFY(last("played").isEmpty());
+        QVERIFY(click("modelSettings"));
+        QTRY_VERIFY(popup("tuningDialog"));
+        QVERIFY(click("stepsPlus"));
+        QVERIFY(click("tuningDialogAccept"));
+        QCOMPARE(last("tuning").value("settings").toMap().value("steps").toInt(),17);
+        backend->receive({{"event", "tuningSaved"}, {"model", "flash"}});
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
+        QTest::keyClick(window, Qt::Key_F2);
+        QTRY_VERIFY(popup("editor"));
+        type("unpublished");
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY_WITH_TIMEOUT(popup("confirm"), 1800);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY_WITH_TIMEOUT(!popup("confirm"), 1800);
+        QVERIFY(popup("editor"));
+        QCOMPARE(item("editTitle")->property("text").toString(), "unpublished");
+        QTRY_COMPARE(last("draft").value("value").toMap().value("recipe").toMap().value("title").toString(), "keep this");
+    }
+
+    void multiSelectionAndDrag() {
+        control(Qt::Key_2);
+        QTRY_VERIFY(item("selectTracks"));
+        QVERIFY(click("selectTracks"));
+        QVERIFY(click("track0Select"));
+        QVERIFY(click("track2Select"));
+        capture("select");
+        QVERIFY(click("selectionPlaylist"));
+        QTRY_VERIFY(popup("addDialog"));
+        QVERIFY(click("addTo7"));
+        QCOMPARE(last("membership").value("ids").toList(), QVariantList({1,3}));
+        QCOMPARE(last("membership").value("present").toBool(), true);
+        QVERIFY(click("addDialogAccept"));
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1800);
+        control(Qt::Key_A);
+        QTRY_VERIFY(item("selectionOptions"));
+        QVERIFY(click("selectionOptions"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice1"));
+        const auto selected=last("edit").value("ids").toList();
+        QCOMPARE(selected.size(), 6);
+        QCOMPARE(last("edit").value("fields").toMap().value("favorite").toBool(), true);
+        backend->receive({{"event","batchEdited"},{"ids",selected},{"fields",QVariantMap{{"favorite",true}}}});
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1800);
+        control(Qt::Key_G);
+        QTRY_VERIFY(item("tile0"));
+        QVERIFY(click("selectTracks"));
+        QVERIFY(click("tile0Select"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY_WITH_TIMEOUT(item("selectTracks"), 1400);
+        control(Qt::Key_G);
+        QVERIFY(click("playlist0"));
+        QTRY_VERIFY(item("track0Drag") && item("track1Drag"));
+        const auto from = item("track0Drag")->mapToScene(QPointF(8,19)).toPoint();
+        const auto to = item("track1Drag")->mapToScene(QPointF(8,19)).toPoint();
+        QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, from);
+        QTest::mouseMove(window, (from+to)/2, 35);
+        QTest::mouseMove(window, to, 35);
+        capture("reorder");
+        QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, to);
+        QCOMPARE(last("moveTrack").value("id").toInt(),2);
+        QCOMPARE(last("moveTrack").value("target").toInt(),1);
+        QCOMPARE(last("moveTrack").value("list").toInt(),7);
+    }
+
+    void mediaKeysUseOnlyTheLibraryPlayer() {
+        // Registered in CMake inside a fresh dbus-run-session.
+        const auto bus=QDBusConnection::sessionBus();
+        QVERIFY(bus.isConnected());
+        const auto name=QStringLiteral("org.mpris.MediaPlayer2.gen_tracks");
+        QVERIFY(!bus.interface()->isServiceRegistered(name).value());
+        backend->start();
+        QVERIFY(click("track0Play"));
+        QTRY_VERIFY_WITH_TIMEOUT(playing(),3000);
+        QTRY_VERIFY_WITH_TIMEOUT(bus.interface()->isServiceRegistered(name).value(),2000);
+        QDBusInterface control(name,"/org/mpris/MediaPlayer2","org.mpris.MediaPlayer2.Player",bus);
+        QVERIFY(control.isValid());
+        QCOMPARE(control.property("PlaybackStatus").toString(), "Playing");
+        const auto tags=backend->media()->properties.value("Metadata").toMap();
+        QCOMPARE(tags.value("xesam:title").toString(),"Night lights");
+        QVERIFY(!tags.contains("xesam:url"));
+        QCOMPARE(tags.value("mpris:length").toLongLong(),62000000LL);
+        QVERIFY(control.call("Pause").type()!=QDBusMessage::ErrorMessage);
+        QTRY_VERIFY(!playing());
+        QVERIFY(control.call("Seek",QVariant::fromValue(5000000LL)).type()!=QDBusMessage::ErrorMessage);
+        QTRY_VERIFY_WITH_TIMEOUT(control.property("Position").toLongLong()>=5000000LL,2000);
+        QVERIFY(control.setProperty("Shuffle",true));
+        QTRY_VERIFY(item("player")->property("shuffle").toBool());
+        QVERIFY(control.setProperty("Shuffle",false));
+        QVERIFY(control.setProperty("LoopStatus","Playlist"));
+        QTRY_COMPARE(item("player")->property("repeatMode").toInt(),1);
+        QVERIFY(control.call("Next").type()!=QDBusMessage::ErrorMessage);
+        QTRY_COMPARE(item("nowTitle")->property("text").toString(),"High tide");
+        QTRY_VERIFY(playing());
+        QVERIFY(control.call("Stop").type()!=QDBusMessage::ErrorMessage);
+        QTRY_COMPARE(control.property("PlaybackStatus").toString(),"Stopped");
+    }
+
+    void listStaysPutOnMetadataChanges() {
+        auto library=tracks;
+        auto songs=tracks.value("tracks").toList();
+        const QVariantMap base=songs.first().toMap();
+        for (int i=7;i<=230;++i) {
+            auto song=base;
+            song.insert("id",i);
+            songs << song;
+        }
+        library.insert("tracks",songs);
+        receive("library",library);
+        auto *list=item("trackList");
+        QVERIFY(list);
+        QTRY_COMPARE(list->property("count").toInt(),230);
+        list->setProperty("contentY",1780);
+        QTest::qWait(70);
+        const auto before=list->property("contentY").toDouble();
+        QVERIFY(before>=1700);
+        auto song=songs.at(24).toMap();
+        auto meta=song.value("meta").toMap();
+        meta["favorite"]=true;
+        song["meta"]=meta;
+        songs[24]=song;
+        library["tracks"]=songs;
+        receive("library",library);
+        QTest::qWait(70);
+        QCOMPARE(list->property("contentY").toDouble(),before);
+        QTRY_VERIFY(item("track24Heart") && item("track24Heart")->property("solid").toBool());
+        backend->receive({{"event","playCount"},{"id",25},{"plays",1},{"played",777}});
+        QTest::qWait(50);
+        QCOMPARE(list->property("contentY").toDouble(),before);
+    }
+    void dropFilesIntoTheStudio() {
+        auto drop = [&](const QList<QUrl> &urls, int height) {
+            QMimeData mime;
+            mime.setUrls(urls);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+            const QPointF at(window->width()/2, height);
+#else
+            const QPoint at(window->width()/2, height);
+#endif
+            QDragEnterEvent enter(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &enter);
+            if (!enter.isAccepted()) return false;
+            QDropEvent event(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+            QCoreApplication::sendEvent(window, &event);
+            return event.isAccepted();
+        };
+        const QUrl track = QUrl::fromLocalFile(sample);
+        QVERIFY(drop({track}, 163));
+        QTRY_VERIFY(popup("referenceDialog"));
+        auto *dialog = window->findChild<QObject *>("referenceDialog");
+        QCOMPARE(last("analyze").value("path").toString(), sample);
+        QVERIFY(last("import").isEmpty());
+        const auto song = tracks.value("tracks").toList().first();
+        // An earlier file may still be finishing its analysis after a new drop.
+        backend->receive({{"event","reference"},{"track",song},{"path","older.flac"}});
+        QVERIFY(dialog->property("analyzing").toBool());
+        backend->receive({{"event","reference"},{"track",song},{"path",sample}});
+        QVERIFY(!dialog->property("analyzing").toBool());
+        QVERIFY(click("referenceDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(item("studio")->property("reference").toMap().value("path").toString(), sample);
+
+        QVERIFY(drop({track}, window->height()-185));
+        QCOMPARE(last("import").value("paths").toList().size(), 1);
+        QVERIFY(drop({track, track}, 163));
+        QCOMPARE(last("import").value("paths").toList().size(), 2);
+        QVERIFY(!modal());
+        backend->receive({{"event","mediaStarted"}});
+        backend->receive({{"event","index"},{"done",3},{"total",77}});
+        QVERIFY(item("importProgress"));
+        backend->receive({{"event","mediaFinished"}});
+        QVERIFY(!item("importProgress"));
+    }
+    void customArtwork() {
+        QTest::keyClick(window, Qt::Key_F2);
+        QTRY_VERIFY(popup("editor"));
+        QVERIFY(click("pickArtwork"));
+        const auto path = temp.filePath("my picture.png");
+        emit picker.openSelected({QUrl::fromLocalFile(path)});
+        QCOMPARE(last("artwork").value("path").toString(), path);
+        const QString key = "0123456789abcdef";
+        const QString root = temp.filePath("Music Library/作品");
+        status["storage"] = root;
+        receive("status", status);
+        QVERIFY(QDir().mkpath(root + "/artwork"));
+        QImage test(150,150,QImage::Format_RGB32);
+        test.fill(QColor(0,253,204));
+        QVERIFY(test.save(root + "/artwork/" + key + ".jpg"));
+        backend->receive({{"event","artwork"},{"id",key},{"path",path}});
+        QTRY_VERIFY(item("customArt"));
+        auto *image = item("customArt");
+        const auto painted = [&] {
+            const QPoint pos = image->mapToScene(image->boundingRect().center()).toPoint();
+            const auto pixel = window->grabWindow().pixelColor(pos);
+            return pixel.red()<5 && pixel.green()>248 && pixel.blue()>200;
+        };
+        QTRY_VERIFY(painted());
+        QVERIFY(click("editorAccept"));
+        QCOMPARE(last("edit").value("fields").toMap().value("artwork").toString(), key);
+    }
+};
+QTEST_MAIN(StudioTests)
+#include "studio_tests.moc"

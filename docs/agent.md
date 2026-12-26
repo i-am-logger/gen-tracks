@@ -1,0 +1,17 @@
+---
+name: gen-tracks
+description: Generate and manage original tracks in the local Gen Tracks library through its installed Rust CLI.
+---
+
+Inspect the library with `gen-tracks check --json`, `gen-tracks list --json` and `gen-tracks show ID --json`.
+Use the requested installed model. Model IDs are `flash`, `turbo`, `xl-sft`, `xl-turbo` and `sft`.
+Run `gen-tracks generate "original instrumental prompt" --model turbo --seconds 60 --count 2 --json` for two sequential takes.
+Use `--lyrics FILE` for provided lyrics, `--settings '{"steps":8}'` for overrides and `--playlist ID` for a destination.
+For a provided reference, select an ACE-Step model and add `--reference FILE`. Optionally add `--reference-start 12` for a 30-second excerpt.
+Leave source audio in place until all jobs have finished. Generation waits by default. The app prints progress on stderr.
+Use `gen-tracks queue --json` to review jobs. The pause and resume commands affect the entire library queue.
+Run `gen-tracks edit ID --title "New title" --genre "Ambient" --artwork IMAGE --json` to change library metadata.
+Use `gen-tracks playlists --json` and `gen-tracks playlist create "Favorites" ID ID --json` to organize tracks.
+Run `gen-tracks export ID /new/path.flac --json` to write a tagged copy to a fresh path.
+A JSON recipe can include prompts, lyrics and local reference paths. Keep those private.
+Call `gen-tracks --help` and `gen-tracks generate --help` for more options.

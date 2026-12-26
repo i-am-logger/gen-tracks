@@ -1,0 +1,148 @@
+import QtQuick
+import QtQuick.Layouts
+
+Modal {
+    id: dialog
+    objectName:"tuningDialog"
+    targetWidth:ui.px(540)
+    heading:qsTr("Model settings")
+    property string modelId:"flash"
+    property var tuning:({})
+    readonly property bool flash:modelId==="flash"
+    readonly property bool turbo:modelId.endsWith("turbo")
+    property bool saveDefault:true
+    function show(id) {
+        modelId=id||compose.modelId
+        let stored=backend.status.options
+        if(!stored)return
+        const custom=compose.modelId===modelId && compose.overrideOptions
+        tuning=ui.clone(custom||stored.tuning[modelId])
+        saveDefault=!custom
+        open()
+    }
+    function setOption(key,v) {const copy=Object.assign({},tuning);copy[key]=v;tuning=copy}
+    extraText:qsTr("Reset")
+    extraIcon:"rotate-ccw"
+    confirmText:saveDefault?qsTr("Save settings"):qsTr("Apply")
+    onExtra:tuning=ui.clone(backend.status.options.defaults[modelId])
+    onAccepted:{
+        if(saveDefault)backend.request({op:"tuning",model:modelId,settings:tuning})
+        else {compose.overrideOptions=ui.clone(tuning);close()}
+    }
+    RowLayout {
+        Layout.fillWidth:true;spacing:12
+        Rectangle {
+            implicitWidth:43;implicitHeight:43;radius:ui.radius;color:ui.alpha(ui.modelColor(dialog.modelId),0.12)
+            Glyph {anchors.centerIn:parent;name:ui.modelIcon(dialog.modelId);tint:ui.modelColor(dialog.modelId);edge:22}
+        }
+        ColumnLayout {
+            Layout.fillWidth:true;spacing:4
+            Txt {Layout.fillWidth:true;text:(win.models.find(m=>m.id===dialog.modelId)||{}).name||"";font.pixelSize:ui.px(16);font.weight:Font.DemiBold}
+            Txt {
+                Layout.fillWidth:true;color:ui.muted;font.pixelSize:ui.sm;wrapMode:Text.Wrap
+                text:qsTr("Changes apply to future renders. Queued tracks keep their settings.")
+            }
+        }
+    }
+    Divider {Layout.fillWidth:true}
+    RowLayout {
+        Layout.fillWidth:true
+        Txt {Layout.fillWidth:true;text:qsTr("Inference steps")}
+        StepBox {
+            objectName:"steps"
+            label:qsTr("Inference steps");value:dialog.tuning.steps||1
+            low:1;high:dialog.flash?100:dialog.turbo?20:200
+            onEdited:n=>dialog.setOption("steps",n)
+        }
+    }
+    RowLayout {
+        Layout.fillWidth:true;visible:!dialog.turbo
+        Txt {Layout.fillWidth:true;text:qsTr("Prompt guidance")}
+        StepBox {
+            objectName:"guidance";label:qsTr("Prompt guidance")
+            decimals:1;step:5;low:10;high:dialog.flash?200:150;value:Math.round((dialog.tuning.guidance||1)*10)
+            onEdited:n=>dialog.setOption("guidance",n/10)
+        }
+    }
+    RowLayout {
+        Layout.fillWidth:true;visible:!dialog.flash
+        Txt {Layout.fillWidth:true;text:qsTr("Timestep shift")}
+        StepBox {
+            objectName:"shift";label:qsTr("Timestep shift")
+            decimals:1;step:1;low:10;high:50;value:Math.round((dialog.tuning.shift||1)*10)
+            onEdited:n=>dialog.setOption("shift",n/10)
+        }
+    }
+    RowLayout {
+        Layout.fillWidth:true
+        Txt {Layout.fillWidth:true;text:dialog.flash?qsTr("Sampler"):qsTr("Diffusion method")}
+        Pick {
+            objectName:"sampler"
+            value:dialog.tuning.sampler
+            items:dialog.flash?[{key:"midpoint",label:"Midpoint"},{key:"euler",label:"Euler"},{key:"ab3",label:"AB3"}]:[{key:"ode",label:"ODE"},{key:"sde",label:"SDE"}]
+            onSelected:k=>dialog.setOption("sampler",k)
+        }
+    }
+    RowLayout {
+        Layout.fillWidth:true
+        Txt {Layout.fillWidth:true;text:qsTr("Time signature")}
+        Pick {
+            value:dialog.tuning.meter||""
+            items:[{key:"",label:qsTr("Auto")},{key:"2",label:"2/4"},{key:"3",label:"3/4"},{key:"4",label:"4/4"},{key:"6",label:"6/8"}]
+            onSelected:k=>dialog.setOption("meter",k)
+        }
+    }
+    Flip {
+        objectName:"thinking"
+        visible:!dialog.flash;Layout.fillWidth:true
+        text:qsTr("Plan with the language model")
+        on:!!dialog.tuning.thinking
+        onToggledTo:b=>dialog.setOption("thinking",b)
+    }
+    GridLayout {
+        columns:3;columnSpacing:14;rowSpacing:8
+        Layout.fillWidth:true
+        visible:dialog.flash||!!dialog.tuning.thinking
+        Tagline{text:qsTr("Temperature")}
+        Tagline{text:"Top P"}
+        Tagline{text:"Top K"}
+        StepBox {
+            Layout.fillWidth:true
+            objectName:"temperature";label:qsTr("Temperature")
+            decimals:2;step:5;low:5;high:200;value:Math.round((dialog.tuning.temperature||1)*100)
+            onEdited:n=>dialog.setOption("temperature",n/100)
+        }
+        StepBox {
+            Layout.fillWidth:true
+            objectName:"topP";label:"Top P"
+            decimals:2;step:1;low:1;high:100;value:Math.round((dialog.tuning.top_p||1)*100)
+            onEdited:n=>dialog.setOption("top_p",n/100)
+        }
+        StepBox {
+            Layout.fillWidth:true
+            objectName:"topK";label:"Top K"
+            step:1;low:dialog.flash?1:0;high:1000;value:dialog.tuning.top_k||0
+            onEdited:n=>dialog.setOption("top_k",n)
+        }
+    }
+    Flip {
+        visible:dialog.flash
+        Layout.fillWidth:true;text:qsTr("Render audio while composing")
+        on:!!dialog.tuning.streaming
+        onToggledTo:b=>dialog.setOption("streaming",b)
+    }
+    Flip {
+        visible:!dialog.flash
+        Layout.fillWidth:true;text:qsTr("Normalize audio level")
+        on:!!dialog.tuning.normalize
+        onToggledTo:b=>dialog.setOption("normalize",b)
+    }
+    Divider {Layout.fillWidth:true}
+    Flip {
+        objectName:"saveTuning"
+        visible:dialog.modelId===compose.modelId
+        Layout.fillWidth:true;text:qsTr("Remember for this model")
+        on:dialog.saveDefault
+        onToggledTo:b=>dialog.saveDefault=b
+    }
+}

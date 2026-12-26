@@ -1,0 +1,320 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+ColumnLayout {
+    id: shelf
+    property string query: ""
+    property bool choosing: false
+    property var marked: []
+    property int rangeAnchor: 0
+    property int dragFrom: -1
+    property int dragTo: -1
+    readonly property bool canArrange: inPlaylist && sortMode==="position" && !hasFilter && !choosing && rows.length>1
+    readonly property int rowHeight: ui.px(win.shortWindow?60:win.tallWindow?82:72)
+    readonly property var ids: rows.map(t=>t.id)
+    // Keep the same delegate model when only metadata changes. Replacing
+    // the list would drop scroll position and keyboard focus on every heart.
+    property var stableRows: []
+    onRowsChanged:{
+        if(!stableRows || rows.length!==stableRows.length || rows.some((t,i)=>t.id!==stableRows[i].id))
+            stableRows=rows.slice()
+    }
+    function counts(t){return win.recentPlays[t.id]||t}
+    readonly property var chosen: {
+        const set=new Set(marked)
+        return ids.filter(id=>set.has(id))
+    }
+    function endSelection(){
+        choosing=false
+        marked=[]
+        rangeAnchor=0
+    }
+    function toggle(id,extend=false){
+        choosing=true
+        if(extend && rangeAnchor && ids.includes(rangeAnchor)){
+            const a=ids.indexOf(rangeAnchor), b=ids.indexOf(id)
+            marked=[...new Set(marked.concat(ids.slice(Math.min(a,b),Math.max(a,b)+1)))]
+        }else{
+            marked=marked.includes(id)?marked.filter(v=>v!==id):marked.concat([id])
+            rangeAnchor=id
+        }
+    }
+    function selectAll(){
+        if(!ids.length)return
+        choosing=true
+        marked=ids.slice()
+        rangeAnchor=ids[0]
+    }
+    function editGroup(fields) {
+        backend.request({op:"edit",ids:chosen,fields:fields})
+    }
+    function groupOptions(anchor){
+        const count=chosen.length
+        const markFavorite=!chosen.every(id=>win.trackMap[id].meta.favorite)
+        let entries=[{key:"genre",label:qsTr("Change genre"),icon:"tag"},
+                     {key:"like",label:markFavorite?qsTr("Add to favorites"):qsTr("Remove from favorites"),icon:"heart"}]
+        if(inPlaylist) entries.push({key:"remove",label:qsTr("Remove from playlist"),icon:"minus"})
+        entries.push({line:true},{key:"trash",label:qsTr("Move to Trash"),icon:"trash-2",danger:true})
+        options.show(anchor,entries,key=>{
+            if(key==="genre")nameDialog.genre(true)
+            if(key==="like")editGroup({favorite:markFavorite})
+            if(key==="remove"){
+                backend.request({op:"membership",list:win.playlistId,ids:chosen,present:false})
+                endSelection()
+            }
+            if(key==="trash")win.ask(qsTr("Move to Trash?"),qsTr("Move %Ln tracks to Trash? Their audio files will stay on disk.","",count),qsTr("Move to Trash"),()=>editGroup({trashed:true}))
+        },ui.px(244),true)
+    }
+    function dropAt(index,y) {
+        if(dragFrom<0)dragFrom=index
+        dragTo=Math.min(ids.length-1,Math.max(0,Math.floor(y/rowHeight)))
+    }
+    function finishDrag(commit){
+        if(commit && dragFrom>=0 && dragFrom!==dragTo && dragTo>=0 && canArrange)
+            backend.request({op:"moveTrack",list:win.playlistId,id:ids[dragFrom],target:ids[dragTo]})
+        dragFrom=-1
+        dragTo=-1
+    }
+    property string genreFilter: ""
+    property string modelFilter: ""
+    property string sortMode:"newest"
+    readonly property bool studio: win.page==="studio"
+    readonly property bool inPlaylist: win.page==="playlist" && !!win.playlist
+    readonly property bool bin: win.page==="trash"
+    readonly property bool compact: width<ui.px(832)
+    readonly property bool hasFilter: !!query || !!genreFilter || !!modelFilter
+    readonly property var sorts: [{key:"newest",label:qsTr("Newest first")},{key:"oldest",label:qsTr("Oldest first")},
+         {key:"title",label:qsTr("Title A–Z")},{key:"artist",label:qsTr("Artist")},{key:"genre",label:qsTr("Genre")},
+         {key:"longest",label:qsTr("Longest first")},{key:"plays",label:qsTr("Most played")}]
+    readonly property var rows: {
+        let items=shelf.inPlaylist?win.playlist.members.map(i=>win.trackMap[i]).filter(t=>t&&!t.meta.trashed)
+            :shelf.bin?win.tracks.filter(t=>t.meta.trashed):win.activeTracks.slice()
+        if(win.page==="favorites")items=items.filter(t=>t.meta.favorite)
+        if(win.page==="history")items=items.filter(t=>shelf.counts(t).played>0)
+        if(genreFilter)items=items.filter(t=>t.meta.genre===genreFilter)
+        if(modelFilter)items=items.filter(t=>t.recipe.model===modelFilter)
+        if(query) {
+            const words=query.split(/\s+/)
+            items=items.filter(t=>{
+                const m=t.meta
+                const all=[m.title,m.genre,m.artist,m.album,m.tags,m.bpm,m.key,m.notes,t.recipe.prompt,t.recipe.lyrics,ui.model(t.recipe.model)].join(" ").toLowerCase()
+                return words.every(w=>all.includes(w))
+            })
+        }
+        if(win.page==="history" && sortMode==="newest")items.sort((a,b)=>shelf.counts(b).played-shelf.counts(a).played)
+        else if(sortMode==="newest" && shelf.inPlaylist)items.sort((a,b)=>b.added-a.added)
+        else if(sortMode==="oldest")items.sort((a,b)=>a.added-b.added)
+        else if(sortMode==="longest")items.sort((a,b)=>b.duration-a.duration)
+        else if(sortMode==="plays")items.sort((a,b)=>shelf.counts(b).plays-shelf.counts(a).plays)
+        else if(["genre","artist","title"].includes(sortMode))items.sort((a,b)=>a.meta[sortMode].localeCompare(b.meta[sortMode]))
+        return items
+    }
+    function reset(){
+        endSelection()
+        finishDrag(false)
+        genreFilter=""
+        modelFilter=""
+        sortMode="newest"
+        list.positionViewAtBeginning()
+        tiles.positionViewAtBeginning()
+    }
+    function playFromStart() { if(rows.length)player.play(rows[0],0,rows) }
+    spacing:0
+    readonly property int barHeight: ui.px(studio?(win.shortWindow?56:74):58)
+    RowLayout {
+        visible:shelf.choosing
+        Layout.fillWidth:true
+        Layout.preferredHeight:shelf.barHeight
+        spacing:ui.px(10)
+        Btn {
+            objectName:"selectionDone"
+            symbol:"x";hint:qsTr("Exit selection")
+            onClicked:shelf.endSelection()
+        }
+        Txt { text:qsTr("%Ln tracks selected","",shelf.chosen.length);font.weight:Font.DemiBold;Layout.fillWidth:true }
+        Btn {
+            objectName:"selectAll"
+            text:shelf.chosen.length===shelf.rows.length?qsTr("Clear selection"):qsTr("Select all")
+            onClicked:if(shelf.chosen.length===shelf.rows.length)shelf.marked=[];else shelf.selectAll()
+        }
+        Btn {
+            objectName:"selectionPlaylist"
+            visible:!shelf.bin
+            enabled:shelf.chosen.length>0
+            text:qsTr("Add to playlist");symbol:"list-plus";kind:"primary"
+            onClicked:addDialog.showMany(shelf.chosen)
+        }
+        Btn {
+            objectName:"selectionRestore"
+            visible:shelf.bin
+            enabled:shelf.chosen.length>0
+            text:qsTr("Restore");symbol:"undo-2";kind:"primary"
+            onClicked:shelf.editGroup({trashed:false})
+        }
+        Btn {
+            objectName:"selectionOptions";symbol:"ellipsis";hint:qsTr("More options")
+            visible:!shelf.bin;enabled:shelf.chosen.length>0
+            onClicked:shelf.groupOptions(this)
+        }
+    }
+    RowLayout {
+        visible:!shelf.choosing
+        Layout.fillWidth:true
+        Layout.preferredHeight:shelf.barHeight
+        spacing:ui.px(shelf.compact?6:10)
+        Txt {
+            visible:shelf.studio
+            text:shelf.query?qsTr("Search results"):qsTr("Recent tracks")
+            font.pixelSize:ui.px(20);font.weight:Font.DemiBold;font.letterSpacing:-0.4
+            Layout.maximumWidth:Math.max(112,win.width*0.32)
+        }
+        Btn {
+            visible:!shelf.studio&&!shelf.bin
+            text:shelf.compact?"":qsTr("Play all")
+            objectName:"playAll";hint:qsTr("Play all");kind:"outline"
+            symbol:"play";solid:true;iconSize:13
+            onClicked:shelf.playFromStart()
+            enabled:shelf.rows.length>0
+        }
+        Txt {
+            visible:!shelf.studio
+            text:qsTr("%Ln tracks","",shelf.rows.length)
+            color:ui.muted;font.pixelSize:ui.px(13)
+        }
+        Btn {
+            visible:shelf.inPlaylist
+            objectName:"playlistOptions";hint:qsTr("Playlist options");symbol:"ellipsis"
+            onClicked:win.playlistMenu(this,win.playlist)
+        }
+        Item {Layout.fillWidth:true}
+        Pick {
+            id:genreFilterButton
+            objectName:"genreFilter"
+            value:shelf.genreFilter
+            items:[{key:"",label:qsTr("All genres")}].concat(win.genres.map(g=>({key:g,label:g})))
+            textSize:ui.px(13)
+            Layout.maximumWidth:ui.px(shelf.compact?118:178)
+            implicitHeight:ui.px(34)
+            active:!!shelf.genreFilter
+            onSelected: k=>shelf.genreFilter=k
+        }
+        Btn {
+            objectName:"modelFilter"
+            visible:!shelf.compact || !!shelf.modelFilter
+            symbol:"list-filter";hint:qsTr("Filter by model")
+            text:shelf.modelFilter?ui.model(shelf.modelFilter):""
+            active:!!shelf.modelFilter
+            implicitHeight:ui.px(34)
+            onClicked:{
+                let entries=[{key:"",label:qsTr("All models"),selected:!shelf.modelFilter}]
+                for(const m of win.models)entries.push({key:m.id,label:m.name,selected:shelf.modelFilter===m.id,icon:ui.modelIcon(m.id),color:ui.modelColor(m.id)})
+                options.show(this,entries,k=>shelf.modelFilter=k,ui.px(242),true)
+            }
+        }
+        Btn {
+            objectName:"sort"
+            symbol:"arrow-down-wide-narrow";hint:qsTr("Sort tracks")
+            implicitHeight:ui.px(34)
+            onClicked:{
+                let entries=shelf.sorts.map(s=>({key:s.key,label:s.label,selected:s.key===shelf.sortMode}))
+                if(shelf.inPlaylist)entries.unshift({key:"position",label:qsTr("Playlist order"),selected:shelf.sortMode==="position"})
+                options.show(this,entries,k=>shelf.sortMode=k,ui.px(211),true)
+            }
+        }
+        Btn {
+            objectName:"selectTracks"
+            symbol:"square-check-big";hint:qsTr("Select tracks")
+            implicitHeight:ui.px(34);enabled:shelf.rows.length>0
+            onClicked:shelf.choosing=true
+        }
+        Divider {implicitHeight:19; color:ui.border}
+        RowLayout{
+            spacing:2
+            Btn {
+                objectName:"listMode"
+                symbol:"list";active:!win.gridMode;iconSize:18
+                hint:qsTr("List view");implicitHeight:ui.px(32)
+                onClicked:win.gridMode=false
+            }
+            Btn {
+                objectName:"gridMode"
+                symbol:"layout-grid";active:win.gridMode;iconSize:16
+                hint:qsTr("Grid view");implicitHeight:ui.px(32)
+                onClicked:win.gridMode=true
+            }
+        }
+    }
+    Item {
+        Layout.fillWidth:true
+        Layout.fillHeight:true
+        clip:true
+        Empty {
+            anchors.fill:parent
+            visible:!shelf.rows.length
+            symbol:shelf.hasFilter?"search":shelf.bin?"trash-2":shelf.inPlaylist?"list-music":win.page==="favorites"?"heart":"audio-lines"
+            heading:win.loadMessage || (shelf.hasFilter?qsTr("No matches"):shelf.bin?qsTr("Trash is empty"):
+                    shelf.inPlaylist?qsTr("Your playlist is empty"):win.page==="favorites"?qsTr("No favorites yet"):
+                    win.page==="history"?qsTr("No recent plays"):qsTr("Your tracks will appear here"))
+            explanation:shelf.hasFilter?qsTr("Try a different title, genre or tag."):shelf.inPlaylist?qsTr("Choose Add to playlist from a track’s menu."):
+                    win.page==="favorites"?qsTr("Click the heart next to a track to save it here."):shelf.bin?qsTr("Removed tracks can be restored here."):
+                    win.page==="history"?qsTr("Play any track to start your listening history."):qsTr("Generate a track or drag audio files into this window.")
+            action:shelf.hasFilter?qsTr("Clear filters"):shelf.studio?qsTr("Import audio"):win.page!=="all"?qsTr("All tracks"):qsTr("Go to Studio")
+            onClicked: {
+                if(shelf.hasFilter){shelf.reset();search.text=""}
+                else if(shelf.studio)backend.importFiles()
+                else win.go(win.page==="all"?"studio":"all")
+            }
+        }
+        ListView {
+            id:list
+            objectName:"trackList"
+            anchors.fill:parent
+            visible:!win.gridMode&&shelf.rows.length
+            model:visible?shelf.stableRows:[]
+            clip:true
+            boundsBehavior:Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {width:6}
+            cacheBuffer:200
+            delegate: TrackLine {
+                required property var modelData
+                required property int index
+                objectName:"track"+index
+                track:win.trackMap[modelData.id] || modelData
+                width:list.width
+                height:shelf.rowHeight
+                rowNumber:index
+            }
+        }
+        GridView {
+            id:tiles
+            objectName:"trackGrid"
+            anchors.fill:parent
+            anchors.rightMargin:-gap
+            visible:win.gridMode&&shelf.rows.length
+            model:visible?shelf.stableRows:[]
+            clip:true
+            property int gap:ui.px(18)
+            property int cols:Math.max(2,Math.round(width/ui.px(win.wide?234:210)))
+            cellWidth:Math.floor(width/cols)
+            cellHeight:cellWidth-gap+ui.px(82)
+            boundsBehavior:Flickable.StopAtBounds
+            ScrollBar.vertical: ScrollBar {width:6; x:tiles.width-tiles.gap-width}
+            delegate: Item {
+                id:cell
+                required property var modelData
+                required property int index
+                width:tiles.cellWidth
+                height:tiles.cellHeight
+                TrackCard {
+                    anchors.left:parent.left
+                    track:win.trackMap[cell.modelData.id] || cell.modelData
+                    objectName:"tile"+cell.index
+                    width:parent.width-tiles.gap
+                    height:parent.height
+                }
+            }
+        }
+    }
+}
