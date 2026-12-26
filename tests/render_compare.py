@@ -1,6 +1,6 @@
 """Opt-in end-to-end check with real Flash, Turbo, XL SFT and a local GPU.
 
-Takes about two minutes. The second batch uses only the first render as input.
+Allow several minutes. The second batch uses only the first render as input.
 Run with python3 tests/render_compare.py ./build/gen-tracks [NEW_SCRATCH_DIR].
 """
 from pathlib import Path

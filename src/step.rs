@@ -60,7 +60,13 @@ impl Step {
         });
         Ok(Self { worker, lines })
     }
-    pub fn render(&mut self, r: &Recipe, path: &Path, report: &mut Report<'_>) -> Result<Value> {
+    pub fn render(
+        &mut self,
+        r: &Recipe,
+        path: &Path,
+        region: Option<Value>,
+        report: &mut Report<'_>,
+    ) -> Result<Value> {
         let reference = if let Some(reference) = &r.reference {
             report("reference", 0.06)?;
             let clip = path.with_extension("reference.wav");
@@ -80,7 +86,7 @@ impl Step {
         writeln!(
             input,
             "{}",
-            json!({"recipe":recipe,"caption":r.caption(),"output":path,"reference_audio":reference})
+            json!({"recipe":recipe,"caption":r.caption(),"output":path,"reference_audio":reference,"region":region})
         )?;
         input.flush()?;
         loop {

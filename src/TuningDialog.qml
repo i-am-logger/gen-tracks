@@ -11,7 +11,16 @@ Modal {
     readonly property bool flash:modelId==="flash"
     readonly property bool turbo:modelId.endsWith("turbo")
     property bool saveDefault:true
+    property bool section:false
+    function forSection(id,settings) {
+        section=true
+        modelId=id
+        tuning=Object.assign({},settings,{thinking:false})
+        saveDefault=false
+        open()
+    }
     function show(id) {
+        section=false
         modelId=id||compose.modelId
         let stored=backend.status.options
         if(!stored)return
@@ -26,7 +35,8 @@ Modal {
     confirmText:saveDefault?qsTr("Save settings"):qsTr("Apply")
     onExtra:tuning=ui.clone(backend.status.options.defaults[modelId])
     onAccepted:{
-        if(saveDefault)backend.request({op:"tuning",model:modelId,settings:tuning})
+        if(section){changeDialog.optionsOverride=ui.clone(tuning);close()}
+        else if(saveDefault)backend.request({op:"tuning",model:modelId,settings:tuning})
         else {compose.overrideOptions=ui.clone(tuning);close()}
     }
     RowLayout {
@@ -94,7 +104,7 @@ Modal {
     }
     Flip {
         objectName:"thinking"
-        visible:!dialog.flash;Layout.fillWidth:true
+        visible:!dialog.flash&&!dialog.section;Layout.fillWidth:true
         text:qsTr("Plan with the language model")
         on:!!dialog.tuning.thinking
         onToggledTo:b=>dialog.setOption("thinking",b)
@@ -140,7 +150,7 @@ Modal {
     Divider {Layout.fillWidth:true}
     Flip {
         objectName:"saveTuning"
-        visible:dialog.modelId===compose.modelId
+        visible:!dialog.section&&dialog.modelId===compose.modelId
         Layout.fillWidth:true;text:qsTr("Remember for this model")
         on:dialog.saveDefault
         onToggledTo:b=>dialog.saveDefault=b

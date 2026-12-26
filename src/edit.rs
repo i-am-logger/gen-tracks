@@ -296,6 +296,7 @@ pub fn prepare(lib: &Library, id: i64, plan: &Plan, token: u64) -> Result<Previe
         result.source = "edit".into();
         result.recipe = src.recipe.clone();
         result.recipe.parent = Some(id);
+        result.recipe.change = None;
         result.recipe.title = title;
         result.recipe.seconds = (result.duration.round() as u32).clamp(10, 600);
         result.edit = Some(Origin {

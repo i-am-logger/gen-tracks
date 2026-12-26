@@ -86,6 +86,12 @@ Use fades independently, or turn on **Mastering & EQ** to adjust three frequency
 
 The editor creates 48 kHz stereo FLAC files under **Edits** in the output folder. Each result has its own library entry and a link to its source in **Versions**. Original recordings stay in place. Credits and cover art carry over, ratings and review decisions start fresh.
 
+### Extend or regenerate a section
+
+Select an original recording you can use and press **Ctrl + Shift + T**. Choose **Extend ending** or **Replace section**. Enter a prompt for the new part, audition the source, pick an installed ACE-Step model and set the number of takes. The settings button overrides the model for this batch. Studio drafts and saved defaults stay intact.
+
+Based on the [ACE-Step repaint workflow](https://github.com/ACE-Music/ACE-Step-1.5/blob/main/docs/en/Tutorial.md), edits span 3–90 seconds. Leave a second or more of musical context when replacing a section. The app passes up to 20 seconds of audio on either side to the model, with language planning disabled. Keep the completed track within ten minutes. On a 48 kHz stereo source, the 40 ms crossfades are inside the selection, or overlap the last 40 ms for an extension. The source file stays untouched. **Versions** links the new results.
+
 ## Listen and organize
 
 ![Album grid with the track inspector, original prompt and playback controls](docs/library.png)
@@ -113,6 +119,7 @@ The editor creates 48 kHz stereo FLAC files under **Edits** in the output folder
 | Ctrl + R / M / D / L | Reference, model settings, track details, vocals and lyrics |
 | Ctrl + K or Ctrl + F | Search |
 | Ctrl + Shift + P | Quick actions, playlists, albums and track playback |
+| Ctrl + Shift + T | Extend or replace a section |
 | Ctrl + T / Ctrl + Shift + I | Edit audio / Audio analysis |
 | Ctrl + Shift + E | Export selection or visible tracks |
 | Ctrl + Shift + M / Ctrl + Shift + A / Ctrl + 7 | Smart playlist / Create album / Albums |
@@ -199,6 +206,8 @@ gen-tracks check --json
 gen-tracks import "$HOME/Music/Recordings" --json
 gen-tracks list "ambient" --json
 gen-tracks generate "Warm piano and brushed drums" --seconds 30 --model flash --compare turbo,xl-sft --count 2
+gen-tracks generate "Soft brass finale" --model turbo --parent 1 --extend 15
+gen-tracks generate "Muted percussive interlude" --model turbo --parent 1 --replace 7 13
 gen-tracks playlist create "Auditions" --json
 gen-tracks analyze 1 --similar --json
 gen-tracks edit-audio 1 --plan '{"mode":"trim","start":1.2,"end":15,"fade_out":0.5,"target":-16}'
@@ -237,6 +246,7 @@ The normal tests use temporary libraries, an offscreen window and real local aud
 cargo test --locked engine::tests::local_render -- --ignored --nocapture
 python tests/render_studio.py ./build/gen-tracks /path/to/my-own-recording.flac
 python tests/render_compare.py ./build/gen-tracks
+python tests/render_changes.py ./build/gen-tracks /path/to/my-own-48khz-stereo.flac
 ```
 
 [MIT license](LICENSE). The desktop shell uses the Omarchy app scaffold and an adapted [Omacut](https://github.com/omacom/omacut) file picker. Icons come from [Lucide](https://lucide.dev/license) under the [included terms](share/icons/LICENSE). See [artwork notes](docs/artwork.md) for the original preset images.

@@ -16,6 +16,7 @@ mod jobs;
 mod library;
 mod listen;
 mod process;
+mod rework;
 mod rules;
 mod session;
 mod step;
@@ -135,6 +136,12 @@ enum Command {
         /// Link generated takes to this track as variations.
         #[arg(long)]
         parent: Option<i64>,
+        /// Continue the parent recording by 3 to 90 seconds (ACE-Step).
+        #[arg(long,requires="parent",conflicts_with_all=["replace","reference","seconds"])]
+        extend: Option<f64>,
+        /// Regenerate one section of the parent recording (start and end seconds).
+        #[arg(long,num_args=2,value_names=["START","END"],requires="parent",conflicts_with_all=["reference","seconds"])]
+        replace: Vec<f64>,
         #[arg(long, default_value_t = 1)]
         count: u32,
         #[arg(long, default_value_t = 120)]
@@ -369,6 +376,8 @@ fn execute(action: Command) -> Result<Value> {
             model,
             compare,
             parent,
+            extend,
+            replace,
             count,
             seconds,
             title,
@@ -408,6 +417,15 @@ fn execute(action: Command) -> Result<Value> {
             };
             let recipe = Recipe {
                 prompt,
+                change: extend
+                    .map(|seconds| rework::Change::Extend { seconds })
+                    .or_else(|| match replace.as_slice() {
+                        [start, end] => Some(rework::Change::Replace {
+                            start: *start,
+                            end: *end,
+                        }),
+                        _ => None,
+                    }),
                 parent,
                 model,
                 title,

@@ -29,15 +29,28 @@ struct Session {
 
 fn render(
     session: &mut Option<Session>,
-    dir: &Path,
+    lib: &Library,
     config: &Config,
     r: &Recipe,
     number: u32,
     report: &mut Report<'_>,
     preview: &dyn Fn(&Path, f64),
 ) -> Result<Track> {
+    let dir = &lib.dir;
     let temp = tempfile::Builder::new().prefix(".audio-").tempdir_in(dir)?;
     let output = temp.path().join("render.flac");
+    let rework = if let (Some(change), Some(id)) = (&r.change, r.parent) {
+        let track = lib.track(id)?;
+        let current = audio::inspect(&track.path)?;
+        ensure!(
+            current.bytes == track.bytes && (current.duration - track.duration).abs() < 0.01,
+            "Source audio changed. Import the recording again."
+        );
+        let window = change.window(track.duration)?;
+        Some((track, window))
+    } else {
+        None
+    };
     let identity = (config.models.clone(), r.model.clone(), r.tuning().thinking);
     // Never load the new checkpoint until the old process has released VRAM.
     if !session.as_ref().is_some_and(|s| s.identity == identity) {
@@ -54,7 +67,23 @@ fn render(
     report("", 0.0)?;
     let metadata = match &mut session.as_mut().unwrap().driver {
         Driver::Flash(model) => model.render(r, &output, report, preview)?,
-        Driver::Step(model) => model.render(r, &output, report)?,
+        Driver::Step(model) => {
+            if let Some((track, window)) = &rework {
+                report("reference", 0.06)?;
+                let context = window.prepare(&track.path, &output)?;
+                let metadata = model.render(
+                    r,
+                    &crate::rework::Window::rendered(&output),
+                    Some(context),
+                    report,
+                )?;
+                report("encoding", 0.95)?;
+                window.splice(track, &output)?;
+                metadata
+            } else {
+                model.render(r, &output, None, report)?
+            }
+        }
     };
     report("encoding", 0.96)?;
     let mut track = audio::inspect(&output)?;
@@ -77,6 +106,13 @@ fn render(
         genre: r.genre.clone(),
         ..Default::default()
     };
+    if let Some((parent, _)) = rework {
+        track.meta.artist = parent.meta.artist;
+        track.meta.album = parent.meta.album;
+        track.meta.tags = parent.meta.tags;
+        track.meta.cover = parent.meta.cover;
+        track.meta.artwork = parent.meta.artwork;
+    }
     track.source = "generated".into();
     track.recipe = r.clone();
     track.added = now();
@@ -115,7 +151,7 @@ fn run_one(
     };
     render(
         session,
-        &lib.dir,
+        lib,
         &config,
         &job.recipe,
         job.number,

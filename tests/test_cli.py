@@ -324,6 +324,22 @@ class DesktopCommands(unittest.TestCase):
         self.assertEqual(self.command("cancel", ids[0])["state"], "canceled")
         self.assertEqual(self.command("retry", ids[0])["state"], "queued")
         self.assertEqual([j["id"] for j in self.command("queue")["jobs"]], [*ids[1:],ids[0]])
+        track = self.command("import", recording)["ids"][0]
+        base = ["generate", "Soft piano", "--parent", track, "--model", "turbo", "--enqueue"]
+        for params in (["--extend", 2], ["--extend", 91], ["--replace", 0, 34],
+                       ["--replace", 6, 36], ["--replace", 6, 6.8],
+                       ["--replace", 3, 9, "--reference", recording]):
+            self.command(*base, *params, fails=True)
+        self.command(*base, "--extend", 12)
+        self.command(*base, "--replace", 3.3, 9.5, "--count", 2)
+        extension, first, second = [j["recipe"] for j in self.command("queue")["jobs"][-3:]]
+        self.assertEqual(extension["seconds"], 46)
+        self.assertEqual(extension["change"], {"mode":"extend","seconds":12})
+        self.assertFalse(extension["settings"]["thinking"])
+        self.assertEqual(first["change"], {"mode":"replace","start":3.3,"end":9.5})
+        self.assertEqual(first["parent"], track)
+        self.assertEqual(first["seconds"], 34)
+        self.assertNotEqual(first["seed"], second["seed"])
 
 
 if __name__ == "__main__":

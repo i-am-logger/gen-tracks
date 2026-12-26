@@ -39,7 +39,7 @@ This is the project backlog for the studio, library and player. Each checked ite
 - [x] Trim, split and join tracks without overwriting originals.
 - [x] Add fades, create loops and normalize loudness.
 - [x] Provide equalizer controls and mastering presets.
-- [ ] Extend a track and regenerate a selected section with compatible ACE checkpoints.
+- [x] Extend a track and regenerate a selected section with compatible ACE checkpoints.
 - [ ] Separate vocals and instruments with an available local separation model.
 
 ## 5 · Creative tools and player

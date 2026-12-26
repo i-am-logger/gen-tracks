@@ -90,6 +90,18 @@ def render(dit, lm, request):
         shift=settings["shift"], enable_normalization=settings["normalize"],
         task_type="text2music",
     )
+    region = request.get("region")
+    if region is not None:
+        from acestep.constants import TASK_INSTRUCTIONS
+        params.task_type = "repaint"
+        params.instruction = TASK_INSTRUCTIONS["repaint"]
+        params.src_audio = region["source"]
+        params.repainting_start = region["start"]
+        params.repainting_end = region["end"]
+        params.chunk_mask_mode = "explicit"
+        params.repaint_mode = "balanced"
+        params.repaint_strength = 0.7
+        params.duration = region["duration"]
     config = GenerationConfig(
         batch_size=1, seeds=[recipe["seed"]], use_random_seed=False, audio_format="flac",
     )

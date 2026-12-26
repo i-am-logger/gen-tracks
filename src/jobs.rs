@@ -48,6 +48,31 @@ impl Library {
         if recipe.settings.is_none() {
             recipe.settings = Some(self.saved_tuning(&recipe.model)?);
         }
+        if let Some(change) = &recipe.change {
+            let source = self.track(recipe.parent.context("Choose a source track.")?)?;
+            ensure!(
+                source.path.is_file() && !source.meta.trashed,
+                "The source track is unavailable."
+            );
+            let window = change.window(source.duration)?;
+            recipe.seconds = window.length().round().min(600.) as u32;
+            let mut tuning = recipe.tuning();
+            tuning.thinking = false;
+            recipe.settings = Some(tuning);
+            if recipe.title.trim().is_empty() {
+                let kind = match change {
+                    crate::rework::Change::Extend { .. } => "Extended",
+                    crate::rework::Change::Replace { .. } => "Reworked",
+                };
+                recipe.title = format!(
+                    "{} · {kind}",
+                    source.meta.title.chars().take(150).collect::<String>()
+                );
+            }
+            if recipe.genre.is_empty() {
+                recipe.genre = source.meta.genre;
+            }
+        }
         recipe.validate()?;
         if let Some(reference) = &recipe.reference {
             crate::audio::check_reference(reference)?;
@@ -60,7 +85,11 @@ impl Library {
             );
             let mut r = recipe.clone();
             r.model = name.clone();
-            r.settings = Some(self.saved_tuning(name)?);
+            let mut settings = self.saved_tuning(name)?;
+            if r.change.is_some() {
+                settings.thinking = false
+            }
+            r.settings = Some(settings);
             r.validate()?;
             variants.push(r);
         }

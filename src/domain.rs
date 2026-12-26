@@ -45,6 +45,8 @@ pub struct Recipe {
     pub reference: Option<Reference>,
     /// A creative relationship, independent of the optional audio input.
     pub parent: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub change: Option<crate::rework::Change>,
     pub settings: Option<crate::tuning::Tuning>,
 }
 
@@ -64,6 +66,7 @@ impl Default for Recipe {
             seed: None,
             reference: None,
             parent: None,
+            change: None,
             settings: None,
         }
     }
@@ -88,6 +91,20 @@ impl Recipe {
     pub fn validate(&self) -> Result<()> {
         ensure!(MODELS.iter().any(|m| m.0 == self.model), "Unknown model");
         self.tuning().validate(&self.model)?;
+        if self.change.is_some() {
+            ensure!(
+                self.model != "flash",
+                "Use an ACE-Step model to extend or replace a section."
+            );
+            ensure!(
+                self.parent.is_some() && self.reference.is_none(),
+                "Choose one source track without a separate reference."
+            );
+            ensure!(
+                !self.tuning().thinking,
+                "Section editing does not use a language model."
+            );
+        }
         if let Some(reference) = &self.reference {
             ensure!(
                 self.model != "flash",
@@ -136,7 +153,7 @@ impl Recipe {
             "Flash accepts 4,096 characters across prompt and lyrics."
         );
         ensure!(
-            (10..=600).contains(&self.seconds),
+            (if self.change.is_some() { 3 } else { 10 }..=600).contains(&self.seconds),
             "Choose a duration from 10 to 600 seconds."
         );
         ensure!(

@@ -1059,6 +1059,44 @@ private slots:
         QTRY_VERIFY(!modal());
         QVERIFY(last("played").isEmpty());
     }
+    void generateASectionWithoutOverwritingDraft() {
+        auto *studio=item("studio");
+        const auto original=studio->property("prompt").toString();
+        QTest::keyClick(window, Qt::Key_T, Qt::ControlModifier | Qt::ShiftModifier);
+        QTRY_VERIFY(popup("changeDialog"));
+        auto *dialog=window->findChild<QObject *>("changeDialog");
+        QCOMPARE(dialog->property("modelId").toString(),"turbo");
+        QVERIFY(click("listenRegion"));
+        QTRY_VERIFY(dialog->property("playing").toBool());
+        QVERIFY(click("changeCountPlus"));
+        QVERIFY(click("replaceMode"));
+        QTRY_VERIFY(!dialog->property("playing").toBool());
+        QVERIFY(click("changeWave",.25));
+        QVERIFY(click("changeSettings"));
+        QTRY_VERIFY(popup("tuningDialog"));
+        QVERIFY(!item("thinking"));
+        QVERIFY(click("stepsPlus"));
+        QVERIFY(click("tuningDialogAccept"));
+        QTRY_VERIFY(!item("tuningDialogAccept"));
+        capture("rework");
+        QVERIFY(click("changeDialogAccept"));
+        const auto msg=last("generate");
+        QCOMPARE(msg.value("count").toInt(),2);
+        auto r=msg["recipe"].toMap();
+        QCOMPARE(r.value("model").toString(),"turbo");
+        QCOMPARE(r.value("prompt").toString(),"Bright arpeggios");
+        QCOMPARE(r.value("change").toMap().value("mode").toString(),"replace");
+        // A quarter of the wave can fall between two physical pixels.
+        QVERIFY(qAbs(r.value("change").toMap().value("start").toDouble()-15.5)<0.11);
+        QCOMPARE(r.value("settings").toMap().value("steps").toInt(),9);
+        QVERIFY(!r.value("settings").toMap().value("thinking").toBool());
+        QCOMPARE(r.value("parent").toInt(),1);
+        backend->receive({{"event","enqueued"},{"ids",QVariantList{20,21}}});
+        QTRY_VERIFY(!modal());
+        QCOMPARE(studio->property("prompt").toString(),original);
+        QVERIFY(last("tuning").isEmpty());
+        QVERIFY(last("played").isEmpty());
+    }
 };
 QTEST_MAIN(StudioTests)
 #include "studio_tests.moc"
