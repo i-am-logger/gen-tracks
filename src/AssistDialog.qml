@@ -1,0 +1,193 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Layouts
+
+Modal {
+    id:dialog
+    objectName:"assistDialog"
+    targetWidth:ui.px(608)
+    heading:tags?qsTr("Suggest tags"):drafting?qsTr("Draft lyrics"):qsTr("Enhance prompt")
+    property string mode:"prompt"
+    property bool large:false
+    property bool busy:false
+    property bool tempo:false
+    property bool key:false
+    property bool append:false
+    property bool genre:false
+    property string issue:""
+    property int token:0
+    property var result:null
+    property string initial:""
+    property string initialTags:""
+    readonly property bool tags:mode==="tags"
+    readonly property bool drafting:mode==="lyrics"
+    readonly property bool has:!!result
+    readonly property var track:tags?win.findTrack(editor.trackId):null
+    readonly property var installed:backend.status.assistant||{}
+    readonly property bool ready:(large?!!installed.large:!!installed.small)&&(!tags||!!win.models.find(m=>m.id==="turbo"&&m.ready))
+    readonly property string combined:!has?"":drafting&&append&&lyricsDialog.draftLyrics.trim()?lyricsDialog.draftLyrics.trim()+"\n\n"+output.text.trim():output.text.trim()
+    readonly property int limit:drafting?4095:compose.modelId==="flash"?2000:511
+    readonly property int size:{
+        const genre=compose.genre.trim()
+        const prefix=!drafting&&compose.modelId!=="flash"&&genre&&!combined.toLowerCase().includes(genre.toLowerCase())?genre+", ":""
+        return Array.from(prefix+combined).length
+    }
+    function show(kind) {
+        mode=kind
+        token=0;busy=false;result=null;issue="";tempo=false;key=false;genre=false
+        append=drafting&&!!lyricsDialog.draftLyrics.trim()
+        large=!installed.small&&!!installed.large
+        idea.text=compose.prompt
+        output.text="";initial="";tagField.text="";initialTags=""
+        open()
+    }
+    function run(){
+        if(busy||!ready)return
+        busy=true;issue=""
+        token=++win.operation
+        const task=tags?{kind:"suggest",id:editor.trackId,large:large}:
+            {kind:"writing",prompt:idea.text.trim(),draft:drafting,large:large,
+             lyrics:drafting||compose.instrumental?"":compose.lyrics,
+             language:drafting?lyricsDialog.language:compose.language}
+        backend.request({op:"local",token:token,task:task})
+    }
+    function cancel(){
+        if(!busy)return
+        backend.request({op:"stopLocal",token:token})
+        busy=false;token=0
+    }
+    function receive(data){
+        result=data
+        initial=drafting?data.lyrics:data.caption
+        output.text=initial
+        if(tags){
+            genre=!!data.genre&&!editor.fields.genre
+            initialTags=data.tags.join(", ")
+            tagField.text=initialTags
+        }
+    }
+    function fit(){
+        const allowed=Array.from(output.text.trim()).length-(size-limit)
+        if(allowed<=0)return
+        const clip=Array.from(output.text.trim()).slice(0,allowed).join("")
+        const end=Math.max(clip.lastIndexOf("."),clip.lastIndexOf("!"),clip.lastIndexOf("?"))
+        const space=clip.lastIndexOf(" ")
+        output.text=(end>clip.length*0.65?clip.slice(0,end+1):space>clip.length*0.65?clip.slice(0,space):clip).trim()
+    }
+    function use(){
+        if(tags){
+            editor.addSuggestions(genre?result.genre:"",tagField.text)
+        }else if(drafting){
+            lyricsDialog.draftLyrics=combined
+        }else{
+            compose.prompt=combined
+            if(tempo)compose.bpm=result.bpm
+            if(key)compose.keyName=result.key
+        }
+        close()
+    }
+    onAboutToHide:cancel()
+    onOpened:if(!tags&&!idea.text)idea.editor.forceActiveFocus()
+    onClosed:mode="prompt"
+    protect:!busy&&has&&(tags?initialTags!==tagField.text:initial!==output.text)
+    onDismiss:win.ask(qsTr("Discard edits?"),qsTr("Your unsaved changes will be lost."),qsTr("Discard"),()=>dialog.close())
+    confirmText:busy?qsTr("Working…"):!has?heading:qsTr("Apply")
+    confirmIcon:has?"check":"wand-sparkles"
+    cancelText:busy?qsTr("Stop"):qsTr("Cancel")
+    canAccept:!busy&&ready&&(has?(tags?genre||!!tagField.text.trim():!!output.text.trim()&&size<=limit):
+        tags?!!track:!!idea.text.trim()&&idea.text.length<=2000)
+    onAccepted:if(has)use();else run()
+    extraText:has&&!busy?qsTr("Try again"):""
+    extraIcon:"rotate-ccw"
+    onExtra:if(protect)win.ask(qsTr("Discard edits?"),qsTr("Your unsaved changes will be lost."),qsTr("Discard"),()=>dialog.run());else run()
+    Connections {
+        target:backend
+        function onFailed(message){dialog.busy=false}
+        function onEventReceived(e){
+            if(!dialog.visible||e.token!==dialog.token||e.event!=="localResult")return
+            dialog.busy=false
+            if(e.error)dialog.issue=e.error
+            else dialog.receive(e.value)
+        }
+    }
+    RowLayout {
+        Layout.fillWidth:true;spacing:ui.px(12)
+        Cover{visible:dialog.tags;edge:ui.px(45);meta:dialog.track?dialog.track.meta:null}
+        ColumnLayout{
+            Layout.fillWidth:true
+            Txt{Layout.fillWidth:true;font.weight:Font.DemiBold;text:dialog.track?dialog.track.meta.title:"ACE-Step 5Hz"}
+            Txt{Layout.fillWidth:true;color:ui.muted;font.pixelSize:ui.sm;wrapMode:Text.Wrap
+                text:dialog.tags?qsTr("Analyze up to one minute of audio locally."):qsTr("Local writing suggestions. You choose what to keep.")}
+        }
+        Pick{
+            objectName:"assistantModel"
+            enabled:!dialog.busy
+            value:dialog.large?"large":"small"
+            items:[{key:"small",label:"0.6B",disabled:!dialog.installed.small},{key:"large",label:"1.7B",disabled:!dialog.installed.large}]
+            onSelected:k=>dialog.large=k==="large"
+        }
+    }
+    Memo {
+        id:idea;objectName:"idea";Layout.fillWidth:true;enabled:!dialog.busy
+        visible:!dialog.tags
+        implicitHeight:ui.px(dialog.has?78:124)
+        placeholder:dialog.drafting?qsTr("Describe the story, point of view and mood…"):qsTr("Describe the sound, mood, and instruments…")
+    }
+    Rectangle {
+        visible:dialog.busy
+        Layout.fillWidth:true;implicitHeight:ui.px(46);clip:true;radius:ui.radius;color:ui.selected
+        Rectangle{
+            color:ui.active;width:parent.width/3;height:2;anchors.bottom:parent.bottom
+            NumberAnimation on x{
+                running:dialog.visible&&dialog.busy;loops:Animation.Infinite;duration:1550
+                from:-dialog.width/3;to:dialog.width;easing.type:Easing.InOutSine
+            }
+        }
+        Txt{anchors.centerIn:parent;color:ui.active;text:dialog.tags?qsTr("Listening to the recording…"):qsTr("Writing a suggestion…")}
+    }
+    Txt{
+        visible:!!text;Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.orange;font.pixelSize:ui.sm
+        text:dialog.issue||(!dialog.ready?qsTr("Check the local ACE-Step and 5Hz model files in Settings."):"")
+    }
+    ColumnLayout {
+        Layout.fillWidth:true;visible:dialog.has&&!dialog.busy;spacing:ui.px(10)
+        RowLayout{
+            Layout.fillWidth:true
+            Tagline{Layout.fillWidth:true;text:dialog.tags?qsTr("Audio description"):qsTr("Suggestion")}
+            Txt{
+                visible:!dialog.tags;text:dialog.size+" / "+dialog.limit
+                color:dialog.size>dialog.limit?ui.danger:ui.muted;font.pixelSize:ui.sm
+            }
+            Btn{objectName:"fitSuggestion";symbol:"scissors";visible:!dialog.tags&&!dialog.drafting&&dialog.size>dialog.limit;text:qsTr("Fit prompt");onClicked:dialog.fit()}
+            Btn{symbol:"copy";hint:qsTr("Copy");onClicked:{backend.copy(output.text);win.notice(qsTr("Copied"))}}
+        }
+        Memo{
+            id:output;objectName:"suggestion";Layout.fillWidth:true
+            implicitHeight:ui.px(dialog.drafting?216:142)
+            editor.readOnly:dialog.tags
+        }
+        Flip{
+            objectName:"applyTempo"
+            Layout.fillWidth:true;visible:dialog.mode==="prompt"&&dialog.result?.bpm>=30&&dialog.result?.bpm<=300
+            text:qsTr("Set tempo to %1 BPM").arg(dialog.result?.bpm||0)
+            on:dialog.tempo;onToggledTo:v=>dialog.tempo=v
+        }
+        Flip{
+            objectName:"applyKey"
+            Layout.fillWidth:true;visible:dialog.mode==="prompt"&&!!dialog.result?.key&&dialog.result.key.length<20
+            text:qsTr("Set key to %1").arg(dialog.result?.key||"")
+            on:dialog.key;onToggledTo:v=>dialog.key=v
+        }
+        Flip {
+            Layout.fillWidth:true;visible:dialog.drafting&&!!lyricsDialog.draftLyrics.trim()
+            text:qsTr("Append to existing lyrics");on:dialog.append;onToggledTo:v=>dialog.append=v
+        }
+        Flip{
+            objectName:"applyGenre";Layout.fillWidth:true;visible:dialog.tags&&!!dialog.result?.genre
+            text:qsTr("Set genre to %1").arg(dialog.result?.genre||"")
+            on:dialog.genre;onToggledTo:v=>dialog.genre=v
+        }
+        Tagline{visible:dialog.tags;text:qsTr("Tags to add")}
+        Field{id:tagField;objectName:"suggestedTags";Layout.fillWidth:true;visible:dialog.tags;placeholderText:qsTr("Separate tags with commas")}
+    }
+}

@@ -156,6 +156,7 @@ private slots:
         status = {{"config", QVariantMap{{"models", temp.path()}, {"music", temp.path()}}},
                   {"storage", temp.path()},
                   {"stems", QVariantMap{{"ready",true},{"path",temp.path()}}},
+                  {"assistant",QVariantMap{{"small",true},{"large",true}}},
                   {"options", QVariantMap{{"tuning", settings}, {"defaults", settings}}},
                   {"models", QVariantList{
                         QVariantMap{{"id", "flash"}, {"name", "ACE Music Flash"}, {"ready", true}, {"reason", ""}},
@@ -1135,6 +1136,72 @@ private slots:
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY(!modal());
         QCOMPARE(last("stopLocal").value("token"),last("local").value("token"));
+    }
+    void writingSuggestionIsExplicitAndLyricsCanMove() {
+        auto *studio=item("studio");
+        QVERIFY(click("promptInput"));
+        type("evening folk");
+        const auto before=studio->property("prompt").toString();
+        control(Qt::Key_J);
+        QTRY_VERIFY(popup("assistDialog"));
+        QVERIFY(click("assistDialogAccept"));
+        const auto job=last("local");
+        QCOMPARE(job.value("task").toMap().value("kind").toString(),"writing");
+        QCOMPARE(job.value("task").toMap().value("prompt").toString(),before);
+        const QString amended="Quiet plucked folk guitar and a soft cello, slowly opening into a bright chorus.";
+        backend->receive({{"event","localResult"},{"token",job["token"]},{"value",QVariantMap{
+            {"caption",amended},{"bpm",95},{"key","D major"}}}});
+        QTRY_VERIFY(item("applyTempo"));
+        QTest::qWait(50);
+        QCOMPARE(studio->property("prompt").toString(),before);
+        QVERIFY(click("applyTempo"));
+        capture("enhance");
+        QVERIFY(click("assistDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(studio->property("prompt").toString(),amended);
+        QCOMPARE(studio->property("bpm").toInt(),95);
+        QVERIFY(studio->property("keyName").toString().isEmpty());
+        control(Qt::Key_L);
+        QTRY_VERIFY(popup("lyricsDialog"));
+        QVERIFY(click("withVocals"));
+        QTest::qWait(60);
+        QVERIFY(click("draftWords"));
+        QTRY_VERIFY(popup("assistDialog"));
+        QVERIFY(click("assistDialogAccept"));
+        auto next=last("local");
+        QVERIFY(next["task"].toMap().value("draft").toBool());
+        backend->receive({{"event","localResult"},{"token",next["token"]},{"value",QVariantMap{
+            {"caption","Folk"},{"lyrics","[Intro]\nA\n\n[Verse]\nB"}}}});
+        QTRY_VERIFY(item("suggestionInput"));
+        QTest::qWait(45);
+        QVERIFY(click("assistDialogAccept"));
+        QTRY_VERIFY(!item("assistDialogAccept"));
+        QVERIFY(click("wordsInput"));
+        control(Qt::Key_End);
+        QVERIFY(click("sectionUp"));
+        QVERIFY(click("lyricsDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(studio->property("lyrics").toString(),"[Verse]\nB\n\n[Intro]\nA");
+    }
+    void genreAndMoodSuggestionsAreEditable() {
+        QTest::keyClick(window,Qt::Key_J,Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_VERIFY(popup("assistDialog"));
+        QVERIFY(click("assistDialogAccept"));
+        auto request=last("local");
+        QCOMPARE(request["task"].toMap().value("kind").toString(),"suggest");
+        QCOMPARE(request["task"].toMap().value("id").toInt(),1);
+        backend->receive({{"event","localResult"},{"token",request["token"]},{"value",QVariantMap{
+            {"caption","Warm folk song with a gentle piano."},{"genre","Folk"},{"tags",QVariantList{"Warm","gentle","piano"}}}}});
+        QTRY_VERIFY(item("applyGenre"));
+        QTest::qWait(55);
+        capture("suggest");
+        QVERIFY(click("assistDialogAccept"));
+        QTRY_VERIFY(!item("assistDialogAccept"));
+        QVERIFY(last("edit").isEmpty());
+        QCOMPARE(item("editGenre")->property("text").toString(),"Electronic");
+        QCOMPARE(item("editTags")->property("text").toString(),"warm, slow, gentle, piano");
+        QVERIFY(click("editorAccept"));
+        QTRY_COMPARE(last("edit").value("fields").toMap().value("tags").toString(),"warm, slow, gentle, piano");
     }
 };
 QTEST_MAIN(StudioTests)

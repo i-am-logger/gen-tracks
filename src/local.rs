@@ -16,7 +16,21 @@ use std::{
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Task {
-    Stems { id: i64, count: u8 },
+    Stems {
+        id: i64,
+        count: u8,
+    },
+    Writing {
+        prompt: String,
+        lyrics: String,
+        language: String,
+        draft: bool,
+        large: bool,
+    },
+    Suggest {
+        id: i64,
+        large: bool,
+    },
 }
 
 impl Task {
@@ -28,6 +42,14 @@ impl Task {
         preview: &mut Option<crate::edit::Preview>,
     ) -> Result<Value> {
         match self {
+            Self::Writing {
+                prompt,
+                lyrics,
+                language,
+                draft,
+                large,
+            } => crate::assist::write(lib, prompt, lyrics, language, *draft, *large, report),
+            Self::Suggest { id, large } => crate::assist::tags(lib, *id, *large, report),
             Self::Stems { id, count } => {
                 *preview = None;
                 let result = crate::stems::prepare(lib, *id, *count, token, report)?;
@@ -110,7 +132,10 @@ pub fn run(lib: &Library, code: &str, request: Value, report: &mut Report<'_>) -
                 } else {
                     report(
                         v["stage"].as_str().unwrap_or("loading"),
-                        v["progress"].as_f64().unwrap_or(0.) as f32,
+                        v["progress"]
+                            .as_f64()
+                            .or_else(|| v["fraction"].as_f64())
+                            .unwrap_or(0.) as f32,
                     )?;
                 }
             }

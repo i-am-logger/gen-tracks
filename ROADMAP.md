@@ -44,9 +44,9 @@ This is the project backlog for the studio, library and player. Each checked ite
 
 ## 5 · Creative tools and player
 
-- [ ] Enhance a prompt with a local language model.
-- [ ] Draft and organize lyrics by section.
-- [ ] Suggest genre and mood tags with a local model.
+- [x] Enhance a prompt with a local language model.
+- [x] Draft and organize lyrics by section.
+- [x] Suggest genre and mood tags with a local model.
 - [ ] Provide a compact floating player.
 - [ ] Show full-screen artwork, an audio visualizer and timed lyrics.
 - [ ] Offer color and density choices with smooth transitions.

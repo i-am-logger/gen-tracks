@@ -13,6 +13,8 @@ Leave source audio in place until all jobs have finished. Generation waits by de
 Use `gen-tracks queue --json` to review jobs. The pause and resume commands affect the entire library queue.
 Run `gen-tracks edit ID --title "New title" --genre "Ambient" --artwork IMAGE --json` to change library metadata.
 Use `gen-tracks playlists --json` and `gen-tracks playlist create "Favorites" ID ID --json` to organize tracks.
+Use `gen-tracks assist "idea" --json` for an editable prompt or add `--lyrics` for an original lyric draft.
+Run `gen-tracks suggest-tags ID --json` for suggestions based on audio. No metadata changes until an edit.
 Use `gen-tracks analyze ID --similar --json` for key, tempo, loudness and similar tracks.
 Use `gen-tracks edit-audio ID --plan '{"mode":"split","cut":15.5}' --json` for a split into two new tracks.
 Use `gen-tracks stems ID --count 2 --json` for vocal and backing copies or `--count 4` for vocals, drums, bass and other instruments. Check `status.stems.ready` first.

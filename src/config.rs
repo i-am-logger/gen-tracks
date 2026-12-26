@@ -181,6 +181,6 @@ impl Config {
                 json!({"id":id, "name":name, "ready":reason.is_empty(), "reason":reason})
             })
             .collect();
-        json!({"models":models, "config":self, "ffmpeg":installed("ffmpeg"),"ffprobe":installed("ffprobe"),"canNotify":installed("notify-send"),"stems":crate::stems::info(self)})
+        json!({"models":models, "config":self, "ffmpeg":installed("ffmpeg"),"ffprobe":installed("ffprobe"),"canNotify":installed("notify-send"),"stems":crate::stems::info(self),"assistant":crate::assist::info(self)})
     }
 }

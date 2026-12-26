@@ -188,6 +188,10 @@ ApplicationWindow {
                 })
         },ui.px(241),true)
     }
+    function suggest(t) {
+        editor.show(t)
+        assistDialog.show("tags")
+    }
     function trackMenu(anchor,t) {
         if(!t)return
         selectedId=t.id
@@ -528,6 +532,7 @@ ApplicationWindow {
     AudioEditDialog{id:audioEditor}
     ChangeDialog{id:changeDialog}
     StemsDialog{id:stemsDialog}
+    AssistDialog{id:assistDialog}
     AnalysisDialog{id:analysisDialog}
     CommandPalette{id:quickPalette}
     ModelBatchDialog{id:modelBatchDialog}
@@ -600,6 +605,8 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+Shift+A";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:albumDialog.show(win.reviewTarget)}
     Shortcut {sequence:"Ctrl+Shift+G";enabled:!win.modalOpen&&win.page==="studio";onActivated:compose.generate(true)}
     Shortcut {sequence:"V";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:win.variation(win.findTrack(win.reviewTarget[0]))}
+    Shortcut {sequence:"Ctrl+J";enabled:!win.modalOpen;onActivated:{win.go("studio");assistDialog.show("prompt")}}
+    Shortcut {sequence:"Ctrl+Shift+J";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:win.suggest(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+Shift+S";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:stemsDialog.show(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+Shift+T";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:changeDialog.show(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+T";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:audioEditor.show(win.findTrack(win.reviewTarget[0]),win.reviewTarget.length===2?win.reviewTarget[1]:0)}

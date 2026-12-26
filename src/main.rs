@@ -1,5 +1,6 @@
 mod analysis;
 mod artwork;
+mod assist;
 mod audio;
 mod backup;
 mod bulk;
@@ -71,6 +72,24 @@ enum Command {
         id: i64,
         #[arg(long)]
         plan: String,
+    },
+    /// Review a prompt enhancement or original lyric draft from the local ACE 5Hz model.
+    Assist {
+        prompt: String,
+        /// Draft lyrics using this description.
+        #[arg(long)]
+        lyrics: bool,
+        #[arg(long, default_value = "en")]
+        language: String,
+        /// Load the 1.7B language model.
+        #[arg(long)]
+        large: bool,
+    },
+    /// Read the audio and suggest genre, mood and instrumentation without changing tags.
+    SuggestTags {
+        id: i64,
+        #[arg(long)]
+        large: bool,
     },
     /// Separate with local Hybrid Demucs. Select vocals and backing, or four stems.
     Stems {
@@ -280,6 +299,15 @@ fn execute(action: Command) -> Result<Value> {
                         "model":t.recipe.model,"favorite":t.meta.favorite,"rating":t.meta.rating,"review":t.meta.review,"path":t.path})).collect();
             json!(rows)
         }
+        Command::Assist {
+            prompt,
+            lyrics,
+            language,
+            large,
+        } => assist::write(&lib, &prompt, "", &language, lyrics, large, &mut |_, _| {
+            Ok(())
+        })?,
+        Command::SuggestTags { id, large } => assist::tags(&lib, id, large, &mut |_, _| Ok(()))?,
         Command::Stems { id, count } => {
             stems::prepare(&lib, id, count, 0, &mut |stage, fraction| {
                 if !stage.is_empty() {

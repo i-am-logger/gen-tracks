@@ -42,6 +42,13 @@ class DesktopCommands(unittest.TestCase):
                         "-ac", "2", "-metadata", "genre=Ambient", path], check=True)
         return path
 
+    def test_unavailable_local_assistant_preserves_track(self):
+        row = self.command("import",self.recording())["ids"][0]
+        before = self.command("show",row)
+        self.assertIn("5Hz",self.command("assist","quiet rain",fails=True))
+        self.assertIn("5Hz",self.command("suggest-tags",row,fails=True))
+        self.assertEqual(self.command("show",row),before)
+
     def test_no_missing_or_wrong_stem_model_is_downloaded(self):
         song = self.recording()
         row = self.command("import",song)["ids"][0]

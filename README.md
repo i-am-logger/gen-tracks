@@ -14,6 +14,14 @@ Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch 
 4. Set **Tracks** to 1–100 and press **Ctrl + Enter**. A batch renders **one take at a time**. Each finished track is ready to play immediately. Set a seed for consecutive numbered seeds, or leave it blank for different random seeds.
 5. Click a cover to play, click a waveform to seek, or choose **Track info** from the track menu. **F2** opens its editor. Choose **Reuse prompt** to load a previous take's settings or click the bookmark to keep a named prompt.
 
+### Write with the local assistant
+
+**Enhance** (**Ctrl + J**) turns a short idea into an editable description. Pick either installed ACE-Step 5Hz language model. You can choose to use the suggested tempo or key, shorten an overlong description with **Fit prompt**, or keep your draft. The first request loads the tokenizer and weights, which can take a minute.
+
+For vocals, choose **Ctrl + L → With vocals → Draft lyrics**. Describe the story and mood. Apply a draft, then use **Section** to insert headings and the arrows to move the current section. Existing words are kept by default when adding another draft. The lyric editor only updates Studio when you press **Apply**.
+
+**Ctrl + Shift + J** opens **Suggest tags** for the selected recording. ACE-Step Turbo encodes the central minute of audio or the whole file if shorter. The 5Hz model describes the recording. Gen Tracks looks for genre, mood and instrument names in that description. Suggestions can vary. Choose a genre, edit the suggested tags, then save in **Edit track**. Existing tags are merged and an existing genre stays selected by default. All three tools run locally and share the queue’s render lock.
+
 ### Guide a new track with a recording
 
 Press **Ctrl + R** or drop one local file on the upper part of Studio. Choose a file or a track from your library, preview it, then select **Use reference**. You can also open a track's ••• menu and choose **Use as reference**.
@@ -125,6 +133,7 @@ The separator uses the Python environment in ACE-Step and the [TorchAudio Hybrid
 | Ctrl + R / M / D / L | Reference, model settings, track details, vocals and lyrics |
 | Ctrl + K or Ctrl + F | Search |
 | Ctrl + Shift + P | Quick actions, playlists, albums and track playback |
+| Ctrl + J / Ctrl + Shift + J | Enhance prompt / Suggest tags from audio |
 | Ctrl + Shift + S | Separate vocals and instruments |
 | Ctrl + Shift + T | Extend or replace a section |
 | Ctrl + T / Ctrl + Shift + I | Edit audio / Audio analysis |
@@ -216,6 +225,9 @@ gen-tracks generate "Warm piano and brushed drums" --seconds 30 --model flash --
 gen-tracks generate "Soft brass finale" --model turbo --parent 1 --extend 15
 gen-tracks generate "Muted percussive interlude" --model turbo --parent 1 --replace 7 13
 gen-tracks playlist create "Auditions" --json
+gen-tracks assist "Warm plucked strings and rain" --large --json
+gen-tracks assist "Two friends building a canoe" --lyrics --language en --json
+gen-tracks suggest-tags 1 --json
 gen-tracks analyze 1 --similar --json
 gen-tracks stems 1 --count 2 --json
 gen-tracks edit-audio 1 --plan '{"mode":"trim","start":1.2,"end":15,"fade_out":0.5,"target":-16}'

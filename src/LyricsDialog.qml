@@ -8,6 +8,36 @@ Modal {
     targetWidth:ui.px(570)
     property bool instrumental:true
     property string language:"en"
+    property alias draftLyrics:words.text
+    readonly property var sections:{
+        const result=[]
+        const regex=/^\s*\[[^\]\n]+\]/gm
+        let match
+        while((match=regex.exec(words.text))!==null)result.push(match.index+match[0].indexOf("["))
+        return result
+    }
+    readonly property int section:sections.filter(p=>p<=words.editor.cursorPosition).length-1
+    function insertSection(name){
+        const at=words.editor.cursorPosition
+        const before=words.text.slice(0,at)
+        const prefix=before&&!before.endsWith("\n")?"\n\n":""
+        const mark=prefix+"["+name+"]\n"
+        words.editor.insert(at,mark)
+        words.editor.cursorPosition=at+mark.length
+        words.editor.forceActiveFocus()
+    }
+    function shift(by){
+        const next=section+by
+        if(section<0||next<0||next>=sections.length)return
+        const prefix=words.text.slice(0,sections[0])
+        const cuts=sections.map((p,i)=>words.text.slice(p,sections[i+1]??words.text.length).replace(/\s+$/,""))
+        const part=cuts[section]
+        cuts[section]=cuts[next]
+        cuts[next]=part
+        words.text=prefix+cuts.join("\n\n")
+        words.editor.cursorPosition=sections[next]
+        words.editor.forceActiveFocus()
+    }
     function show() {
         instrumental=compose.instrumental;language=compose.language;words.text=compose.lyrics;open()
     }
@@ -44,7 +74,24 @@ Modal {
             onSelected:k=>dialog.language=k
         }
     }
-    Tagline {visible:!dialog.instrumental;text:qsTr("Lyrics")}
+    RowLayout{
+        Layout.fillWidth:true
+        visible:!dialog.instrumental
+        Pick{
+            objectName:"insertSection";symbol:"plus";placeholder:qsTr("Section")
+            items:[{key:"Intro",label:qsTr("Intro")},{key:"Verse",label:qsTr("Verse")},{key:"Pre-Chorus",label:qsTr("Pre-chorus")},
+                   {key:"Chorus",label:qsTr("Chorus")},{key:"Bridge",label:qsTr("Bridge")},{key:"Instrumental",label:qsTr("Instrumental")},
+                   {key:"Outro",label:qsTr("Outro")}]
+            onSelected:k=>dialog.insertSection(k)
+        }
+        Btn{objectName:"sectionUp";symbol:"arrow-up";hint:qsTr("Move section up");enabled:dialog.section>0;onClicked:dialog.shift(-1)}
+        Btn{objectName:"sectionDown";symbol:"arrow-down";hint:qsTr("Move section down");enabled:dialog.section>=0&&dialog.section<dialog.sections.length-1;onClicked:dialog.shift(1)}
+        Item{Layout.fillWidth:true}
+        Btn{
+            objectName:"draftWords";text:qsTr("Draft lyrics");symbol:"wand-sparkles";iconColor:ui.active
+            onClicked:assistDialog.show("lyrics")
+        }
+    }
     Memo {
         id:words;objectName:"words";visible:!dialog.instrumental
         Layout.fillWidth:true

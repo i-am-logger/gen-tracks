@@ -118,8 +118,52 @@ def render(dit, lm, request):
     return {"bpm": params.cot_bpm or recipe["bpm"], "keyscale": params.cot_keyscale or recipe["key"]}
 
 
+def assistant(request):
+    """Only suggest text. The caller decides what to apply to the draft."""
+    event(stage="language", progress=.03)
+    import torch
+    from acestep.inference import format_sample, create_sample, understand_music
+    from acestep.gpu_config import get_gpu_config, set_global_gpu_config
+    from acestep.llm_inference import LLMHandler
+
+    task = request["kind"]
+    model = request["model"]
+    set_global_gpu_config(get_gpu_config())
+    if task == "tags":
+        dit, lm = initialize("turbo", model, True)
+        event(stage="reference", progress=.46)
+        codes = dit.convert_src_audio_to_codes(request["clip"])
+        if not codes.startswith("<|audio_code_"):
+            raise ValueError(codes.splitlines()[0] if codes else "The audio could not be encoded.")
+        event(stage="language", progress=.67)
+        result = understand_music(lm, audio_codes=codes, temperature=.45)
+    else:
+        lm = LLMHandler()
+        status, ready = lm.initialize(
+            checkpoint_dir=str(Path.cwd() / "checkpoints"), lm_model_path=model,
+            backend="pt", device="cuda" if torch.cuda.is_available() else "cpu",
+            # Cast on the CPU before transferring to small GPUs.
+            offload_to_cpu=torch.cuda.is_available(), dtype=None,
+        )
+        if not ready:
+            raise RuntimeError(str(status))
+        event(stage="language", progress=.48)
+        if task == "lyrics":
+            result = create_sample(lm, query=request["prompt"], instrumental=False,
+                                   vocal_language=request["language"], temperature=.88)
+        else:
+            result = format_sample(lm, caption=request["prompt"], lyrics=request.get("lyrics") or "[Instrumental]",
+                                   temperature=.68)
+    if not result.success:
+        raise RuntimeError(result.error or "ACE-Step could not produce a suggestion.")
+    event(done=True, value=dict(caption=result.caption, lyrics=result.lyrics if task == "lyrics" else "",
+                                bpm=result.bpm, key=result.keyscale, language=result.language))
+
+
 def main():
     """Load the checkpoint once, then accept sequential JSON requests."""
+    if len(sys.argv) == 1:
+        return assistant(json.load(sys.stdin))
     model, lm_path, thinking = sys.argv[1:]
     dit, lm = initialize(model, lm_path, thinking == "yes")
     import torch

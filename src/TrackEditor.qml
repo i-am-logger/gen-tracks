@@ -79,8 +79,26 @@ Modal {
             Field{id:musicKey;Layout.fillWidth:true;implicitWidth:96;placeholderText:qsTr("Key")}
         }
     }
-    Tagline{text:qsTr("Tags")}
-    Field{id:tags;Layout.fillWidth:true;placeholderText:qsTr("Separate tags with commas")}
+    function addSuggestions(suggestedGenre,values) {
+        if(suggestedGenre)genre.text=suggestedGenre
+        if(!values.trim())return
+        const unique=[]
+        for(const word of (tags.text+","+values).split(",")){
+            const clean=word.trim()
+            if(clean&&!unique.some(v=>v.toLowerCase()===clean.toLowerCase()))unique.push(clean)
+        }
+        tags.text=unique.join(", ")
+    }
+    RowLayout{
+        Layout.fillWidth:true
+        Tagline{Layout.fillWidth:true;text:qsTr("Tags")}
+        Btn{
+            objectName:"tagAssistant";symbol:"tags";text:qsTr("Suggest tags");iconColor:ui.active
+            implicitHeight:ui.px(28);textSize:ui.px(13)
+            onClicked:assistDialog.show("tags")
+        }
+    }
+    Field{id:tags;objectName:"editTags";Layout.fillWidth:true;placeholderText:qsTr("Separate tags with commas")}
     Tagline{text:qsTr("Notes")}
     Memo{id:notes;Layout.fillWidth:true;Layout.preferredHeight:ui.px(68);placeholder:qsTr("Production notes, ideas or credits")}
     RowLayout {

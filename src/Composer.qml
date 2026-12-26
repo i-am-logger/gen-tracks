@@ -223,11 +223,18 @@ Rectangle {
                 spacing: creator.mini ? 3 : 8
                 Btn {
                     objectName: "inspire"
-                    symbol: "dices"; text: qsTr("Inspire me")
+                    symbol: "dices"; text: creator.mini?"":qsTr("Inspire me");hint:qsTr("Inspire me")
                     implicitHeight: ui.px(32);textSize:ui.px(13)
                     iconColor: ui.active
                     pad:9;Layout.leftMargin: -9
                     onClicked:creator.inspire()
+                }
+                Btn {
+                    objectName:"enhance"
+                    symbol:"wand-sparkles";text:creator.compact?"":qsTr("Enhance")
+                    hint:qsTr("Enhance prompt");iconColor:ui.active
+                    implicitHeight:ui.px(32);textSize:ui.px(13);pad:7
+                    onClicked:assistDialog.show("prompt")
                 }
                 Divider { implicitHeight: 15; color: ui.border }
                 Btn {
