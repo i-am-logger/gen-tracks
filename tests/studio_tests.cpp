@@ -935,6 +935,37 @@ private slots:
         QTRY_VERIFY(playing());
         QCOMPARE(last("played").value("id").toInt(),6);
     }
+    void exportTheSelectionAndCheckThePattern() {
+        control(Qt::Key_2);
+        control(Qt::Key_A);
+        QTest::keyClick(window, Qt::Key_E, Qt::ShiftModifier|Qt::ControlModifier);
+        QTRY_VERIFY(popup("exportSet"));
+        QVERIFY(click("exportFolder"));
+        control(Qt::Key_A);
+        type("copies");
+        QVERIFY(click("exportPattern"));
+        control(Qt::Key_A);
+        type("bad/path");
+        QVERIFY(!item("exportSetAccept")->isEnabled());
+        control(Qt::Key_A);
+        type("mix");
+        capture("batchExport");
+        QVERIFY(click("exportSetAccept"));
+        emit picker.folderSelected(QUrl::fromLocalFile(temp.path()));
+        QTRY_COMPARE(last("exportMany").value("ids").toList().size(),6);
+        QCOMPARE(last("exportMany").value("path").toString(),temp.filePath("copies"));
+        QCOMPARE(last("exportMany").value("pattern").toString(),"mix");
+        QCOMPARE(last("exportMany").value("format").toString(),"flac");
+        backend->receive({{"event","copies"},{"count",6},{"path",temp.filePath("copies")}});
+        QTRY_VERIFY(!modal());
+        control(Qt::Key_Comma);
+        QTRY_VERIFY(popup("settingsDialog"));
+        QTRY_VERIFY(item("automaticBackups"));
+        QVERIFY(click("automaticBackups"));
+        QVERIFY(click("settingsDialogAccept"));
+        auto config=last("settings").value("config").toMap();
+        QVERIFY(config.contains("automatic_backups")&&!config["automatic_backups"].toBool());
+    }
 };
 QTEST_MAIN(StudioTests)
 #include "studio_tests.moc"

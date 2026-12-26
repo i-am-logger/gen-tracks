@@ -57,6 +57,7 @@ ColumnLayout {
                      {key:"like",label:markFavorite?qsTr("Add to favorites"):qsTr("Remove from favorites"),icon:"heart"}]
         entries.push({key:"review",label:qsTr("Rate & review"),icon:"star"})
         entries.push({key:"album",label:qsTr("Create album"),icon:"disc-album"})
+        entries.push({key:"copies",label:qsTr("Export tracks"),icon:"files"})
         if(inPlaylist&&!win.playlist.rule) entries.push({key:"remove",label:qsTr("Remove from playlist"),icon:"minus"})
         entries.push({line:true},{key:"trash",label:qsTr("Move to Trash"),icon:"trash-2",danger:true})
         options.show(anchor,entries,key=>{
@@ -64,6 +65,7 @@ ColumnLayout {
             if(key==="like")editGroup({favorite:markFavorite})
             if(key==="album")albumDialog.show(chosen)
             if(key==="review")reviewDialog.show(chosen)
+            if(key==="copies")exportSet.show(chosen)
             if(key==="remove"){
                 backend.request({op:"membership",list:win.playlistId,ids:chosen,present:false})
                 endSelection()
@@ -216,6 +218,12 @@ ColumnLayout {
             symbol:"pencil";hint:qsTr("Edit album")
             enabled:shelf.ids.length>0
             onClicked:albumDialog.show((win.albums[win.albumName]||[]).map(t=>t.id),win.albumName)
+        }
+        Btn {
+            visible:win.page==="album"
+            objectName:"albumExport"
+            symbol:"download";hint:qsTr("Export tracks");enabled:shelf.ids.length>0
+            onClicked:exportSet.show(shelf.ids,win.albumName)
         }
         Btn {
             visible:shelf.inPlaylist

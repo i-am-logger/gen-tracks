@@ -174,9 +174,11 @@ ApplicationWindow {
     function playlistMenu(anchor,p) {
         options.show(anchor,[{key:"rename",label:p.rule?qsTr("Edit smart playlist"):qsTr("Rename playlist"),icon:"pencil"},
             {key:"export",label:qsTr("Export playlist"),icon:"download"},
+            {key:"copies",label:qsTr("Export tracks"),icon:"files",disabled:!p.members.some(n=>win.trackMap[n]&&!win.trackMap[n].meta.trashed&&win.trackMap[n].meta.review!=="archive")},
             {line:true},{key:"delete",label:qsTr("Delete playlist"),icon:"trash-2",danger:true}],key=>{
             if(key==="rename"){if(p.rule)smartDialog.show(p);else nameDialog.playlist(p,null)}
             if(key==="export")backend.exportFile(p.id,p.name,"m3u8")
+            if(key==="copies")exportSet.show(p.members.filter(n=>win.trackMap[n]&&!win.trackMap[n].meta.trashed&&win.trackMap[n].meta.review!=="archive"),p.name)
             if(key==="delete")win.ask(qsTr("Delete playlist?"),qsTr("Remove “%1” from Playlists? All its tracks will stay in your library.").arg(p.name),
                 qsTr("Delete"),()=>{
                     backend.request({op:"deletePlaylist",id:p.id})
@@ -327,6 +329,8 @@ ApplicationWindow {
                 break
             case "backupError":win.notice(qsTr("Automatic backup failed"),qsTr("Details"),()=>win.error(e.message));break
             case "backupComplete":win.notice(qsTr("Library backed up"),qsTr("Show in folder"),()=>backend.showFile(e.path));break
+            case "exportProgress":win.loadMessage=qsTr("Exporting %1 of %2").arg(e.number).arg(e.total);break
+            case "copies":win.notice(qsTr("Export complete"),qsTr("Open folder"),()=>backend.openFolder(e.path));break
             case "exported":win.notice(qsTr("Export complete"),qsTr("Show in folder"),()=>backend.showFile(e.path));break
             case "batchEdited":
                 collection.endSelection()
@@ -514,6 +518,7 @@ ApplicationWindow {
     AlbumDialog{id:albumDialog}
     SmartDialog{id:smartDialog}
     AddDialog{id:addDialog}
+    ExportSetDialog{id:exportSet}
     ExportDialog{id:exportDialog}
     LyricsDialog{id:lyricsDialog}
     DetailsDialog{id:detailsDialog}
@@ -606,6 +611,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+L";enabled:!win.modalOpen;onActivated:lyricsDialog.show()}
     Shortcut {sequence:"Ctrl+,";enabled:!win.modalOpen;onActivated:settingsDialog.show()}
     Shortcut {sequence:"Ctrl+I";enabled:!win.modalOpen&&!!win.selected;onActivated:win.inspect(win.selected)}
+    Shortcut {sequence:"Ctrl+Shift+E";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:exportSet.show(collection.choosing?collection.chosen:collection.ids,win.page==="album"||win.page==="playlist"?win.heading:"")}
     Shortcut {sequence:"Ctrl+E";enabled:!win.modalOpen&&!!win.selected;onActivated:exportDialog.show(win.selected)}
     Shortcut {sequence:"F2";enabled:!win.modalOpen&&!!win.selected;onActivated:editor.show(win.selected)}
     Shortcut {sequence:"Ctrl+P";enabled:!win.modalOpen&&!!win.selected&&win.page!=="trash";onActivated:{

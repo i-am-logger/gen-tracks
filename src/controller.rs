@@ -121,6 +121,12 @@ pub enum Action {
         id: i64,
         path: PathBuf,
     },
+    ExportMany {
+        ids: Vec<i64>,
+        path: PathBuf,
+        format: String,
+        pattern: String,
+    },
     ExportList {
         id: i64,
         path: PathBuf,
@@ -391,6 +397,7 @@ impl Desk<'_> {
             | Discover
             | Backup
             | Export { .. }
+            | ExportMany { .. }
             | ExportList { .. } => {
                 return self.background(a);
             }
@@ -564,6 +571,17 @@ fn do_media(lib: &Library, a: Action, emit: &dyn Fn(Value)) -> Result<Value> {
         Action::Export { id, path } => {
             let dest = audio::export(&lib.track(id)?, &path, &lib.dir)?;
             Ok(json!({"event":"exported","path":dest}))
+        }
+        Action::ExportMany {
+            ids,
+            path,
+            format,
+            pattern,
+        } => {
+            let dest = crate::bulk::export(lib, &ids, &path, &format, &pattern, |n, count| {
+                emit(json!({"event":"exportProgress","number":n,"total":count}))
+            })?;
+            Ok(json!({"event":"copies","path":dest,"count":ids.len()}))
         }
         Action::ExportList { id, path } => {
             export_playlist(lib, id, &path)?;

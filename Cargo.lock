@@ -171,6 +171,7 @@ dependencies = [
  "libc",
  "pkg-config",
  "rusqlite",
+ "rustix",
  "serde",
  "serde_json",
  "tempfile",

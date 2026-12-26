@@ -76,6 +76,7 @@ Choose **Compare with reference** from a generated track’s menu to audition it
 - Create playlists with **Ctrl + Shift + N**. Use **Ctrl + P** on a selection to add tracks. Drag the handle in an unfiltered playlist in **Playlist order**, or use **Move up** and **Move down**. The playlist menu can rename, export or delete it. Deleting a playlist keeps the tracks.
 - Click the heart to save favorites. Shuffle, repeat, skip and seek in the bottom player while browsing or generating. Desktop media keys work through [MPRIS](https://specifications.freedesktop.org/mpris/latest/Player_Interface.html) after library playback starts. Temporary previews stay out of play history.
 - Metadata changes and Trash are library operations. Renaming a track leaves the source filename and its embedded tags intact. Restore a track from Trash or remove its entry permanently while keeping its audio on disk.
+- Press **Ctrl + Shift + E** to export selected tracks, or all visible tracks when nothing is selected. Choose a new folder name and use fields such as `{number} - {artist} - {title}` for filenames. The playlist menu also exports copies in playlist order. Duplicate names get a number. A folder appears only after all tracks export successfully.
 - **Ctrl + E** writes a new FLAC, 320 kbps MP3, 24-bit WAV or JSON recipe. MP3 and FLAC include cover art. WAV supports fewer tags. Files are published atomically to a fresh name. M3U8 playlists refer to local audio paths. JSON recipes may contain your lyrics, prompt, settings and reference path.
 
 ## Shortcuts
@@ -187,6 +188,7 @@ gen-tracks show 1 --json
 gen-tracks edit 1 --title "Night Signals" --genre Synthwave --artwork ./cover.jpg
 gen-tracks export 1 ./night-signals.flac
 gen-tracks export-playlist 1 ./auditions.m3u8
+gen-tracks export-many ./finalists 1 2 --format mp3 --pattern "{number} - {title}"
 ```
 
 Use `generate --enqueue` to submit without waiting. Use `pause` before staging a batch, then `resume` to run it. A single render lock covers every window and CLI process sharing a library. `retry ID` requeues a failed or canceled job. `generate` and `resume` write progress to stderr. Use `--help` on any command. `gen-tracks skill install` optionally installs the [agent command reference](docs/agent.md) under `~/.agents/skills/gen-tracks`.

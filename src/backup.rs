@@ -149,11 +149,7 @@ pub fn restore(source: &Path, dest: &Path) -> Result<PathBuf> {
     let snapshot = Connection::open_with_flags(&source, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     snapshot.pragma_update(None, "trusted_schema", false)?;
     verify(&snapshot)?;
-    let parent = dest
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
-    let staging = tempfile::tempdir_in(parent)?;
+    let staging = crate::folder::prepare(dest)?;
     let file = staging.path().join("library.sqlite3");
     snapshot.execute(
         "VACUUM INTO ?",
@@ -182,12 +178,7 @@ pub fn restore(source: &Path, dest: &Path) -> Result<PathBuf> {
         restored.set("paused", &true)?;
         restored.snapshot()?;
     }
-    // Reserve the name with mkdir so even a concurrently created folder
-    // cannot be replaced. Move only files created in the staging directory.
-    fs::DirBuilder::new().mode(0o700).create(dest)?;
-    fs::rename(staging.path().join("artwork"), dest.join("artwork"))?;
-    fs::rename(&file, dest.join("library.sqlite3"))?;
-    Ok(dest.canonicalize()?)
+    crate::folder::publish(staging, dest)
 }
 
 #[cfg(test)]

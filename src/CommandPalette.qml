@@ -47,6 +47,7 @@ Modal {
             const name=ids.length>1?qsTr("%Ln tracks selected","",ids.length):t.meta.title
             add("star",qsTr("Rate & review"),"R",()=>reviewDialog.show(ids),name)
             add("columns-2",qsTr("Compare takes"),"Ctrl B",()=>compareDialog.show(ids),name)
+            add("files",qsTr("Export tracks"),"Ctrl Shift E",()=>exportSet.show(collection.choosing?ids:collection.ids),collection.choosing?name:win.heading)
             add("disc-album",qsTr("Create album"),"Ctrl Shift A",()=>albumDialog.show(ids),name)
             add("list-plus",qsTr("Add to playlist"),"Ctrl P",()=>addDialog.showMany(ids),name)
             if(ids.length===1) {

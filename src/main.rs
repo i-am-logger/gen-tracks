@@ -1,11 +1,13 @@
 mod artwork;
 mod audio;
 mod backup;
+mod bulk;
 mod config;
 mod controller;
 mod domain;
 mod engine;
 mod flash;
+mod folder;
 mod gui;
 mod import;
 mod jobs;
@@ -94,6 +96,16 @@ enum Command {
     Playlist {
         #[command(subcommand)]
         action: PlaylistAction,
+    },
+    /// Export a selection atomically into a new directory.
+    ExportMany {
+        destination: PathBuf,
+        #[arg(required = true)]
+        ids: Vec<i64>,
+        #[arg(long, default_value = "flac")]
+        format: String,
+        #[arg(long, default_value = "{number} - {title}")]
+        pattern: String,
     },
     /// Export a playlist as M3U8.
     ExportPlaylist { id: i64, path: PathBuf },
@@ -318,6 +330,14 @@ fn execute(action: Command) -> Result<Value> {
                     .find(|p| p.id == list)
                     .context("Playlist not found.")?
             )
+        }
+        Command::ExportMany {
+            destination,
+            ids,
+            format,
+            pattern,
+        } => {
+            json!({"directory":bulk::export(&lib,&ids,&destination,&format,&pattern,|_,_|{})?,"count":ids.len()})
         }
         Command::ExportPlaylist { id, path } => {
             controller::export_playlist(&lib, id, &path)?;

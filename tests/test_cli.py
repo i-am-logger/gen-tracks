@@ -134,6 +134,32 @@ class DesktopCommands(unittest.TestCase):
         self.command("playlist", "delete", ident)
         self.assertEqual(self.command("playlists"), [])
 
+    def test_export_many_preflights_and_does_not_overwrite(self):
+        paths = self.recording(), self.recording("take2.flac")
+        before = [p.read_bytes() for p in paths]
+        a, b = self.command("import", *paths)["ids"]
+        for row in a, b:
+            self.command("edit", row, "--title", "Same/Name {bpm}", "--fields", '{"artist":"Day","bpm":77}')
+        dest = self.root / "release"
+        for invalid in ["../{title}", "{other}", "{unclosed", "{title}}"]:
+            self.command("export-many", dest, a, b, "--pattern", invalid, fails=True)
+            self.assertFalse(dest.exists())
+        self.command("export-many", dest, a, 999, fails=True)
+        self.command("export-many", dest, a, a, fails=True)
+        self.assertFalse(dest.exists())
+        self.command("export-many", dest, b, a, "--pattern", "{title}", "--format", "flac")
+        self.assertEqual({p.name for p in dest.iterdir()}, {"Same_Name {bpm}.flac", "Same_Name {bpm} (2).flac"})
+        self.command("export-many", dest, a, b, fails=True)
+        other = self.root / "versions"
+        self.command("export-many", other, b, a, "--pattern", "{number} {id} - {artist}", "--format", "json")
+        self.assertEqual({p.name for p in other.iterdir()}, {f"01 {b} - Day.json", f"02 {a} - Day.json"})
+        self.assertEqual([p.read_bytes() for p in paths], before)
+        paths[0].write_bytes(b"not audio")
+        damaged = self.root / "damaged"
+        self.command("export-many", damaged, a, b, fails=True)
+        self.assertFalse(damaged.exists())
+        self.assertFalse(list(self.root.glob(".gen-tracks-*")))
+
     def test_snapshot_restores_library_and_covers_to_new_folder(self):
         path = self.recording()
         original = path.read_bytes()
