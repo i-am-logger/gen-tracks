@@ -58,6 +58,15 @@ private slots:
         const QUrl audio = QUrl::fromLocalFile(dir.filePath("my café #2.flac"));
         const QUrl art = QUrl::fromLocalFile(dir.filePath("cover image.jpg"));
 
+        picker.openLyrics();
+        QTRY_VERIFY(!service.path.isEmpty());
+        QVERIFY(!service.options.value("multiple").toBool());
+        QVERIFY(service.options.contains("filters"));
+        const QUrl words=QUrl::fromLocalFile(dir.filePath("lyrics.lrc"));
+        QVERIFY(service.answer(service.path,{words}));
+        QTRY_COMPARE(opened.count(),1);
+        QCOMPARE(opened.takeFirst().first().value<QList<QUrl>>(),QList<QUrl>{words});
+        service.path.clear();
         picker.openAudio(false);
         QTRY_VERIFY(!service.path.isEmpty());
         QVERIFY(!service.options.value("multiple").toBool());

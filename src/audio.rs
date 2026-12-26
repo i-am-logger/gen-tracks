@@ -434,7 +434,13 @@ pub fn export(track: &Track, path: &Path, library: &Path) -> Result<PathBuf> {
         .to_string_lossy()
         .to_lowercase();
     let mut temp = tempfile::NamedTempFile::new_in(path.parent().context("No output directory.")?)?;
-    if format == "json" {
+    if format == "lrc" {
+        ensure!(
+            !track.meta.cues.is_empty(),
+            "Add timed lyrics before exporting LRC."
+        );
+        temp.write_all(crate::lyrics::format(&track.meta.cues).as_bytes())?;
+    } else if format == "json" {
         let data = serde_json::json!({"metadata":track.meta,"recipe":track.recipe,"edit":track.edit,"stem":track.stem,"duration":track.duration, "format":track.format});
         temp.write_all(&serde_json::to_vec_pretty(&data)?)?;
     } else {

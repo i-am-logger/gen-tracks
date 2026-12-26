@@ -27,9 +27,9 @@ Backend::Backend(Hooks hooks, FilePicker *picker, QObject *parent)
     : QObject(parent), m_hooks(hooks), m_picker(picker ? picker : new PortalFilePicker(this)) {
     connect(m_picker, &FilePicker::failed, this, &Backend::failed);
     connect(m_picker, &FilePicker::openSelected, this, [this](const QList<QUrl> &urls) {
-        if (m_kind == "artwork") {
+        if (m_kind == "artwork" || m_kind == "lyrics") {
             if (!urls.isEmpty() && urls.first().isLocalFile())
-                request({{"op", "artwork"}, {"path", urls.first().toLocalFile()}});
+                request({{"op", m_kind == "lyrics" ? "readLyrics" : "artwork"}, {"path", urls.first().toLocalFile()}});
             else
                 emit failed(tr("Choose a local file."));
         } else if (m_kind == "reference" && !urls.isEmpty())
@@ -103,6 +103,7 @@ void Backend::request(const QVariantMap &action) {
 void Backend::copy(const QString &text) { QGuiApplication::clipboard()->setText(text); }
 QUrl Backend::localUrl(const QString &path) const { return QUrl::fromLocalFile(path); }
 void Backend::importFiles() { m_kind="audio"; m_picker->openAudio(); }
+void Backend::pickLyrics() { m_kind="lyrics"; m_picker->openLyrics(); }
 void Backend::pickArtwork() { m_kind="artwork"; m_picker->openArtwork(); }
 void Backend::pickReference() { m_kind="reference"; m_picker->openAudio(false); }
 void Backend::referenceUrl(const QUrl &url) {

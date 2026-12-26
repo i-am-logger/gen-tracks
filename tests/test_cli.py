@@ -59,6 +59,30 @@ class DesktopCommands(unittest.TestCase):
         self.assertEqual(len(self.command("list")),1)
         self.assertFalse((self.root/"missing.pt").exists())
 
+    def test_timed_lyrics_are_separate_and_reversible(self):
+        song = self.recording(seconds=8)
+        initial = song.read_bytes()
+        index = self.command("import",song)["ids"][0]
+        words = self.root / "words.lrc"
+        destination = self.root / "out.lrc"
+        words.write_text("[ar:Unrelated]\n[00:00.34]A\n[00:03.567]B\n",encoding="utf-8")
+        self.command("edit",index,"--lrc",words)
+        current = self.command("show",index)
+        self.assertEqual(current["meta"]["cues"],[{"ms":340,"text":"A"},{"ms":3567,"text":"B"}])
+        self.assertEqual(current["meta"]["artist"],"")
+        self.assertEqual(current["recipe"]["lyrics"],"")
+        self.command("edit",index,"--title","Updated")
+        self.command("export",index,destination)
+        self.assertEqual(destination.read_text(),"[00:00.340]A\n[00:03.567]B\n")
+        self.command("export",index,destination,fails=True)
+        words.write_text("[00:10.42]Too far")
+        self.command("edit",index,"--lrc",words,fails=True)
+        self.assertEqual(self.command("show",index)["meta"]["cues"],current["meta"]["cues"])
+        self.command("edit",index,"--clear-lrc")
+        self.command("export",index,self.root/"none.lrc",fails=True)
+        self.assertNotIn("cues",self.command("show",index)["meta"])
+        self.assertEqual(initial,song.read_bytes())
+
     def test_library_roundtrip(self):
         first, second = self.recording(), self.recording("another take.flac")
         original = first.read_bytes()

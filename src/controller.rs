@@ -39,6 +39,13 @@ pub enum Action {
     StopLocal {
         token: u64,
     },
+    SetLyrics {
+        id: i64,
+        text: String,
+    },
+    ReadLyrics {
+        path: PathBuf,
+    },
     StopMeasurement {
         token: u64,
     },
@@ -317,6 +324,13 @@ impl Desk<'_> {
                 self.refresh()?;
                 return self.resume_pending();
             }
+            SetLyrics { id, text } => {
+                let cues = crate::lyrics::parse(&text)?;
+                return self.command(Edit {
+                    selection: Selection::Single { id },
+                    fields: json!({"cues":cues}),
+                });
+            }
             Edit { selection, fields } => {
                 let mut c = self.lib.edit_many(selection.ids(), &fields)?;
                 c.retain(|change| change.before != change.after);
@@ -457,6 +471,7 @@ impl Desk<'_> {
             Import { .. }
             | Compare { .. }
             | Analyze { .. }
+            | ReadLyrics { .. }
             | Artwork { .. }
             | Discover
             | Backup
@@ -678,6 +693,9 @@ fn do_media(
                 lib.set("indexed", &true)?;
             }
             Ok(json!({"event":"imported","discover":true,"value":result}))
+        }
+        Action::ReadLyrics { path } => {
+            Ok(json!({"event":"lyricsRead","path":path,"text":crate::lyrics::read(&path)?}))
         }
         Action::Artwork { path } => {
             let id = crate::artwork::cache(&lib.dir, &path, None)?;

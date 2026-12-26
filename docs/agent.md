@@ -17,6 +17,7 @@ Use `gen-tracks assist "idea" --json` for an editable prompt or add `--lyrics` f
 Run `gen-tracks suggest-tags ID --json` for suggestions based on audio. No metadata changes until an edit.
 Use `gen-tracks analyze ID --similar --json` for key, tempo, loudness and similar tracks.
 Use `gen-tracks edit-audio ID --plan '{"mode":"split","cut":15.5}' --json` for a split into two new tracks.
+Use `gen-tracks edit ID --lrc FILE` to load provided timed lyrics and `export ID /new/path.lrc` to save a timed copy.
 Use `gen-tracks stems ID --count 2 --json` for vocal and backing copies or `--count 4` for vocals, drums, bass and other instruments. Check `status.stems.ready` first.
 Use `gen-tracks backup --json` to take a snapshot of the library database and cover art.
 Run `gen-tracks export ID /new/path.flac --json` to write a tagged copy to a fresh path.

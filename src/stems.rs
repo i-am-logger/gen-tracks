@@ -137,6 +137,7 @@ pub fn prepare(
         t.meta.favorite = false;
         t.meta.rating = 0;
         t.meta.review.clear();
+        t.meta.cues.clear();
         t.meta.title = format!(
             "{} · {name}",
             source.meta.title.chars().take(145).collect::<String>()

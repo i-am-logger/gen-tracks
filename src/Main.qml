@@ -208,7 +208,7 @@ ApplicationWindow {
             if(win.availableTracks.length>1)rows.push({key:"compare",label:qsTr("Compare takes"),icon:"columns-2"})
             if(t.recipe.reference)rows.push({key:"original",label:qsTr("Compare with reference"),icon:"arrow-left-right"})
             rows.push({key:"editAudio",label:qsTr("Edit audio"),icon:"scissors"},{key:"change",label:qsTr("Extend or replace"),icon:"replace"},{key:"analyze",label:qsTr("Audio analysis"),icon:"scan-line"})
-            rows.push({key:"stems",label:qsTr("Separate stems"),icon:"blend"})
+            rows.push({key:"stems",label:qsTr("Separate stems"),icon:"blend"},{key:"time",label:qsTr("Time lyrics"),icon:"file-music"})
             rows.push({key:"variation",label:qsTr("Create variation"),icon:"git-branch"},{key:"versions",label:qsTr("Versions"),icon:"git-fork"})
             if(t.recipe.prompt)rows.push({key:"reuse",label:qsTr("Reuse prompt"),icon:"rotate-ccw"})
             rows.push({key:"export",label:qsTr("Export"),icon:"download"},
@@ -231,6 +231,7 @@ ApplicationWindow {
         case "editAudio": audioEditor.show(t);break
         case "change": changeDialog.show(t);break
         case "stems": stemsDialog.show(t);break
+        case "time": timingDialog.show(t);break
         case "analyze": analysisDialog.show(t);break
         case "variation": variation(t);break
         case "versions": versionsDialog.show(t);break
@@ -545,6 +546,7 @@ ApplicationWindow {
     ExportSetDialog{id:exportSet}
     ExportDialog{id:exportDialog}
     LyricsDialog{id:lyricsDialog}
+    TimingDialog{id:timingDialog}
     DetailsDialog{id:detailsDialog}
     ReferenceDialog{id:referenceDialog}
     TuningDialog{id:tuningDialog}
@@ -639,6 +641,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+R";enabled:!win.modalOpen;onActivated:referenceDialog.show(null)}
     Shortcut {sequence:"Ctrl+M";enabled:!win.modalOpen;onActivated:tuningDialog.show()}
     Shortcut {sequence:"Ctrl+D";enabled:!win.modalOpen;onActivated:detailsDialog.show()}
+    Shortcut {sequence:"Ctrl+Shift+L";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:timingDialog.show(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+L";enabled:!win.modalOpen;onActivated:lyricsDialog.show()}
     Shortcut {sequence:"Ctrl+,";enabled:!win.modalOpen;onActivated:settingsDialog.show()}
     Shortcut {sequence:"Ctrl+I";enabled:!win.modalOpen&&!!win.selected;onActivated:win.inspect(win.selected)}

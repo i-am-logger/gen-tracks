@@ -40,7 +40,7 @@ Rectangle {
             if(action==="shuffle"){playerBar.shuffle=value;return}
             if(action==="repeat"){playerBar.repeatMode=value;return}
             if(action==="volume"){playerBar.volume=value;return}
-            for(const preview of [audioEditor,changeDialog,stemsDialog]) {
+            for(const preview of [audioEditor,changeDialog,stemsDialog,timingDialog]) {
                 if(!preview.visible)continue
                 if(preview.sound&&["toggle","pause","stop"].includes(action))preview.sound.pause()
                 return

@@ -99,6 +99,7 @@ impl Library {
             let mut track = get_track(&tx, id)?;
             let before = track.meta.clone();
             track.meta = track.meta.patch(fields)?;
+            crate::lyrics::validate(&track.meta.cues, track.duration)?;
             if !track.meta.artwork.is_empty() && track.meta.artwork != before.artwork {
                 ensure!(
                     crate::artwork::file(&self.dir, &track.meta.artwork)?.is_file(),
@@ -365,8 +366,8 @@ pub(crate) fn checked_name(name: &str) -> Result<&str> {
     Ok(name)
 }
 const TRACKS: &str = "SELECT t.id,t.document,coalesce(r.rating,0),coalesce(r.decision,''),
-    coalesce(k.batch,0),coalesce(k.number,0),coalesce(k.total,0)
-    FROM tracks t LEFT JOIN reviews r ON r.track=t.id LEFT JOIN takes k ON k.track=t.id";
+    coalesce(k.batch,0),coalesce(k.number,0),coalesce(k.total,0),l.cues
+    FROM tracks t LEFT JOIN reviews r ON r.track=t.id LEFT JOIN takes k ON k.track=t.id LEFT JOIN timed_lyrics l ON l.track=t.id";
 
 fn parse_track(row: &rusqlite::Row<'_>) -> Result<Track> {
     let mut t: Track = serde_json::from_str(&row.get::<_, String>(1)?)?;
@@ -376,6 +377,9 @@ fn parse_track(row: &rusqlite::Row<'_>) -> Result<Track> {
     t.batch = row.get(4)?;
     t.take = row.get(5)?;
     t.total = row.get(6)?;
+    if let Some(raw) = row.get::<_, Option<String>>(7)? {
+        t.meta.cues = serde_json::from_str(&raw)?;
+    }
     Ok(t)
 }
 
@@ -398,10 +402,17 @@ fn track_document(t: &Track) -> Result<String> {
     let meta = doc["meta"].as_object_mut().context("Missing metadata.")?;
     meta.remove("rating");
     meta.remove("review");
+    meta.remove("cues");
     Ok(serde_json::to_string(&doc)?)
 }
 
-fn store_review(db: &Connection, id: i64, m: &Metadata) -> Result<()> {
+fn store_extra(db: &Connection, id: i64, m: &Metadata) -> Result<()> {
+    if m.cues.is_empty() {
+        db.execute("DELETE FROM timed_lyrics WHERE track=?", [id])?;
+    } else {
+        db.execute("INSERT INTO timed_lyrics(track,cues) VALUES(?,?) ON CONFLICT(track) DO UPDATE SET cues=excluded.cues",
+            params![id,serde_json::to_string(&m.cues)?])?;
+    }
     if m.rating == 0 && m.review.is_empty() {
         db.execute("DELETE FROM reviews WHERE track=?", [id])?;
     } else {
@@ -426,8 +437,8 @@ pub fn store_new(db: &Connection, t: &Track) -> Result<Option<i64>> {
         return Ok(None);
     }
     let id = db.last_insert_rowid();
-    if t.meta.rating > 0 || !t.meta.review.is_empty() {
-        store_review(db, id, &t.meta)?;
+    if t.meta.rating > 0 || !t.meta.review.is_empty() || !t.meta.cues.is_empty() {
+        store_extra(db, id, &t.meta)?;
     }
     Ok(Some(id))
 }
@@ -436,7 +447,7 @@ fn store_edit(db: &Connection, t: &Track) -> Result<()> {
         "UPDATE tracks SET document=?1 WHERE id=?2",
         params![track_document(t)?, t.id],
     )?;
-    store_review(db, t.id, &t.meta)
+    store_extra(db, t.id, &t.meta)
 }
 
 #[derive(Clone, Debug)]

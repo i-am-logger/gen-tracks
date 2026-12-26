@@ -247,6 +247,8 @@ pub struct Metadata {
     pub album: String,
     pub tags: String,
     pub notes: String,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub cues: Vec<crate::lyrics::Cue>,
     pub bpm: u16,
     pub key: String,
     pub cover: u8,

@@ -104,6 +104,17 @@ void PortalFilePicker::openAudio(bool multiple) {
     }, Action::Open);
 }
 
+void PortalFilePicker::openLyrics() {
+    const PortalFileFilters filters{
+        {tr("Lyrics"), {{0,"*.lrc"}, {0,"*.LRC"}, {0,"*.txt"}}},
+        {tr("All files"), {{0,"*"}}}
+    };
+    requestFile("OpenFile", tr("Open LRC or text"), {
+        {"modal",true}, {"multiple",false}, {"current_folder",portalPathBytes(openFolder())},
+        {"filters",QVariant::fromValue(filters)}, {"accept_label",tr("Choose")}
+    },Action::Open);
+}
+
 void PortalFilePicker::openArtwork() {
     const PortalFileFilters filters{
         {tr("Cover art"), {{1, "image/jpeg"}, {1, "image/png"}, {1, "image/webp"}}},

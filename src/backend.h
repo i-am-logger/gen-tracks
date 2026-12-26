@@ -40,6 +40,7 @@ public:
     Q_INVOKABLE void importFiles();
     Q_INVOKABLE void pickReference();
     Q_INVOKABLE void pickArtwork();
+    Q_INVOKABLE void pickLyrics();
     Q_INVOKABLE void referenceUrl(const QUrl &url);
     Q_INVOKABLE void importUrls(const QList<QUrl> &urls);
     Q_INVOKABLE void exportFile(qint64 id, const QString &title, const QString &extension);

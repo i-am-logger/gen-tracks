@@ -57,6 +57,7 @@ Modal {
                 add("git-fork",qsTr("Versions"),"Ctrl H",()=>versionsDialog.show(t),name)
                 add("pencil",qsTr("Edit details"),"F2",()=>editor.show(t),name)
                 add("download",qsTr("Export"),"Ctrl E",()=>exportDialog.show(t),name)
+                add("file-music",qsTr("Time lyrics"),"Ctrl Shift L",()=>timingDialog.show(t),name)
                 add("tags",qsTr("Suggest tags"),"Ctrl Shift J",()=>win.suggest(t),name)
                 add("blend",qsTr("Separate stems"),"Ctrl Shift S",()=>stemsDialog.show(t),name)
                 add("replace",qsTr("Extend or replace"),"Ctrl Shift T",()=>changeDialog.show(t),name)

@@ -122,6 +122,12 @@ The separator uses the Python environment in ACE-Step and the [TorchAudio Hybrid
 - Press **Ctrl + Shift + E** to export selected tracks, or all visible tracks when nothing is selected. Choose a new folder name and use fields such as `{number} - {artist} - {title}` for filenames. The playlist menu also exports copies in playlist order. Duplicate names get a number. A folder appears only after all tracks export successfully.
 - **Ctrl + E** writes a new FLAC, 320 kbps MP3, 24-bit WAV or JSON recipe. MP3 and FLAC include cover art. WAV supports fewer tags. Files are published atomically to a fresh name. M3U8 playlists refer to local audio paths. JSON recipes may contain your lyrics, prompt, settings and reference path.
 
+### Time lyrics
+
+Select a track and press **Ctrl + Shift + L**. Open a UTF-8 LRC or text file or paste your own words. With plain text, place the cursor on the first lyric and press **Ctrl + Space** to play. Tap **Ctrl + Enter** at the beginning of each line. You can edit timestamps directly. Save to the library or remove timings by clearing the text. **Ctrl + Z** undoes the change.
+
+Gen Tracks accepts timestamps like `[00:14.2]`, `[00:14.25]` or `[00:14.250]`. It treats positive LRC offsets as earlier playback of the text. Select **LRC** in **Export a copy** to save a file. Timing changes keep both the recording and the original generation lyrics intact.
+
 ## Shortcuts
 
 | Keys | Action |
@@ -134,6 +140,7 @@ The separator uses the Python environment in ACE-Step and the [TorchAudio Hybrid
 | Ctrl + R / M / D / L | Reference, model settings, track details, vocals and lyrics |
 | Ctrl + K or Ctrl + F | Search |
 | Ctrl + Shift + P | Quick actions, playlists, albums and track playback |
+| Ctrl + Shift + L | Time lyrics |
 | Ctrl + J / Ctrl + Shift + J | Enhance prompt / Suggest tags from audio |
 | Ctrl + Shift + S | Separate vocals and instruments |
 | Ctrl + Shift + T | Extend or replace a section |
@@ -232,6 +239,8 @@ gen-tracks assist "Two friends building a canoe" --lyrics --language en --json
 gen-tracks suggest-tags 1 --json
 gen-tracks analyze 1 --similar --json
 gen-tracks stems 1 --count 2 --json
+gen-tracks edit 1 --lrc ./timings.lrc
+gen-tracks export 1 ./saved-lyrics.lrc
 gen-tracks edit-audio 1 --plan '{"mode":"trim","start":1.2,"end":15,"fade_out":0.5,"target":-16}'
 gen-tracks backup --json
 gen-tracks playlist smart "Finalists" --rules '{"min_rating":4,"review":"shortlist"}'

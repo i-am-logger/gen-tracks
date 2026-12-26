@@ -17,6 +17,7 @@ mod jobs;
 mod library;
 mod listen;
 mod local;
+mod lyrics;
 mod process;
 mod rework;
 mod rules;
@@ -130,8 +131,14 @@ enum Command {
         /// Attach a local PNG, JPEG or WebP as the track's cover.
         #[arg(long)]
         artwork: Option<PathBuf>,
+        /// Import synchronized lyrics from a UTF-8 LRC file.
+        #[arg(long)]
+        lrc: Option<PathBuf>,
+        /// Remove synchronized lyrics from the library record.
+        #[arg(long, conflicts_with = "lrc")]
+        clear_lrc: bool,
     },
-    /// Export a tagged FLAC, WAV or MP3 copy, or a JSON recipe.
+    /// Export a tagged FLAC, WAV or MP3 copy, LRC lyrics, or a JSON recipe.
     Export { id: i64, path: PathBuf },
     /// List playlists in track order.
     Playlists,
@@ -345,6 +352,8 @@ fn execute(action: Command) -> Result<Value> {
             rating,
             review,
             artwork,
+            lrc,
+            clear_lrc,
         } => {
             let mut data: Value = serde_json::from_str(fields.as_deref().unwrap_or("{}"))?;
             ensure!(data.is_object(), "Use a JSON object for fields.");
@@ -363,6 +372,13 @@ fn execute(action: Command) -> Result<Value> {
                 } else {
                     decision
                 });
+            }
+            if let Some(path) = lrc {
+                let cues = lyrics::parse(&lyrics::read(&path)?)?;
+                ensure!(!cues.is_empty(), "No timed lyrics in this file.");
+                data["cues"] = json!(cues);
+            } else if clear_lrc {
+                data["cues"] = json!([]);
             }
             if let Some(path) = artwork {
                 lib.track(id)?;

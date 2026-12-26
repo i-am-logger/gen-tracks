@@ -32,6 +32,7 @@ public:
     QUrl saved;
     void openAudio(bool multiple) override { multi = multiple; }
     void openArtwork() override { multi = false; }
+    void openLyrics() override { multi = false; }
     void saveAudio(const QUrl &url) override { saved = url; }
     void folder(const QString &) override {}
 };
@@ -1240,6 +1241,33 @@ private slots:
         QTest::keyClick(mini,Qt::Key_Escape);
         QTRY_VERIFY_WITH_TIMEOUT(!mini->isVisible(),900);
         QVERIFY(playing());
+    }
+    void timeLyricLinesAndReadAFile() {
+        QTest::keyClick(window,Qt::Key_L,Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_VERIFY(popup("timingDialog"));
+        QVERIFY(click("loadLrc"));
+        const QString file=temp.filePath("lyric words.txt");
+        emit picker.openSelected({QUrl::fromLocalFile(file)});
+        QTRY_COMPARE(last("readLyrics").value("path").toString(),file);
+        backend->receive({{"event","lyricsRead"},{"path",file},{"text","First line\nSecond line"}});
+        auto *words=item("timingTextInput");
+        QVERIFY(words);
+        QTRY_COMPARE(words->property("text").toString(),"First line\nSecond line");
+        QVERIFY(click("stampLine"));
+        QVERIFY(click("timeWave",.5));
+        control(Qt::Key_Return);
+        auto text=words->property("text").toString();
+        QVERIFY2(text.startsWith("[00:00.000]First line\n[00:3"),qPrintable(text));
+        QVERIFY(text.endsWith("]Second line"));
+        control(Qt::Key_Space);
+        auto *dialog=window->findChild<QObject *>("timingDialog");
+        QTRY_VERIFY(dialog->property("playing").toBool());
+        capture("timing");
+        QVERIFY(click("timingDialogAccept"));
+        QTRY_COMPARE(last("setLyrics").value("text").toString(),text);
+        backend->receive({{"event","edited"},{"id",1},{"fields",QVariantMap{{"cues",QVariantList{}}}}});
+        QTRY_VERIFY(!modal());
+        QVERIFY(last("played").isEmpty());
     }
 };
 QTEST_MAIN(StudioTests)

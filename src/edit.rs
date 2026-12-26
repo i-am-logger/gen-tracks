@@ -281,6 +281,7 @@ pub fn prepare(lib: &Library, id: i64, plan: &Plan, token: u64) -> Result<Previe
         result.meta.rating = 0;
         result.meta.favorite = false;
         result.meta.review.clear();
+        result.meta.cues.clear();
         let mut title = if plan.title.trim().is_empty() {
             format!(
                 "{} · Edit",
