@@ -66,7 +66,7 @@ Popup {
         parentIndex=index
         parentHeight=height
         choices=[{back:true,label:entry.label,icon:win.rtl?"arrow-right":"arrow-left"},{line:true}].concat(entry.items)
-        height=Math.min(parentHeight,2*padding+11+rowHeight*(entry.items.length+1))
+        height=Math.min(parentHeight,2*padding+11+rowHeight+entry.items.reduce((h,it)=>h+(it.line?11:it.sub?ui.px(56):rowHeight),0))
         list.currentIndex=2
         list.positionViewAtBeginning()
         list.forceActiveFocus()

@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import sqlite3
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -41,6 +42,51 @@ class DesktopCommands(unittest.TestCase):
                         "-i", "sine=frequency=320:sample_rate=48000", "-t", str(seconds),
                         "-ac", "2", "-metadata", "genre=Ambient", path], check=True)
         return path
+
+    def test_cloud_access_is_explicit(self):
+        data = self.command("check")["status"]
+        catalog = {m["id"]: m for m in data["cloud"]}
+        self.assertEqual({m["provider"] for m in catalog.values()}, {"ace", "lyria", "elevenlabs", "hermes"})
+        self.assertEqual([m["id"] for m in catalog.values() if m["reference"]], ["lyria-4"])
+        for model in catalog:
+            error = self.command("generate", "Quiet morning", "--model", model, "--enqueue", fails=True)
+            self.assertIn("--allow-cloud", error)
+        source = self.recording(seconds=4)
+        error = self.command("generate", "Quiet morning", "--model", "lyria-4", "--reference", source,
+                             "--allow-cloud", "--enqueue", fails=True)
+        self.assertIn("--allow-reference-upload", error)
+        error = self.command("generate", "Quiet morning", "--model", "lyria-4", "--seconds", 30,
+                             "--allow-cloud", "--enqueue", fails=True)
+        self.assertIn("45", error)
+        error = self.command("generate", "Quiet morning", "--model", "elevenlabs", "--seed", 52,
+                             "--allow-cloud", "--enqueue", fails=True)
+        self.assertIn("seed", error)
+        self.assertEqual(self.command("queue")["jobs"], [])
+        self.assertEqual(self.command("cloud", "usage", "--days", 0), {"models": [], "since": 0})
+
+    def test_cloud_recovery_never_submits_from_the_cli(self):
+        # Keep the isolated queue paused. No connection to Hermes is made.
+        self.command("pause")
+        jobs = self.command("generate", "Warm flutes", "--model", "ace-hermes", "--count", 2,
+                            "--allow-cloud", "--enqueue")["queued"]
+        self.assertEqual(len(jobs), 2)
+        first, second = jobs
+        for job in jobs:
+            self.assertEqual(self.command("cancel", job)["state"], "canceled")
+        self.assertIn("--allow-cloud", self.command("retry", first, fails=True))
+        self.assertIn("No saved cloud result", self.command(
+            "retry", first, "--allow-cloud", "--recover-only", fails=True))
+        marker = "synthetic_id_for_recovery"
+        with sqlite3.connect(self.root / "library/library.sqlite3") as database:
+            database.execute("UPDATE cloud_requests SET remote=? WHERE job=?",
+                             (json.dumps([marker]), first))
+        snapshot = self.command("queue")
+        self.assertNotIn(marker, json.dumps(snapshot))
+        self.assertTrue(snapshot["paused"])
+        self.assertEqual([j["id"] for j in snapshot["jobs"] if j["can_recover"]], [first])
+        self.assertEqual(self.command("retry", first, "--allow-cloud", "--recover-only")["state"], "queued")
+        self.assertEqual(self.command("retry", second, "--allow-cloud")["state"], "queued")
+        self.assertEqual(self.command("cloud", "usage")["models"], [])
 
     def test_unavailable_local_assistant_preserves_track(self):
         row = self.command("import",self.recording())["ids"][0]

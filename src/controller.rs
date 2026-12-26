@@ -105,8 +105,21 @@ pub enum Action {
         model: String,
         settings: Tuning,
     },
+    RouterModels,
+    CloudUsage {
+        since: i64,
+    },
+    Cloud {
+        provider: crate::cloud::Provider,
+        operation: crate::cloud::Operation,
+        key: Option<crate::cloud::Key>,
+    },
     Generate {
         recipe: Recipe,
+        #[serde(default)]
+        allow_cloud: bool,
+        #[serde(default)]
+        allow_reference_upload: bool,
         count: u32,
         #[serde(default)]
         compare: Vec<String>,
@@ -120,6 +133,12 @@ pub enum Action {
     },
     Retry {
         id: i64,
+        #[serde(default)]
+        recover_only: bool,
+        #[serde(default)]
+        allow_cloud: bool,
+        #[serde(default)]
+        allow_reference_upload: bool,
     },
     Next {
         id: i64,
@@ -249,6 +268,7 @@ impl Desk<'_> {
     fn status(&self) -> Result<()> {
         let mut info = self.lib.config()?.info();
         info["options"] = self.lib.tunings()?;
+        info["writer"] = json!(self.lib.get::<String>("openrouter.model")?);
         info["storage"] = json!(self.lib.dir);
         info["backupFolder"] = json!(self.lib.dir.join("backups").is_dir());
         (self.ui)(json!({"event":"status","value":info}));
@@ -295,6 +315,12 @@ impl Desk<'_> {
                 ensure!(token != 0, "Invalid task identifier.");
                 self.local.store(token, Ordering::Relaxed);
                 return self.background(a);
+            }
+            CloudUsage { since } => {
+                (self.ui)(
+                    json!({"event":"cloudUsage","value":crate::cloud::usage::summary(&self.lib,since)?}),
+                );
+                return Ok(());
             }
             StopLocal { token } => {
                 let _ = self
@@ -430,12 +456,15 @@ impl Desk<'_> {
                 return Ok(());
             }
             Generate {
+                allow_cloud,
+                allow_reference_upload,
                 recipe,
                 count,
                 compare,
                 playlist,
             } => {
                 let cfg = self.lib.config()?;
+                crate::cloud::authorize(&recipe, allow_cloud, allow_reference_upload)?;
                 cfg.check(&recipe.model)?;
                 for other in &compare {
                     cfg.check(other)?;
@@ -453,8 +482,18 @@ impl Desk<'_> {
                 self.lib.cancel_waiting(batch)?;
                 return self.queue();
             }
-            Retry { id } => {
-                self.lib.retry(id)?;
+            Retry {
+                id,
+                recover_only,
+                allow_cloud,
+                allow_reference_upload,
+            } => {
+                crate::cloud::authorize(
+                    &self.lib.job(id)?.recipe,
+                    allow_cloud,
+                    allow_reference_upload || recover_only,
+                )?;
+                self.lib.retry(id, recover_only)?;
                 return self.start();
             }
             Next { id } => {
@@ -469,7 +508,9 @@ impl Desk<'_> {
                 self.lib.clear_history()?;
                 return self.queue();
             }
-            Import { .. }
+            RouterModels
+            | Cloud { .. }
+            | Import { .. }
             | Compare { .. }
             | Analyze { .. }
             | ReadLyrics { .. }
@@ -688,6 +729,15 @@ fn do_media(
         )
     };
     match a {
+        Action::RouterModels => Ok(match crate::cloud::router::models() {
+            Ok(list) => json!({"event":"routerModels","models":list}),
+            Err(e) => json!({"event":"routerModels","error":e.to_string()}),
+        }),
+        Action::Cloud {
+            provider,
+            operation,
+            key,
+        } => Ok(crate::cloud::event(&lib.dir, provider, operation, key)),
         Action::Discover => {
             let result = import::discover(lib, progress)?;
             if result["errors"].as_array().is_some_and(Vec::is_empty) {

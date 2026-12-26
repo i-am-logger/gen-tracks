@@ -25,12 +25,20 @@ Modal {
         musicRoot.text=cfg.music
         open()
     }
-    confirmText:qsTr("Save")
-    canAccept:!!modelsRoot.text.trim() && !!musicRoot.text.trim()
-    onAccepted:backend.request({op:"settings",config:{models:modelsRoot.text.trim(),music:musicRoot.text.trim(),automatic_backups:automaticBackups,notifications:notifications}})
-    extraText:qsTr("Library data")
-    extraIcon:"database"
-    onExtra:backend.openFolder(backend.status.storage)
+    readonly property bool changed:modelPathChanged || musicRoot.text.trim()!==backend.status.config?.music ||
+        automaticBackups!==(backend.status.config?.automatic_backups!==false) || notifications!==!!backend.status.config?.notifications
+    function saveOptions(){
+        if(!changed && pane===3){close();return}
+        backend.request({op:"settings",config:{models:modelsRoot.text.trim(),music:musicRoot.text.trim(),automatic_backups:automaticBackups,notifications:notifications}})
+    }
+    onClosed:cloudPane.clearInputs()
+    confirmText:cloudPane.hasInput?qsTr("Save keys"):pane===3&&!changed?qsTr("Done"):qsTr("Save")
+    cancelText:pane===3&&!changed&&!cloudPane.hasInput?"":qsTr("Cancel")
+    canAccept:!cloudPane.saving && (!cloudPane.hasInput||!cloudPane.busy) && !!modelsRoot.text.trim() && !!musicRoot.text.trim()
+    onAccepted:{if(cloudPane.hasInput)cloudPane.apply();else saveOptions()}
+    extraText:pane===3?qsTr("API usage"):qsTr("Library data")
+    extraIcon:pane===3?"chart-column":"database"
+    onExtra:{if(pane===3)usageDialog.show();else backend.openFolder(backend.status.storage)}
     Connections {
         target:backend
         function onEventReceived(e){
@@ -54,21 +62,29 @@ Modal {
         RowLayout {
             anchors.fill:parent;anchors.margins:ui.px(4);spacing:ui.px(3)
             Repeater {
-                model:[qsTr("General"),qsTr("Models"),qsTr("Backups")]
+                model:[qsTr("General"),qsTr("Models"),qsTr("Backups"),qsTr("Cloud")]
                 delegate:Btn {
                     required property int index
                     required property string modelData
                     objectName:"settingsPane"+index
-                    Layout.fillWidth:true;Layout.preferredWidth:1;Layout.fillHeight:true
+                    Layout.fillWidth:true;Layout.preferredWidth:Math.max(ui.px(104),implicitWidth);Layout.fillHeight:true
                     active:dialog.pane===index
                     Accessible.role:Accessible.PageTab
                     Accessible.checked:active
                     text:modelData
-                    symbol:["settings","layers","database-backup"][index]
+                    pad:5
+                    symbol:["settings","layers","database-backup","cloud"][index]
                     onClicked:dialog.pane=index
                 }
             }
         }
+    }
+    CloudSettings {
+        id:cloudPane
+        Layout.fillWidth:true
+        visible:dialog.pane===3
+        onVisibleChanged:if(visible)accounts.refresh()
+        onSavedAll:dialog.saveOptions()
     }
     ColumnLayout {
         Layout.fillWidth:true;Layout.minimumHeight:ui.px(300)

@@ -84,13 +84,18 @@ pub fn model_name(id: &str) -> &'static str {
     MODELS
         .iter()
         .find(|m| m.0 == id)
-        .map_or("Imported", |m| m.1)
+        .map(|m| m.1)
+        .or_else(|| crate::cloud::model(id).map(|m| m.name))
+        .unwrap_or("Imported")
 }
 
 impl Recipe {
     pub fn validate(&self) -> Result<()> {
-        ensure!(MODELS.iter().any(|m| m.0 == self.model), "Unknown model");
-        self.tuning().validate(&self.model)?;
+        let cloud = crate::cloud::model(&self.model);
+        if cloud.is_none() {
+            ensure!(MODELS.iter().any(|m| m.0 == self.model), "Unknown model");
+            self.tuning().validate(&self.model)?;
+        }
         if self.change.is_some() {
             ensure!(
                 self.model != "flash",
@@ -118,7 +123,7 @@ impl Recipe {
             );
         }
         ensure!(
-            self.model == "flash" || self.caption().chars().count() < 512,
+            cloud.is_some() || self.model == "flash" || self.caption().chars().count() < 512,
             "ACE-Step prompts including genre must be under 512 characters."
         );
         ensure!(
@@ -153,7 +158,8 @@ impl Recipe {
             "Flash accepts 4,096 characters across prompt and lyrics."
         );
         ensure!(
-            (if self.change.is_some() { 3 } else { 10 }..=600).contains(&self.seconds),
+            cloud.is_some()
+                || (if self.change.is_some() { 3 } else { 10 }..=600).contains(&self.seconds),
             "Choose a duration from 10 to 600 seconds."
         );
         ensure!(
@@ -181,6 +187,9 @@ impl Recipe {
                 !field.contains('\0'),
                 "Remove null characters from the track."
             );
+        }
+        if let Some(m) = cloud {
+            crate::cloud::validate(m, self)?;
         }
         Ok(())
     }
@@ -229,6 +238,9 @@ impl Recipe {
         }
         if self.instrumental {
             recipe.lyrics.clear();
+        }
+        if crate::cloud::model(&self.model).is_some() {
+            return Ok(recipe);
         }
         recipe.seed = Some(match self.seed {
             Some(s) => (s + offset) & 0x7fff_ffff,
@@ -378,6 +390,7 @@ pub struct Job {
     pub track: Option<i64>,
     pub stage: String,
     pub progress: f32,
+    pub can_recover: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]

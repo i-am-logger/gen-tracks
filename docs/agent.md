@@ -4,7 +4,7 @@ description: Generate and manage original tracks in the local Gen Tracks library
 ---
 
 Inspect the library with `gen-tracks check --json`, `gen-tracks list --json` and `gen-tracks show ID --json`.
-Use the requested installed model. Model IDs are `flash`, `turbo`, `xl-sft`, `xl-turbo` and `sft`.
+Use the requested installed model. Local model IDs are `flash`, `turbo`, `xl-sft`, `xl-turbo` and `sft`.
 Run `gen-tracks generate "original instrumental prompt" --model turbo --seconds 60 --count 2 --json` for two sequential takes.
 Use `--lyrics FILE` for provided lyrics, `--settings '{"steps":8}'` for overrides and `--playlist ID` for a destination.
 For a provided reference, select an ACE-Step model and add `--reference FILE`. Optionally add `--reference-start 12` for a 30-second excerpt.
@@ -22,4 +22,9 @@ Use `gen-tracks stems ID --count 2 --json` for vocal and backing copies or `--co
 Use `gen-tracks backup --json` to take a snapshot of the library database and cover art.
 Run `gen-tracks export ID /new/path.flac --json` to write a tagged copy to a fresh path.
 A JSON recipe can include prompts, lyrics and local reference paths. Keep those private.
+For an explicitly requested cloud provider, inspect `gen-tracks check --json` and `gen-tracks cloud status PROVIDER --json`. The available key slots are `ace`, `lyria`, `elevenlabs` and `openrouter`. Direct users to Settings → Cloud for keys. Never include secrets in commands or output.
+Cloud music model IDs are `ace-cloud`, `ace-cloud-1.1`, `ace-hermes` (Agent DJ SSH subscription), `lyria-4`, `lyria-3.5`, `lyria-clip`, `elevenlabs` and `elevenlabs-v2`. The catalog gives the target duration range for each.
+Use `--allow-cloud` only for an authorized cloud request. Explain potential charges, especially for a batch. Omit local settings, seeds and matched comparisons. Only Lyria 4 supports cloud references. Add `--allow-reference-upload` only with permission to share the instrumental excerpt with Google.
+For an authorized text-only request use `gen-tracks assist "idea" --openrouter openrouter/free --allow-cloud --json`. Add `--lyrics` for a lyric draft. Keep music generation separate.
+Use `gen-tracks cloud usage --days 30 --json` for usage in this library. Keep reported totals and estimates separate. To requeue an interrupted cloud download with a saved ID, use `gen-tracks retry ID --allow-cloud --recover-only`. A fresh attempt may incur another charge.
 Call `gen-tracks --help` and `gen-tracks generate --help` for more options.

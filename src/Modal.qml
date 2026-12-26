@@ -86,6 +86,7 @@ Popup {
             visible: !!dialog.confirmText || !!dialog.extraText
             Btn {
                 visible: !!dialog.extraText
+                objectName:dialog.objectName+"Extra"
                 symbol: dialog.extraIcon
                 text: dialog.extraText
                 onClicked: dialog.extra()

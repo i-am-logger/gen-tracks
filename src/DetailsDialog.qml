@@ -19,17 +19,24 @@ Modal {
     confirmText:qsTr("Apply")
     extraText:qsTr("Reset")
     canAccept:(!bpmField.text || bpmField.acceptableInput)&&(!seedField.text||seedField.acceptableInput)
-    onExtra:{seconds=120;destination=0;keyName="";bpmField.clear();seedField.clear()}
+    onExtra:{seconds=compose.bounded(120);destination=0;keyName="";bpmField.clear();seedField.clear()}
     onAccepted:{
         compose.seconds=seconds;compose.destination=destination
         compose.keyName=keyName;compose.bpm=Number(bpmField.text)||0;compose.seed=seedField.text
         close()
     }
     RowLayout {
+        visible:compose.cloud
+        Layout.fillWidth:true
+        Glyph {name:"cloud";edge:ui.px(18);tint:ui.modelColor(compose.modelId)}
+        Txt {Layout.fillWidth:true;text:compose.modelInfo?.name||"";font.weight:Font.DemiBold}
+        Btn {symbol:"key-round";hint:qsTr("Cloud API keys");onClicked:settingsDialog.show(3)}
+    }
+    RowLayout {
         Layout.fillWidth:true
         Txt{Layout.fillWidth:true;text:qsTr("Duration")}
         Txt{text:ui.time(dialog.seconds);color:ui.active;font.weight:Font.DemiBold;Layout.rightMargin:8}
-        StepBox {objectName:"seconds";value:dialog.seconds;low:10;high:600;step:5;label:qsTr("Seconds");onEdited:n=>dialog.seconds=n}
+        StepBox {objectName:"seconds";value:dialog.seconds;low:compose.minimum;high:compose.maximum;enabled:low!==high;step:5;label:qsTr("Seconds");onEdited:n=>dialog.seconds=n}
         Txt{text:qsTr("sec");font.pixelSize:ui.sm;color:ui.muted}
     }
     RowLayout {
@@ -55,11 +62,12 @@ Modal {
     }
     RowLayout {
         Layout.fillWidth:true
+        visible:!compose.cloud
         Txt {Layout.fillWidth:true;text:qsTr("Starting seed")}
         Field {id:seedField;objectName:"seedField";placeholderText:qsTr("Random");maximumLength:10;validator:IntValidator{bottom:0;top:2147483647;locale:"C"}}
     }
     Txt {
-        text:qsTr("Leave the seed blank for random takes. A fixed seed increases by one for each track.")
+        text:compose.cloud?qsTr("The provider interprets tempo and key as suggestions. Actual duration may vary."):qsTr("Leave the seed blank for random takes. A fixed seed increases by one for each track.")
         Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:ui.sm;color:ui.muted
     }
     Divider{Layout.fillWidth:true}

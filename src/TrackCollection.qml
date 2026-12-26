@@ -104,7 +104,7 @@ ColumnLayout {
         const index={}
         if(!searching)return index
         const models={}
-        for(const m of win.models)models[m.id]=m.name
+        for(const m of win.allModels)models[m.id]=m.name
         for(const t of win.tracks) {
             const m=t.meta,r=t.recipe
             index[t.id]=[m.title,m.artist,m.album,m.genre,m.tags,m.notes,m.key,m.review,
@@ -268,7 +268,7 @@ ColumnLayout {
             implicitHeight:ui.px(34)
             onClicked:{
                 let entries=[{key:"",label:qsTr("All models"),selected:!shelf.modelFilter}]
-                for(const m of win.models)entries.push({key:m.id,label:m.name,selected:shelf.modelFilter===m.id,icon:ui.modelIcon(m.id),color:ui.modelColor(m.id)})
+                for(const m of win.allModels)entries.push({key:m.id,label:m.name,selected:shelf.modelFilter===m.id,icon:ui.modelIcon(m.id),color:ui.modelColor(m.id)})
                 entries.push({key:"import",label:qsTr("Imported"),selected:shelf.modelFilter==="import",icon:"file-audio"})
                 options.show(this,entries,k=>shelf.modelFilter=k,ui.px(242),true)
             }

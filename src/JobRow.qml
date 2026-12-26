@@ -41,7 +41,7 @@ Rectangle {
     }
     function stop() {
         const id=job.id
-        if(active)win.ask(qsTr("Cancel this render?"),qsTr("This stops the current take. You can retry it from the queue."),qsTr("Stop render"),()=>backend.request({op:"cancel",id:id}))
+        if(active)win.ask(qsTr("Cancel this render?"),accounts.lookup(r.model)?qsTr("This stops waiting for the result. The provider may keep rendering and charge for this track."):qsTr("This stops the current take. You can retry it from the queue."),qsTr("Stop render"),()=>backend.request({op:"cancel",id:id}))
         else backend.request({op:"cancel",id:id})
     }
     RowLayout {
@@ -65,7 +65,7 @@ Rectangle {
                 Layout.fillWidth:true
                 font.pixelSize:ui.px(13);color:ui.muted
                 text:[ui.model(row.r.model),row.r.genre,ui.time(row.r.seconds),row.job.total>1?qsTr("Take %1 of %2").arg(row.job.number).arg(row.job.total):"",
-                    row.r.reference?qsTr("Reference audio"):"", qsTr("Seed %1").arg(String(row.r.seed))].filter(Boolean).join("  ·  ")
+                    row.r.reference?qsTr("Reference audio"):"", row.r.seed==null?"":qsTr("Seed %1").arg(String(row.r.seed))].filter(Boolean).join("  ·  ")
             }
             Rectangle {
                 visible:row.active
@@ -106,8 +106,16 @@ Rectangle {
             Btn {
                 visible:row.failed||row.job.state==="canceled"
                 objectName:row.objectName+"Retry"
-                hint:qsTr("Retry");symbol:"rotate-cw"
-                onClicked:backend.request({op:"retry",id:row.job.id})
+                hint:row.job.can_recover?qsTr("Retrieve result"):qsTr("Retry")
+                symbol:row.job.can_recover?"cloud-check":"rotate-cw"
+                onClicked:{
+                    const retryId=row.job.id
+                    const recover=!!row.job.can_recover
+                    const ref=!recover && !!row.r.reference
+                    if(accounts.lookup(row.r.model))cloudConfirm.show(row.r,1,true,
+                        ()=>backend.request({op:"retry",id:retryId,allow_cloud:true,recover_only:recover,allow_reference_upload:ref}),recover)
+                    else backend.request({op:"retry",id:retryId})
+                }
             }
             Btn {
                 visible:row.done

@@ -1,15 +1,17 @@
 [package]
 name = "gen-tracks"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 rust-version = "1.89"
 license = "MIT"
-description = "A local ACE music studio and library for Omarchy"
+description = "A Rust music studio and library for Omarchy with local and cloud generation"
 build = "build.rs"
 
 [dependencies]
 anyhow = "1.0"
+base64 = "0.23"
 clap = { version = "4.5", features = ["derive"] }
+curl = { version = "0.4", default-features = false }
 libc = "0.2"
 rusqlite = "0.37"
 rustfft = "6.4"

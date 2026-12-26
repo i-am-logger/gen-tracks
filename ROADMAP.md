@@ -1,6 +1,6 @@
 # Gen Tracks roadmap
 
-**Version 0.2.0 · 35 of 35 workflows available.** This list tracks the original studio, library and player suggestions, starting with quick wins. Keep new suggestions in the relevant section as unchecked items until they work with local files and have passed their tests. The [guide](README.md) covers shortcuts, model requirements and recovery.
+**Version 0.3.0** includes the original 35 studio, library and player workflows and adds cloud providers and usage tracking. Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. The [guide](README.md) covers shortcuts, model requirements and recovery.
 
 ## 1 · Sort through a batch
 
@@ -52,6 +52,14 @@
 - [x] Offer color and density choices with smooth transitions.
 - [x] Follow the Omarchy theme, text size and language. Allow rounded controls independently.
 
+## 6 · Cloud generation and text assistance
+
+- [x] Store four separate keys in the desktop keyring, with connection checks, replacement and removal.
+- [x] Queue one track at a time with ACE Cloud, Lyria or ElevenLabs and optionally use ACE via Agent DJ on Hermes.
+- [x] Confirm billable batches, require separate approval to share instrumental clips with Lyria 4 and recover saved results after interruption.
+- [x] Browse OpenRouter text models, compare prices, filter for free models and review generated prompts and lyric drafts.
+- [x] Track usage per provider and model, showing reported costs, estimates, credit consumption and token counts separately.
+
 ## Verification
 
 Run `bin/test` before installing a new build. Test fixtures and generated listening samples stay outside Git.
@@ -59,7 +67,8 @@ Run `bin/test` before installing a new build. Test fixtures and generated listen
 | Workflow | How to verify |
 |---|---|
 | Library, review, editing and recovery | `bin/test` runs isolated desktop, interaction, Rust, command-line and file-picker suites. |
-| Upgrade from 0.1 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
+| [Cloud providers](docs/cloud.md) and recovery | `bin/test` uses simulated API replies and [Agent DJ fixtures](tests/test_hermes.py). Live generation requires a configured account and can consume credits. |
+| Upgrade from 0.1 or 0.2 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
 | Sequential generation with a reference | [Desktop render check](tests/render_studio.py) submits two XL SFT takes, verifies their order, settings and playlist, then inspects the FLACs. |
 | Model comparison and variation | [Comparison check](tests/render_compare.py) renders one prompt with three models and creates a linked variation using the first take as reference. |
 | Extension and replacement | [Region check](tests/render_changes.py) compares the original samples outside the edited region. |

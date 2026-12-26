@@ -8,22 +8,28 @@ ColumnLayout {
     spacing:win.shortWindow?9:14
     QueueStats {id:summary;Layout.fillWidth:true}
     RowLayout {
-        visible:win.jobs.length>0 || win.paused
         Layout.fillWidth:true
         Txt {
             Layout.fillWidth:true;color:ui.muted
-            text:win.paused?(win.running?qsTr("Pausing after this track"):qsTr("Queue paused")):
+            text:!win.jobs.length&&!win.paused?"":win.paused?(win.running?qsTr("Pausing after this track"):qsTr("Queue paused")):
                 win.pending.length?qsTr("%Ln tracks in queue","",win.pending.length):qsTr("No pending tracks")
         }
         Btn {
+            objectName:"queueUsage"
+            symbol:"chart-column";hint:qsTr("API usage")
+            text:queueScreen.width>ui.px(645)?qsTr("API usage"):""
+            onClicked:usageDialog.show()
+        }
+        Btn {
             objectName:"queuePause"
-            text:win.paused?qsTr("Resume queue"):qsTr("Pause queue")
+            text:!win.jobs.length&&!win.paused?"":win.paused?qsTr("Resume queue"):qsTr("Pause queue")
             symbol:win.paused?"play":"pause"
             visible:win.pending.length>0 || win.paused
             kind:win.paused?"primary":"outline"
             onClicked:backend.request({op:"pause",paused:!win.paused})
         }
         Btn {
+            visible:win.jobs.length>0
             symbol:"ellipsis";hint:qsTr("Queue options")
             onClicked:options.show(this,[
                 {key:"cancel",label:qsTr("Cancel waiting tracks"),icon:"x",disabled:!win.jobs.some(j=>j.state==="queued")},

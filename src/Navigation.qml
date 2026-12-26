@@ -167,20 +167,33 @@ Rectangle {
         RowLayout {
             visible: !win.shortWindow && !win.rail
             Layout.fillWidth: true
-            Layout.margins: 12
-            spacing: 9
-            Rectangle {
-                implicitHeight: 7; implicitWidth: 7; radius: 4
-                color: win.modelCount ? ui.green : ui.orange
-            }
-            Txt {
+            spacing: 0
+            RowLayout {
                 Layout.fillWidth: true
-                color: ui.muted
-                font.pixelSize: ui.sm
-                text: qsTr("%Ln local models","",win.modelCount)
+                Layout.leftMargin: ui.px(13)
+                spacing: ui.px(9)
+                Rectangle {
+                    implicitHeight: 7; implicitWidth: 7; radius: 4
+                    color: win.modelCount ? ui.green : ui.orange
+                }
+                Txt {
+                    Layout.fillWidth: true
+                    color: ui.muted
+                    font.pixelSize: ui.sm
+                    text: qsTr("%Ln local models","",win.modelCount)
+                }
+                TapHandler { onTapped: settingsDialog.show(1) }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
-            TapHandler { onTapped: settingsDialog.show(1) }
-            HoverHandler { cursorShape: Qt.PointingHandCursor }
+            Btn {
+                objectName: "navCloud"
+                readonly property bool verified: accounts.services.some(s=>accounts.state(s.id).connected)
+                symbol: verified ? "cloud-check" : "cloud"
+                iconSize: 18
+                ink: verified ? ui.green : ui.muted
+                hint: qsTr("Cloud API keys") + " · Ctrl + Alt + K"
+                onClicked: settingsDialog.show(3)
+            }
         }
         RowLayout {
             Layout.fillWidth: true

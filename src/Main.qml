@@ -56,7 +56,10 @@ ApplicationWindow {
     readonly property var presets: backend.library.presets || []
     readonly property var playlist: playlists.find(p=>p.id===playlistId) || null
     readonly property var models: backend.status.models || []
+    readonly property var cloudModels: backend.status.cloud||[]
+    readonly property var allModels: models.concat(cloudModels)
     readonly property int modelCount: models.filter(m=>m.ready).length
+    CloudState {id:accounts}
     readonly property var genres: [...new Set(activeTracks.map(t=>t.meta.genre).filter(Boolean))].sort()
     readonly property var genreChoices: [...new Set(genres.concat(["Acoustic Folk","Afrobeats","Ambient","Blues","Cinematic","Classical","Country","Dance","Disco","Drum & Bass","Electronic","Funk","Hip-Hop","House","Indie Rock","Jazz","Latin","Lo-Fi","Metal","Neo-Soul","Pop","R&B","Reggae","Rock","Soul","Synthwave","Techno","Trap"]))].sort()
     readonly property var jobs: backend.queue.jobs || []
@@ -353,6 +356,7 @@ ApplicationWindow {
             if(player.idNow && !win.availableTracks.some(t=>t.id===player.idNow))player.stop()
         }
         function onEventReceived(e){
+            if(e.event==="cloud"){accounts.receive(e);return}
             switch(e.event){
             case "playCount":{
                 let stats=Object.assign({},win.recentPlays)
@@ -604,6 +608,7 @@ ApplicationWindow {
     }
     MiniPlayer{id:miniPlayer}
     AssistDialog{id:assistDialog}
+    RouterPicker{id:routerPicker}
     AnalysisDialog{id:analysisDialog}
     CommandPalette{id:quickPalette}
     ModelBatchDialog{id:modelBatchDialog}
@@ -620,6 +625,8 @@ ApplicationWindow {
     ReferenceDialog{id:referenceDialog}
     TuningDialog{id:tuningDialog}
     SettingsDialog{id:settingsDialog}
+    CloudConfirm{id:cloudConfirm}
+    CloudUsage{id:usageDialog}
     AppearanceDialog{id:appearanceDialog}
     Shortcuts{id:help}
     Modal {
@@ -715,6 +722,8 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+Shift+L";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:timingDialog.show(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+L";enabled:!win.modalOpen;onActivated:lyricsDialog.show()}
     Shortcut {sequence:"Ctrl+.";enabled:!win.modalOpen;onActivated:appearanceDialog.show()}
+    Shortcut {sequence:"Ctrl+Alt+K";enabled:!win.modalOpen;onActivated:settingsDialog.show(3)}
+    Shortcut {sequence:"Ctrl+Alt+U";enabled:!win.modalOpen;onActivated:usageDialog.show()}
     Shortcut {sequence:"Ctrl+,";enabled:!win.modalOpen;onActivated:settingsDialog.show()}
     Shortcut {sequence:"Ctrl+I";enabled:!win.modalOpen&&!!win.selected;onActivated:win.inspect(win.selected)}
     Shortcut {sequence:"Ctrl+Shift+E";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:exportSet.show(collection.choosing?collection.chosen:collection.ids,win.page==="album"||win.page==="playlist"?win.heading:"")}

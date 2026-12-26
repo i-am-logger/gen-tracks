@@ -58,7 +58,11 @@ pub fn resources(cfg: &Config) -> Value {
 /// completed work most recent first. Do not manufacture speeds for new models.
 pub fn rates(jobs: &[Job]) -> Value {
     let mut speeds = json!({});
-    for (id, _) in MODELS {
+    for id in MODELS
+        .iter()
+        .map(|m| m.0)
+        .chain(crate::cloud::MODELS.iter().map(|m| m.id))
+    {
         let mut audio = 0_u64;
         let mut wall = 0_i64;
         let mut samples = 0;

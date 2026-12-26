@@ -4,6 +4,7 @@ mod assist;
 mod audio;
 mod backup;
 mod bulk;
+mod cloud;
 mod config;
 mod controller;
 mod domain;
@@ -38,7 +39,7 @@ use std::{fs, path::PathBuf, time::Duration};
 #[command(
     name = "gen-tracks",
     version,
-    about = "Local music studio and ACE track library",
+    about = "Music studio and library for local and cloud generation",
     disable_help_subcommand = true
 )]
 struct Cli {
@@ -50,9 +51,33 @@ struct Cli {
 }
 
 #[derive(Subcommand)]
+enum Cloud {
+    /// List OpenRouter text models and USD input/output rates per million tokens.
+    Models,
+    /// Summarize this studio's cloud generations. Zero days includes all history.
+    Usage {
+        #[arg(long, default_value_t = 30)]
+        days: u32,
+    },
+    /// Check if a key is saved, without contacting the provider.
+    Status { provider: cloud::Provider },
+    /// Read the new API key from piped standard input and store in the keyring.
+    SetKey { provider: cloud::Provider },
+    /// Send a read-only account or model request. Never generates music.
+    Test { provider: cloud::Provider },
+    /// Forget a saved API key for this library.
+    Remove { provider: cloud::Provider },
+}
+
+#[derive(Subcommand)]
 enum Command {
     /// Open the desktop studio and optionally import local audio.
     Open { files: Vec<PathBuf> },
+    /// Manage a cloud music connection using the desktop keyring.
+    Cloud {
+        #[command(subcommand)]
+        action: Cloud,
+    },
     /// Check all local models and FFmpeg without loading the GPU.
     Check,
     /// Create a consistent library and cover-art snapshot. Audio stays in place.
@@ -74,7 +99,7 @@ enum Command {
         #[arg(long)]
         plan: String,
     },
-    /// Review a prompt enhancement or original lyric draft from the local ACE 5Hz model.
+    /// Review a prompt enhancement or an original lyric draft. Defaults to local ACE 5Hz.
     Assist {
         prompt: String,
         /// Draft lyrics using this description.
@@ -82,6 +107,12 @@ enum Command {
         lyrics: bool,
         #[arg(long, default_value = "en")]
         language: String,
+        /// Use an explicit OpenRouter text model ID. Requires --allow-cloud.
+        #[arg(long, requires = "allow_cloud", conflicts_with = "large")]
+        openrouter: Option<String>,
+        /// Permit sending this text to OpenRouter and potential charges.
+        #[arg(long)]
+        allow_cloud: bool,
         /// Load the 1.7B language model.
         #[arg(long)]
         large: bool,
@@ -164,6 +195,12 @@ enum Command {
         prompt: String,
         #[arg(long, default_value = "flash")]
         model: String,
+        /// Permit external processing and potential provider charges for this batch.
+        #[arg(long)]
+        allow_cloud: bool,
+        /// Send up to 30 seconds of instrumental reference audio to Lyria 4.
+        #[arg(long, requires = "reference")]
+        allow_reference_upload: bool,
         /// Additional models to run sequentially with the same seed per take.
         #[arg(long, value_delimiter = ',')]
         compare: Vec<String>,
@@ -178,8 +215,9 @@ enum Command {
         replace: Vec<f64>,
         #[arg(long, default_value_t = 1)]
         count: u32,
-        #[arg(long, default_value_t = 120)]
-        seconds: u32,
+        /// Target duration. Defaults to 120 seconds, or 30 for Lyria Clip.
+        #[arg(long)]
+        seconds: Option<u32>,
         #[arg(long, default_value = "")]
         title: String,
         #[arg(long, default_value = "")]
@@ -192,7 +230,7 @@ enum Command {
         language: String,
         #[arg(long)]
         lyrics: Option<PathBuf>,
-        /// Guide timbre and style with a local track (ACE-Step models).
+        /// Guide style with a local track (ACE-Step) or an instrumental clip (Lyria 4).
         #[arg(long)]
         reference: Option<PathBuf>,
         /// Use a 30-second excerpt starting here, in seconds.
@@ -219,7 +257,22 @@ enum Command {
     /// Cancel one running or pending take.
     Cancel { id: i64 },
     /// Requeue a failed or canceled take.
-    Retry { id: i64 },
+    Retry {
+        id: i64,
+        /// Only retrieve an existing provider result. Never submit a new track.
+        #[arg(
+            long,
+            requires = "allow_cloud",
+            conflicts_with = "allow_reference_upload"
+        )]
+        recover_only: bool,
+        /// A retry can incur a new charge when no result ID was returned.
+        #[arg(long)]
+        allow_cloud: bool,
+        /// Reaffirm permission to send the instrumental style clip to Lyria 4.
+        #[arg(long)]
+        allow_reference_upload: bool,
+    },
     /// Install the optional command reference for local agents.
     Skill {
         #[command(subcommand)]
@@ -285,9 +338,33 @@ fn execute(action: Command) -> Result<Value> {
         return Ok(json!({"directory":backup::restore(&snapshot,&destination)?,"paused":true}));
     }
     let dir = data_dir()?;
+    if let Command::Cloud { action } = action {
+        use cloud::Operation::*;
+        let (p, op, key) = match action {
+            Cloud::Models => return cloud::router::models(),
+            Cloud::Usage { days } => {
+                let since = if days == 0 {
+                    0
+                } else {
+                    domain::now()
+                        .saturating_sub(i64::from(days) * 86_400_000)
+                        .max(0)
+                };
+                return cloud::usage::summary(&Library::open(&dir)?, since);
+            }
+            Cloud::Status { provider } => (provider, Status, None),
+            Cloud::Test { provider } => (provider, Test, None),
+            Cloud::SetKey { provider } => (provider, Save, Some(cloud::Key::read()?)),
+            Cloud::Remove { provider } => (provider, Remove, None),
+        };
+        return cloud::manage(&dir, p, op, key);
+    }
+
     let mut lib = Library::open(&dir)?;
     let result = match action {
-        Command::Open { .. } | Command::RestoreBackup { .. } => unreachable!(),
+        Command::Open { .. } | Command::RestoreBackup { .. } | Command::Cloud { .. } => {
+            unreachable!()
+        }
         Command::Backup => json!({"file":backup::manual(&lib)?}),
         Command::Check => {
             json!({"status":lib.config()?.info(),"options":lib.tunings()?,"data":dir})
@@ -310,9 +387,27 @@ fn execute(action: Command) -> Result<Value> {
             lyrics,
             language,
             large,
-        } => assist::write(&lib, &prompt, "", &language, lyrics, large, &mut |_, _| {
-            Ok(())
-        })?,
+            openrouter,
+            allow_cloud,
+        } => {
+            if let Some(model) = openrouter {
+                cloud::router::write(
+                    &lib,
+                    &cloud::router::Writing {
+                        model,
+                        prompt,
+                        language,
+                        draft: lyrics,
+                        allow_cloud,
+                    },
+                    &mut |_, _| Ok(()),
+                )?
+            } else {
+                assist::write(&lib, &prompt, "", &language, lyrics, large, &mut |_, _| {
+                    Ok(())
+                })?
+            }
+        }
         Command::SuggestTags { id, large } => assist::tags(&lib, id, large, &mut |_, _| Ok(()))?,
         Command::Stems { id, count } => {
             stems::prepare(&lib, id, count, 0, &mut |stage, fraction| {
@@ -434,6 +529,8 @@ fn execute(action: Command) -> Result<Value> {
         Command::Generate {
             prompt,
             model,
+            allow_cloud,
+            allow_reference_upload,
             compare,
             parent,
             extend,
@@ -458,6 +555,12 @@ fn execute(action: Command) -> Result<Value> {
             for other in &compare {
                 cfg.check(other)?;
             }
+            let is_cloud = cloud::model(&model).is_some();
+            let seconds = seconds.unwrap_or(if model == "lyria-clip" { 30 } else { 120 });
+            ensure!(
+                !is_cloud || settings.is_none(),
+                "Use --settings with local models."
+            );
             let mut opts = json!(lib.saved_tuning(&model)?);
             if let Some(data) = settings {
                 let new: Value = serde_json::from_str(&data)?;
@@ -501,8 +604,17 @@ fn execute(action: Command) -> Result<Value> {
                     .map(fs::read_to_string)
                     .transpose()?
                     .unwrap_or_default(),
-                settings: Some(serde_json::from_value(opts)?),
+                settings: if is_cloud {
+                    None
+                } else {
+                    Some(serde_json::from_value(opts)?)
+                },
             };
+            cloud::authorize(&recipe, allow_cloud, allow_reference_upload)?;
+            if is_cloud {
+                recipe.validate()?;
+                cloud::preflight(&dir, &recipe)?;
+            }
             if !enqueue {
                 ensure!(
                     lib.get::<bool>("paused")? != Some(true),
@@ -559,8 +671,24 @@ fn execute(action: Command) -> Result<Value> {
             lib.cancel_job(id)?;
             json!(lib.job(id)?)
         }
-        Command::Retry { id } => {
-            lib.retry(id)?;
+        Command::Retry {
+            id,
+            recover_only,
+            allow_cloud,
+            allow_reference_upload,
+        } => {
+            let job = lib.job(id)?;
+            ensure!(
+                !recover_only || job.can_recover,
+                "No saved cloud result is available. No new request was made."
+            );
+            cloud::authorize(
+                &job.recipe,
+                allow_cloud,
+                allow_reference_upload || recover_only,
+            )?;
+            cloud::preflight(&dir, &job.recipe)?;
+            lib.retry(id, recover_only)?;
             json!(lib.job(id)?)
         }
         Command::Skill {

@@ -175,6 +175,10 @@ pub fn restore(source: &Path, dest: &Path) -> Result<PathBuf> {
         let restored = Library::open(staging.path())?;
         restored.summary()?;
         restored.recover_jobs()?;
+        // A snapshot can predate a submission in the source library.
+        // Resuming a restored local queue must not duplicate cloud charges.
+        restored.db.execute("UPDATE jobs SET state='failed',finished=?,error='Restored cloud task. Check provider history and confirm Retry to continue.'
+            WHERE state='queued' AND id IN (SELECT job FROM cloud_requests)",[crate::domain::now()])?;
         restored.set("paused", &true)?;
         restored.snapshot()?;
     }

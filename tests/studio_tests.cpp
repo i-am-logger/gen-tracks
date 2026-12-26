@@ -98,6 +98,26 @@ class StudioTests : public QObject {
     bool modal() const { return window->property("modalOpen").toBool(); }
     bool playing() { return item("player")->property("playing").toBool(); }
     void page(const QString &name) { QTRY_COMPARE(window->property("page").toString(), name); }
+    void enableCloud() {
+        auto model = [](QString id, QString name, QString provider, int lo, int hi, int rate, bool ref=false) {
+            return QVariantMap{{"id",id},{"name",name},{"provider",provider},{"min",lo},{"max",hi},
+                 {"reference",ref},{"priceCents",rate?QVariant(rate):QVariant()}};
+        };
+        status["cloud"]=QVariantList{
+            model("ace-cloud","ACE Music 1.0","ace",30,360,12),
+            model("ace-cloud-1.1","ACE Music 1.1 Preview","ace",30,360,15),
+            model("ace-hermes","ACE Music · Agent DJ","hermes",30,480,0),
+            model("lyria-4","Google Lyria 4","lyria",45,300,10,true),
+            model("lyria-3.5","Google Lyria 3.5","lyria",30,180,8),
+            model("lyria-clip","Google Lyria 3 Clip","lyria",30,30,4),
+            model("elevenlabs","Eleven Music 2.5","elevenlabs",3,600,0),
+            model("elevenlabs-v2","Eleven Music 2","elevenlabs",3,600,0)
+        };
+        receive("status",status);
+    }
+    void account(QString id,bool configured=true,bool verified=true) {
+        backend->receive({{"event","cloud"},{"provider",id},{"configured",configured},{"connected",verified}});
+    }
     void capture(const QString &name) {
         const auto dir = qEnvironmentVariable("GEN_TRACKS_TEST_SHOTS");
         if (dir.isEmpty()) return;
@@ -1447,6 +1467,248 @@ private slots:
         const auto rule=last("smart").value("rule").toMap();
         QCOMPARE(rule.value("model").toString(),"import");
         QCOMPARE(rule.value("text").toString(),"apricot dawn");
+    }
+    void cloudSettingsAndUsage() {
+        window->resize(1360,890);
+        enableCloud();
+        control(Qt::Key_Comma);
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(click("settingsPane3"));
+        QTRY_VERIFY(item("apiKeylyria"));
+        for(const auto &p:QStringList{"ace","lyria","elevenlabs","openrouter"}) {
+            auto *edit=item("apiKey"+p);
+            QVERIFY(edit);
+            QCOMPARE(edit->property("echoMode").toInt(),2);
+            QCOMPARE(edit->property("passwordMaskDelay").toInt(),0);
+            account(p,p=="lyria",p=="lyria");
+        }
+        account("hermes");
+        capture("cloudSettings");
+        QCOMPARE(item("navCloud")->property("symbol").toString(),"cloud-check");
+        QVERIFY(click("apiKeyace"));
+        type("testmarker");
+        QVERIFY(click("manageKeyace"));
+        QTRY_VERIFY(item("apiKeyace")->property("text").toString().isEmpty());
+        account("ace",true,false);
+        QVERIFY(click("manageKeyace"));
+        QCOMPARE(last("cloud")["operation"].toString(),"test");
+        account("ace");
+        QVERIFY(click("removeKeyace"));
+        QTRY_VERIFY(popup("confirm"));
+        QVERIFY(click("confirmAccept"));
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QCOMPARE(last("cloud")["operation"].toString(),"remove");
+        account("ace",false,false);
+        for (const auto &m : std::as_const(commands))
+            QVERIFY(!QJsonDocument::fromVariant(m).toJson().contains("testmarker"));
+        QVERIFY(click("settingsDialogExtra"));
+        QTRY_VERIFY(popup("cloudUsage"));
+        auto since=last("cloudUsage")["since"];
+        auto sampleUsage=[](QString id,QString model,int requests,int complete,int audio,double cents,int estimate,int tokens){
+            return QVariantMap{{"model",model},{"provider",id},{"requests",requests},{"completed",complete},
+               {"seconds",audio},{"tokens",tokens},{"failed",requests-complete},{"estimated",estimate?complete:0},
+               {"estimatedCents",estimate},{"priced",cents>0?complete:0},{"reportedCents",cents},{"active",0},
+               {"canceled",0},{"credits",0},{"creditCount",0}};
+        };
+        QVariantList usage{sampleUsage("lyria","lyria-4",6,5,610,0,50,0),
+            sampleUsage("ace","ace-cloud-1.1",3,3,375,45,0,0),
+            sampleUsage("openrouter","qwen/qwen3.5-flash-02-23",2,2,0,0.0256,0,1304)};
+        auto textUsage=usage.last().toMap();
+        textUsage["inputTokens"]=390;
+        textUsage["outputTokens"]=914;
+        usage.last()=textUsage;
+        receive("cloudUsage",QVariantMap{{"since",since},{"models",usage}});
+        account("openrouter");
+        QTRY_COMPARE(item("usageMetric0")->property("text").toString(),"11");
+        QCOMPARE(item("usageMetric1")->property("text").toString(),"8");
+        QCOMPARE(item("usageMetric2")->property("text").toString(),"16:25");
+        QVERIFY(item("usageCost2")->property("text").toString().contains("0.000256"));
+        capture("cloudUsage");
+        QVERIFY(click("usageProvider"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice2"));
+        QTRY_COMPARE(item("usageMetric0")->property("text").toString(),"6");
+        QVERIFY(click("usagePeriod"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice3"));
+        QTRY_COMPARE(last("cloudUsage")["since"].toLongLong(),0LL);
+        QVERIFY(click("cloudUsageAccept"));
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(click("apiKeyopenrouter"));
+        type("testmarker");
+        QVERIFY(click("settingsDialogAccept"));
+        account("openrouter",true,false);
+        QTRY_VERIFY(!modal());
+        QVERIFY(last("settings").isEmpty());
+        for (const auto &m : std::as_const(commands))
+            QVERIFY(!QJsonDocument::fromVariant(m).toJson().contains("testmarker"));
+        QVERIFY(click("navCloud"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QTRY_VERIFY(item("apiKeyopenrouter"));
+    }
+
+    void cloudRecoveryOnly() {
+        window->resize(1360,890);
+        enableCloud();
+        account("lyria");
+        auto r=recipe;
+        r["model"]="lyria-4";
+        r["reference"]=QVariantMap{{"path",sample},{"title","Reference"}};
+        QVariantList jobs{QVariantMap{{"id",401},{"recipe",r},{"state","failed"},{"can_recover",true},
+            {"number",1},{"total",1},{"batch",401},{"progress",0.5},{"error","Connection interrupted"}}};
+        receive("queue",QVariantMap{{"jobs",jobs},{"paused",false}});
+        QVERIFY(click("navQueue"));
+        QTRY_VERIFY(item("job0Retry"));
+        QVERIFY(click("job0Retry"));
+        QTRY_VERIFY(popup("cloudConfirm"));
+        QVERIFY(!item("allowUpload") || !item("allowUpload")->isVisible());
+        QVERIFY(!item("batchEstimate") || !item("batchEstimate")->isVisible());
+        QVERIFY(item("cloudConfirmAccept")->isEnabled());
+        capture("cloudRecovery");
+        QVERIFY(click("cloudConfirmAccept"));
+        QTRY_COMPARE(last("retry").value("id").toInt(),401);
+        QVERIFY(last("retry").value("recover_only").toBool());
+        QVERIFY(!last("retry").value("allow_reference_upload").toBool());
+    }
+
+    void cloudConsentAndClip() {
+        window->resize(1360,890);
+        enableCloud();
+        QVERIFY(click("promptInput"));
+        type("mountain dusk");
+        QVERIFY(click("countPlus"));
+        QVERIFY(click("model"));
+        QTRY_VERIFY(popup("options"));
+        capture("cloudModelMenu");
+        QVERIFY(click("choice4"));
+        QTRY_VERIFY(item("menuBack"));
+        capture("cloudModels");
+        QVERIFY(click("choice6"));
+        QTRY_VERIFY(!modal());
+        auto *studio=item("studio");
+        QCOMPARE(studio->property("modelId").toString(),"lyria-4");
+        QCOMPARE(last("cloud")["provider"],"lyria");
+        account("lyria");
+        QVERIFY(click("modelSettings"));
+        QTRY_VERIFY(popup("detailsDialog"));
+        QVERIFY(!item("seedField"));
+        capture("cloudOptions");
+        QVERIFY(click("detailsDialogAccept"));
+        QTRY_VERIFY(!modal());
+        control(Qt::Key_R);
+        QTRY_VERIFY(popup("referenceDialog"));
+        QVERIFY(click("refTrack0"));
+        QVERIFY(click("excerpt"));
+        QVERIFY(click("referenceStartPlus"));
+        capture("cloudRef");
+        QVERIFY(click("referenceDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(studio->property("modelId").toString(),"lyria-4");
+        QVERIFY(click("generate"));
+        QTRY_VERIFY(popup("cloudConfirm"));
+        QVERIFY(last("generate").isEmpty());
+        QVERIFY(!item("cloudConfirmAccept")->isEnabled());
+        QCOMPARE(item("batchEstimate")->property("text").toString(),"$0.20");
+        QVERIFY(click("allowUpload"));
+        capture("cloudConfirm");
+        QVERIFY(click("cloudConfirmAccept"));
+        QTRY_VERIFY(!modal());
+        const auto request=last("generate");
+        QVERIFY(request["allow_cloud"].toBool());
+        QVERIFY(request["allow_reference_upload"].toBool());
+        QCOMPARE(request["count"].toInt(),2);
+        const auto r=request["recipe"].toMap();
+        QVERIFY(r.value("seed").isNull());
+        QVERIFY(r.value("settings").isNull());
+        QCOMPARE(r["reference"].toMap()["path"],sample);
+    }
+
+    void openRouterWriting() {
+        window->resize(1360,890);
+        enableCloud();
+        QVERIFY(click("promptInput"));
+        type("river at night");
+        control(Qt::Key_J);
+        QTRY_VERIFY(popup("assistDialog"));
+        QVERIFY(click("assistantModel"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice2"));
+        QTRY_VERIFY(item("chooseWriter"));
+        account("openrouter");
+        QVERIFY(click("chooseWriter"));
+        QTRY_VERIFY(popup("routerPicker"));
+        QVERIFY(!last("routerModels").isEmpty());
+        QVariantList rules;
+        for (const auto &id:QStringList{"openrouter/free","qwen/qwen3.5-flash-02-23","arcee-ai/trinity-large-preview:free","google/gemini-2.5-flash-lite"}) {
+            bool free=id.endsWith("free");
+            rules<<QVariantMap{{"name",id.section('/',1)},{"id",id},{"input",0.25},{"output",0.7},{"free",free}};
+        }
+        backend->receive({{"event","routerModels"},{"models",rules}});
+        QTRY_VERIFY(item("routerModel1"));
+        capture("routerPicker");
+        QVERIFY(click("routerFree"));
+        QVERIFY(click("routerQuery"));
+        type("qwen/qwen3.5-flash-02-23");
+        QTRY_VERIFY(!item("routerModel0"));
+        QVERIFY(!item("routerPickerAccept") || !item("routerPickerAccept")->isVisible());
+        QTest::keyClick(window,Qt::Key_Return);
+        QTRY_VERIFY(popup("routerPicker"));
+        QVERIFY(click("routerFree"));
+        QTRY_VERIFY(item("routerModel0"));
+        QTRY_VERIFY(!item("routerModel1"));
+        QVERIFY(click("routerModel0"));
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(last("local").isEmpty());
+        QTRY_VERIFY(item("writerRate"));
+        QVERIFY(item("writerRate")->property("text").toString().contains("$0.25"));
+        QVERIFY(item("writerRate")->property("text").toString().contains("$0.7"));
+        capture("routerPrompt");
+        QVERIFY(click("assistDialogAccept"));
+        auto job=last("local");
+        auto task=job["task"].toMap();
+        QCOMPARE(task["kind"],"router");
+        auto request=task["request"].toMap();
+        QCOMPARE(request["model"],"qwen/qwen3.5-flash-02-23");
+        QVERIFY(request["allow_cloud"].toBool());
+        QCOMPARE(request["prompt"],"river at night");
+        QVERIFY(!request.contains("lyrics"));
+        backend->receive({{"event","localResult"},{"token",job["token"]},{"value",QVariantMap{
+             {"model",request["model"]},{"caption","Liquid piano, wooden percussion and a late night pulse."},{"tokens",128},{"cost",0.000143}}}});
+        QTRY_VERIFY(item("textUsage"));
+        QVERIFY(item("textUsage")->property("text").toString().contains("$0.000143"));
+        QCOMPARE(item("studio")->property("prompt").toString(),"river at night");
+        capture("routerResult");
+        QVERIFY(click("assistDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(item("studio")->property("prompt").toString().startsWith("Liquid"));
+    }
+
+    void cloudModelsNoBillingByDefault() {
+        enableCloud();
+        QVERIFY(click("promptInput"));
+        type("ticking clocks");
+        QVERIFY(click("model"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice4"));
+        QTRY_VERIFY(item("menuBack"));
+        QVERIFY(click("choice8"));
+        QTRY_VERIFY(!modal());
+        auto *studio=item("studio");
+        QCOMPARE(studio->property("modelId").toString(),"lyria-clip");
+        QCOMPARE(studio->property("seconds").toInt(),30);
+        account("lyria",false,false);
+        control(Qt::Key_Return);
+        QTRY_VERIFY(popup("cloudConfirm"));
+        QVERIFY(last("generate").isEmpty());
+        QVERIFY(click("cloudConfirmAccept"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QTRY_VERIFY(item("apiKeylyria"));
+        account("lyria");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(last("generate").isEmpty());
     }
 };
 QTEST_MAIN(StudioTests)

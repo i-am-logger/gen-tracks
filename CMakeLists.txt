@@ -55,6 +55,7 @@ add_test(NAME interactions COMMAND ${CMAKE_COMMAND} -E env
 set_tests_properties(interactions PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 add_test(NAME commands COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_cli.py" "${CMAKE_BINARY_DIR}/gen-tracks")
+add_test(NAME hermes COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_hermes.py")
 add_executable(portal_tests tests/portal_tests.cpp)
 target_link_libraries(portal_tests PRIVATE qt_shell Qt6::Test)
 add_test(NAME picker COMMAND "${DBUS_RUN_SESSION}" "--config-file=${CMAKE_SOURCE_DIR}/tests/session.conf" -- $<TARGET_FILE:portal_tests>)

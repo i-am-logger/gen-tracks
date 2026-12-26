@@ -49,6 +49,13 @@ CREATE TABLE IF NOT EXISTS jobs (
     stage TEXT DEFAULT '', progress REAL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS jobs_by_state ON jobs(state,id);
+-- Recovery identifiers only. Keep API keys and signed download URLs out of snapshots.
+CREATE TABLE IF NOT EXISTS cloud_requests (
+    job INTEGER PRIMARY KEY REFERENCES jobs ON DELETE CASCADE,
+    nonce TEXT NOT NULL DEFAULT (lower(hex(randomblob(16)))),
+    remote TEXT NOT NULL DEFAULT '[]' CHECK(json_valid(remote)),
+    reference_stamp TEXT NOT NULL DEFAULT ''
+);
 -- Preserve batch membership after clearing the queue history.
 CREATE TABLE IF NOT EXISTS takes (
     track INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE,
@@ -58,4 +65,22 @@ CREATE TRIGGER IF NOT EXISTS save_take AFTER UPDATE OF track ON jobs
 WHEN new.track IS NOT NULL BEGIN
     INSERT OR IGNORE INTO takes(track,batch,number,total)
         VALUES(new.track,new.batch,new.number,new.total);
+END;
+
+-- Durable counters intentionally survive clearing queue history. No prompt,
+-- filename, API key, account identity or external URL is recorded here.
+CREATE TABLE IF NOT EXISTS cloud_usage (
+    id INTEGER PRIMARY KEY, job INTEGER NOT NULL, provider TEXT NOT NULL, model TEXT NOT NULL,
+    started INTEGER NOT NULL, requested INTEGER NOT NULL, reference INTEGER NOT NULL,
+    state TEXT NOT NULL DEFAULT 'running', duration REAL NOT NULL DEFAULT 0,
+    received INTEGER NOT NULL DEFAULT 0, rate INTEGER, price REAL, credits REAL, tokens INTEGER,
+    prompt_tokens INTEGER, completion_tokens INTEGER
+);
+CREATE INDEX IF NOT EXISTS usage_by_job ON cloud_usage(job,id);
+CREATE INDEX IF NOT EXISTS usage_by_start ON cloud_usage(started);
+CREATE TRIGGER IF NOT EXISTS finish_cloud_usage AFTER UPDATE OF state ON jobs
+WHEN new.state IN ('failed','canceled','complete') AND old.state IN ('running','canceling') BEGIN
+    UPDATE cloud_usage SET state=new.state,
+        duration=coalesce((SELECT json_extract(document,'$.duration') FROM tracks WHERE id=new.track),0)
+    WHERE id=(SELECT max(id) FROM cloud_usage WHERE job=new.id) AND state='running';
 END;

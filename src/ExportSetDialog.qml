@@ -21,7 +21,7 @@ Modal {
         const t=track
         if(!t||!validPattern)return ""
         const keys={title:t.meta.title,artist:t.meta.artist,genre:t.meta.genre,album:t.meta.album,
-            key:t.meta.key,bpm:t.meta.bpm||"",seed:t.recipe.seed??"",number:"01",model:(win.models.find(m=>m.id===t.recipe.model)||{}).name||"Imported",id:t.id}
+            key:t.meta.key,bpm:t.meta.bpm||"",seed:t.recipe.seed??"",number:"01",model:(win.allModels.find(m=>m.id===t.recipe.model)||{}).name||"Imported",id:t.id}
         const stem=pattern.replace(/\{(\w+)\}/g,(_,key)=>String(keys[key]??""))
             .replace(/[\/\\:?*\x22<>|\x00-\x1f]/g,"_").slice(0,90).replace(/^[ .]+|[ .]+$/g,"")
         return (stem||"Track")+"."+format

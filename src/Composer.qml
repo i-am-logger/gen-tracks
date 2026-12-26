@@ -27,10 +27,14 @@ Rectangle {
     readonly property bool mini: width<ui.px(635)
     readonly property int inset: ui.px(compact ? 15 : 21)
     readonly property int toolsHeight: ui.px(win.shortWindow ? 62 : 72)
-    readonly property var modelInfo: win.models.find(m=>m.id===creator.modelId)
-    readonly property var modelSettings: overrideOptions || (backend.status.options ? backend.status.options.tuning[modelId] : null)
+    readonly property var modelInfo: win.allModels.find(m=>m.id===creator.modelId)
+    readonly property bool cloud: !!modelInfo?.provider
+    readonly property int minimum: modelInfo?.min||10
+    readonly property int maximum: modelInfo?.max||600
+    function bounded(n){return Math.max(minimum,Math.min(maximum,n))}
+    readonly property var modelSettings: cloud?null:overrideOptions || (backend.status.options ? backend.status.options.tuning[modelId] : null)
     readonly property var recipe: ({model:modelId, title:title, prompt:prompt,genre:genre,seconds:seconds, key:keyName, bpm:bpm,
-        parent:sourceId||null, reference:reference, instrumental:instrumental, lyrics:lyrics, language:language, seed:seed==="" ? null : Number(seed), settings:modelSettings})
+        parent:sourceId||null, reference:reference, instrumental:instrumental, lyrics:lyrics, language:language, seed:cloud||seed==="" ? null : Number(seed), settings:modelSettings})
     readonly property var draft: ({recipe:recipe, count:count, destination:destination, overridden:!!overrideOptions})
     readonly property bool changed: !!sourceId || !!reference || !!title || !!prompt || !!lyrics || !!genre || bpm!==0 || !!keyName || !!seed
     readonly property bool activeDetails: !!keyName || !!seed || !!bpm || destination>0
@@ -50,14 +54,15 @@ Rectangle {
         prompt=r.prompt||""
         modelId=r.model||"flash"
         genre=r.genre||""
-        seconds=r.seconds||120
+        seconds=bounded(r.seconds||120)
         instrumental=r.instrumental!==false
         lyrics=r.lyrics||""
         language=r.language||"en"
         bpm=r.bpm||0
         keyName=r.key||""
         seed=r.seed===null||r.seed===undefined ? "" : String(r.seed)
-        overrideOptions=r.settings || null
+        overrideOptions=cloud?null:r.settings || null
+        if(cloud)seed=""
     }
     function loadDraft(data) {
         if (data && data.recipe) {
@@ -102,21 +107,34 @@ Rectangle {
         promptBox.editor.cursorPosition=prompt.length
     }
     function selectModel(id) {
-        if (id!==modelId){overrideOptions=null; modelId=id}
+        if (id!==modelId){
+            overrideOptions=null
+            modelId=id
+            seconds=bounded(seconds)
+            if(cloud){seed="";accounts.check(modelInfo.provider)}
+        }
     }
     function generate(compare=false) {
         if(submitting)return
         countEditor.commit()
         if(!prompt.trim()) { focusPrompt(); win.notice(qsTr("Describe your music to start.")); return }
-        if(!modelInfo || !modelInfo.ready){settingsDialog.show(1);return}
+        if(!modelInfo || (!cloud&&!modelInfo.ready)){settingsDialog.show(1);return}
+        if(compare&&cloud){win.notice(qsTr("Select a local model to compare matched takes."));return}
         if(!instrumental&&!lyrics.trim()){lyricsDialog.show();return}
         if(compare)modelBatchDialog.show()
         else submit(count,[])
     }
     function submit(takes,additional) {
         if(submitting)return
-        submitting=true
-        backend.request({op:"generate",recipe:recipe,count:takes,compare:additional,playlist:destination||null})
+        const action={op:"generate",recipe:ui.clone(recipe),count:takes,compare:additional,playlist:destination||null}
+        const send=()=>{if(!submitting){submitting=true;backend.request(action)}}
+        if(cloud) {
+            cloudConfirm.show(action.recipe,takes,false,()=>{
+                action.allow_cloud=true
+                action.allow_reference_upload=!!action.recipe.reference
+                send()
+            })
+        } else send()
     }
     function showGenre(anchor) {
         let rows=[{key:"",label:qsTr("Any genre"),selected:!genre},{key:"custom",label:qsTr("Custom genre"),icon:"plus"},{line:true}]
@@ -124,7 +142,10 @@ Rectangle {
         options.show(anchor,rows,k=>{if(k==="custom") nameDialog.genre(); else genre=k},ui.px(216))
     }
     function showDuration(anchor) {
-        let rows=[15,30,60,90,120,180,210,240,300,360,600].map(n=>({key:n,label:ui.time(n),selected:n===seconds}))
+        if(minimum===maximum){detailsDialog.show();return}
+        let times=[15,30,60,90,120,180,210,240,300,360,600]
+        if(cloud)times=[...new Set([minimum,...times,maximum])].filter(n=>n>=minimum&&n<=maximum)
+        let rows=times.map(n=>({key:n,label:ui.time(n),selected:n===seconds}))
         rows.unshift({key:-1,label:qsTr("Custom time"),icon:"timer"})
         options.show(anchor,rows,k=>{if(k===-1) detailsDialog.show(); else seconds=k},ui.px(186))
     }
@@ -133,9 +154,27 @@ Rectangle {
             "xl-sft":qsTr("High quality · 50 steps by default"),"xl-turbo":qsTr("Larger model · 8 steps by default"),"sft":qsTr("Fine control · 50 steps by default")}
         const rows=win.models.map(m=>({key:m.id,label:m.name,icon:ui.modelIcon(m.id),color:ui.modelColor(m.id),selected:m.id===modelId,
                                       disabled:!!reference&&m.id==="flash",sub:reference&&m.id==="flash"?qsTr("Remove reference to use Flash"):m.ready?tips[m.id]:qsTr("Files missing · Check settings")}))
+        if(win.cloudModels.length) {
+            const choices=[]
+            for(const m of win.cloudModels) {
+                if(m.id==="lyria-4"||m.id==="elevenlabs")choices.push({line:true})
+                choices.push({key:m.id,label:m.id==="ace-hermes"?"ACE · Agent DJ (Hermes)":m.name,
+                    icon:accounts.service(m.provider).symbol,color:ui.modelColor(m.id),selected:m.id===modelId,
+                    disabled:!!reference&&!m.reference})
+            }
+            choices.push({line:true},{key:"keys",label:qsTr("Cloud API keys"),icon:"key-round"})
+            rows.push({line:true},{key:"cloud",label:qsTr("Cloud models"),icon:"cloud",color:ui.blue,items:choices,
+                selected:cloud,sub:reference?qsTr("Lyria 4 · Instrumental clips"):"ACE Cloud · Google Lyria · ElevenLabs"})
+        }
         rows.push({line:true},{key:"settings",label:qsTr("Model settings"),icon:"sliders-horizontal"})
-        rows.push({key:"compare",label:qsTr("Compare models"),icon:"columns-2"})
-        options.show(anchor,rows,k=>{if(k==="settings")tuningDialog.show();else if(k==="compare")generate(true);else selectModel(k)},ui.px(322))
+        rows.push(cloud?{key:"usage",label:qsTr("API usage"),icon:"chart-column"}:{key:"compare",label:qsTr("Compare models"),icon:"columns-2"})
+        options.show(anchor,rows,k=>{
+            if(k==="settings")tuningDialog.show()
+            else if(k==="compare")generate(true)
+            else if(k==="keys")settingsDialog.show(3)
+            else if(k==="usage")usageDialog.show()
+            else selectModel(k)
+        },ui.px(330))
     }
 
     Item {
@@ -338,7 +377,7 @@ Rectangle {
         Btn {
             objectName:"generate"
             text: creator.mini ? "" : creator.submitting ? qsTr("Queuing…") : qsTr("Generate")
-            symbol:"sparkles"; hint: qsTr("Generate %Ln tracks","",creator.count) + "  ·  Ctrl+Enter"
+            symbol:creator.cloud?"cloud":"sparkles"; hint: qsTr("Generate %Ln tracks","",creator.count) + "  ·  Ctrl+Enter"
             enabled:!creator.submitting
             kind:"primary"
             implicitHeight:ui.px(41)

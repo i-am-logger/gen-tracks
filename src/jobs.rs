@@ -6,7 +6,9 @@ use anyhow::{Context, Result, ensure};
 use rusqlite::{OptionalExtension, Row, TransactionBehavior::Immediate, params};
 use serde_json::{Value, json};
 
-const SELECT: &str = "SELECT id,recipe,state,created,started,finished,error,track,stage,progress,number,total,batch,playlist FROM jobs";
+const SELECT: &str = "SELECT id,recipe,state,created,started,finished,error,track,stage,progress,number,total,batch,playlist,
+    state IN ('failed','canceled') AND EXISTS(SELECT 1 FROM cloud_requests WHERE job=jobs.id AND json_array_length(remote)>0)
+    FROM jobs";
 
 fn parse(row: &Row<'_>) -> rusqlite::Result<Job> {
     let raw: String = row.get(1)?;
@@ -28,6 +30,7 @@ fn parse(row: &Row<'_>) -> rusqlite::Result<Job> {
         total: row.get(11)?,
         batch: row.get(12)?,
         playlist: row.get(13)?,
+        can_recover: row.get(14)?,
     })
 }
 
@@ -45,7 +48,13 @@ impl Library {
                 && (1..=100 / model_count as u32).contains(&count),
             "Choose 1 to 100 tracks per batch."
         );
-        if recipe.settings.is_none() {
+        let cloud = crate::cloud::model(&recipe.model).is_some();
+        ensure!(
+            compare.is_empty()
+                || (!cloud && compare.iter().all(|id| crate::cloud::model(id).is_none())),
+            "Use local models for matched comparisons. Queue each cloud batch separately."
+        );
+        if !cloud && recipe.settings.is_none() {
             recipe.settings = Some(self.saved_tuning(&recipe.model)?);
         }
         if let Some(change) = &recipe.change {
@@ -75,8 +84,17 @@ impl Library {
         }
         recipe.validate()?;
         if let Some(reference) = &recipe.reference {
-            crate::audio::check_reference(reference)?;
+            let track = crate::audio::check_reference(reference)?;
+            ensure!(
+                !cloud || track.duration >= 3.0,
+                "Lyria needs at least three seconds of instrumental audio."
+            );
         }
+        let reference_stamp = if cloud {
+            crate::cloud::reference_stamp(&recipe)?
+        } else {
+            String::new()
+        };
         let mut variants = vec![recipe.clone()];
         for name in compare {
             ensure!(
@@ -117,7 +135,7 @@ impl Library {
         let mut matched = Vec::with_capacity(count as usize);
         for i in 0..count {
             let mut take = recipe.take(i, count)?;
-            while !seeds.insert(take.seed) {
+            while !cloud && !seeds.insert(take.seed) {
                 take = recipe.take(i, count)?;
             }
             matched.push(take);
@@ -149,6 +167,12 @@ impl Library {
                 params![serde_json::to_string(&take)?,created,number,total,ids.first().unwrap_or(&0),position+number as i64,playlist])
                 .context("Cannot save the batch. Check the destination playlist.")?;
                 let id = tx.last_insert_rowid();
+                if cloud {
+                    tx.execute(
+                        "INSERT INTO cloud_requests(job,reference_stamp) VALUES(?,?)",
+                        params![id, reference_stamp],
+                    )?;
+                }
                 if ids.is_empty() {
                     tx.execute("UPDATE jobs SET batch=id WHERE id=?", [id])?;
                 }
@@ -215,9 +239,21 @@ impl Library {
     pub fn cancel_waiting(&self, batch: Option<i64>) -> Result<usize> {
         Ok(self.db.execute("UPDATE jobs SET state='canceled',finished=?1 WHERE state='queued' AND (?2 IS NULL OR batch=?2)",params![now(),batch])?)
     }
-    pub fn retry(&self, id: i64) -> Result<()> {
-        let n=self.db.execute("UPDATE jobs SET state='queued',stage='',progress=0,error='',started=0,finished=0,
-            position=(SELECT max(position)+1 FROM jobs) WHERE id=? AND state IN ('failed','canceled')",[id])?;
+    pub fn retry(&self, id: i64, recover_only: bool) -> Result<()> {
+        // Recheck in the same UPDATE. A stale recovery dialog must never
+        // authorize a new submission if another window cleared the saved ID.
+        let n = self.db.execute(
+            "UPDATE jobs SET state='queued',stage='',progress=0,error='',started=0,finished=0,
+             position=(SELECT max(position)+1 FROM jobs) WHERE id=?1 AND state IN ('failed','canceled')
+             AND (NOT ?2 OR EXISTS(SELECT 1 FROM cloud_requests WHERE job=?1 AND json_array_length(remote)>0))",
+            params![id, recover_only],
+        )?;
+        if recover_only {
+            ensure!(
+                n == 1,
+                "No saved cloud result is available. No new request was made."
+            );
+        }
         ensure!(n == 1, "Only failed or canceled jobs can be retried.");
         Ok(())
     }
@@ -389,7 +425,7 @@ mod tests {
         assert!(lib.claim()?.is_none());
         lib.failed(ids[2], "interrupt")?;
         assert_eq!(lib.job(ids[2])?.state, "canceled");
-        lib.retry(ids[2])?;
+        lib.retry(ids[2], false)?;
         assert_eq!(lib.claim()?.unwrap().recipe.seed, Some(1));
         lib.recover_jobs()?;
         assert_eq!(lib.job(ids[1])?.state, "failed");

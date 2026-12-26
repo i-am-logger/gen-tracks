@@ -20,6 +20,9 @@ pub enum Task {
         id: i64,
         count: u8,
     },
+    Router {
+        request: crate::cloud::router::Writing,
+    },
     Writing {
         prompt: String,
         lyrics: String,
@@ -42,6 +45,7 @@ impl Task {
         preview: &mut Option<crate::edit::Preview>,
     ) -> Result<Value> {
         match self {
+            Self::Router { request } => crate::cloud::router::write(lib, request, report),
             Self::Writing {
                 prompt,
                 lyrics,

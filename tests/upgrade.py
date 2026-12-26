@@ -1,4 +1,4 @@
-"""Check a v0.1 library with a candidate build, without touching personal data.
+"""Check a v0.1 or v0.2 library with a candidate build, without touching personal data.
 
 python3 tests/upgrade.py /path/to/gen-tracks-v0.1 ./build/gen-tracks
 """
@@ -20,7 +20,9 @@ def check(root, previous, candidate):
         result = subprocess.check_output([binary, *map(str, args), "--json"], env=env)
         return json.loads(result)
 
-    assert b"gen-tracks 0.1." in subprocess.check_output([previous, "--version"], env=env)
+    build = subprocess.check_output([previous, "--version"], env=env).decode().strip()
+    assert build.startswith(("gen-tracks 0.1.", "gen-tracks 0.2."))
+    legacy = build.startswith("gen-tracks 0.1.")
     audio = root / "old take.flac"
     subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi",
                     "-i", "anullsrc=r=48000:cl=stereo", "-t", "4", audio], check=True)
@@ -35,9 +37,10 @@ def check(root, previous, candidate):
     run(previous, "playlist", "add", playlist, track)
     assert run(previous, "playlists")[0]["members"] == [second, track]
     old = run(previous, "show", track)
-    # A v0.1 completed job and a paused, waiting take, without requiring a GPU.
+    # A completed job and a paused, waiting take, without requiring a GPU.
     with sqlite3.connect(home / "library.sqlite3") as db:
-        assert not db.execute("SELECT name FROM sqlite_master WHERE name='takes'").fetchall()
+        assert bool(db.execute("SELECT name FROM sqlite_master WHERE name='takes'").fetchall()) != legacy
+        assert not db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'cloud_%'").fetchall()
         db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('paused','true')")
         for i in (1, 2):
             db.execute("""INSERT INTO jobs(recipe,state,created,number,total,batch,position,playlist,track)
@@ -45,7 +48,12 @@ def check(root, previous, candidate):
                        (json.dumps(old["recipe"]), "complete" if i == 1 else "queued",
                         i, i, playlist, track if i == 1 else None))
 
+        if not legacy:
+            db.execute("UPDATE jobs SET track=? WHERE id=1", (track,))
+
     upgraded = run(candidate, "show", track)
+    assert run(candidate, "cloud", "usage")["models"] == []
+    assert len(run(candidate, "check")["status"]["models"]) == 5
     for key, value in old["meta"].items():
         assert upgraded["meta"][key] == value, key
     for key in ("id", "path", "added", "wave", "sample_rate", "channels", "duration"):
@@ -60,7 +68,7 @@ def check(root, previous, candidate):
     timing.write_text("[00:00.35]First\n[00:02.10]Last\n", encoding="utf-8")
     meta = run(candidate, "edit", track, "--rating", 5, "--review", "winner", "--lrc", timing)
     assert meta["rating"] == 5 and meta["review"] == "winner" and len(meta["cues"]) == 2
-    assert run(previous, "show", track)["meta"] == old["meta"]
+    assert run(previous, "show", track)["meta"] == (old["meta"] if legacy else meta)
     run(previous, "edit", track, "--title", "Retitled")
     meta["title"] = "Retitled"
     assert run(candidate, "show", track)["meta"] == meta
@@ -72,7 +80,7 @@ def check(root, previous, candidate):
     assert run(candidate, "playlists")[0]["members"] == [second, track]
     assert run(candidate, "queue")["paused"]
     assert audio.read_bytes() == original
-    print("PASS · v0.1 metadata, playlists, queue, take history, ratings, timed lyrics and recovery")
+    print(f"PASS · {build} metadata, playlists, queue, take history, ratings, timed lyrics and recovery")
 
 
 if __name__ == "__main__":

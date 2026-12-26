@@ -2,25 +2,35 @@
 
 # Gen Tracks
 
-[Development roadmap](ROADMAP.md)
+[Cloud setup and API usage](docs/cloud.md) · [Development roadmap](ROADMAP.md)
 
-Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch on your own GPU, listen to each result and keep the takes you like in playlists. The Qt Quick interface follows the desktop theme and text size. The screenshots show a demonstration library with **Use rounded studio controls** enabled in **Settings → General → Appearance**.
+Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch on your GPU or with a cloud provider, listen to each result and keep the takes you like in playlists. The Qt Quick interface follows the desktop theme and text size. The screenshots show a demonstration library with **Use rounded studio controls** enabled in **Settings → General → Appearance**.
 
 ## Make a track
 
 1. Launch **Gen Tracks** from **Super + Space**. Press **Ctrl + N** and describe the music. For example, try *Soft electric piano, a loose halftime beat and brushed cymbals. Let the bass enter after a sparse intro.* Choose a title and genre, or leave them open.
-2. Select a model and duration. **Ctrl + M** opens its settings. Uncheck **Remember for this model** to tune only this draft. The sliders icon beside the duration opens the same controls.
-3. Use **Ctrl + D** for tempo, key, seed, exact duration and a destination playlist. For vocals, use **Ctrl + L** to enter lyrics and select a language.
-4. Set **Tracks** to 1–100 and press **Ctrl + Enter**. A batch renders **one take at a time**. Each finished track is ready to play immediately. Set a seed for consecutive numbered seeds, or leave it blank for different random seeds.
+2. Select a model and duration. **Ctrl + M** opens its settings. For local models, uncheck **Remember for this model** to tune only this draft. The sliders icon beside the duration opens the same controls.
+3. Use **Ctrl + D** for tempo, key, target duration, a destination playlist and a starting seed for local models. For vocals, use **Ctrl + L** to enter lyrics and select a language.
+4. Set **Tracks** to 1–100 and press **Ctrl + Enter**. A batch renders **one take at a time**. Each finished track is ready to play immediately. Local batches can use consecutive seeds or different random seeds. Cloud batches ask for confirmation before the first take.
 5. Click a cover to play, click a waveform to seek, or choose **Track info** from the track menu. **F2** opens its editor. Choose **Reuse prompt** to load a previous take's settings or click the bookmark to keep a named prompt.
 
-### Write with the local assistant
+### Connect a cloud provider
+
+1. Open **Settings → Cloud** with **Ctrl + Alt + K**. Save a key for ACE Cloud, Google Lyria, ElevenLabs or OpenRouter. **Test** checks the connection without creating a track or text. The optional ACE subscription connection uses Agent DJ on Hermes over SSH.
+2. In **Studio**, open the model selector and choose **Cloud models**. Set the number of tracks, review the provider and any batch estimate, then confirm. Lyria 4 can use up to 30 seconds of instrumental reference audio if you approve the upload.
+3. Open **API usage** with **Ctrl + Alt + U** to see requests, generated audio, tokens, credits and costs by model. Provider-reported amounts and list-price estimates are shown separately.
+
+The [cloud guide](docs/cloud.md) covers setup, model limits, what gets sent, retrying a download and checking costs. Local generation remains the default.
+
+### Write a prompt or draft lyrics
 
 **Enhance** (**Ctrl + J**) turns a short idea into an editable description. Pick either installed ACE-Step 5Hz language model. You can choose to use the suggested tempo or key, shorten an overlong description with **Fit prompt**, or keep your draft. The first request loads the tokenizer and weights, which can take a minute.
 
 For vocals, choose **Ctrl + L → With vocals → Draft lyrics**. Describe the story and mood. Apply a draft, then use **Section** to insert headings and the arrows to move the current section. Existing words are kept by default when adding another draft. The lyric editor only updates Studio when you press **Apply**.
 
-**Ctrl + Shift + J** opens **Suggest tags** for the selected recording. ACE-Step Turbo encodes the central minute of audio or the whole file if shorter. The 5Hz model describes the recording. Gen Tracks looks for genre, mood and instrument names in that description. Suggestions can vary. Choose a genre, edit the suggested tags, then save in **Edit track**. Existing tags are merged and an existing genre stays selected by default. All three tools run locally and share the queue’s render lock.
+**Ctrl + Shift + J** opens **Suggest tags** for the selected recording. ACE-Step Turbo encodes the central minute of audio or the whole file if shorter. The 5Hz model describes the recording. Gen Tracks looks for genre, mood and instrument names in that description. Suggestions can vary. Choose a genre, edit the suggested tags, then save in **Edit track**. Existing tags are merged and an existing genre stays selected by default. The local tools share the queue’s render lock. Audio tag suggestions always run locally.
+
+For text help from **OpenRouter**, open **Enhance** or **Draft lyrics**, select **OpenRouter** and choose a text model. Search the catalog, filter for free models or type a model ID. **Send to OpenRouter** shares your idea and the writing instructions. Review and edit its response before pressing **Apply**. Generating the music is a separate step.
 
 ### Guide a new track with a recording
 
@@ -32,7 +42,7 @@ Use recordings you own or have permission to use. Keep the source file available
 
 ![Selecting and auditioning a 30-second excerpt in the reference dialog](docs/reference.png)
 
-### Models
+### Local models
 
 | Selection | CLI ID | Default steps | Style reference | Best starting point |
 |---|---|---:|---|---|
@@ -50,7 +60,7 @@ The available controls depend on the model. They include steps, sampler, guidanc
 
 Press **V** on a take to create a linked variation. This brings the original settings into the studio, clears the seed and keeps the source available under **Versions**. When an imported track has no prompt, Gen Tracks sets it as the reference for an installed ACE-Step model and waits for your description. Click the source label in the draft to unlink it. **Reuse prompt** keeps the original seed and starts an independent draft.
 
-To compare checkpoints, enter a prompt and open the model menu, then choose **Compare models** (**Ctrl + Shift + G**). The count is per model. A batch can have up to 100 tracks in total. The queue groups takes by model to limit checkpoint changes. Each model receives the same seed for a given take number. Models interpret seeds differently, so listen for changes in the arrangement as well as the sound.
+To compare local checkpoints, enter a prompt and open the model menu, then choose **Compare models** (**Ctrl + Shift + G**). The count is per model. A batch can have up to 100 tracks in total. The queue groups takes by model to limit checkpoint changes. Each model receives the same seed for a given take number. Models interpret seeds differently, so listen for changes in the arrangement as well as the sound.
 
 Press **Ctrl + H** to browse a track’s source, variations, batch mates and references. Use **Compare** beside another version to audition the pair. These links survive clearing queue history.
 
@@ -153,6 +163,7 @@ Press **Ctrl + .** or choose **Settings → General → Appearance**. Try a cust
 | Ctrl + Shift + P | Quick actions, playlists, albums and track playback |
 | Ctrl + Shift + L | Time lyrics |
 | Ctrl + J / Ctrl + Shift + J | Enhance prompt / Suggest tags from audio |
+| Ctrl + Alt + K / Ctrl + Alt + U | Cloud API keys / API usage |
 | Ctrl + Shift + S | Separate vocals and instruments |
 | Ctrl + Shift + T | Extend or replace a section |
 | Ctrl + T / Ctrl + Shift + I | Edit audio / Audio analysis |
@@ -183,7 +194,8 @@ Playback shortcuts leave text fields alone while you type.
 Use a current Rust toolchain (1.89 or newer), CMake 3.21+, a C++17 compiler, SQLite, Python, D-Bus, Qt 6.8+ with its Multimedia FFmpeg backend and FFmpeg with ffprobe. On Arch the packages are available through pacman. The desktop file picker uses xdg-desktop-portal.
 
 ```sh
-omarchy pkg add base-devel cmake rust sqlite dbus python qt6-base qt6-declarative \
+omarchy pkg add base-devel cmake rust sqlite dbus python curl libsecret openssh \
+    qt6-base qt6-declarative \
     qt6-svg qt6-multimedia qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts
 bin/build
 bin/test
@@ -192,7 +204,7 @@ update-desktop-database "$HOME/.local/share/applications"
 gen-tracks check --json
 ```
 
-Run these commands in the project directory. If Rust is already installed via rustup, leave `rust` out of the package command. `bin/build` also searches `~/.cargo/bin`. Keep `~/.local/bin` on the launcher's PATH. The executable embeds the QML, translations, icons, preset artwork and the ACE-Step bridge.
+Run these commands in the project directory. If Rust is already installed via rustup, leave `rust` out of the package command. `bin/build` also searches `~/.cargo/bin`. Keep `~/.local/bin` on the launcher's PATH. The executable embeds the QML, translations, icons, preset artwork and the model bridges. Cloud requests use libcurl. Saving API keys requires `secret-tool` and an unlocked Secret Service keyring. The optional Hermes connection requires OpenSSH.
 
 ### Local models and storage
 
@@ -218,7 +230,7 @@ Select the folder containing both model installations in **Settings → Models**
 ~/.local/share/gen-tracks/         SQLite library, artwork and private working files
 ```
 
-The app uses each installed model independently. **Settings** shows missing files. `check` checks the files and tools without loading checkpoints. It cannot validate available VRAM or all Python packages. Generation uses a CUDA-capable NVIDIA GPU on this setup. The [ACE-Step 1.5](https://github.com/ACE-Music/ACE-Step-1.5) adapter uses int8 weights and CPU offload. The Flash adapter starts a temporary local service on loopback. Rendering sets the Hugging Face and Transformers offline flags. Model installations and weights are separate from this project.
+The app uses each installed model independently. **Settings** shows missing files. `check` checks the files and tools without loading checkpoints. It cannot validate available VRAM or all Python packages. Local generation uses a CUDA-capable NVIDIA GPU on this setup. Cloud models work without local checkpoints. The [ACE-Step 1.5](https://github.com/ACE-Music/ACE-Step-1.5) adapter uses int8 weights and CPU offload. The Flash adapter starts a temporary local service on loopback. Rendering sets the Hugging Face and Transformers offline flags. Model installations and weights are separate from this project.
 
 The first launch indexes audio in `test_outputs` when present, using the adjacent ACE reports for available prompts, genres, settings and seeds. Use **Settings → General → Rescan audio** after adding more files. Duplicate paths are skipped. The default data directory respects `XDG_DATA_HOME`. Override it with `GEN_TRACKS_HOME` for an independent library. `GEN_TRACKS_MODELS` and `GEN_TRACKS_AUDIO` set defaults until folders are saved in Settings.
 
@@ -226,9 +238,9 @@ For a backup, close Gen Tracks, allow background rendering to finish and copy th
 
 ### Library backups
 
-On the first desktop launch each UTC day with a populated library, Gen Tracks makes a private SQLite snapshot in the library’s `backups` folder. **Settings → Backups** lets you disable this and create **Back up now** snapshots. The seven most recent automatic copies are retained. Manual copies are never pruned. Backups include metadata, ratings, playlists, queue history, settings, prompts, lyrics, references by path and custom cover art. Keep a separate copy of generated and imported audio. Protect the snapshots like the original library.
+On the first desktop launch each UTC day with a populated library, Gen Tracks makes a private SQLite snapshot in the library’s `backups` folder. **Settings → Backups** lets you disable this and create **Back up now** snapshots. The seven most recent automatic copies are retained. Manual copies are never pruned. Backups include metadata, ratings, playlists, queue history, API usage, settings, prompts, lyrics, references by path and custom cover art. API keys stay in the desktop keyring. Keep a separate copy of generated and imported audio. Protect the snapshots like the original library.
 
-To recover, choose a trusted snapshot and a **new** directory. The original library stays in place. The recovered queue starts paused. Open the recovered copy and verify the tracks and paths before using it as your library.
+To recover, choose a trusted snapshot and a **new** directory. The original library stays in place. The recovered queue starts paused. Cloud jobs waiting at backup time need fresh confirmation. A restored library has its own keyring entries. Open the recovered copy and verify the tracks and paths before using it as your library.
 
 ```sh
 gen-tracks restore-backup "/path/to/manual-123456789.sqlite3" "$HOME/recovered-gen-tracks"
@@ -237,7 +249,7 @@ GEN_TRACKS_HOME="$HOME/recovered-gen-tracks" gen-tracks
 
 ## Command line
 
-These commands run without a display. Adjust IDs and paths to match the library.
+These commands run without a display. Adjust IDs and paths to match the library. The [cloud CLI guide](docs/cloud.md#command-line) includes provider IDs and consent flags.
 
 ```sh
 gen-tracks check --json
@@ -284,7 +296,7 @@ cargo clippy --locked --all-targets -- -D warnings
 /usr/lib/qt6/bin/qmllint --unqualified disable src/*.qml
 ```
 
-The normal tests use temporary libraries, an offscreen window and real local audio decoders. To verify migration and recovery with a v0.1 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.1 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The desktop check needs a recording at least 31 seconds long and exercises a two-take XL SFT reference batch through the desktop window.
+The normal tests use temporary libraries, an offscreen window and real local audio decoders. They simulate cloud generation, interrupted downloads, usage receipts, reference uploads and the Hermes adapter. They require no account or provider credits. To verify migration and recovery with a v0.1 or v0.2 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.1 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The desktop check needs a recording at least 31 seconds long and exercises a two-take XL SFT reference batch through the desktop window.
 
 ```sh
 cargo test --locked engine::tests::local_render -- --ignored --nocapture

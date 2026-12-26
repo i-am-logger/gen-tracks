@@ -1,7 +1,7 @@
 use crate::{
     audio,
     config::Config,
-    domain::{Job, Metadata, Recipe, Track, now},
+    domain::{Job, Metadata, Track, now},
     flash::Flash,
     library::Library,
     step::Step,
@@ -18,6 +18,7 @@ pub type Report<'a> = dyn FnMut(&str, f32) -> Result<()> + 'a;
 pub type Notify<'a> = dyn Fn(Value) + 'a;
 
 enum Driver {
+    Cloud,
     Flash(Box<Flash>),
     Step(Step),
 }
@@ -31,11 +32,12 @@ fn render(
     session: &mut Option<Session>,
     lib: &Library,
     config: &Config,
-    r: &Recipe,
-    number: u32,
+    job: &Job,
     report: &mut Report<'_>,
     preview: &dyn Fn(&Path, f64),
 ) -> Result<Track> {
+    let r = &job.recipe;
+    let number = job.number;
     let dir = &lib.dir;
     let temp = tempfile::Builder::new().prefix(".audio-").tempdir_in(dir)?;
     let output = temp.path().join("render.flac");
@@ -57,7 +59,9 @@ fn render(
         *session = None;
         report("loading", 0.01)?;
         config.check(&r.model)?;
-        let driver = if r.model == "flash" {
+        let driver = if crate::cloud::model(&r.model).is_some() {
+            Driver::Cloud
+        } else if r.model == "flash" {
             Driver::Flash(Box::new(Flash::launch(config, dir, report)?))
         } else {
             Driver::Step(Step::launch(config, r, dir)?)
@@ -66,6 +70,7 @@ fn render(
     }
     report("", 0.0)?;
     let metadata = match &mut session.as_mut().unwrap().driver {
+        Driver::Cloud => crate::cloud::generate(lib, job, &output, report)?,
         Driver::Flash(model) => model.render(r, &output, report, preview)?,
         Driver::Step(model) => {
             if let Some((track, window)) = &rework {
@@ -120,7 +125,7 @@ fn render(
     report("saving", 0.99)?;
     // Publication is atomic. A cancel arriving during this last copy cannot
     // discard an already finished song.
-    audio::publish(track, &config.music, r.seed.unwrap_or(0).into(), dir)
+    audio::publish(track, &config.music, r.seed.map_or(job.id, i64::from), dir)
 }
 
 fn run_one(
@@ -153,8 +158,7 @@ fn run_one(
         session,
         lib,
         &config,
-        &job.recipe,
-        job.number,
+        job,
         &mut report,
         &|path, duration| {
             notify(json!({"event":"preview","id":job.id,"path":path,"duration":duration}))
@@ -218,6 +222,7 @@ pub fn drain(dir: &Path, notify: &Notify<'_>) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::domain::Recipe;
     #[test]
     #[ignore = "Uses the installed ACE checkpoints and CUDA GPU"]
     fn local_render() -> Result<()> {

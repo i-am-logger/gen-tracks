@@ -20,6 +20,7 @@ Modal {
         open()
     }
     function show(id) {
+        if(!id&&compose.cloud){detailsDialog.show();return}
         section=false
         modelId=id||compose.modelId
         let stored=backend.status.options

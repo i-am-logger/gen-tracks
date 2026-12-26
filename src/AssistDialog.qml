@@ -9,6 +9,12 @@ Modal {
     heading:tags?qsTr("Suggest tags"):drafting?qsTr("Draft lyrics"):qsTr("Enhance prompt")
     property string mode:"prompt"
     property bool large:false
+    property bool useRouter:false
+    property string writer:backend.status.writer||"openrouter/free"
+    readonly property bool router:!tags&&useRouter
+    readonly property var connection:accounts.state("openrouter")
+    readonly property var writerRate:router?routerPicker.catalog.find(m=>m.id===writer):null
+    readonly property bool needsKey:router&&!has&&!connection.configured&&!connection.busy
     property bool busy:false
     property bool tempo:false
     property bool key:false
@@ -24,9 +30,9 @@ Modal {
     readonly property bool has:!!result
     readonly property var track:tags?win.findTrack(editor.trackId):null
     readonly property var installed:backend.status.assistant||{}
-    readonly property bool ready:(large?!!installed.large:!!installed.small)&&(!tags||!!win.models.find(m=>m.id==="turbo"&&m.ready))
+    readonly property bool ready:router?!!connection.configured:(large?!!installed.large:!!installed.small)&&(!tags||!!win.models.find(m=>m.id==="turbo"&&m.ready))
     readonly property string combined:!has?"":drafting&&append&&lyricsDialog.draftLyrics.trim()?lyricsDialog.draftLyrics.trim()+"\n\n"+output.text.trim():output.text.trim()
-    readonly property int limit:drafting?4095:compose.modelId==="flash"?2000:511
+    readonly property int limit:drafting?4095:compose.modelId==="flash"||compose.cloud?2000:511
     readonly property int size:{
         const genre=compose.genre.trim()
         const prefix=!drafting&&compose.modelId!=="flash"&&genre&&!combined.toLowerCase().includes(genre.toLowerCase())?genre+", ":""
@@ -34,6 +40,7 @@ Modal {
     }
     function show(kind) {
         mode=kind
+        if(router)accounts.check("openrouter")
         token=0;busy=false;result=null;issue="";tempo=false;key=false;genre=false
         append=drafting&&!!lyricsDialog.draftLyrics.trim()
         large=!installed.small&&!!installed.large
@@ -45,7 +52,8 @@ Modal {
         if(busy||!ready)return
         busy=true;issue=""
         token=++win.operation
-        const task=tags?{kind:"suggest",id:editor.trackId,large:large}:
+        const task=router?{kind:"router",request:{model:writer,prompt:idea.text.trim(),draft:drafting,
+            language:drafting?lyricsDialog.language:compose.language,allow_cloud:true}}:tags?{kind:"suggest",id:editor.trackId,large:large}:
             {kind:"writing",prompt:idea.text.trim(),draft:drafting,large:large,
              lyrics:drafting||compose.instrumental?"":compose.lyrics,
              language:drafting?lyricsDialog.language:compose.language}
@@ -91,13 +99,13 @@ Modal {
     onClosed:mode="prompt"
     protect:!busy&&has&&(tags?initialTags!==tagField.text:initial!==output.text)
     onDismiss:win.ask(qsTr("Discard edits?"),qsTr("Your unsaved changes will be lost."),qsTr("Discard"),()=>dialog.close())
-    confirmText:busy?qsTr("Working…"):!has?heading:qsTr("Apply")
+    confirmText:busy?qsTr("Working…"):needsKey?qsTr("Add API key"):has?qsTr("Apply"):router?qsTr("Send to OpenRouter"):heading
     confirmIcon:has?"check":"wand-sparkles"
     cancelText:busy?qsTr("Stop"):qsTr("Cancel")
-    canAccept:!busy&&ready&&(has?(tags?genre||!!tagField.text.trim():!!output.text.trim()&&size<=limit):
-        tags?!!track:!!idea.text.trim()&&idea.text.length<=2000)
-    onAccepted:if(has)use();else run()
-    extraText:has&&!busy?qsTr("Try again"):""
+    canAccept:needsKey||(!busy&&(has||ready)&&(has?(tags?genre||!!tagField.text.trim():!!output.text.trim()&&size<=limit):
+        tags?!!track:!!idea.text.trim()&&idea.text.length<=2000))
+    onAccepted:if(needsKey)settingsDialog.show(3);else if(has)use();else run()
+    extraText:has&&!busy&&ready?(router?qsTr("Send again"):qsTr("Try again")):""
     extraIcon:"rotate-ccw"
     onExtra:if(protect)win.ask(qsTr("Discard edits?"),qsTr("Your unsaved changes will be lost."),qsTr("Discard"),()=>dialog.run());else run()
     Connections {
@@ -115,17 +123,44 @@ Modal {
         Cover{visible:dialog.tags;edge:ui.px(45);meta:dialog.track?dialog.track.meta:null}
         ColumnLayout{
             Layout.fillWidth:true
-            Txt{Layout.fillWidth:true;font.weight:Font.DemiBold;text:dialog.track?dialog.track.meta.title:"ACE-Step 5Hz"}
+            Txt{Layout.fillWidth:true;font.weight:Font.DemiBold;text:dialog.track?dialog.track.meta.title:dialog.router?"OpenRouter":"ACE-Step 5Hz"}
             Txt{Layout.fillWidth:true;color:ui.muted;font.pixelSize:ui.sm;wrapMode:Text.Wrap
-                text:dialog.tags?qsTr("Analyze up to one minute of audio locally."):qsTr("Local writing suggestions. You choose what to keep.")}
+                text:dialog.tags?qsTr("Analyze up to one minute of audio locally."):dialog.router?qsTr("Only the idea below and language are shared. Charges may apply."):qsTr("Local writing suggestions. You choose what to keep.")}
         }
         Pick{
             objectName:"assistantModel"
             enabled:!dialog.busy
-            value:dialog.large?"large":"small"
-            items:[{key:"small",label:"0.6B",disabled:!dialog.installed.small},{key:"large",label:"1.7B",disabled:!dialog.installed.large}]
-            onSelected:k=>dialog.large=k==="large"
+            value:dialog.router?"router":dialog.large?"large":"small"
+            menuWidth:ui.px(227)
+            items:[{key:"small",label:"5Hz · 0.6B",disabled:!dialog.installed.small},{key:"large",label:"5Hz · 1.7B",disabled:!dialog.installed.large}]
+                .concat(dialog.tags?[]:[{key:"router",label:"OpenRouter",icon:"cloud",color:ui.pink}])
+            onSelected:k=>{
+                dialog.useRouter=k==="router"
+                if(dialog.router)accounts.check("openrouter")
+                else dialog.large=k==="large"
+                dialog.issue=""
+            }
         }
+    }
+    RowLayout {
+        Layout.fillWidth:true
+        visible:dialog.router
+        Btn {
+            objectName:"chooseWriter";Layout.fillWidth:true
+            enabled:!dialog.busy
+            symbol:"wand-sparkles";iconColor:ui.pink;kind:"outline";arrow:true
+            text:dialog.writer
+            onClicked:routerPicker.show()
+        }
+        Btn {symbol:"chart-column";hint:qsTr("API usage");onClicked:usageDialog.show()}
+        Btn {symbol:"key-round";hint:qsTr("Cloud API keys");onClicked:settingsDialog.show(3)}
+    }
+    Txt {
+        objectName:"writerRate"
+        visible:!!dialog.writerRate && !dialog.busy && !dialog.has
+        Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:ui.sm
+        color:dialog.writerRate?.free?ui.green:ui.muted
+        text:dialog.writerRate?qsTr("Input / output per million tokens")+"  ·  "+routerPicker.cost(dialog.writerRate):""
     }
     Memo {
         id:idea;objectName:"idea";Layout.fillWidth:true;enabled:!dialog.busy
@@ -147,7 +182,8 @@ Modal {
     }
     Txt{
         visible:!!text;Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.orange;font.pixelSize:ui.sm
-        text:dialog.issue||(!dialog.ready?qsTr("Check the local ACE-Step and 5Hz model files in Settings."):"")
+        text:dialog.issue||(dialog.router?(dialog.connection.error||(dialog.needsKey?qsTr("Add your OpenRouter key in Settings → Cloud."):"")):
+                !dialog.ready?qsTr("Check the local ACE-Step and 5Hz model files in Settings."):"")
     }
     ColumnLayout {
         Layout.fillWidth:true;visible:dialog.has&&!dialog.busy;spacing:ui.px(10)
@@ -160,6 +196,13 @@ Modal {
             }
             Btn{objectName:"fitSuggestion";symbol:"scissors";visible:!dialog.tags&&!dialog.drafting&&dialog.size>dialog.limit;text:qsTr("Fit prompt");onClicked:dialog.fit()}
             Btn{symbol:"copy";hint:qsTr("Copy");onClicked:{backend.copy(output.text);win.notice(qsTr("Copied"))}}
+        }
+        Txt {
+            objectName:"textUsage"
+            visible:!!dialog.result?.model
+            Layout.fillWidth:true;color:ui.muted;font.pixelSize:ui.sm
+            text:visible?[dialog.result.model,dialog.result.tokens!=null?qsTr("%1 tokens").arg(dialog.result.tokens):"",
+                dialog.result.cost!=null?accounts.price(dialog.result.cost*100):""].filter(Boolean).join("  ·  "):""
         }
         Memo{
             id:output;objectName:"suggestion";Layout.fillWidth:true

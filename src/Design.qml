@@ -64,9 +64,14 @@ QtObject {
         return ({"vocals":qsTr("Vocals"),"drums":qsTr("Drums"),"bass":qsTr("Bass"),"other":qsTr("Other"),"accompaniment":qsTr("Backing")})[role]||""
     }
     function model(id) {
-        return ({"flash":"Flash", "turbo":"Turbo", "xl-sft":"XL SFT", "sft":"SFT", "xl-turbo":"XL Turbo"})[id] || qsTr("Imported")
+        return ({"flash":"Flash", "turbo":"Turbo", "xl-sft":"XL SFT", "sft":"SFT", "xl-turbo":"XL Turbo",
+            "ace-cloud":"ACE 1.0","ace-cloud-1.1":"ACE 1.1","ace-hermes":"ACE DJ",
+            "lyria-4":"Lyria 4","lyria-3.5":"Lyria 3.5","lyria-clip":"Lyria Clip",
+            "elevenlabs":"Eleven 2.5","elevenlabs-v2":"Eleven 2"})[id] || qsTr("Imported")
     }
     function modelIcon(id) {
+        if(id==="ace-hermes")return "server"
+        if(id?.startsWith("ace-cloud")||id?.startsWith("lyria-")||id?.startsWith("elevenlabs"))return "cloud"
         return ({"flash":"zap", "turbo":"gauge", "xl-sft":"gem", "sft":"layers", "xl-turbo":"rabbit"})[id] || "file-audio"
     }
     function modelColor(id) {
@@ -75,10 +80,15 @@ QtObject {
         if(id === "turbo") return green
         if(id === "xl-turbo") return blue
         if(id === "sft") return pink
+        if(id==="ace-hermes")return green
+        if(id?.startsWith("ace-cloud"))return orange
+        if(id?.startsWith("lyria-"))return blue
+        if(id?.startsWith("elevenlabs"))return active
         return muted
     }
     function stage(id) {
-        return ({"loading":qsTr("Loading model"),"checkpoint":qsTr("Loading checkpoint"),
+        return ({"connecting":qsTr("Connecting"),"cloudRender":qsTr("Cloud render"),"download":qsTr("Downloading"),
+            "loading":qsTr("Loading model"),"checkpoint":qsTr("Loading checkpoint"),
             "language":qsTr("Loading language model"),"reference":qsTr("Preparing reference"),"planning":qsTr("Planning"),
             "composing":qsTr("Composing"),"decode":qsTr("Decoding audio"),
             "diffusion":qsTr("Rendering"),"encoding":qsTr("Encoding audio"),
