@@ -1310,6 +1310,50 @@ private slots:
         QVERIFY(playing());
         QVERIFY(backend->spectrum()->levels().isEmpty());
     }
+    void previewAndSaveAppearance() {
+        control(Qt::Key_2);
+        page("all");
+        QTRY_VERIFY(item("track0"));
+        const auto oldHeight=item("track0")->height();
+        control(Qt::Key_Period);
+        QTRY_VERIFY(popup("appearanceDialog"));
+        QVERIFY(click("swatch-mint"));
+        QVERIFY(click("density0"));
+        QTRY_VERIFY(item("track0")->height()<oldHeight);
+        QTRY_COMPARE(window->property("accentStyle").toString(),"mint");
+        capture("appearance");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QTRY_COMPARE(window->property("accentStyle").toString(),"system");
+        QTRY_COMPARE(item("track0")->height(),oldHeight);
+        control(Qt::Key_Comma);
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(click("appearanceSettings"));
+        QTRY_VERIFY(popup("appearanceDialog"));
+        QVERIFY(click("roundControls"));
+        QVERIFY(click("reduceMotion"));
+        QVERIFY(click("swatch-sky"));
+        QVERIFY(click("density2"));
+        QTRY_VERIFY(item("track0")->height()>oldHeight);
+        QVERIFY(click("appearanceDialogAccept"));
+        QTRY_VERIFY(!popup("appearanceDialog"));
+        QVERIFY(popup("settingsDialog"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        const auto saved=last("draft").value("value").toMap();
+        QCOMPARE(saved.value("density").toInt(),1);
+        QCOMPARE(saved.value("accentStyle").toString(),"sky");
+        QVERIFY(saved.value("rounded").toBool());
+        QVERIFY(saved.contains("motion")&&!saved.value("motion").toBool());
+        backend->receive({{"event","draft"},{"value",QVariantMap{{"density",20},{"accentStyle","obsolete"}}}});
+        QTRY_COMPARE(window->property("density").toInt(),0);
+        QTRY_COMPARE(window->property("accentStyle").toString(),"system");
+        QVERIFY(window->property("motion").toBool());
+        backend->receive({{"event","draft"},{"value",saved}});
+        QTRY_COMPARE(window->property("density").toInt(),1);
+        QTRY_COMPARE(window->property("accentStyle").toString(),"sky");
+        QVERIFY(!window->property("motion").toBool());
+    }
 };
 QTEST_MAIN(StudioTests)
 #include "studio_tests.moc"

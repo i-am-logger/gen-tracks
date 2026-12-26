@@ -12,7 +12,7 @@ ColumnLayout {
     property int dragFrom: -1
     property int dragTo: -1
     readonly property bool canArrange: inPlaylist && !win.playlist.rule && sortMode==="position" && !hasFilter && !choosing && rows.length>1
-    readonly property int rowHeight: ui.px(win.shortWindow?60:win.tallWindow?82:72)
+    readonly property int rowHeight: ui.rowHeight
     readonly property var ids: rows.map(t=>t.id)
     // Keep the same delegate model when only metadata changes. Replacing
     // the list would drop scroll position and keyboard focus on every heart.
@@ -339,10 +339,10 @@ ColumnLayout {
             visible:win.gridMode&&shelf.rows.length
             model:visible?shelf.stableRows:[]
             clip:true
-            property int gap:ui.px(18)
-            property int cols:Math.max(2,Math.round(width/ui.px(win.wide?234:210)))
+            property int gap:ui.px(18+4*win.density)
+            property int cols:Math.max(2,Math.round(width/ui.px((win.wide?234:210)+30*win.density)))
             cellWidth:Math.floor(width/cols)
-            cellHeight:cellWidth-gap+ui.px(82)
+            cellHeight:cellWidth-gap+ui.px(82+win.density*6)
             boundsBehavior:Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {width:6; x:tiles.width-tiles.gap-width}
             delegate: Item {

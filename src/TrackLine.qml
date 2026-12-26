@@ -17,14 +17,14 @@ Item {
     readonly property bool playing: current && player.playing
     readonly property bool highlighted: collection.choosing ? checked : moving || current || (win.inspectorVisible && win.selectedId===track.id)
     readonly property bool narrow: width<ui.px(760)
-    readonly property int art: ui.px(win.shortWindow?42:win.tallWindow?56:48)
+    readonly property int art: ui.rowArt
     readonly property var meta: track.meta
     function toggle() {if(collection.choosing)collection.toggle(track.id);else if(!meta.trashed)player.toggle(track,collection.rows)}
     Rectangle {
         anchors.fill:parent;anchors.topMargin:2;anchors.bottomMargin:2
         radius:ui.radius
         color:lineItem.highlighted ? ui.alpha(ui.accent,0.10) : rowHover.hovered?ui.hover:"transparent"
-        Behavior on color {ColorAnimation{duration:85}}
+        Behavior on color {ColorAnimation{duration:ui.ms(85)}}
     }
     Divider {anchors.bottom:parent.bottom;anchors.left:parent.left;anchors.right:parent.right;color:ui.alpha(ui.ink,ui.light?0.10:0.067)}
     HoverHandler {id:rowHover}

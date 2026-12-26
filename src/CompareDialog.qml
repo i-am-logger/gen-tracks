@@ -173,7 +173,7 @@ Modal {
             radius:ui.panel
             color:active?ui.alpha(hue,0.07):ui.input
             border.color:active?ui.alpha(hue,0.62):ui.border
-            Behavior on color{ColorAnimation{duration:100}}
+            Behavior on color{ColorAnimation{duration:ui.ms(100)}}
             ColumnLayout {
                 id:content
                 anchors.left:parent.left;anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter

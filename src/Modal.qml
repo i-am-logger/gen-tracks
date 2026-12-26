@@ -34,10 +34,10 @@ Popup {
     onClosed: win.dialogDepth = Math.max(0,win.dialogDepth-1)
     Overlay.modal: Rectangle { color: ui.light ? "#68202238" : "#a004050b" }
     enter: Transition {
-        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: 125 }
-        NumberAnimation { property: "scale"; from: 0.984; to: 1; duration: 125; easing.type: Easing.OutCubic }
+        NumberAnimation { property: "opacity"; from: 0; to: 1; duration: ui.ms(125) }
+        NumberAnimation { property: "scale"; from: 0.984; to: 1; duration: ui.ms(125); easing.type: Easing.OutCubic }
     }
-    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: 80 } }
+    exit: Transition { NumberAnimation { property: "opacity"; to: 0; duration: ui.ms(80) } }
     background: Rectangle { color: ui.modal; border.color: ui.border; radius: ui.panel }
     contentItem: ColumnLayout {
         LayoutMirroring.enabled: win.rtl

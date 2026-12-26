@@ -1,0 +1,149 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
+Modal {
+    id: dialog
+    objectName:"appearanceDialog"
+    heading:qsTr("Appearance")
+    targetWidth:ui.px(534)
+    confirmText:qsTr("Save")
+    extraText:qsTr("Reset")
+    extraIcon:"rotate-ccw"
+    readonly property var sample:win.selected || win.activeTracks[0] || null
+
+    function show(){
+        win.previewAppearance=win.savedAppearance
+        open()
+    }
+    function revise(fields){
+        win.previewAppearance=Object.assign({},win.appearance,fields)
+    }
+    onExtra:win.previewAppearance=win.defaultAppearance
+    onClosed:win.previewAppearance=null
+    onAccepted:{
+        win.savedAppearance=win.appearance
+        win.saveDraft()
+        close()
+    }
+
+    Rectangle {
+        id: preview
+        Layout.fillWidth:true
+        implicitHeight:ui.rowHeight
+        radius:ui.radius
+        color:ui.selected
+        Behavior on implicitHeight {NumberAnimation {duration:ui.ms(170);easing.type:Easing.OutCubic}}
+        RowLayout {
+            anchors.fill:parent;anchors.leftMargin:ui.px(12);anchors.rightMargin:ui.px(16)
+            spacing:ui.px(13)
+            Cover {meta:dialog.sample?dialog.sample.meta:null;edge:ui.rowArt}
+            ColumnLayout {
+                Layout.fillWidth:true;spacing:ui.px(2)
+                Txt {
+                    Layout.fillWidth:true;font.weight:Font.DemiBold;color:ui.active
+                    text:dialog.sample?dialog.sample.meta.title:qsTr("Track preview")
+                }
+                Txt {
+                    Layout.fillWidth:true;font.pixelSize:ui.sm;color:ui.soft
+                    text:dialog.sample?(dialog.sample.meta.artist||dialog.sample.meta.genre||ui.model(dialog.sample.recipe.model)):qsTr("Your library")
+                }
+            }
+            Wave {
+                Layout.preferredWidth:preview.width*0.29;Layout.preferredHeight:ui.px(28)
+                seekable:false;progress:0.57
+                samples:(dialog.sample&&dialog.sample.wave)||"49CQL>LZMZTKJNFaMBbDScMTPLOUYWRZVJjJHCGbFZXUSNUZJoPHKOTVCPBA613"
+            }
+            Glyph {name:"heart";solid:true;edge:ui.px(18);tint:ui.active}
+        }
+    }
+    Tagline {text:qsTr("Accent color")}
+    RowLayout {
+        Layout.fillWidth:true;spacing:ui.px(5)
+        Repeater {
+            model:ui.accents
+            delegate:AbstractButton {
+                id:swatch
+                required property var modelData
+                objectName:"swatch-"+modelData.key
+                readonly property bool selected:win.accentStyle===modelData.key
+                text:modelData.label
+                Layout.fillWidth:true;Layout.preferredWidth:1
+                implicitHeight:ui.px(78)
+                padding:0
+                hoverEnabled:true
+                Accessible.role:Accessible.RadioButton
+                Accessible.name:text
+                Accessible.checked:selected
+                focusPolicy:Qt.StrongFocus
+                Keys.onReturnPressed:click()
+                Keys.onEnterPressed:click()
+                HoverHandler {cursorShape:Qt.PointingHandCursor}
+                onClicked:dialog.revise({accentStyle:modelData.key})
+                background:Rectangle {
+                    color:swatch.down?ui.down:swatch.hovered?ui.hover:"transparent"
+                    radius:ui.radius
+                    border.width:swatch.visualFocus?2:0
+                    border.color:ui.active
+                }
+                contentItem:ColumnLayout {
+                    spacing:0
+                    Rectangle {
+                        Layout.alignment:Qt.AlignHCenter
+                        implicitWidth:ui.px(43);implicitHeight:implicitWidth;radius:width/2
+                        color:"transparent";border.width:swatch.selected?2:0;border.color:circle.color
+                        Rectangle {
+                            id:circle
+                            width:ui.px(swatch.selected?33:swatch.hovered?37:33)
+                            height:width;radius:width/2;anchors.centerIn:parent
+                            color:swatch.modelData.tone
+                            Behavior on width {NumberAnimation {duration:ui.ms(100)}}
+                            Glyph {
+                                anchors.centerIn:parent;visible:swatch.selected
+                                name:"check";edge:ui.px(18);tint:ui.lum(circle.color)>0.53?"#191426":"#ffffff"
+                            }
+                        }
+                    }
+                    Txt {
+                        Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter
+                        text:swatch.text;font.pixelSize:ui.sm
+                        color:swatch.selected?ui.active:ui.soft;font.weight:swatch.selected?Font.Bold:Font.Medium
+                    }
+                }
+            }
+        }
+    }
+    Tagline {text:qsTr("Library spacing")}
+    Rectangle {
+        Layout.fillWidth:true
+        implicitHeight:ui.px(44)
+        color:ui.base;radius:ui.radius
+        RowLayout {
+            anchors.fill:parent;anchors.margins:ui.px(4);spacing:ui.px(3)
+            Repeater {
+                model:[qsTr("Compact"),qsTr("Balanced"),qsTr("Spacious")]
+                delegate:Btn {
+                    required property int index
+                    required property string modelData
+                    objectName:"density"+index
+                    Layout.fillWidth:true;Layout.preferredWidth:1;Layout.fillHeight:true
+                    text:modelData;active:win.density===index-1
+                    Accessible.role:Accessible.RadioButton
+                    Accessible.checked:active
+                    onClicked:dialog.revise({density:index-1})
+                }
+            }
+        }
+    }
+    Flip {
+        Layout.fillWidth:true;objectName:"roundControls"
+        text:qsTr("Use rounded studio controls")
+        on:win.rounded;onToggledTo:b=>dialog.revise({rounded:b})
+    }
+    Flip {
+        Layout.fillWidth:true;objectName:"reduceMotion"
+        text:qsTr("Reduce motion")
+        on:!win.motion;onToggledTo:b=>dialog.revise({motion:!b})
+    }
+}

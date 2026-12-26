@@ -153,7 +153,7 @@ Rectangle {
             width: Math.min(composeTop.width*0.62, ui.px(880), creator.prompt && !crowded && !promptBox.editor.activeFocus ? freeSpace+22 : composeTop.width)
             height: parent.height
             opacity: promptBox.editor.activeFocus || crowded ? 0.14 : creator.compact ? 0.64 : 1
-            Behavior on opacity { NumberAnimation {duration:220} }
+            Behavior on opacity { NumberAnimation {duration:ui.ms(220)} }
         }
         ColumnLayout {
             anchors.fill:parent

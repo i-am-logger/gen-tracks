@@ -70,7 +70,7 @@ Rectangle {
             Rectangle {
                 visible:row.active
                 Layout.fillWidth:true;implicitHeight:5;radius:3;color:ui.border;Layout.topMargin:6
-                Rectangle {height:parent.height;width:parent.width*row.fraction;radius:3;color:ui.accent;Behavior on width{NumberAnimation{duration:170}}}
+                Rectangle {height:parent.height;width:parent.width*row.fraction;radius:3;color:ui.accent;Behavior on width{NumberAnimation{duration:ui.ms(170)}}}
             }
             Txt {
                 visible:row.failed

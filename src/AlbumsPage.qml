@@ -19,8 +19,8 @@ Item {
         id: albumsGrid
         anchors.fill:parent
         clip:true
-        property int gap:ui.px(20)
-        cellWidth:Math.floor(width/Math.max(2,Math.round(width/ui.px(234))))
+        property int gap:ui.px(20+4*win.density)
+        cellWidth:Math.floor(width/Math.max(2,Math.round(width/ui.px(234+30*win.density))))
         cellHeight:cellWidth+ui.px(60)
         model:pageRoot.names
         ScrollBar.vertical:ScrollBar{}

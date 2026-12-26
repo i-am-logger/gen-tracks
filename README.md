@@ -4,7 +4,7 @@
 
 [Development roadmap](ROADMAP.md)
 
-Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch on your own GPU, listen to each result and keep the takes you like in playlists. The Qt Quick interface follows the desktop theme and text size. The screenshots show a demonstration library with **Use rounded studio controls** enabled in Settings.
+Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch on your own GPU, listen to each result and keep the takes you like in playlists. The Qt Quick interface follows the desktop theme and text size. The screenshots show a demonstration library with **Use rounded studio controls** enabled in **Settings → Appearance**.
 
 ## Make a track
 
@@ -134,6 +134,10 @@ Select a track and press **Ctrl + Shift + L**. Open a UTF-8 LRC or text file or 
 
 Gen Tracks accepts timestamps like `[00:14.2]`, `[00:14.25]` or `[00:14.250]`. It treats positive LRC offsets as earlier playback of the text. Select **LRC** in **Export a copy** to save a file. Timing changes keep both the recording and the original generation lyrics intact.
 
+### Appearance
+
+Press **Ctrl + .** or choose **Settings → Appearance**. Try a custom accent color or keep Omarchy’s live accent. **Compact**, **Balanced** and **Spacious** adjust list height, covers and grid spacing. The preview follows the selected track. You can also round the corners or reduce interface motion. **Save** applies these choices to this library. **Cancel** restores the previous look. **Reset** previews the desktop defaults.
+
 ## Shortcuts
 
 | Keys | Action |
@@ -166,6 +170,7 @@ Gen Tracks accepts timestamps like `[00:14.2]`, `[00:14.25]` or `[00:14.250]`. I
 | Space / ← / → | Play or pause / Seek back or forward 10 seconds |
 | Ctrl + ← / Ctrl + → | Previous / Next |
 | Ctrl + Z / Ctrl + Shift + Z | Undo / Redo library metadata edits |
+| Ctrl + . | Appearance |
 | F5 / Ctrl + , | Reload library and queue / Settings |
 | F1 or Ctrl + ? | Keyboard shortcuts |
 | Ctrl + Q or Ctrl + W | Close the window |

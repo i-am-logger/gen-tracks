@@ -39,7 +39,7 @@ AbstractButton {
         color: b.down ? Qt.tint(b.fill,ui.down) : b.hovered ? Qt.tint(b.fill, b.kind === "primary" ? "#1dffffff" : ui.hover) : b.fill
         border.width: b.visualFocus ? 2 : b.outlined ? 1 : 0
         border.color: b.visualFocus ? ui.active : ui.border
-        Behavior on color { ColorAnimation { duration: 100 } }
+        Behavior on color { ColorAnimation { duration: ui.ms(100) } }
     }
     contentItem: Item {
         RowLayout {

@@ -73,7 +73,14 @@ ApplicationWindow {
     property int playlistId: 0
     property int selectedId: 0
     property var recentPlays: ({})
-    property bool rounded: false
+    readonly property var defaultAppearance: ({accentStyle:"system", density:0, rounded:false, motion:true})
+    property var savedAppearance: defaultAppearance
+    property var previewAppearance: null
+    readonly property var appearance: previewAppearance || savedAppearance
+    readonly property string accentStyle: appearance.accentStyle
+    readonly property int density: appearance.density
+    readonly property bool rounded: appearance.rounded
+    readonly property bool motion: appearance.motion
     property bool showPanel: true
     property bool gridMode: false
     property int dialogDepth: 0
@@ -298,7 +305,7 @@ ApplicationWindow {
     }
     function saveDraft() {
         if(!ready)return
-        backend.request({op:"draft",value:Object.assign({},compose.draft,{volume:player.volume, grid:gridMode, panel:showPanel,rounded:rounded,visualizer:visualizer})})
+        backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer})})
     }
     onClosing: event=>{
         saveDraft()
@@ -311,7 +318,14 @@ ApplicationWindow {
         }else miniPlayer.hide()
     }
     Timer { id:draftTimer; interval:400; onTriggered:win.saveDraft() }
-    onRoundedChanged: if(ready)draftTimer.restart()
+    onPageChanged: if(ready && motion)pageFade.restart()
+    NumberAnimation {
+        id:pageFade
+        target:pageBody
+        property:"opacity"
+        from:0.78;to:1
+        duration:ui.ms(170);easing.type:Easing.OutCubic
+    }
     onVisualizerChanged:if(ready)draftTimer.restart()
     onGridModeChanged: if(ready)draftTimer.restart()
     onShowPanelChanged: if(ready)draftTimer.restart()
@@ -336,7 +350,12 @@ ApplicationWindow {
                 if(e.value) {
                     if(e.value.volume!==undefined)player.volume=e.value.volume
                     win.gridMode=!!e.value.grid
-                    win.rounded=!!e.value.rounded
+                    win.savedAppearance={
+                        accentStyle:ui.accents.some(c=>c.key===e.value.accentStyle)?e.value.accentStyle:"system",
+                        density:[-1,0,1].includes(e.value.density)?e.value.density:0,
+                        rounded:!!e.value.rounded,
+                        motion:e.value.motion!==false
+                    }
                     win.visualizer=e.value.visualizer!==false
                     win.showPanel=e.value.panel!==false
                 }
@@ -386,7 +405,7 @@ ApplicationWindow {
                 if(e.fields.title===undefined&&(e.fields.bpm!==undefined||e.fields.key!==undefined))win.notice(qsTr("Track details saved"),qsTr("Undo"),()=>backend.request({op:"undo"}))
                 if(e.fields.title!==undefined){editor.close();win.notice(qsTr("Track details saved"))}
                 break
-            case "settingsSaved":win.rounded=settingsDialog.rounded;settingsDialog.close();win.notice(qsTr("Settings saved"));break
+            case "settingsSaved":settingsDialog.close();win.notice(qsTr("Settings saved"));break
             case "tuningSaved":
                 if(compose.modelId===e.model)compose.overrideOptions=null
                 tuningDialog.close()
@@ -415,6 +434,7 @@ ApplicationWindow {
                 spacing:0
                 Navigation { Layout.preferredWidth:win.rail?72:ui.px(win.wide?240:214);Layout.fillHeight:true }
                 ColumnLayout {
+                    id:pageBody
                     Layout.fillWidth:true;Layout.fillHeight:true
                     Layout.leftMargin:win.gutter;Layout.rightMargin:win.gutter
                     spacing:0
@@ -576,6 +596,7 @@ ApplicationWindow {
     ReferenceDialog{id:referenceDialog}
     TuningDialog{id:tuningDialog}
     SettingsDialog{id:settingsDialog}
+    AppearanceDialog{id:appearanceDialog}
     Shortcuts{id:help}
     Modal {
         id:infoDialog;objectName:"trackInfo";heading:qsTr("Track info")
@@ -669,6 +690,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+D";enabled:!win.modalOpen;onActivated:detailsDialog.show()}
     Shortcut {sequence:"Ctrl+Shift+L";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:timingDialog.show(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+L";enabled:!win.modalOpen;onActivated:lyricsDialog.show()}
+    Shortcut {sequence:"Ctrl+.";enabled:!win.modalOpen;onActivated:appearanceDialog.show()}
     Shortcut {sequence:"Ctrl+,";enabled:!win.modalOpen;onActivated:settingsDialog.show()}
     Shortcut {sequence:"Ctrl+I";enabled:!win.modalOpen&&!!win.selected;onActivated:win.inspect(win.selected)}
     Shortcut {sequence:"Ctrl+Shift+E";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:exportSet.show(collection.choosing?collection.chosen:collection.ids,win.page==="album"||win.page==="playlist"?win.heading:"")}

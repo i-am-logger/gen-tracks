@@ -26,7 +26,7 @@ AbstractButton {
         radius: ui.radius
         border.width: navItem.visualFocus ? 1 : 0
         border.color: ui.active
-        Behavior on color { ColorAnimation { duration: 100 } }
+        Behavior on color { ColorAnimation { duration: ui.ms(100) } }
     }
     contentItem: RowLayout {
         spacing: 0

@@ -13,7 +13,7 @@ Item {
         color:hover.hovered?"#41050712":"transparent"
         radius:image.rounding
         border.color:card.checked||card.playing?ui.accent:"transparent";border.width:card.checked?3:2
-        Behavior on color { ColorAnimation{duration:120} }
+        Behavior on color { ColorAnimation{duration:ui.ms(120)} }
         MouseArea {
             anchors.fill:parent
             acceptedButtons:Qt.LeftButton|Qt.RightButton

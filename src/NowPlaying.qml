@@ -162,7 +162,7 @@ Rectangle {
                         color:ListView.isCurrentItem?ui.ink:stage.cues.length?ui.muted:ui.soft
                         font.weight:ListView.isCurrentItem?Font.Bold:Font.Medium
                         font.pixelSize:ui.px(stage.small?20:26)
-                        Behavior on color{ColorAnimation{duration:210}}
+                        Behavior on color{ColorAnimation{duration:ui.ms(210)}}
                         TapHandler{enabled:lyric.modelData.ms>=0;onTapped:player.seekTrack(stage.track,lyric.modelData.ms/(1000*stage.track.duration))}
                         HoverHandler{enabled:lyric.modelData.ms>=0;cursorShape:Qt.PointingHandCursor}
                     }
@@ -187,7 +187,7 @@ Rectangle {
                             height:Math.max(width*.65,bars.height*level)
                             color:ui.mix(ui.active,ui.pink,index/45)
                             opacity:player.playing ? .92 : .48
-                            Behavior on height{NumberAnimation{duration:115;easing.type:Easing.OutCubic}}
+                            Behavior on height{NumberAnimation{duration:ui.ms(115);easing.type:Easing.OutCubic}}
                         }
                     }
                 }

@@ -30,6 +30,7 @@ Modal {
         add("database-backup",qsTr("Back up now"),"",()=>backend.request({op:"backup"}))
         if(player.current)add("maximize-2",qsTr("Full-screen player"),"F11",()=>win.showStage())
         if(player.current)add("picture-in-picture-2",qsTr("Mini player"),"Ctrl Shift Space",()=>miniPlayer.toggle())
+        add("palette",qsTr("Appearance"),"Ctrl .",()=>appearanceDialog.show(),qsTr("Accent color, spacing, corners and motion"))
         add("settings",qsTr("Settings"),"Ctrl ,",()=>settingsDialog.show())
         add("audio-waveform",qsTr("Reference audio"),"Ctrl R",()=>referenceDialog.show(null))
         add("sliders-horizontal",qsTr("Model settings"),"Ctrl M",()=>tuningDialog.show())

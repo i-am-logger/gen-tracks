@@ -33,7 +33,7 @@ AbstractButton {
             color: toggle.on ? ui.accent : ui.border
             border.width: toggle.visualFocus ? 2 : 0
             border.color: ui.active
-            Behavior on color { ColorAnimation { duration: 120 } }
+            Behavior on color { ColorAnimation { duration: ui.ms(120) } }
             Rectangle {
                 height: parent.height-6
                 width: height
@@ -41,7 +41,7 @@ AbstractButton {
                 anchors.verticalCenter: parent.verticalCenter
                 x: toggle.on !== win.rtl ? parent.width - width - 3 : 3
                 color: toggle.on ? ui.accentText : ui.ink
-                Behavior on x { NumberAnimation { duration: 130; easing.type: Easing.OutCubic } }
+                Behavior on x { NumberAnimation { duration: ui.ms(130); easing.type: Easing.OutCubic } }
             }
         }
     }

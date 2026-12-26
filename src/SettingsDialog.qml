@@ -7,13 +7,11 @@ Modal {
     objectName:"settingsDialog"
     targetWidth:ui.px(610)
     heading:qsTr("Settings")
-    property bool rounded:false
     property bool automaticBackups:true
     property bool notifications:false
     property bool backingUp:false
     property string backupPath:""
     function show() {
-        rounded=win.rounded
         const cfg=backend.status.config
         if(!cfg)return
         automaticBackups=cfg.automatic_backups!==false
@@ -79,10 +77,17 @@ Modal {
         }
     }
     Divider {Layout.fillWidth:true}
-    Flip {
-        Layout.fillWidth:true;objectName:"roundControls"
-        text:qsTr("Use rounded studio controls")
-        on:dialog.rounded;onToggledTo:b=>dialog.rounded=b
+    RowLayout {
+        Layout.fillWidth:true
+        Btn {
+            objectName:"appearanceSettings";text:qsTr("Appearance")
+            kind:"outline";symbol:"palette";hint:"Ctrl + ."
+            onClicked:appearanceDialog.show()
+        }
+        Txt {
+            Layout.fillWidth:true;Layout.leftMargin:6;font.pixelSize:ui.sm;color:ui.muted
+            text:qsTr("Accent color, spacing, corners and motion")
+        }
     }
     Flip {
         Layout.fillWidth:true;objectName:"notifications"

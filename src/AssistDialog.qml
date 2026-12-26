@@ -137,9 +137,9 @@ Modal {
         visible:dialog.busy
         Layout.fillWidth:true;implicitHeight:ui.px(46);clip:true;radius:ui.radius;color:ui.selected
         Rectangle{
-            color:ui.active;width:parent.width/3;height:2;anchors.bottom:parent.bottom
+            visible:win.motion;color:ui.active;width:parent.width/3;height:2;anchors.bottom:parent.bottom
             NumberAnimation on x{
-                running:dialog.visible&&dialog.busy;loops:Animation.Infinite;duration:1550
+                running:win.motion&&dialog.visible&&dialog.busy;loops:Animation.Infinite;duration:1550
                 from:-dialog.width/3;to:dialog.width;easing.type:Easing.InOutSine
             }
         }

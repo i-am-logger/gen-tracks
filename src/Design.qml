@@ -21,7 +21,19 @@ QtObject {
     readonly property color input: light ? mix(base, ink, 0.020) : mix(base, ink, 0.030)
     readonly property color hover: alpha(ink, light ? 0.065 : 0.058)
     readonly property color down: alpha(ink, 0.125)
-    readonly property color accent: mix(theme.accent, light ? "#4524ad" : "#ddc4ff", light ? 0.22 : 0.59)
+    readonly property var accents: [
+        {key:"system",label:"Omarchy",tone:mix(theme.accent, light ? "#4524ad" : "#ddc4ff", light ? 0.22 : 0.59)},
+        {key:"iris",label:qsTr("Iris"),tone:light?"#6640bc":"#cab1ff"},
+        {key:"sky",label:qsTr("Sky"),tone:light?"#185db9":"#8ecaff"},
+        {key:"mint",label:qsTr("Mint"),tone:light?"#00735d":"#72e0ba"},
+        {key:"apricot",label:qsTr("Apricot"),tone:light?"#a84309":"#ffb580"},
+        {key:"rose",label:qsTr("Rose"),tone:light?"#b12960":"#ff98bb"}
+    ]
+    property color accent: (accents.find(c=>c.key===win.accentStyle)||accents[0]).tone
+    Behavior on accent { enabled:win.ready && win.motion; ColorAnimation {duration:180} }
+    function ms(duration) {return win.motion?duration:0}
+    readonly property int rowHeight: px((win.shortWindow?60:win.tallWindow?82:72)+win.density*(win.shortWindow?7:12))
+    readonly property int rowArt: px((win.shortWindow?42:win.tallWindow?56:48)+win.density*(win.shortWindow?5:8))
     readonly property color accentText: lum(accent) > 0.53 ? "#191426" : "#ffffff"
     readonly property color active: light ? mix(accent, "#17142d", 0.13) : mix(accent, "#ffffff", 0.12)
     readonly property color selected: alpha(accent, light ? 0.105 : 0.145)

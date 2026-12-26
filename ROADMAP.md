@@ -49,7 +49,7 @@ This is the project backlog for the studio, library and player. Each checked ite
 - [x] Suggest genre and mood tags with a local model.
 - [x] Provide a compact floating player.
 - [x] Show full-screen artwork, an audio visualizer and timed lyrics.
-- [ ] Offer color and density choices with smooth transitions.
+- [x] Offer color and density choices with smooth transitions.
 - [x] Follow the Omarchy theme, text size and language. Allow rounded controls independently.
 
 ## Verification
