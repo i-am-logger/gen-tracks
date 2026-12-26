@@ -37,6 +37,21 @@ ApplicationWindow {
     }
     readonly property int favoriteCount: activeTracks.filter(t=>t.meta.favorite).length
     readonly property var playlists: backend.library.playlists || []
+    readonly property var manualPlaylists: playlists.filter(p=>!p.rule)
+    property string albumName: ""
+    readonly property var albums: {
+        const map=Object.create(null)
+        for(const t of activeTracks) {
+            if(!t.meta.album)continue
+            if(!map[t.meta.album])map[t.meta.album]=[]
+            map[t.meta.album].push(t)
+        }
+        return map
+    }
+    function openAlbum(name) {
+        albumName=name
+        go("album")
+    }
     readonly property var presets: backend.library.presets || []
     readonly property var playlist: playlists.find(p=>p.id===playlistId) || null
     readonly property var models: backend.status.models || []
@@ -47,10 +62,10 @@ ApplicationWindow {
     readonly property var pending: jobs.filter(j=>j.state==="queued"||j.state==="running"||j.state==="canceling")
     readonly property var running: pending.find(j=>j.state!=="queued") || null
     readonly property bool paused: !!backend.queue.paused
-    readonly property bool isCollection: ["studio","all","favorites","history","trash","playlist","review"].includes(page)
+    readonly property bool isCollection: ["studio","all","favorites","history","trash","playlist","review","album"].includes(page)
     readonly property var selected: trackMap[selectedId] || player.current
     readonly property bool inspectorVisible: wide && showPanel && !!selected && page!=="trash"
-    readonly property string heading: page==="playlist" ? (playlist ? playlist.name : qsTr("Playlist")) :
+    readonly property string heading: page==="album"?albumName:page==="albums"?qsTr("Albums"):page==="playlist" ? (playlist ? playlist.name : qsTr("Playlist")) :
         ({"studio":qsTr("Studio"),"queue":qsTr("Queue"),"all":qsTr("All tracks"),"favorites":qsTr("Favorites"),
           "review":qsTr("Review"),"history":qsTr("Recently played"),"trash":qsTr("Trash"),"prompts":qsTr("Saved prompts")})[page] || ""
     property string page: "studio"
@@ -157,10 +172,10 @@ ApplicationWindow {
         errorPopup.open()
     }
     function playlistMenu(anchor,p) {
-        options.show(anchor,[{key:"rename",label:qsTr("Rename playlist"),icon:"pencil"},
+        options.show(anchor,[{key:"rename",label:p.rule?qsTr("Edit smart playlist"):qsTr("Rename playlist"),icon:"pencil"},
             {key:"export",label:qsTr("Export playlist"),icon:"download"},
             {line:true},{key:"delete",label:qsTr("Delete playlist"),icon:"trash-2",danger:true}],key=>{
-            if(key==="rename")nameDialog.playlist(p,null)
+            if(key==="rename"){if(p.rule)smartDialog.show(p);else nameDialog.playlist(p,null)}
             if(key==="export")backend.exportFile(p.id,p.name,"m3u8")
             if(key==="delete")win.ask(qsTr("Delete playlist?"),qsTr("Remove “%1” from Playlists? All its tracks will stay in your library.").arg(p.name),
                 qsTr("Delete"),()=>{
@@ -178,7 +193,7 @@ ApplicationWindow {
         else {
             rows=[{key:"info",label:qsTr("Track info"),icon:"info"},{key:"edit",label:qsTr("Edit details"),icon:"pencil"},
                 {key:"playlist",label:qsTr("Add to playlist"),icon:"list-plus"}]
-            if(page==="playlist"){
+            if(page==="playlist" && playlist && !playlist.rule){
                 rows.push({key:"remove",label:qsTr("Remove from playlist"),icon:"minus"})
                 rows.push({key:"up",label:qsTr("Move up"),icon:"arrow-up"},{key:"down",label:qsTr("Move down"),icon:"arrow-down"})
             }
@@ -307,6 +322,7 @@ ApplicationWindow {
                 tuningDialog.close()
                 win.notice(qsTr("Model settings saved"))
                 break
+            case "smartSaved":smartDialog.close();win.go("playlist",e.id);break
             case "playlistSaved":
                 nameDialog.saved(e.id)
                 break
@@ -408,6 +424,7 @@ ApplicationWindow {
                             query:search.text.trim().toLowerCase()
                         }
                     }
+                    AlbumsPage {Layout.fillWidth:true;Layout.fillHeight:true;visible:win.page==="albums"}
                     QueuePage { Layout.fillWidth:true;Layout.fillHeight:true;visible:win.page==="queue" }
                     PromptsPage { Layout.fillWidth:true;Layout.fillHeight:true;visible:win.page==="prompts" }
                 }
@@ -456,6 +473,8 @@ ApplicationWindow {
     NameDialog{id:nameDialog}
     TrackEditor{id:editor}
     ReviewDialog{id:reviewDialog}
+    AlbumDialog{id:albumDialog}
+    SmartDialog{id:smartDialog}
     AddDialog{id:addDialog}
     ExportDialog{id:exportDialog}
     LyricsDialog{id:lyricsDialog}
@@ -514,6 +533,9 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+3";enabled:!win.modalOpen;onActivated:win.go("queue")}
     Shortcut {sequence:"Ctrl+4";enabled:!win.modalOpen;onActivated:win.go("favorites")}
     Shortcut {sequence:"Ctrl+5";enabled:!win.modalOpen;onActivated:win.go("prompts")}
+    Shortcut {sequence:"Ctrl+7";enabled:!win.modalOpen;onActivated:win.go("albums")}
+    Shortcut {sequence:"Ctrl+Shift+M";enabled:!win.modalOpen;onActivated:smartDialog.show()}
+    Shortcut {sequence:"Ctrl+Shift+A";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:albumDialog.show(win.reviewTarget)}
     Shortcut {sequence:"Ctrl+6";enabled:!win.modalOpen;onActivated:win.go("review")}
     Shortcut {sequence:"R";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:reviewDialog.show(win.reviewTarget)}
     Shortcut {sequence:"S";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:win.mark(win.reviewTarget,{review:"shortlist"})}

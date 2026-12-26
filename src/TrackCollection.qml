@@ -11,7 +11,7 @@ ColumnLayout {
     property int rangeAnchor: 0
     property int dragFrom: -1
     property int dragTo: -1
-    readonly property bool canArrange: inPlaylist && sortMode==="position" && !hasFilter && !choosing && rows.length>1
+    readonly property bool canArrange: inPlaylist && !win.playlist.rule && sortMode==="position" && !hasFilter && !choosing && rows.length>1
     readonly property int rowHeight: ui.px(win.shortWindow?60:win.tallWindow?82:72)
     readonly property var ids: rows.map(t=>t.id)
     // Keep the same delegate model when only metadata changes. Replacing
@@ -56,11 +56,13 @@ ColumnLayout {
         let entries=[{key:"genre",label:qsTr("Change genre"),icon:"tag"},
                      {key:"like",label:markFavorite?qsTr("Add to favorites"):qsTr("Remove from favorites"),icon:"heart"}]
         entries.push({key:"review",label:qsTr("Rate & review"),icon:"star"})
-        if(inPlaylist) entries.push({key:"remove",label:qsTr("Remove from playlist"),icon:"minus"})
+        entries.push({key:"album",label:qsTr("Create album"),icon:"disc-album"})
+        if(inPlaylist&&!win.playlist.rule) entries.push({key:"remove",label:qsTr("Remove from playlist"),icon:"minus"})
         entries.push({line:true},{key:"trash",label:qsTr("Move to Trash"),icon:"trash-2",danger:true})
         options.show(anchor,entries,key=>{
             if(key==="genre")nameDialog.genre(true)
             if(key==="like")editGroup({favorite:markFavorite})
+            if(key==="album")albumDialog.show(chosen)
             if(key==="review")reviewDialog.show(chosen)
             if(key==="remove"){
                 backend.request({op:"membership",list:win.playlistId,ids:chosen,present:false})
@@ -93,6 +95,7 @@ ColumnLayout {
          {key:"longest",label:qsTr("Longest first")},{key:"plays",label:qsTr("Most played")},{key:"rating",label:qsTr("Highest rated")}]
     readonly property var rows: {
         let items=shelf.inPlaylist?win.playlist.members.map(i=>win.trackMap[i]).filter(t=>t&&!t.meta.trashed&&t.meta.review!=="archive")
+            :win.page==="album"?(win.albums[win.albumName]||[]).slice()
             :win.page==="review"?win.availableTracks.filter(t=>(t.meta.review||"")===reviewTab)
             :shelf.bin?win.tracks.filter(t=>t.meta.trashed):win.activeTracks.slice()
         if(win.page==="favorites")items=items.filter(t=>t.meta.favorite)
@@ -194,6 +197,13 @@ ColumnLayout {
             color:ui.muted;font.pixelSize:ui.px(13)
         }
         Btn {
+            visible:win.page==="album"
+            objectName:"albumEdit"
+            symbol:"pencil";hint:qsTr("Edit album")
+            enabled:shelf.ids.length>0
+            onClicked:albumDialog.show((win.albums[win.albumName]||[]).map(t=>t.id),win.albumName)
+        }
+        Btn {
             visible:shelf.inPlaylist
             objectName:"playlistOptions";hint:qsTr("Playlist options");symbol:"ellipsis"
             onClicked:win.playlistMenu(this,win.playlist)
@@ -267,7 +277,7 @@ ColumnLayout {
             heading:win.loadMessage || (shelf.hasFilter?qsTr("No matches"):shelf.bin?qsTr("Trash is empty"):
                     win.page==="review"?qsTr("No tracks here yet"):shelf.inPlaylist?qsTr("Your playlist is empty"):win.page==="favorites"?qsTr("No favorites yet"):
                     win.page==="history"?qsTr("No recent plays"):qsTr("Your tracks will appear here"))
-            explanation:shelf.hasFilter?qsTr("Try a different title, genre or tag."):shelf.inPlaylist?qsTr("Choose Add to playlist from a track’s menu."):
+            explanation:shelf.hasFilter?qsTr("Try a different title, genre or tag."):shelf.inPlaylist?(win.playlist.rule?qsTr("No tracks match these rules yet."):qsTr("Choose Add to playlist from a track’s menu.")):
                     win.page==="review"?qsTr("Open a track and press R to review it."):win.page==="favorites"?qsTr("Click the heart next to a track to save it here."):shelf.bin?qsTr("Removed tracks can be restored here."):
                     win.page==="history"?qsTr("Play any track to start your listening history."):qsTr("Generate a track or drag audio files into this window.")
             action:shelf.hasFilter?qsTr("Clear filters"):shelf.studio?qsTr("Import audio"):win.page!=="all"?qsTr("All tracks"):qsTr("Go to Studio")

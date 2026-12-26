@@ -57,6 +57,8 @@ Archived tracks are hidden from the main library, normal playlists and their exp
 - Import audio files or a folder, or drag them into the lower part of Studio. Imports are indexed in place. Keep the source paths available.
 - Search titles, artists, albums, tags, notes, musical keys, prompts and lyrics. Filter by genre or model. Switch between a waveform list and an album grid with **Ctrl + G**.
 - Edit title, artist, album, genre, tempo, key, tags, notes and cover art. Embedded pictures are read on import. Pick a built-in cover or a local PNG, JPEG or WebP. The library keeps a square JPEG copy of custom art.
+- Save a **Smart playlist** with **Ctrl + Shift + M**. It starts from the current search and filters. Combine genre, generation model, album, rating, review status, favorites, keywords and tempo limits. All criteria must match. Changes to a track update the list immediately. New tracks qualify automatically. Edit rules from the playlist menu.
+- To create an album, select tracks and press **Ctrl + Shift + A**. Enter a name and optionally apply an artist or cover. Leave those blank to preserve individual credits and artwork. The **Albums** view (**Ctrl + 7**) groups tracks by the exact album name. Changes affect library metadata and future exports.
 - Create playlists with **Ctrl + Shift + N**. Use **Ctrl + P** on a selection to add tracks. Drag the handle in an unfiltered playlist in **Playlist order**, or use **Move up** and **Move down**. The playlist menu can rename, export or delete it. Deleting a playlist keeps the tracks.
 - Click the heart to save favorites. Shuffle, repeat, skip and seek in the bottom player while browsing or generating. Desktop media keys work through [MPRIS](https://specifications.freedesktop.org/mpris/latest/Player_Interface.html) after library playback starts. Temporary previews stay out of play history.
 - Metadata changes and Trash are library operations. Renaming a track leaves the source filename and its embedded tags intact. Restore a track from Trash or remove its entry permanently while keeping its audio on disk.
@@ -143,6 +145,7 @@ gen-tracks check --json
 gen-tracks import "$HOME/Music/Recordings" --json
 gen-tracks list "ambient" --json
 gen-tracks playlist create "Auditions" --json
+gen-tracks playlist smart "Finalists" --rules '{"min_rating":4,"review":"shortlist"}'
 
 gen-tracks generate "Pulsing synth pads and soft live drums" \
     --title "Night Signals" --model xl-sft --count 3 --seconds 90 \

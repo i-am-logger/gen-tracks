@@ -105,6 +105,35 @@ class DesktopCommands(unittest.TestCase):
         self.assertEqual((meta["review"], meta["rating"]), ("", 0))
         self.assertEqual(path.read_bytes(), before)
 
+    def test_smart_playlists_are_live_and_cannot_be_manually_modified(self):
+        one, two = self.recording(), self.recording("two.flac")
+        self.command("import", one, two)
+        a, b = [self.command("list", term)[0]["id"] for term in ("café", "two")]
+        self.assertEqual(len(self.command("list", "two")), 1)
+        rules = dict(min_rating=4, genre="ambient", model="import", text="café warm",
+                     review="shortlist", bpm_min=80, bpm_max=90, favorite=True, album="Autumn")
+        saved = self.command("playlist", "smart", "Selections", "--rules", json.dumps(rules))
+        self.assertEqual(saved["members"], [])
+        ident = saved["id"]
+        self.command("edit", a, "--fields", json.dumps(dict(album="Autumn", bpm=80, favorite=True,
+                     tags="Warm, calm", review="shortlist", rating=4)))
+        self.assertEqual(self.command("playlists")[0]["members"], [a])
+        output = self.root / "smart.m3u8"
+        self.command("export-playlist", ident, output)
+        self.assertEqual(output.read_text().splitlines()[2::2], [str(one)])
+        self.command("playlist", "add", ident, b, fails=True)
+        self.command("playlist", "remove", ident, a, fails=True)
+        self.command("edit", a, "--genre", "Rock")
+        self.assertEqual(self.command("playlists")[0]["members"], [])
+        self.command("playlist", "smart", "Fresh", "--rules", '{"bpm_max":1000}', "--id", ident, fails=True)
+        self.command("playlist", "smart", "Fresh", "--rules", '{"bpm_max":99,"bpm_min":120}', fails=True)
+        self.command("playlist", "smart", "Fresh", "--rules", '{"review":"unreviewed"}', "--id", ident)
+        self.assertEqual(self.command("playlists")[0]["members"], [b])
+        self.command("edit", b, "--review", "archive")
+        self.assertEqual(self.command("playlists")[0]["members"], [])
+        self.command("playlist", "delete", ident)
+        self.assertEqual(self.command("playlists"), [])
+
     def test_custom_cover_follows_export_and_reimport(self):
         audio = self.recording()
         track = self.command("import", audio)["ids"][0]

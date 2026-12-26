@@ -70,7 +70,7 @@ Modal {
             Layout.fillWidth:true
             objectName:"destination"
             value:dialog.destination
-            items:[{key:0,label:qsTr("Library only"),icon:"library"}].concat(win.playlists.map(p=>({key:p.id,label:p.name,icon:"list-music"})))
+            items:[{key:0,label:qsTr("Library only"),icon:"library"}].concat(win.manualPlaylists.map(p=>({key:p.id,label:p.name,icon:"list-music"})))
             onSelected:k=>dialog.destination=k
         }
         Btn {

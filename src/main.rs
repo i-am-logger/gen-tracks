@@ -10,6 +10,7 @@ mod import;
 mod jobs;
 mod library;
 mod process;
+mod rules;
 mod step;
 mod tuning;
 
@@ -148,6 +149,15 @@ enum PlaylistAction {
         name: String,
         ids: Vec<i64>,
     },
+    /// Create a smart playlist, or replace its rules with --id.
+    Smart {
+        name: String,
+        /// An object of criteria such as {"min_rating":4,"genre":"Jazz"}.
+        #[arg(long)]
+        rules: String,
+        #[arg(long)]
+        id: Option<i64>,
+    },
     Rename {
         list: i64,
         name: String,
@@ -192,7 +202,13 @@ fn execute(action: Command) -> Result<Value> {
         Command::List { query, trash } => {
             let q = query.unwrap_or_default().to_lowercase();
             let rows:Vec<_>=lib.tracks()?.into_iter().filter(|t|t.meta.trashed==trash)
-                .filter(|t|q.is_empty() || format!("{} {} {}",json!(t.meta),t.recipe.prompt,t.recipe.model).to_lowercase().contains(&q))
+                .filter(|t| {
+                    let m=&t.meta;
+                    q.is_empty() || [&m.title, &m.artist, &m.genre, &m.album, &m.tags, &m.key, &m.notes,
+                        &m.review, &t.recipe.prompt, &t.recipe.model, &t.recipe.lyrics]
+                        .iter().any(|s|s.to_lowercase().contains(&q)) ||
+                        (m.bpm>0 && m.bpm.to_string().contains(&q))
+                })
                 .map(|t|json!({"id":t.id,"title":t.meta.title,"artist":t.meta.artist,"genre":t.meta.genre,"duration":t.duration,
                         "model":t.recipe.model,"favorite":t.meta.favorite,"rating":t.meta.rating,"review":t.meta.review,"path":t.path})).collect();
             json!(rows)
@@ -252,6 +268,9 @@ fn execute(action: Command) -> Result<Value> {
             use PlaylistAction::*;
             let list = match action {
                 Create { name, ids } => lib.playlist(None, &name, &ids)?,
+                Smart { name, rules, id } => {
+                    lib.smart(id, &name, &serde_json::from_str(&rules)?)?
+                }
                 Rename { list, name } => lib.playlist(Some(list), &name, &[])?,
                 Add { list, ids } => {
                     lib.membership(list, &ids, true)?;

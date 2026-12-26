@@ -50,6 +50,9 @@ impl Library {
             crate::audio::check_reference(reference)?;
         }
         let tx = self.db.transaction_with_behavior(Immediate)?;
+        if let Some(list) = playlist {
+            crate::rules::manual(&tx, list)?;
+        }
         let position: i64 =
             tx.query_row("SELECT coalesce(max(position),0) FROM jobs", [], |r| {
                 r.get(0)

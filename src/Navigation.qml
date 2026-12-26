@@ -81,6 +81,10 @@ Rectangle {
             onClicked: win.go("favorites")
         }
         NavRow {
+            objectName: "navAlbums"; Layout.fillWidth: true; text: qsTr("Albums"); symbol: "disc-album"
+            current: win.page==="albums"||win.page==="album"; onClicked: win.go("albums")
+        }
+        NavRow {
             Layout.fillWidth: true; text: qsTr("Recently played"); symbol: "history"
             current: win.page==="history"; onClicked: win.go("history")
         }
@@ -109,6 +113,13 @@ Rectangle {
                 color: ui.faint
             }
             Btn {
+                objectName: "newSmart"
+                visible:!win.rail
+                symbol:"list-filter";iconSize:ui.px(16);implicitHeight:29
+                hint:qsTr("New smart playlist")
+                onClicked:smartDialog.show()
+            }
+            Btn {
                 objectName: "newPlaylist"
                 symbol: win.rail ? "list-plus" : "plus"
                 iconSize: 17
@@ -134,7 +145,7 @@ Rectangle {
                 required property int index
                 width: lists.width
                 small: true
-                symbol: "list-music"
+                symbol: modelData.rule?"list-filter":"list-music"
                 iconColor: [ui.active,ui.pink,ui.green,ui.blue,ui.orange][index%5]
                 text: modelData.name
                 current: win.page==="playlist" && win.playlistId===modelData.id

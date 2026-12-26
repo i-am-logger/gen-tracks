@@ -10,6 +10,9 @@ Modal {
     property bool chooseDestination:false
     heading:mode==="playlist" ? (listId?qsTr("Rename playlist"):qsTr("New playlist")) : mode==="genre"?qsTr("Custom genre"):qsTr("Save prompt")
     confirmText:mode==="genre"?qsTr("Apply"):mode==="playlist"&&!listId?qsTr("Create"):qsTr("Save")
+    extraText:mode==="playlist"&&!listId&&!trackIds.length&&!chooseDestination?qsTr("Smart playlist"):""
+    extraIcon:"list-filter"
+    onExtra:{dialog.close();smartDialog.show()}
     canAccept:!!input.text.trim()
     function playlist(p,track){
         listId=p?p.id:0

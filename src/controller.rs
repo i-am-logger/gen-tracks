@@ -41,6 +41,11 @@ pub enum Action {
         #[serde(default)]
         tracks: Vec<i64>,
     },
+    Smart {
+        id: Option<i64>,
+        name: String,
+        rule: crate::rules::Rule,
+    },
     DeletePlaylist {
         id: i64,
     },
@@ -280,6 +285,12 @@ impl Desk<'_> {
                 let list = self.lib.playlist(id, &name, &tracks)?;
                 self.library()?;
                 (self.ui)(json!({"event":"playlistSaved","id":list}));
+                return Ok(());
+            }
+            Smart { id, name, rule } => {
+                let id = self.lib.smart(id, &name, &rule)?;
+                self.library()?;
+                (self.ui)(json!({"event":"smartSaved","id":id}));
                 return Ok(());
             }
             DeletePlaylist { id } => {

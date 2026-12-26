@@ -318,6 +318,7 @@ pub struct Playlist {
     pub id: i64,
     pub name: String,
     pub members: Vec<i64>,
+    pub rule: Option<crate::rules::Rule>,
 }
 
 #[derive(Debug, Serialize)]

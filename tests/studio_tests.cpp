@@ -720,6 +720,78 @@ private slots:
         QTRY_COMPARE(last("edit").value("ids").toList().size(),6);
         QCOMPARE(last("edit").value("fields").toMap().value("review").toString(),"archive");
     }
+    void createAlbumsAndSmartPlaylists() {
+        control(Qt::Key_2);
+        page("all");
+        control(Qt::Key_A);
+        QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_VERIFY(popup("albumDialog"));
+        type("summer");
+        QVERIFY(click("albumArtist"));
+        type("team");
+        capture("createAlbum");
+        QVERIFY(click("albumDialogAccept"));
+        auto edit = last("edit");
+        auto fields = edit.value("fields").toMap();
+        QCOMPARE(edit.value("ids").toList().size(),6);
+        QCOMPARE(fields.value("album").toString(),"summer");
+        QCOMPARE(fields.value("artist").toString(),"team");
+        QVERIFY(!fields.contains("artwork"));
+        auto songs = tracks.value("tracks").toList();
+        for (auto &song : songs) {
+            auto t = song.toMap();
+            auto meta = t.value("meta").toMap();
+            meta.insert(fields);
+            t["meta"]=meta;
+            song=t;
+        }
+        tracks["tracks"]=songs;
+        backend->receive({{"event","batchEdited"},{"fields",fields},{"ids",edit.value("ids")}});
+        receive("library",tracks);
+        QTRY_VERIFY(!modal());
+        page("album");
+        QTRY_VERIFY(item("track5"));
+        control(Qt::Key_7);
+        page("albums");
+        QTRY_VERIFY(item("album0"));
+        QTRY_VERIFY(item("album0")->mapToScene(QPointF()).y() > 50);
+        QTest::qWait(40);
+        capture("albums");
+        QVERIFY(click("album0"));
+        page("album");
+        QVERIFY(click("albumEdit"));
+        QTRY_VERIFY(popup("albumDialog"));
+        QCOMPARE(item("albumName")->property("text").toString(),"summer");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QTest::keyClick(window, Qt::Key_M, Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_VERIFY(popup("smartDialog"));
+        type("keepers");
+        QVERIFY(click("smartStar4"));
+        QVERIFY(click("smartFavorite"));
+        QVERIFY(click("smartLow"));
+        type("91");
+        QVERIFY(click("smartHigh"));
+        type("90");
+        QVERIFY(!item("smartDialogAccept")->isEnabled());
+        QTest::keyClick(window,Qt::Key_Backspace);
+        type("9");
+        capture("smart");
+        QVERIFY(click("smartDialogAccept"));
+        auto smart=last("smart");
+        QCOMPARE(smart.value("name").toString(),"keepers");
+        auto rule=smart.value("rule").toMap();
+        QCOMPARE(rule.value("min_rating").toInt(),4);
+        QCOMPARE(rule.value("album").toString(),"summer");
+        QVERIFY(rule.value("favorite").toBool());
+        QCOMPARE(rule.value("bpm_max").toInt(),99);
+        tracks["playlists"]=QVariantList{QVariantMap{{"id",9},{"name","keepers"},{"members",QVariantList{}},{"rule",rule}}};
+        receive("library",tracks);
+        backend->receive({{"event","smartSaved"},{"id",9}});
+        QTRY_VERIFY(!modal());
+        page("playlist");
+        QVERIFY(!item("track0"));
+    }
 };
 QTEST_MAIN(StudioTests)
 #include "studio_tests.moc"

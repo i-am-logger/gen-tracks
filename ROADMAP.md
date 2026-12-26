@@ -6,8 +6,8 @@ This is the project backlog for the studio, library and player. Each checked ite
 
 - [x] Rate tracks from one to five stars, clear ratings and sort by rating.
 - [x] Mark a winner, shortlist a take or archive a reject. Support multiple tracks, keyboard review and undo.
-- [ ] Create a named collection from filters so new matches appear automatically.
-- [ ] Save a group as an album with credits and shared cover art.
+- [x] Create a named collection from filters so new matches appear automatically.
+- [x] Save a group as an album with credits and shared cover art.
 - [x] Reorder tracks by dragging in playlists.
 - [x] Choose custom cover art and embed it in exported MP3 and FLAC files.
 - [x] Save named generation presets with the prompt, model, settings, lyrics, seed and reference.

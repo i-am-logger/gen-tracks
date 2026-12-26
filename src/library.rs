@@ -70,9 +70,9 @@ impl Library {
         Ok(tracks)
     }
     pub fn summary(&self) -> Result<Value> {
-        Ok(
-            json!({"tracks":self.tracks()?, "playlists":self.playlists()?, "presets":self.presets()?}),
-        )
+        let tracks = self.tracks()?;
+        let playlists = self.lists_for(&tracks)?;
+        Ok(json!({"tracks":tracks, "playlists":playlists, "presets":self.presets()?}))
     }
     pub fn edit(&mut self, id: i64, fields: &Value) -> Result<Change> {
         self.edit_many(&[id], fields)?
@@ -146,22 +146,43 @@ impl Library {
     }
 
     pub fn playlists(&self) -> Result<Vec<Playlist>> {
-        let mut stmt = self
-            .db
-            .prepare("SELECT id,name FROM playlists ORDER BY name COLLATE NOCASE")?;
-        let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
+        self.lists_for(&self.tracks()?)
+    }
+    fn lists_for(&self, tracks: &[Track]) -> Result<Vec<Playlist>> {
+        let mut stmt = self.db.prepare(
+            "SELECT p.id,p.name,s.rule FROM playlists p
+            LEFT JOIN smart_rules s ON s.playlist=p.id ORDER BY p.name COLLATE NOCASE",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            Ok((
+                r.get::<_, i64>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, Option<String>>(2)?,
+            ))
+        })?;
         let mut members = self
             .db
             .prepare("SELECT track FROM members WHERE playlist=?1 ORDER BY position, track")?;
         let mut lists = vec![];
         for pair in rows {
-            let (id, name) = pair?;
+            let (id, name, raw) = pair?;
+            let rule: Option<crate::rules::Rule> =
+                raw.map(|s| serde_json::from_str(&s)).transpose()?;
+            let tracks = match &rule {
+                Some(r) => tracks
+                    .iter()
+                    .filter(|t| r.matches(t))
+                    .map(|t| t.id)
+                    .collect(),
+                None => members
+                    .query_map([id], |r| r.get(0))?
+                    .collect::<rusqlite::Result<_>>()?,
+            };
             lists.push(Playlist {
                 id,
                 name,
-                members: members
-                    .query_map([id], |r| r.get(0))?
-                    .collect::<rusqlite::Result<_>>()?,
+                rule,
+                members: tracks,
             });
         }
         Ok(lists)
@@ -209,6 +230,7 @@ impl Library {
     // temporarily hidden tracks and keeps positions unique on restore.
     pub fn move_track(&mut self, list: i64, track: i64, destination: Destination) -> Result<()> {
         let tx = self.db.transaction_with_behavior(Immediate)?;
+        crate::rules::manual(&tx, list)?;
         let pos = |id: i64| -> Result<i64> {
             tx.query_row(
                 "SELECT position FROM members WHERE playlist=? AND track=?",
@@ -294,6 +316,7 @@ fn update_members(db: &Connection, list: i64, tracks: &[i64], present: bool) -> 
     if tracks.is_empty() {
         return Ok(());
     }
+    crate::rules::manual(db, list)?;
     if present {
         let mut pos: i64 = db.query_row(
             "SELECT coalesce(max(position),0) FROM members WHERE playlist=?1",
@@ -320,7 +343,7 @@ fn update_members(db: &Connection, list: i64, tracks: &[i64], present: bool) -> 
     Ok(())
 }
 
-fn checked_name(name: &str) -> Result<&str> {
+pub(crate) fn checked_name(name: &str) -> Result<&str> {
     let name = name.trim();
     ensure!(
         !name.is_empty() && name.chars().count() <= 90,

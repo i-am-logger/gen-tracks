@@ -22,7 +22,7 @@ Modal {
     onAccepted:{if(bulk)collection.endSelection();close()}
     Txt {Layout.fillWidth:true;text:dialog.label;color:ui.muted}
     Repeater {
-        model:dialog.visible?win.playlists:[]
+        model:dialog.visible?win.manualPlaylists:[]
         delegate:NavRow {
             required property var modelData
             objectName:"addTo"+modelData.id
@@ -43,5 +43,5 @@ Modal {
             }
         }
     }
-    Txt {visible:!win.playlists.length;text:qsTr("Create a playlist to add your selection.");color:ui.soft;wrapMode:Text.Wrap;Layout.fillWidth:true}
+    Txt {visible:!win.manualPlaylists.length;text:qsTr("Create a playlist to add your selection.");color:ui.soft;wrapMode:Text.Wrap;Layout.fillWidth:true}
 }
