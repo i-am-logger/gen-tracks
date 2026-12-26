@@ -122,6 +122,12 @@ The separator uses the Python environment in ACE-Step and the [TorchAudio Hybrid
 - Press **Ctrl + Shift + E** to export selected tracks, or all visible tracks when nothing is selected. Choose a new folder name and use fields such as `{number} - {artist} - {title}` for filenames. The playlist menu also exports copies in playlist order. Duplicate names get a number. A folder appears only after all tracks export successfully.
 - **Ctrl + E** writes a new FLAC, 320 kbps MP3, 24-bit WAV or JSON recipe. MP3 and FLAC include cover art. WAV supports fewer tags. Files are published atomically to a fresh name. M3U8 playlists refer to local audio paths. JSON recipes may contain your lyrics, prompt, settings and reference path.
 
+### Full-screen playback
+
+![Full-screen player showing cover art, live spectrum and transport controls](docs/now-playing.png)
+
+Press **F11** to enter the full-screen player and **Esc** to return. Click the waveform to seek. Toggle the live frequency display with **Visualizer**. It reads decoded samples through [Qt’s audio buffer output](https://doc.qt.io/qt-6/qaudiobufferoutput.html) while the view is visible. There’s no second audio decoder. The lyrics view follows the current line when timings are available. Click a timed line to jump to it. You can also read untimed lyrics from a generation recipe.
+
 ### Time lyrics
 
 Select a track and press **Ctrl + Shift + L**. Open a UTF-8 LRC or text file or paste your own words. With plain text, place the cursor on the first lyric and press **Ctrl + Space** to play. Tap **Ctrl + Enter** at the beginning of each line. You can edit timestamps directly. Save to the library or remove timings by clearing the text. **Ctrl + Z** undoes the change.
@@ -155,6 +161,7 @@ Gen Tracks accepts timestamps like `[00:14.2]`, `[00:14.25]` or `[00:14.250]`. I
 | Ctrl + A / Esc | Select all visible tracks / Exit selection |
 | Ctrl + Shift + N / Ctrl + P | New playlist / Playlist membership |
 | Ctrl + I / F2 / Ctrl + E | Track info / Edit metadata / Export |
+| F11 / Esc | Full-screen player / Return |
 | Ctrl + Shift + Space | Toggle mini player |
 | Space / ← / → | Play or pause / Seek back or forward 10 seconds |
 | Ctrl + ← / Ctrl + → | Previous / Next |

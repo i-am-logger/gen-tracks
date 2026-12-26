@@ -1,3 +1,5 @@
+#include <QAudioBuffer>
+#include <cmath>
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
@@ -169,6 +171,36 @@ class GenTracksTests : public QObject {
 
 private slots:
     void initTestCase() { Q_INIT_RESOURCE(studio); QQuickStyle::setStyle("Material"); }
+
+    void spectrumTracksDecodedFrequencies() {
+        QAudioFormat format;
+        format.setChannelCount(2);
+        format.setSampleFormat(QAudioFormat::Float);
+        format.setSampleRate(48000);
+        Spectrum spectrum;
+        auto sine=[&](float hz) {
+            QAudioBuffer samples(4096,format);
+            auto *pcm=samples.data<float>();
+            for(int i=0;i<samples.frameCount();i++)
+                pcm[2*i]=pcm[2*i+1]=.5f*std::sin(6.2831853f*i*hz/48000);
+            spectrum.receive(samples);
+            return spectrum.levels();
+        };
+        auto peak=[](const QVariantList &values){
+            int index=0;
+            for(int j=1;j<values.size();j++)
+                if(values[j].toReal()>values[index].toReal())index=j;
+            return index;
+        };
+        auto low=sine(250);
+        auto high=sine(5000);
+        QCOMPARE(low.size(),40);
+        QVERIFY(peak(low)<peak(high)-8);
+        QVERIFY(low[peak(low)].toReal()>.7);
+        for(const auto &value:sine(0))QCOMPARE(value.toReal(),0.);
+        spectrum.observe(nullptr);
+        QVERIFY(spectrum.levels().isEmpty());
+    }
 
     void themeFallsBack() {
         QTemporaryDir dir;

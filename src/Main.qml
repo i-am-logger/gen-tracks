@@ -80,7 +80,24 @@ ApplicationWindow {
     property bool ready: false
     property bool allowExit: false
     property string loadMessage: ""
-    readonly property bool modalOpen: dialogDepth>0 || options.visible
+    property bool fullView:false
+    property bool visualizer:true
+    property int priorVisibility:Window.Windowed
+    readonly property bool modalOpen: dialogDepth>0 || options.visible || fullView
+    function showStage() {
+        if(!player.current||fullView)return
+        stopMonitor()
+        miniPlayer.hide()
+        priorVisibility=visibility
+        fullView=true
+        showFullScreen()
+    }
+    function leaveStage(){
+        if(!fullView)return
+        fullView=false
+        visibility=priorVisibility
+        body.forceActiveFocus()
+    }
     readonly property bool typing: !!activeFocusItem && (activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit)
     readonly property bool freeKeys: !modalOpen && !typing
 
@@ -281,7 +298,7 @@ ApplicationWindow {
     }
     function saveDraft() {
         if(!ready)return
-        backend.request({op:"draft",value:Object.assign({},compose.draft,{volume:player.volume, grid:gridMode, panel:showPanel,rounded:rounded})})
+        backend.request({op:"draft",value:Object.assign({},compose.draft,{volume:player.volume, grid:gridMode, panel:showPanel,rounded:rounded,visualizer:visualizer})})
     }
     onClosing: event=>{
         saveDraft()
@@ -295,6 +312,7 @@ ApplicationWindow {
     }
     Timer { id:draftTimer; interval:400; onTriggered:win.saveDraft() }
     onRoundedChanged: if(ready)draftTimer.restart()
+    onVisualizerChanged:if(ready)draftTimer.restart()
     onGridModeChanged: if(ready)draftTimer.restart()
     onShowPanelChanged: if(ready)draftTimer.restart()
     Connections {
@@ -319,6 +337,7 @@ ApplicationWindow {
                     if(e.value.volume!==undefined)player.volume=e.value.volume
                     win.gridMode=!!e.value.grid
                     win.rounded=!!e.value.rounded
+                    win.visualizer=e.value.visualizer!==false
                     win.showPanel=e.value.panel!==false
                 }
                 win.ready=true
@@ -383,6 +402,7 @@ ApplicationWindow {
     }
     Item {
         id:body
+        visible:!win.fullView
         anchors.fill:parent
         focus:true
         LayoutMirroring.enabled:win.rtl
@@ -533,6 +553,11 @@ ApplicationWindow {
     AudioEditDialog{id:audioEditor}
     ChangeDialog{id:changeDialog}
     StemsDialog{id:stemsDialog}
+    Loader{
+        id:stageLoader;anchors.fill:parent;active:win.fullView;focus:active
+        source:"NowPlaying.qml"
+        onStatusChanged:if(status===Loader.Error)win.leaveStage()
+    }
     MiniPlayer{id:miniPlayer}
     AssistDialog{id:assistDialog}
     AnalysisDialog{id:analysisDialog}
@@ -608,6 +633,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+Shift+A";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:albumDialog.show(win.reviewTarget)}
     Shortcut {sequence:"Ctrl+Shift+G";enabled:!win.modalOpen&&win.page==="studio";onActivated:compose.generate(true)}
     Shortcut {sequence:"V";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:win.variation(win.findTrack(win.reviewTarget[0]))}
+    Shortcut {sequence:"F11";enabled:!win.dialogDepth&&!options.visible&&(win.fullView||player.hasSong);onActivated:if(win.fullView)win.leaveStage();else win.showStage()}
     Shortcut {sequence:"Ctrl+Shift+Space";enabled:!win.modalOpen&&player.hasSong;onActivated:miniPlayer.toggle()}
     Shortcut {sequence:"Ctrl+J";enabled:!win.modalOpen;onActivated:{win.go("studio");assistDialog.show("prompt")}}
     Shortcut {sequence:"Ctrl+Shift+J";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:win.suggest(win.findTrack(win.reviewTarget[0]))}

@@ -21,6 +21,7 @@ Modal {
             [qsTr("Reference audio"),"Ctrl  R"],[qsTr("Model settings"),"Ctrl  M"],
             [qsTr("Track details"),"Ctrl  D"],[qsTr("Vocals & lyrics"),"Ctrl  L"],
             [qsTr("Time lyrics"),"Ctrl  Shift  L"],
+            [qsTr("Full-screen player"),"F11"],
             [qsTr("Mini player"),"Ctrl  Shift  Space"],
             [qsTr("Enhance prompt"),"Ctrl  J"],[qsTr("Suggest tags"),"Ctrl  Shift  J"],
             [qsTr("Separate stems"),"Ctrl  Shift  S"],

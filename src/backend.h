@@ -1,5 +1,6 @@
 #pragma once
 #include "mediasession.h"
+#include "spectrum.h"
 #include <QObject>
 #include <QUrl>
 #include <QVariantMap>
@@ -18,6 +19,7 @@ struct Hooks {
 class Backend : public QObject {
     Q_OBJECT
     Q_PROPERTY(MediaSession *media READ media CONSTANT)
+    Q_PROPERTY(Spectrum *spectrum READ spectrum CONSTANT)
     Q_PROPERTY(QVariantMap library READ library NOTIFY libraryChanged)
     Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)
     Q_PROPERTY(QVariantMap queue READ queue NOTIFY queueChanged)
@@ -28,6 +30,7 @@ public:
     ~Backend() override;
 
     MediaSession *media() { return &m_session; }
+    Spectrum *spectrum() { return &m_spectrum; }
     QVariantMap library() const { return m_library; }
     QVariantMap status() const { return m_status; }
     QVariantMap queue() const { return m_queue; }
@@ -63,6 +66,7 @@ signals:
 
 private:
     MediaSession m_session;
+    Spectrum m_spectrum;
     Hooks m_hooks;
     FilePicker *m_picker;
     QVariantMap m_library, m_status, m_queue, m_progress;

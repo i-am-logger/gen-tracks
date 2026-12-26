@@ -36,7 +36,7 @@ Rectangle {
     Connections {
         target:backend.media
         function onControl(action,value){
-            if(action==="raise"){win.showNormal();win.raise();win.requestActivate();return}
+            if(action==="raise"){if(!win.fullView)win.showNormal();win.raise();win.requestActivate();return}
             if(action==="shuffle"){playerBar.shuffle=value;return}
             if(action==="repeat"){playerBar.repeatMode=value;return}
             if(action==="volume"){playerBar.volume=value;return}
@@ -285,6 +285,12 @@ Rectangle {
                 value:playerBar.volume
                 onMoved:playerBar.volume=value
             }
+        }
+        Btn {
+            objectName:"fullScreen";symbol:"maximize-2"
+            hint:qsTr("Full-screen player")
+            enabled:playerBar.hasSong
+            onClicked:win.showStage()
         }
         Btn {
             objectName:"popPlayer";symbol:"picture-in-picture-2"

@@ -3,6 +3,7 @@ import QtMultimedia
 
 Item {
     id: sound
+    readonly property alias playback: media
     property real level: 0.72
     property int trackId: 0
     property int pendingStart: 0

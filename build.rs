@@ -45,6 +45,7 @@ fn main() {
         "Qt6Network",
         "Qt6DBus",
         "Qt6Svg",
+        "Qt6Multimedia",
         "Qt6Gui",
         "Qt6Core",
     ] {

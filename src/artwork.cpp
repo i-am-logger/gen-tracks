@@ -1,5 +1,7 @@
 #include "artwork.h"
 #include <QFile>
+#include <array>
+#include <cmath>
 #include <QImage>
 #include <QPainter>
 #include <QPainterPath>
@@ -42,6 +44,41 @@ QImage builtinCover(int index) {
     return atlas.copy((index % 4) * side + 2, (index / 4) * side + 2, side - 4, side - 4);
 }
 
+// Build a smooth color field from the cover, including on the software
+// renderer. This runs in the asynchronous image provider once per cover.
+QImage coverColors(const QImage &cover) {
+    constexpr int n=9, side=128;
+    auto small=cover.scaled(n,n,Qt::IgnoreAspectRatio,Qt::SmoothTransformation).convertToFormat(QImage::Format_RGB32);
+    std::array<std::array<float,n>,side> weights{};
+    for(int i=0;i<side;++i) {
+        float sum=0;
+        for(int j=0;j<n;++j){
+            const float d=(i+.5f)*n/side-.5f-j;
+            weights[i][j]=std::exp(-d*d*.72f);
+            sum+=weights[i][j];
+        }
+        for(auto &w:weights[i])w/=sum;
+    }
+    QImage out(side,side,QImage::Format_RGB32);
+    for(int y=0;y<side;++y){
+        auto *row=reinterpret_cast<QRgb*>(out.scanLine(y));
+        for(int x=0;x<side;++x){
+            float r=0,g=0,b=0;
+            for(int j=0;j<n;++j){
+                const auto *pixel=reinterpret_cast<const QRgb*>(small.constScanLine(j));
+                for(int i=0;i<n;++i){
+                    const float k=weights[x][i]*weights[y][j];
+                    r+=k*qRed(pixel[i]);
+                    g+=k*qGreen(pixel[i]);
+                    b+=k*qBlue(pixel[i]);
+                }
+            }
+            row[x]=qRgb(qRound(r),qRound(g),qRound(b));
+        }
+    }
+    return out;
+}
+
 class Covers : public QQuickImageProvider {
 public:
     Covers() : QQuickImageProvider(Image, ForceAsynchronousImageLoading) {}
@@ -65,6 +102,11 @@ public:
         }
         if (cover.isNull())
             cover = builtinCover(index);
+        if (parts.value(1)=="wash") {
+            auto wash=coverColors(cover);
+            *size=wash.size();
+            return wash;
+        }
         painter.drawImage(QRect(0, 0, edge, edge), cover);
         *size = image.size();
         return image;

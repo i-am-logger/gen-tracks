@@ -1269,6 +1269,47 @@ private slots:
         QTRY_VERIFY(!modal());
         QVERIFY(last("played").isEmpty());
     }
+    void fullScreenAudioAndTimedLines() {
+        auto songs=tracks.value("tracks").toList();
+        auto first=songs[0].toMap();
+        auto m=first["meta"].toMap();
+        m["cues"]=QVariantList{
+            QVariantMap{{"ms",0},{"text","First line"}},
+            QVariantMap{{"ms",15000},{"text","Second line"}},
+            QVariantMap{{"ms",30000},{"text","Third line"}},
+            QVariantMap{{"ms",45000},{"text","Fourth line"}}
+        };
+        first["meta"]=m;
+        songs[0]=first;
+        tracks["tracks"]=songs;
+        receive("library",tracks);
+        auto *player=item("player");
+        QTest::keyClick(window,Qt::Key_F11);
+        QTRY_VERIFY_WITH_TIMEOUT(item("nowPlaying"),2200);
+        auto *stage=item("nowPlaying");
+        QCOMPARE(stage->property("line").toInt(),0);
+        QVERIFY(item("stageLyrics"));
+        QVERIFY(click("stagePlay"));
+        QTRY_VERIFY_WITH_TIMEOUT(player->property("playing").toBool(),2500);
+        QTRY_COMPARE_WITH_TIMEOUT(backend->spectrum()->levels().size(),40,3000);
+        QVERIFY(click("stageWave",.56));
+        QTRY_COMPARE_WITH_TIMEOUT(stage->property("line").toInt(),2,1700);
+        capture("singAlong");
+        QTest::keyClick(window,Qt::Key_Space);
+        QTRY_VERIFY(!player->property("playing").toBool());
+        QVERIFY(click("visualizer"));
+        QTRY_VERIFY(backend->spectrum()->levels().isEmpty());
+        QVERIFY(click("showWords"));
+        QTRY_VERIFY(!item("stageLyrics"));
+        QVERIFY(click("stageNext"));
+        QTRY_COMPARE(player->property("idNow").toInt(),2);
+        capture("theater");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY_WITH_TIMEOUT(!item("nowPlaying"),1500);
+        QTRY_VERIFY(item("player"));
+        QVERIFY(playing());
+        QVERIFY(backend->spectrum()->levels().isEmpty());
+    }
 };
 QTEST_MAIN(StudioTests)
 #include "studio_tests.moc"
