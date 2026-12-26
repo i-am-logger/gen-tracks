@@ -155,6 +155,7 @@ private slots:
         QVariantMap settings{{"flash", flash}, {"turbo", turbo}, {"xl-sft", xl}};
         status = {{"config", QVariantMap{{"models", temp.path()}, {"music", temp.path()}}},
                   {"storage", temp.path()},
+                  {"stems", QVariantMap{{"ready",true},{"path",temp.path()}}},
                   {"options", QVariantMap{{"tuning", settings}, {"defaults", settings}}},
                   {"models", QVariantList{
                         QVariantMap{{"id", "flash"}, {"name", "ACE Music Flash"}, {"ready", true}, {"reason", ""}},
@@ -1096,6 +1097,44 @@ private slots:
         QCOMPARE(studio->property("prompt").toString(),original);
         QVERIFY(last("tuning").isEmpty());
         QVERIFY(last("played").isEmpty());
+    }
+    void auditionStemsSaveAndCancel() {
+        const auto open=[&](){QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier|Qt::ShiftModifier);};
+        open();
+        QTRY_VERIFY(popup("stemsDialog"));
+        auto *dialog=window->findChild<QObject *>("stemsDialog");
+        QVERIFY(click("stemMode2"));
+        QVERIFY(click("stemsDialogAccept"));
+        const auto msg=last("local");
+        const auto task=msg.value("task").toMap();
+        QCOMPARE(task.value("count").toInt(),2);
+        QCOMPARE(task.value("id").toInt(),1);
+        const auto token=msg.value("token");
+        backend->receive({{"event","localProgress"},{"token",token},{"stage","cuda"},{"progress",0.4}});
+        QTRY_COMPARE(dialog->property("progress").toDouble(),0.4);
+        auto a=tracks["tracks"].toList().at(1).toMap();
+        auto b=a;
+        a["stem"]="vocals";
+        b["stem"]="accompaniment";
+        backend->receive({{"event","localResult"},{"token",token},{"value",QVariantMap{{"tracks",QVariantList{a,b}}}}});
+        QTRY_VERIFY(item("stemPlay2"));
+        QTest::qWait(60);
+        QVERIFY(click("stemPlay1"));
+        QTRY_VERIFY(dialog->property("playing").toBool());
+        QVERIFY(click("stemPlay2"));
+        QTRY_COMPARE(dialog->property("selected").toInt(),2);
+        capture("stems");
+        QVERIFY(click("stemsDialogAccept"));
+        QTRY_COMPARE(last("saveEdit").value("token"), token);
+        backend->receive({{"event","audioSaved"},{"token",token},{"value",QVariantMap{{"ids",QVariantList{2,3}}}}});
+        QTRY_VERIFY(!modal());
+        QVERIFY(last("played").isEmpty());
+        open();
+        QTRY_VERIFY(popup("stemsDialog"));
+        QVERIFY(click("stemsDialogAccept"));
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QCOMPARE(last("stopLocal").value("token"),last("local").value("token"));
     }
 };
 QTEST_MAIN(StudioTests)

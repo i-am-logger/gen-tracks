@@ -32,6 +32,13 @@ pub enum Action {
         similar: bool,
         token: u64,
     },
+    Local {
+        token: u64,
+        task: crate::local::Task,
+    },
+    StopLocal {
+        token: u64,
+    },
     StopMeasurement {
         token: u64,
     },
@@ -221,6 +228,7 @@ struct Desk<'a> {
     gpu: Sender<()>,
     media: Sender<Action>,
     measurement: Arc<AtomicU64>,
+    local: Arc<AtomicU64>,
     undo: Vec<Vec<Change>>,
     redo: Vec<Vec<Change>>,
     external_result: Option<i64>,
@@ -275,6 +283,17 @@ impl Desk<'_> {
     fn command(&mut self, a: Action) -> Result<()> {
         use Action::*;
         match a {
+            Local { token, .. } => {
+                ensure!(token != 0, "Invalid task identifier.");
+                self.local.store(token, Ordering::Relaxed);
+                return self.background(a);
+            }
+            StopLocal { token } => {
+                let _ = self
+                    .local
+                    .compare_exchange(token, 0, Ordering::Relaxed, Ordering::Relaxed);
+                return Ok(());
+            }
             Measure { token, .. } => {
                 self.measurement.store(token, Ordering::Relaxed);
                 return self.background(a);
@@ -493,7 +512,9 @@ fn run(
     let (gpu, work) = mpsc::channel();
     let (media, io) = mpsc::channel();
     let measurement = Arc::new(AtomicU64::new(0));
+    let local = Arc::new(AtomicU64::new(0));
     let mut desk = Desk {
+        local: local.clone(),
         measurement: measurement.clone(),
         lib,
         ui,
@@ -553,6 +574,34 @@ fn run(
                 emit(json!({"event":"resources","value":data}));
                 continue;
             }
+            if let Action::Local { token, task } = a {
+                let current = || local.load(Ordering::Relaxed) == token;
+                let mut report = |stage: &str, fraction: f32| -> Result<()> {
+                    ensure!(current(), "Canceled");
+                    if !stage.is_empty() {
+                        emit(
+                            json!({"event":"localProgress","token":token,"stage":stage,"progress":fraction}),
+                        );
+                    }
+                    Ok(())
+                };
+                if current() {
+                    let result = Library::open(&dir)
+                        .and_then(|lib| task.execute(&lib, token, &mut report, &mut preview));
+                    if current() {
+                        emit(match result {
+                            Ok(v) => json!({"event":"localResult","token":token,"value":v}),
+                            Err(e) => {
+                                json!({"event":"localResult","token":token,"error":format!("{e:#}")})
+                            }
+                        });
+                    } else if preview.as_ref().is_some_and(|p| p.token == token) {
+                        preview = None;
+                    }
+                }
+                emit(json!({"event":"mediaFinished"}));
+                continue;
+            }
             if let Action::Measure { id, similar, token } = a {
                 let current = || measurement.load(Ordering::Relaxed) == token;
                 if current() {
@@ -604,6 +653,7 @@ fn run(
         }
     }
     desk.measurement.store(0, Ordering::Relaxed);
+    desk.local.store(0, Ordering::Relaxed);
     drop(desk);
     let _ = gpu_thread.join();
     let _ = media_thread.join();

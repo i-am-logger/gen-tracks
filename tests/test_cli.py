@@ -42,6 +42,16 @@ class DesktopCommands(unittest.TestCase):
                         "-ac", "2", "-metadata", "genre=Ambient", path], check=True)
         return path
 
+    def test_no_missing_or_wrong_stem_model_is_downloaded(self):
+        song = self.recording()
+        row = self.command("import",song)["ids"][0]
+        self.env["GEN_TRACKS_DEMUCS"] = str(self.root / "missing.pt")
+        self.assertFalse(self.command("check")["status"]["stems"]["ready"])
+        self.assertIn("Demucs", self.command("stems",row,fails=True))
+        self.assertIn("two or four",self.command("stems",row,"--count",3,fails=True))
+        self.assertEqual(len(self.command("list")),1)
+        self.assertFalse((self.root/"missing.pt").exists())
+
     def test_library_roundtrip(self):
         first, second = self.recording(), self.recording("another take.flac")
         original = first.read_bytes()

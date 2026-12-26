@@ -15,10 +15,12 @@ mod import;
 mod jobs;
 mod library;
 mod listen;
+mod local;
 mod process;
 mod rework;
 mod rules;
 mod session;
+mod stems;
 mod step;
 mod tuning;
 
@@ -69,6 +71,12 @@ enum Command {
         id: i64,
         #[arg(long)]
         plan: String,
+    },
+    /// Separate with local Hybrid Demucs. Select vocals and backing, or four stems.
+    Stems {
+        id: i64,
+        #[arg(long, default_value_t = 4)]
+        count: u8,
     },
     /// Measure loudness, estimate tempo and key, optionally search the local collection.
     Analyze {
@@ -271,6 +279,15 @@ fn execute(action: Command) -> Result<Value> {
                 .map(|t|json!({"id":t.id,"title":t.meta.title,"artist":t.meta.artist,"genre":t.meta.genre,"duration":t.duration,
                         "model":t.recipe.model,"favorite":t.meta.favorite,"rating":t.meta.rating,"review":t.meta.review,"path":t.path})).collect();
             json!(rows)
+        }
+        Command::Stems { id, count } => {
+            stems::prepare(&lib, id, count, 0, &mut |stage, fraction| {
+                if !stage.is_empty() {
+                    eprintln!("{}", json!({"stage":stage,"progress":fraction}))
+                }
+                Ok(())
+            })?
+            .save(&lib)?
         }
         Command::EditAudio { id, plan } => {
             edit::prepare(&lib, id, &serde_json::from_str(&plan)?, 0)?.save(&lib)?

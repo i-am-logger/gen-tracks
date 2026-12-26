@@ -15,6 +15,7 @@ Run `gen-tracks edit ID --title "New title" --genre "Ambient" --artwork IMAGE --
 Use `gen-tracks playlists --json` and `gen-tracks playlist create "Favorites" ID ID --json` to organize tracks.
 Use `gen-tracks analyze ID --similar --json` for key, tempo, loudness and similar tracks.
 Use `gen-tracks edit-audio ID --plan '{"mode":"split","cut":15.5}' --json` for a split into two new tracks.
+Use `gen-tracks stems ID --count 2 --json` for vocal and backing copies or `--count 4` for vocals, drums, bass and other instruments. Check `status.stems.ready` first.
 Use `gen-tracks backup --json` to take a snapshot of the library database and cover art.
 Run `gen-tracks export ID /new/path.flac --json` to write a tagged copy to a fresh path.
 A JSON recipe can include prompts, lyrics and local reference paths. Keep those private.

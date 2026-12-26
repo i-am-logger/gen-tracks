@@ -313,6 +313,8 @@ pub struct Track {
     pub source: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub edit: Option<crate::edit::Origin>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stem: Option<String>,
     pub meta: Metadata,
     pub recipe: Recipe,
     pub duration: f64,

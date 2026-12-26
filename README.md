@@ -92,6 +92,12 @@ Select an original recording you can use and press **Ctrl + Shift + T**. Choose 
 
 Based on the [ACE-Step repaint workflow](https://github.com/ACE-Music/ACE-Step-1.5/blob/main/docs/en/Tutorial.md), edits span 3–90 seconds. Leave a second or more of musical context when replacing a section. The app passes up to 20 seconds of audio on either side to the model, with language planning disabled. Keep the completed track within ten minutes. On a 48 kHz stereo source, the 40 ms crossfades are inside the selection, or overlap the last 40 ms for an extension. The source file stays untouched. **Versions** links the new results.
 
+### Separate vocals and instruments
+
+Press **Ctrl + Shift + S** to preview either vocals with a backing track or vocals, drums, bass and other instruments. Switch between stems at the same playback position. **Save stems** writes the selected set to the **Stems** directory as linked 44.1 kHz stereo FLACs. The process can use the CPU while the generation queue owns the GPU. Results are estimates and can contain sound from other instruments.
+
+The separator uses the Python environment in ACE-Step and the [TorchAudio Hybrid Demucs model](https://docs.pytorch.org/audio/stable/tutorials/hybrid_demucs_tutorial.html). Gen Tracks does not download weights. Put the [official 335 MB checkpoint](https://download.pytorch.org/torchaudio/models/hdemucs_high_trained.pt) at `~/.cache/torch/hub/torchaudio/models/hdemucs_high_trained.pt`, or point `GEN_TRACKS_DEMUCS` to it. The app checks its SHA-256 before loading. The cache also respects `TORCH_HOME` and `XDG_CACHE_HOME`.
+
 ## Listen and organize
 
 ![Album grid with the track inspector, original prompt and playback controls](docs/library.png)
@@ -119,6 +125,7 @@ Based on the [ACE-Step repaint workflow](https://github.com/ACE-Music/ACE-Step-1
 | Ctrl + R / M / D / L | Reference, model settings, track details, vocals and lyrics |
 | Ctrl + K or Ctrl + F | Search |
 | Ctrl + Shift + P | Quick actions, playlists, albums and track playback |
+| Ctrl + Shift + S | Separate vocals and instruments |
 | Ctrl + Shift + T | Extend or replace a section |
 | Ctrl + T / Ctrl + Shift + I | Edit audio / Audio analysis |
 | Ctrl + Shift + E | Export selection or visible tracks |
@@ -210,6 +217,7 @@ gen-tracks generate "Soft brass finale" --model turbo --parent 1 --extend 15
 gen-tracks generate "Muted percussive interlude" --model turbo --parent 1 --replace 7 13
 gen-tracks playlist create "Auditions" --json
 gen-tracks analyze 1 --similar --json
+gen-tracks stems 1 --count 2 --json
 gen-tracks edit-audio 1 --plan '{"mode":"trim","start":1.2,"end":15,"fade_out":0.5,"target":-16}'
 gen-tracks backup --json
 gen-tracks playlist smart "Finalists" --rules '{"min_rating":4,"review":"shortlist"}'

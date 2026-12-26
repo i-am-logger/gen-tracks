@@ -48,6 +48,9 @@ QtObject {
         const n = Math.max(0,Math.floor(sec || 0))
         return Math.floor(n/60) + ":" + String(n%60).padStart(2, "0")
     }
+    function stem(role){
+        return ({"vocals":qsTr("Vocals"),"drums":qsTr("Drums"),"bass":qsTr("Bass"),"other":qsTr("Other"),"accompaniment":qsTr("Backing")})[role]||""
+    }
     function model(id) {
         return ({"flash":"Flash", "turbo":"Turbo", "xl-sft":"XL SFT", "sft":"SFT", "xl-turbo":"XL Turbo"})[id] || qsTr("Imported")
     }

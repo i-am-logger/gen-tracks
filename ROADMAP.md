@@ -40,7 +40,7 @@ This is the project backlog for the studio, library and player. Each checked ite
 - [x] Add fades, create loops and normalize loudness.
 - [x] Provide equalizer controls and mastering presets.
 - [x] Extend a track and regenerate a selected section with compatible ACE checkpoints.
-- [ ] Separate vocals and instruments with an available local separation model.
+- [x] Separate vocals and instruments with an available local separation model.
 
 ## 5 · Creative tools and player
 

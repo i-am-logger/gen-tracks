@@ -20,6 +20,7 @@ Modal {
             if(sibling.id===recipe.parent)role=qsTr("Source track")
             else if(track.edit?.plan?.append===sibling.id)role=qsTr("Appended recording")
             else if(sibling.edit?.plan?.append===focusId)role=qsTr("Joined track")
+            else if(sibling.recipe.parent===focusId&&sibling.stem)role=ui.stem(sibling.stem)
             else if(sibling.recipe.parent===focusId&&sibling.edit)role=qsTr("Edit")
             else if(sibling.recipe.parent===focusId&&sibling.recipe.change)role=sibling.recipe.change.mode==="extend"?qsTr("Extended"):qsTr("Reworked")
             else if(sibling.recipe.parent===focusId)role=qsTr("Variation")

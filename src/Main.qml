@@ -20,6 +20,7 @@ ApplicationWindow {
     Material.background: ui.modal
     Material.foreground: ui.ink
     Design { id: ui }
+    property int operation:10000
     readonly property bool rtl: translator.rtl
     readonly property bool rail: width < ui.px(1010)
     readonly property bool shortWindow: height < ui.px(745)
@@ -203,6 +204,7 @@ ApplicationWindow {
             if(win.availableTracks.length>1)rows.push({key:"compare",label:qsTr("Compare takes"),icon:"columns-2"})
             if(t.recipe.reference)rows.push({key:"original",label:qsTr("Compare with reference"),icon:"arrow-left-right"})
             rows.push({key:"editAudio",label:qsTr("Edit audio"),icon:"scissors"},{key:"change",label:qsTr("Extend or replace"),icon:"replace"},{key:"analyze",label:qsTr("Audio analysis"),icon:"scan-line"})
+            rows.push({key:"stems",label:qsTr("Separate stems"),icon:"blend"})
             rows.push({key:"variation",label:qsTr("Create variation"),icon:"git-branch"},{key:"versions",label:qsTr("Versions"),icon:"git-fork"})
             if(t.recipe.prompt)rows.push({key:"reuse",label:qsTr("Reuse prompt"),icon:"rotate-ccw"})
             rows.push({key:"export",label:qsTr("Export"),icon:"download"},
@@ -224,6 +226,7 @@ ApplicationWindow {
         case "original": compareDialog.show([t.id],true);break
         case "editAudio": audioEditor.show(t);break
         case "change": changeDialog.show(t);break
+        case "stems": stemsDialog.show(t);break
         case "analyze": analysisDialog.show(t);break
         case "variation": variation(t);break
         case "versions": versionsDialog.show(t);break
@@ -524,6 +527,7 @@ ApplicationWindow {
     ReviewDialog{id:reviewDialog}
     AudioEditDialog{id:audioEditor}
     ChangeDialog{id:changeDialog}
+    StemsDialog{id:stemsDialog}
     AnalysisDialog{id:analysisDialog}
     CommandPalette{id:quickPalette}
     ModelBatchDialog{id:modelBatchDialog}
@@ -596,6 +600,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+Shift+A";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:albumDialog.show(win.reviewTarget)}
     Shortcut {sequence:"Ctrl+Shift+G";enabled:!win.modalOpen&&win.page==="studio";onActivated:compose.generate(true)}
     Shortcut {sequence:"V";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:win.variation(win.findTrack(win.reviewTarget[0]))}
+    Shortcut {sequence:"Ctrl+Shift+S";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:stemsDialog.show(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+Shift+T";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:changeDialog.show(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+T";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:audioEditor.show(win.findTrack(win.reviewTarget[0]),win.reviewTarget.length===2?win.reviewTarget[1]:0)}
     Shortcut {sequence:"Ctrl+Shift+I";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:analysisDialog.show(win.findTrack(win.reviewTarget[0]))}

@@ -53,7 +53,7 @@ pub struct Origin {
 pub struct Preview {
     pub token: u64,
     pub parts: Vec<Track>,
-    _temp: tempfile::TempDir,
+    pub(crate) _temp: tempfile::TempDir,
 }
 
 struct Segment {
@@ -314,13 +314,23 @@ pub fn prepare(lib: &Library, id: i64, plan: &Plan, token: u64) -> Result<Previe
 
 impl Preview {
     pub fn save(&self, lib: &Library) -> Result<Value> {
-        let music = lib.config()?.music.join("Edits");
+        let group = if self.parts[0].stem.is_some() {
+            "Stems"
+        } else {
+            "Edits"
+        };
+        let music = lib.config()?.music.join(group);
         fs::create_dir_all(&music)?;
-        let dest = music.join(format!(
-            "{} - {}",
-            audio::safe_name(&self.parts[0].meta.title),
-            now()
-        ));
+        let title = &self.parts[0].meta.title;
+        let base = if group == "Stems" {
+            title
+                .rsplit_once(" · ")
+                .map(|(name, _)| name)
+                .unwrap_or(title)
+        } else {
+            title
+        };
+        let dest = music.join(format!("{} - {}", audio::safe_name(base), now()));
         let stage = folder::prepare(&dest)?;
         let mut completed = vec![];
         for (i, part) in self.parts.iter().enumerate() {
@@ -341,7 +351,7 @@ impl Preview {
         ids.reverse();
         let dir = folder::publish(stage, &dest)?;
         tx.commit()
-            .context("The audio was saved but could not be indexed. Import the Edits folder.")?;
+            .context("The audio was saved but could not be indexed. Import the output folder.")?;
         Ok(json!({"directory":dir,"ids":ids}))
     }
 }
