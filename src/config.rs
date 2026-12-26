@@ -12,6 +12,11 @@ use std::{
 pub struct Config {
     pub models: PathBuf,
     pub music: PathBuf,
+    #[serde(default = "enabled")]
+    pub automatic_backups: bool,
+}
+fn enabled() -> bool {
+    true
 }
 
 pub fn home() -> Result<PathBuf> {
@@ -64,6 +69,7 @@ pub fn installed(name: &str) -> bool {
 impl Config {
     pub fn defaults() -> Result<Self> {
         Ok(Self {
+            automatic_backups: true,
             models: env::var_os("GEN_TRACKS_MODELS")
                 .map(PathBuf::from)
                 .unwrap_or(home()?.join("Models")),

@@ -28,7 +28,7 @@ This is the project backlog for the studio, library and player. Each checked ite
 - [ ] Notify the desktop when a batch ends.
 - [ ] Show elapsed times, per-model speed and estimated completion times.
 - [ ] Show live GPU memory, utilization, temperature and available output disk space.
-- [ ] Back up library data automatically, with a documented recovery path.
+- [x] Back up library data automatically, with a documented recovery path.
 - [ ] Export several tracks at once with customizable filenames.
 
 ## 4 · Discover and edit music

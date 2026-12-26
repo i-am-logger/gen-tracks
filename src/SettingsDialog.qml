@@ -8,22 +8,33 @@ Modal {
     targetWidth:ui.px(610)
     heading:qsTr("Settings")
     property bool rounded:false
+    property bool automaticBackups:true
+    property bool backingUp:false
+    property string backupPath:""
     function show() {
         rounded=win.rounded
         const cfg=backend.status.config
         if(!cfg)return
+        automaticBackups=cfg.automatic_backups!==false
         modelsRoot.text=cfg.models
         musicRoot.text=cfg.music
         open()
     }
     confirmText:qsTr("Save")
     canAccept:!!modelsRoot.text.trim() && !!musicRoot.text.trim()
-    onAccepted:backend.request({op:"settings",config:{models:modelsRoot.text.trim(),music:musicRoot.text.trim()}})
+    onAccepted:backend.request({op:"settings",config:{models:modelsRoot.text.trim(),music:musicRoot.text.trim(),automatic_backups:automaticBackups}})
     extraText:qsTr("Rescan audio")
     extraIcon:"refresh-cw"
     onExtra:{backend.request({op:"discover"});close()}
     Connections {
         target:backend
+        function onEventReceived(e){
+            if(e.event==="backupComplete"){
+                dialog.backupPath=e.path
+                dialog.backingUp=false
+            }
+        }
+        function onFailed(message){dialog.backingUp=false}
         function onFolderSelected(kind,path) {
             if(kind==="models")modelsRoot.text=path
             if(kind==="music")musicRoot.text=path
@@ -80,6 +91,29 @@ Modal {
     Txt {
         Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.muted;font.pixelSize:ui.sm
         text:qsTr("New tracks are saved as FLAC. Imported files stay in place. Rescan audio checks test_outputs in your saved models folder.")
+    }
+    Divider{Layout.fillWidth:true}
+    Flip {
+        Layout.fillWidth:true;objectName:"automaticBackups"
+        text:qsTr("Back up the library daily on launch")
+        on:dialog.automaticBackups;onToggledTo:b=>dialog.automaticBackups=b
+    }
+    Txt {
+        Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.muted;font.pixelSize:ui.sm
+        text:qsTr("Keep seven daily backups of the library and cover art. Audio stays in its original folders. Manual backups are kept until you remove them.")
+    }
+    RowLayout {
+        Layout.fillWidth:true
+        Btn {
+            objectName:"backup";kind:"outline";symbol:"database-backup"
+            enabled:!dialog.backingUp;text:dialog.backingUp?qsTr("Backing up…"):qsTr("Back up now")
+            onClicked:{dialog.backingUp=true;backend.request({op:"backup"})}
+        }
+        Btn {
+            visible:!!dialog.backupPath
+            text:qsTr("Show in folder");symbol:"folder-open"
+            onClicked:backend.showFile(dialog.backupPath)
+        }
     }
     RowLayout {
         Layout.fillWidth:true

@@ -116,6 +116,7 @@ pub enum Action {
         path: PathBuf,
     },
     Discover,
+    Backup,
     Export {
         id: i64,
         path: PathBuf,
@@ -388,6 +389,7 @@ impl Desk<'_> {
             | Analyze { .. }
             | Artwork { .. }
             | Discover
+            | Backup
             | Export { .. }
             | ExportList { .. } => {
                 return self.background(a);
@@ -474,6 +476,13 @@ fn run(
         }
     });
     let media_thread = thread::spawn(move || {
+        if let Err(e) =
+            Library::open(&dir).and_then(|lib| crate::backup::automatic(&lib, crate::domain::now()))
+        {
+            let _ = sender.send(Message::Update(
+                json!({"event":"backupError","message":format!("{e:#}")}),
+            ));
+        }
         for a in io {
             let emit = |e| {
                 let _ = sender.send(Message::Update(e));
@@ -551,6 +560,7 @@ fn do_media(lib: &Library, a: Action, emit: &dyn Fn(Value)) -> Result<Value> {
             let result = import::import(lib, &paths, false, progress)?;
             Ok(json!({"event":"imported","value":result}))
         }
+        Action::Backup => Ok(json!({"event":"backupComplete","path":crate::backup::manual(lib)?})),
         Action::Export { id, path } => {
             let dest = audio::export(&lib.track(id)?, &path, &lib.dir)?;
             Ok(json!({"event":"exported","path":dest}))

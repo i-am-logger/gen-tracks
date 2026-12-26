@@ -277,6 +277,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let lib = Library::open(dir.path())?;
         let cfg = Config {
+            automatic_backups: true,
             models: dir.path().to_owned(),
             music: dir.path().join("audio"),
         };

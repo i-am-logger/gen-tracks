@@ -1,5 +1,6 @@
 mod artwork;
 mod audio;
+mod backup;
 mod config;
 mod controller;
 mod domain;
@@ -44,6 +45,13 @@ enum Command {
     Open { files: Vec<PathBuf> },
     /// Check all local models and FFmpeg without loading the GPU.
     Check,
+    /// Create a consistent library and cover-art snapshot. Audio stays in place.
+    Backup,
+    /// Restore a trusted backup to a new directory with its queue paused.
+    RestoreBackup {
+        snapshot: PathBuf,
+        destination: PathBuf,
+    },
     /// Browse library metadata or filter by a search term.
     List {
         query: Option<String>,
@@ -199,10 +207,18 @@ enum Skill {
 }
 
 fn execute(action: Command) -> Result<Value> {
+    if let Command::RestoreBackup {
+        snapshot,
+        destination,
+    } = action
+    {
+        return Ok(json!({"directory":backup::restore(&snapshot,&destination)?,"paused":true}));
+    }
     let dir = data_dir()?;
     let mut lib = Library::open(&dir)?;
     let result = match action {
-        Command::Open { .. } => unreachable!(),
+        Command::Open { .. } | Command::RestoreBackup { .. } => unreachable!(),
+        Command::Backup => json!({"file":backup::manual(&lib)?}),
         Command::Check => {
             json!({"status":lib.config()?.info(),"options":lib.tunings()?,"data":dir})
         }

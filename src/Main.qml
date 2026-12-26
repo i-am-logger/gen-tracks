@@ -325,6 +325,8 @@ ApplicationWindow {
                 body.forceActiveFocus()
                 win.notice(qsTr("Queued %Ln tracks","",e.ids.length),qsTr("View queue"),()=>win.go("queue"))
                 break
+            case "backupError":win.notice(qsTr("Automatic backup failed"),qsTr("Details"),()=>win.error(e.message));break
+            case "backupComplete":win.notice(qsTr("Library backed up"),qsTr("Show in folder"),()=>backend.showFile(e.path));break
             case "exported":win.notice(qsTr("Export complete"),qsTr("Show in folder"),()=>backend.showFile(e.path));break
             case "batchEdited":
                 collection.endSelection()

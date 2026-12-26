@@ -153,6 +153,17 @@ The first launch indexes audio in `test_outputs` when present, using the adjacen
 
 For a backup, close Gen Tracks, allow background rendering to finish and copy the whole library directory along with your music and reference recordings. The database stores file paths. The player and file picker use desktop services. MPRIS shares normal playing-track tags, and the app keeps prompts, reference paths and preview audio out of the media session.
 
+### Library backups
+
+On the first desktop launch each UTC day with a populated library, Gen Tracks makes a private SQLite snapshot in the library’s `backups` folder. Settings lets you disable this and create **Back up now** snapshots. The seven most recent automatic copies are retained. Manual copies are never pruned. Backups include metadata, ratings, playlists, queue history, settings, prompts, lyrics, references by path and custom cover art. Keep a separate copy of generated and imported audio. Protect the snapshots like the original library.
+
+To recover, choose a trusted snapshot and a **new** directory. The original library stays in place. The recovered queue starts paused. Open the recovered copy and verify the tracks and paths before using it as your library.
+
+```sh
+gen-tracks restore-backup "/path/to/manual-123456789.sqlite3" "$HOME/recovered-gen-tracks"
+GEN_TRACKS_HOME="$HOME/recovered-gen-tracks" gen-tracks
+```
+
 ## Command line
 
 These commands run without a display. Adjust IDs and paths to match the library.
@@ -163,6 +174,7 @@ gen-tracks import "$HOME/Music/Recordings" --json
 gen-tracks list "ambient" --json
 gen-tracks generate "Warm piano and brushed drums" --seconds 30 --model flash --compare turbo,xl-sft --count 2
 gen-tracks playlist create "Auditions" --json
+gen-tracks backup --json
 gen-tracks playlist smart "Finalists" --rules '{"min_rating":4,"review":"shortlist"}'
 
 gen-tracks generate "Pulsing synth pads and soft live drums" \

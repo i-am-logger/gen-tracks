@@ -134,6 +134,33 @@ class DesktopCommands(unittest.TestCase):
         self.command("playlist", "delete", ident)
         self.assertEqual(self.command("playlists"), [])
 
+    def test_snapshot_restores_library_and_covers_to_new_folder(self):
+        path = self.recording()
+        original = path.read_bytes()
+        row = self.command("import", path)["ids"][0]
+        cover = self.root / "art.png"
+        subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=green:s=88x90",
+                        "-frames:v", "1", "-update", "1", cover], check=True)
+        meta = self.command("edit", row, "--rating", 5, "--review", "winner", "--artwork", cover)
+        self.command("playlist", "smart", "Winners", "--rules", '{"min_rating":4}')
+        snap = Path(self.command("backup")["file"])
+        self.assertTrue(snap.is_file())
+        self.assertEqual(snap.stat().st_mode & 0o077, 0)
+        self.command("edit", row, "--title", "After backup")
+        restore = self.root / "new folder"
+        self.command("restore-backup", path, restore, fails=True)
+        self.assertFalse(restore.exists())
+        self.command("restore-backup", snap, restore)
+        self.command("restore-backup", snap, restore, fails=True)
+        self.assertEqual(self.command("show", row)["meta"]["title"], "After backup")
+        self.env["GEN_TRACKS_HOME"] = str(restore)
+        self.assertEqual(self.command("show", row)["meta"], meta)
+        self.assertTrue((restore / "artwork" / (meta["artwork"]+".jpg")).is_file())
+        self.assertEqual(self.command("playlists")[0]["members"], [row])
+        self.assertTrue(self.command("queue")["paused"])
+        self.assertEqual(path.read_bytes(), original)
+        self.assertFalse(any(restore.rglob("*.flac")))
+
     def test_custom_cover_follows_export_and_reimport(self):
         audio = self.recording()
         track = self.command("import", audio)["ids"][0]
