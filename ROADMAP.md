@@ -1,0 +1,57 @@
+# Gen Tracks roadmap
+
+This is the project backlog for the studio, library and player. Each checked item is available in the app. Open items are ordered by what they depend on. A new feature counts as complete when the workflow works with local files and has passed its tests.
+
+## 1 · Sort through a batch
+
+- [ ] Rate tracks from one to five stars, clear ratings and sort by rating.
+- [ ] Mark a winner, shortlist a take or archive a reject. Support multiple tracks, keyboard review and undo.
+- [ ] Create a named collection from filters so new matches appear automatically.
+- [ ] Save a group as an album with credits and shared cover art.
+- [x] Reorder tracks by dragging in playlists.
+- [x] Choose custom cover art and embed it in exported MP3 and FLAC files.
+- [x] Save named generation presets with the prompt, model, settings, lyrics, seed and reference.
+
+## 2 · Listen, compare and iterate
+
+- [ ] Switch between takes A and B at the same playback time, with optional loudness matching.
+- [ ] Compare a take with its reference recording, including a selected excerpt.
+- [ ] Generate variations from an existing take with fresh seeds.
+- [ ] Trace parent takes, references, siblings and versions.
+- [ ] Compare multiple models with the same prompt in a sequential batch.
+- [ ] Search actions from a command palette.
+
+## 3 · Run longer sessions
+
+- [x] Unload model processes when the queue is empty or the next checkpoint changes.
+- [x] Run unattended batches while signed in, with resumable waiting jobs and recovery after interruption.
+- [ ] Notify the desktop when a batch ends.
+- [ ] Show elapsed times, per-model speed and estimated completion times.
+- [ ] Show live GPU memory, utilization, temperature and available output disk space.
+- [ ] Back up library data automatically, with a documented recovery path.
+- [ ] Export several tracks at once with customizable filenames.
+
+## 4 · Discover and edit music
+
+- [ ] Measure loudness and estimate tempo and key from audio.
+- [ ] Detect duplicates and flag near matches for review.
+- [ ] Find tracks with a similar sound.
+- [ ] Trim, split and join tracks without overwriting originals.
+- [ ] Add fades, create loops and normalize loudness.
+- [ ] Provide equalizer controls and mastering presets.
+- [ ] Extend a track and regenerate a selected section with compatible ACE checkpoints.
+- [ ] Separate vocals and instruments with an available local separation model.
+
+## 5 · Creative tools and player
+
+- [ ] Enhance a prompt with a local language model.
+- [ ] Draft and organize lyrics by section.
+- [ ] Suggest genre and mood tags with a local model.
+- [ ] Provide a compact floating player.
+- [ ] Show full-screen artwork, an audio visualizer and timed lyrics.
+- [ ] Offer color and density choices with smooth transitions.
+- [x] Follow the Omarchy theme, text size and language. Allow rounded controls independently.
+
+## Verification
+
+Run `bin/test` before installing a new build. The [guide](README.md) describes the optional GPU checks and the local file layout. Test fixtures and generated listening samples stay outside Git.

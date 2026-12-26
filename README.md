@@ -2,6 +2,8 @@
 
 # Gen Tracks
 
+[Development roadmap](ROADMAP.md)
+
 Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch on your own GPU, listen to each result and keep the takes you like in playlists. The Qt Quick interface follows the desktop theme and text size. The screenshots show a demonstration library with **Use rounded studio controls** enabled in Settings.
 
 ## Make a track
