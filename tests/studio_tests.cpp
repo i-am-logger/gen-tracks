@@ -978,6 +978,41 @@ private slots:
         auto config=last("settings").value("config").toMap();
         QVERIFY(config.contains("automatic_backups")&&!config["automatic_backups"].toBool());
     }
+    void localAnalysisAndComparison() {
+        QTest::keyClick(window,Qt::Key_I,Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_VERIFY(popup("analysisDialog"));
+        QVERIFY(last("measure").value("id").toInt()==1);
+        QVariantMap result{{"id",1},{"lufs",-15.8},{"bpm",98},{"key","A minor"},{"skipped",0},{"matches",QVariantList{}}};
+        backend->receive({{"event","measurement"},{"token",last("measure")["token"]},{"value",result}});
+        QVERIFY(!item("analysisDialogAccept")->isEnabled());
+        QVERIFY(click("replaceAnalysis"));
+        QVERIFY(click("analysisDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(last("edit").value("fields").toMap().value("bpm").toInt(),98);
+        QCOMPARE(last("edit").value("fields").toMap().value("key").toString(),"A minor");
+        QTest::keyClick(window,Qt::Key_I,Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_VERIFY(popup("analysisDialog"));
+        backend->receive({{"event","measurement"},{"token",last("measure")["token"]},{"value",result}});
+        QVERIFY(click("analyzeOthers"));
+        QVERIFY(last("measure").value("similar").toBool());
+        const int token=last("measure").value("token").toInt();
+        QVERIFY(click("analyzeOthers"));
+        QCOMPARE(last("stopMeasurement").value("token").toInt(),token);
+        QVERIFY(click("analyzeOthers"));
+        result["matches"]=QVariantList{QVariantMap{{"id",2},{"kind","same"}},QVariantMap{{"id",3},{"kind","near"}},
+                                       QVariantMap{{"id",4},{"kind","similar"}}};
+        backend->receive({{"event","measurement"},{"token",token},{"value",result}});
+        QVERIFY(!item("checkMatch0"));
+        backend->receive({{"event","measurement"},{"token",last("measure")["token"]},{"value",result}});
+        QTRY_VERIFY(item("checkMatch0"));
+        QTest::qWait(50);
+        capture("analysis");
+        QVERIFY(click("checkMatch0"));
+        QTRY_VERIFY(popup("compareDialog"));
+        QCOMPARE(last("compare").value("second").toInt(),2);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+    }
 };
 QTEST_MAIN(StudioTests)
 #include "studio_tests.moc"

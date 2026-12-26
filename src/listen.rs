@@ -39,7 +39,11 @@ pub fn loudness(path: &Path, start: f64, length: f64) -> Result<Option<f64>> {
         "Could not measure the audio in {}.",
         path.display()
     );
-    let level = String::from_utf8_lossy(&output.stderr)
+    integrated(&output.stderr)
+}
+
+pub fn integrated(summary: &[u8]) -> Result<Option<f64>> {
+    let level = String::from_utf8_lossy(summary)
         .lines()
         .rev()
         .find_map(|line| {

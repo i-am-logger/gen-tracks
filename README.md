@@ -68,6 +68,14 @@ Select two tracks and press **Ctrl + B**, or choose **Compare** from the review 
 
 Choose **Compare with reference** from a generated track’s menu to audition its source. A selected 30-second excerpt starts at the offset saved with the prompt. Playback and loudness measurements cover the common length of the two recordings. **Match loudness** uses FFmpeg’s integrated EBU R128 levels and attenuates the louder side during the audition. Neither the files nor play counts change.
 
+### Audio analysis and duplicate review
+
+Press **Ctrl + Shift + I** to measure integrated loudness and estimate tempo and musical key. These results are suggestions. **Fill missing tags** leaves existing tempo and key values in place. Opt in to replace them, then undo with **Ctrl + Z** if needed. Tempo estimates can follow a half-time or double-time pulse. A track with weak tonal or rhythmic cues may have no estimate.
+
+**Find similar tracks** scans the active library locally. It compares the whole decoded stream for matching audio, then suggests possible duplicates and other tracks with similar timbre, rhythm or pitch content. Click **Compare** to check by ear. Nothing is removed automatically. The similarity features and estimates use up to three minutes of audio per track. Measurements are cached until the source file changes.
+
+The analyzer uses [RustFFT](https://docs.rs/rustfft/latest/rustfft/) for spectral analysis, [tonal profile correlation](https://www.humdrum.org/tool/key/) for key estimates and the [FFmpeg hash muxer](https://ffmpeg.org/ffmpeg-formats.html#hash-1) on decoded audio for matching.
+
 ## Listen and organize
 
 ![Album grid with the track inspector, original prompt and playback controls](docs/library.png)
@@ -179,6 +187,7 @@ gen-tracks import "$HOME/Music/Recordings" --json
 gen-tracks list "ambient" --json
 gen-tracks generate "Warm piano and brushed drums" --seconds 30 --model flash --compare turbo,xl-sft --count 2
 gen-tracks playlist create "Auditions" --json
+gen-tracks analyze 1 --similar --json
 gen-tracks backup --json
 gen-tracks playlist smart "Finalists" --rules '{"min_rating":4,"review":"shortlist"}'
 

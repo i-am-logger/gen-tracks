@@ -1,3 +1,4 @@
+mod analysis;
 mod artwork;
 mod audio;
 mod backup;
@@ -60,6 +61,12 @@ enum Command {
         query: Option<String>,
         #[arg(long)]
         trash: bool,
+    },
+    /// Measure loudness, estimate tempo and key, optionally search the local collection.
+    Analyze {
+        id: i64,
+        #[arg(long)]
+        similar: bool,
     },
     /// Inspect a track, its recipe and its file.
     Show { id: i64 },
@@ -251,6 +258,7 @@ fn execute(action: Command) -> Result<Value> {
                         "model":t.recipe.model,"favorite":t.meta.favorite,"rating":t.meta.rating,"review":t.meta.review,"path":t.path})).collect();
             json!(rows)
         }
+        Command::Analyze { id, similar } => analysis::analyze(&lib, id, similar, |_, _| true)?,
         Command::Show { id } => json!(lib.track(id)?),
         Command::Scan => {
             let r = import::discover(&lib, |_, _| {})?;

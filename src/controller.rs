@@ -13,7 +13,11 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     path::PathBuf,
-    sync::mpsc::{self, Receiver, Sender},
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+        mpsc::{self, Receiver, Sender},
+    },
     thread,
     time::Duration,
 };
@@ -23,6 +27,14 @@ use std::{
 pub enum Action {
     Refresh,
     Resources,
+    Measure {
+        id: i64,
+        similar: bool,
+        token: u64,
+    },
+    StopMeasurement {
+        token: u64,
+    },
     Edit {
         #[serde(flatten)]
         selection: Selection,
@@ -196,6 +208,7 @@ struct Desk<'a> {
     ui: &'a Ui,
     gpu: Sender<()>,
     media: Sender<Action>,
+    measurement: Arc<AtomicU64>,
     undo: Vec<Vec<Change>>,
     redo: Vec<Vec<Change>>,
     external_result: Option<i64>,
@@ -250,6 +263,19 @@ impl Desk<'_> {
     fn command(&mut self, a: Action) -> Result<()> {
         use Action::*;
         match a {
+            Measure { token, .. } => {
+                self.measurement.store(token, Ordering::Relaxed);
+                return self.background(a);
+            }
+            StopMeasurement { token } => {
+                let _ = self.measurement.compare_exchange(
+                    token,
+                    0,
+                    Ordering::Relaxed,
+                    Ordering::Relaxed,
+                );
+                return Ok(());
+            }
             Resources => {
                 return self
                     .media
@@ -451,7 +477,9 @@ fn run(
     let lib = Library::open(&dir)?;
     let (gpu, work) = mpsc::channel();
     let (media, io) = mpsc::channel();
+    let measurement = Arc::new(AtomicU64::new(0));
     let mut desk = Desk {
+        measurement: measurement.clone(),
         lib,
         ui,
         gpu,
@@ -509,6 +537,27 @@ fn run(
                 emit(json!({"event":"resources","value":data}));
                 continue;
             }
+            if let Action::Measure { id, similar, token } = a {
+                let current = || measurement.load(Ordering::Relaxed) == token;
+                if current() {
+                    let result=Library::open(&dir).and_then(|lib|crate::analysis::analyze(&lib,id,similar,|n,total|{
+                        if !current(){return false;}
+                        emit(json!({"event":"scanProgress","token":token,"number":n,"total":total}));
+                        true
+                    }));
+                    if current() {
+                        let e = match result {
+                            Ok(v) => json!({"event":"measurement","token":token,"value":v}),
+                            Err(e) => {
+                                json!({"event":"measurement","token":token,"error":format!("{e:#}")})
+                            }
+                        };
+                        emit(e);
+                    }
+                }
+                emit(json!({"event":"mediaFinished"}));
+                continue;
+            }
             let res = Library::open(&dir).and_then(|lib| do_media(&lib, a, &emit));
             match res {
                 Ok(v) => emit(v),
@@ -538,6 +587,7 @@ fn run(
             ui(json!({"event":"error","message":format!("{e:#}")}));
         }
     }
+    desk.measurement.store(0, Ordering::Relaxed);
     drop(desk);
     let _ = gpu_thread.join();
     let _ = media_thread.join();

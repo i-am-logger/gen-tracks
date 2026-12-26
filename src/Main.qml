@@ -202,6 +202,7 @@ ApplicationWindow {
             rows.push({line:true},{key:"review",label:qsTr("Rate & review"),icon:"star"},{key:"ref",label:qsTr("Use as reference"),icon:"audio-waveform"})
             if(win.availableTracks.length>1)rows.push({key:"compare",label:qsTr("Compare takes"),icon:"columns-2"})
             if(t.recipe.reference)rows.push({key:"original",label:qsTr("Compare with reference"),icon:"arrow-left-right"})
+            rows.push({key:"analyze",label:qsTr("Audio analysis"),icon:"scan-line"})
             rows.push({key:"variation",label:qsTr("Create variation"),icon:"git-branch"},{key:"versions",label:qsTr("Versions"),icon:"git-fork"})
             if(t.recipe.prompt)rows.push({key:"reuse",label:qsTr("Reuse prompt"),icon:"rotate-ccw"})
             rows.push({key:"export",label:qsTr("Export"),icon:"download"},
@@ -221,6 +222,7 @@ ApplicationWindow {
         case "ref": referenceDialog.show(t);break
         case "compare": compareDialog.show([t.id]);break
         case "original": compareDialog.show([t.id],true);break
+        case "analyze": analysisDialog.show(t);break
         case "variation": variation(t);break
         case "versions": versionsDialog.show(t);break
         case "reuse": reuse(t.recipe);break
@@ -346,6 +348,7 @@ ApplicationWindow {
                     const value=e.fields.review!==undefined?ui.decision(e.fields.review).label:e.fields.rating?qsTr("Rated %1 out of 5").arg(e.fields.rating):qsTr("Rating cleared")
                     win.notice(value,qsTr("Undo"),()=>backend.request({op:"undo"}))
                 }
+                if(e.fields.title===undefined&&(e.fields.bpm!==undefined||e.fields.key!==undefined))win.notice(qsTr("Track details saved"),qsTr("Undo"),()=>backend.request({op:"undo"}))
                 if(e.fields.title!==undefined){editor.close();win.notice(qsTr("Track details saved"))}
                 break
             case "settingsSaved":win.rounded=settingsDialog.rounded;settingsDialog.close();win.notice(qsTr("Settings saved"));break
@@ -511,6 +514,7 @@ ApplicationWindow {
     NameDialog{id:nameDialog}
     TrackEditor{id:editor}
     ReviewDialog{id:reviewDialog}
+    AnalysisDialog{id:analysisDialog}
     CommandPalette{id:quickPalette}
     ModelBatchDialog{id:modelBatchDialog}
     VersionsDialog{id:versionsDialog}
@@ -582,6 +586,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+Shift+A";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:albumDialog.show(win.reviewTarget)}
     Shortcut {sequence:"Ctrl+Shift+G";enabled:!win.modalOpen&&win.page==="studio";onActivated:compose.generate(true)}
     Shortcut {sequence:"V";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:win.variation(win.findTrack(win.reviewTarget[0]))}
+    Shortcut {sequence:"Ctrl+Shift+I";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:analysisDialog.show(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+H";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:versionsDialog.show(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+B";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:compareDialog.show(win.reviewTarget)}
     Shortcut {sequence:"Ctrl+6";enabled:!win.modalOpen;onActivated:win.go("review")}

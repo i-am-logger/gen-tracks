@@ -20,6 +20,7 @@ Modal {
             [qsTr("Focus music prompt"),"Ctrl  N"],[qsTr("Generate"),"Ctrl  Enter"],
             [qsTr("Reference audio"),"Ctrl  R"],[qsTr("Model settings"),"Ctrl  M"],
             [qsTr("Track details"),"Ctrl  D"],[qsTr("Vocals & lyrics"),"Ctrl  L"],
+            [qsTr("Audio analysis"),"Ctrl  Shift  I"],
             [qsTr("Export tracks"),"Ctrl  Shift  E"],
             [qsTr("Quick actions"),"Ctrl  Shift  P"],[qsTr("Search tracks"),"Ctrl  K / F"],
             [qsTr("Import audio files"),"Ctrl  O"],[qsTr("Import folder"),"Ctrl  Shift  O"],

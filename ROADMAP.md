@@ -33,9 +33,9 @@ This is the project backlog for the studio, library and player. Each checked ite
 
 ## 4 · Discover and edit music
 
-- [ ] Measure loudness and estimate tempo and key from audio.
-- [ ] Detect duplicates and flag near matches for review.
-- [ ] Find tracks with a similar sound.
+- [x] Measure loudness and estimate tempo and key from audio.
+- [x] Detect duplicates and flag near matches for review.
+- [x] Find tracks with a similar sound.
 - [ ] Trim, split and join tracks without overwriting originals.
 - [ ] Add fades, create loops and normalize loudness.
 - [ ] Provide equalizer controls and mastering presets.

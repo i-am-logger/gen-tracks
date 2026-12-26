@@ -160,6 +160,29 @@ class DesktopCommands(unittest.TestCase):
         self.assertFalse(damaged.exists())
         self.assertFalse(list(self.root.glob(".gen-tracks-*")))
 
+    def test_sound_analysis_flags_duplicate_samples_but_never_changes_tags(self):
+        source = self.recording("original.flac", 8)
+        same, quiet = self.root / "different metadata.flac", self.root / "quiet.flac"
+        subprocess.run(["ffmpeg", "-v", "error", "-i", source, "-c", "copy",
+                        "-metadata", "title=Fair copy", same], check=True)
+        subprocess.run(["ffmpeg", "-v", "error", "-i", source, "-af", "volume=0.5", quiet], check=True)
+        files = [source, same, quiet]
+        self.command("import", *files)
+        ids = {Path(t["path"]): t["id"] for t in self.command("list")}
+        meta = self.command("edit", ids[source], "--fields", '{"bpm":80,"key":"D minor"}')
+        result = self.command("analyze", ids[source], "--similar")
+        self.assertTrue(-30 < result["lufs"] < -12)
+        self.assertEqual(result["matches"], [{"id": ids[same], "kind": "same"},
+                                              {"id": ids[quiet], "kind": "near"}])
+        self.assertEqual(self.command("show", ids[source])["meta"], meta)
+        self.assertEqual(result, self.command("analyze", ids[source], "--similar"))
+        self.command("edit", ids[same], "--review", "archive")
+        quiet.write_bytes(b"damaged file")
+        changed = self.command("analyze", ids[source], "--similar")
+        self.assertEqual(changed["skipped"], 1)
+        self.assertEqual(changed["matches"], [])
+        self.assertEqual(self.command("show", ids[source])["meta"], meta)
+
     def test_snapshot_restores_library_and_covers_to_new_folder(self):
         path = self.recording()
         original = path.read_bytes()

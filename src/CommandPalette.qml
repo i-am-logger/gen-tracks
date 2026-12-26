@@ -55,6 +55,8 @@ Modal {
                 add("git-fork",qsTr("Versions"),"Ctrl H",()=>versionsDialog.show(t),name)
                 add("pencil",qsTr("Edit details"),"F2",()=>editor.show(t),name)
                 add("download",qsTr("Export"),"Ctrl E",()=>exportDialog.show(t),name)
+                add("scan-line",qsTr("Audio analysis"),"Ctrl Shift I",()=>analysisDialog.show(t),name)
+                add("search-check",qsTr("Find similar tracks"),"",()=>analysisDialog.show(t,true),name)
                 add("info",qsTr("Track info"),"Ctrl I",()=>win.inspect(t),name)
                 if(t.recipe.reference)add("arrow-left-right",qsTr("Compare with reference"),"",()=>compareDialog.show(ids,true),name)
             }
