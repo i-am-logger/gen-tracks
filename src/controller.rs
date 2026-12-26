@@ -250,6 +250,7 @@ impl Desk<'_> {
         let mut info = self.lib.config()?.info();
         info["options"] = self.lib.tunings()?;
         info["storage"] = json!(self.lib.dir);
+        info["backupFolder"] = json!(self.lib.dir.join("backups").is_dir());
         (self.ui)(json!({"event":"status","value":info}));
         Ok(())
     }

@@ -5,6 +5,7 @@ use crate::{
 use anyhow::{Context, Result, ensure};
 use rusqlite::{Connection, TransactionBehavior::Immediate, params};
 use serde::{Deserialize, Serialize};
+use std::cell::OnceCell;
 
 /// Empty criteria are wildcards. A saved list is evaluated against current
 /// tracks, so a metadata change and its undo always have the same effect.
@@ -52,51 +53,45 @@ impl Rule {
         );
         Ok(())
     }
-    pub fn matches(&self, t: &Track) -> bool {
+    pub fn members(&self, tracks: &[Track], index: &[OnceCell<String>]) -> Vec<i64> {
+        let query = self.text.to_lowercase();
+        let words: Vec<_> = query.split_whitespace().collect();
+        tracks
+            .iter()
+            .zip(index)
+            .filter(|(t, cache)| {
+                self.matches(t)
+                    && (words.is_empty() || {
+                        let text = cache.get_or_init(|| t.search_text());
+                        words.iter().all(|word| text.contains(word))
+                    })
+            })
+            .map(|(t, _)| t.id)
+            .collect()
+    }
+
+    fn matches(&self, t: &Track) -> bool {
         let m = &t.meta;
-        if m.trashed
-            || m.review == "archive"
-            || m.rating < self.min_rating
-            || (self.favorite && !m.favorite)
-            || (self.bpm_min > 0 && m.bpm < self.bpm_min)
-            || (self.bpm_max > 0 && (m.bpm == 0 || m.bpm > self.bpm_max))
-            || (!self.genre.is_empty() && m.genre.to_lowercase() != self.genre.to_lowercase())
-            || (!self.album.is_empty() && m.album != self.album)
-            || (!self.model.is_empty()
-                && if self.model == "import" {
-                    !t.recipe.model.is_empty()
-                } else {
-                    t.recipe.model != self.model
-                })
-            || (!self.review.is_empty()
-                && if self.review == "unreviewed" {
-                    !m.review.is_empty()
-                } else {
-                    m.review != self.review
-                })
-        {
-            return false;
-        }
-        if self.text.trim().is_empty() {
-            return true;
-        }
-        let text = [
-            &m.title,
-            &m.artist,
-            &m.album,
-            &m.genre,
-            &m.tags,
-            &m.notes,
-            &m.key,
-            &t.recipe.prompt,
-        ]
-        .map(String::as_str)
-        .join(" ")
-        .to_lowercase();
-        self.text
-            .to_lowercase()
-            .split_whitespace()
-            .all(|w| text.contains(w))
+        let model = if t.recipe.model.is_empty() {
+            "import"
+        } else {
+            &t.recipe.model
+        };
+        let review = if m.review.is_empty() {
+            "unreviewed"
+        } else {
+            &m.review
+        };
+        !m.trashed
+            && m.review != "archive"
+            && m.rating >= self.min_rating
+            && (!self.favorite || m.favorite)
+            && m.bpm >= self.bpm_min
+            && (self.bpm_max == 0 || (1..=self.bpm_max).contains(&m.bpm))
+            && (self.genre.is_empty() || m.genre.to_lowercase() == self.genre.to_lowercase())
+            && (self.album.is_empty() || m.album == self.album)
+            && (self.model.is_empty() || model == self.model)
+            && (self.review.is_empty() || review == self.review)
     }
 }
 

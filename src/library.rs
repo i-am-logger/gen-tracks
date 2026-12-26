@@ -174,16 +174,15 @@ impl Library {
             .db
             .prepare("SELECT track FROM members WHERE playlist=?1 ORDER BY position, track")?;
         let mut lists = vec![];
+        // Build searchable text at most once per matching track, even with
+        // several smart lists. Metadata-only rules skip text indexing.
+        let search = vec![std::cell::OnceCell::new(); tracks.len()];
         for pair in rows {
             let (id, name, raw) = pair?;
             let rule: Option<crate::rules::Rule> =
                 raw.map(|s| serde_json::from_str(&s)).transpose()?;
             let tracks = match &rule {
-                Some(r) => tracks
-                    .iter()
-                    .filter(|t| r.matches(t))
-                    .map(|t| t.id)
-                    .collect(),
+                Some(r) => r.members(tracks, &search),
                 None => members
                     .query_map([id], |r| r.get(0))?
                     .collect::<rusqlite::Result<_>>()?,

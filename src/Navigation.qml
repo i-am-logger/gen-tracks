@@ -179,7 +179,7 @@ Rectangle {
                 font.pixelSize: ui.sm
                 text: qsTr("%Ln local models","",win.modelCount)
             }
-            TapHandler { onTapped: settingsDialog.show() }
+            TapHandler { onTapped: settingsDialog.show(1) }
             HoverHandler { cursorShape: Qt.PointingHandCursor }
         }
         RowLayout {

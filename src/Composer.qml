@@ -108,7 +108,7 @@ Rectangle {
         if(submitting)return
         countEditor.commit()
         if(!prompt.trim()) { focusPrompt(); win.notice(qsTr("Describe your music to start.")); return }
-        if(!modelInfo || !modelInfo.ready){settingsDialog.show();return}
+        if(!modelInfo || !modelInfo.ready){settingsDialog.show(1);return}
         if(!instrumental&&!lyrics.trim()){lyricsDialog.show();return}
         if(compare)modelBatchDialog.show()
         else submit(count,[])

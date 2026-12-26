@@ -54,4 +54,14 @@
 
 ## Verification
 
-Run `bin/test` before installing a new build. The [guide](README.md) describes the optional GPU checks and the local file layout. Test fixtures and generated listening samples stay outside Git.
+Run `bin/test` before installing a new build. Test fixtures and generated listening samples stay outside Git.
+
+| Workflow | How to verify |
+|---|---|
+| Library, review, editing and recovery | `bin/test` runs isolated desktop, interaction, Rust, command-line and file-picker suites. |
+| Upgrade from 0.1 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
+| Sequential generation with a reference | [Desktop render check](tests/render_studio.py) submits two XL SFT takes, verifies their order, settings and playlist, then inspects the FLACs. |
+| Model comparison and variation | [Comparison check](tests/render_compare.py) renders one prompt with three models and creates a linked variation using the first take as reference. |
+| Extension and replacement | [Region check](tests/render_changes.py) compares the original samples outside the edited region. |
+
+The [development guide](README.md#development) lists the commands for GPU checks. Use original source audio you have permission to process.

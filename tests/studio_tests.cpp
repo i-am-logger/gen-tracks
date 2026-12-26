@@ -357,10 +357,17 @@ private slots:
         capture("trackMenu");
         QVERIFY(click("choice1"));
         QTRY_VERIFY(popup("editor"));
+        // The outgoing menu must finish restoring focus before typing starts.
+        auto *options = window->findChild<QObject *>("options");
+        QVERIFY(options && !options->property("visible").toBool());
+        QVERIFY(item("editTitle")->hasActiveFocus());
         type("slow days");
+        QCOMPARE(item("editTitle")->property("text").toString(), "slow days");
         QVERIFY(click("editArtist"));
+        QVERIFY(item("editArtist")->hasActiveFocus());
         control(Qt::Key_A);
         type("silver moon");
+        QCOMPARE(item("editArtist")->property("text").toString(), "silver moon");
         QVERIFY(click("editorAccept"));
         cmd = last("edit");
         QCOMPARE(cmd.value("id").toInt(), 1);
@@ -978,7 +985,13 @@ private slots:
         QTRY_VERIFY(!modal());
         control(Qt::Key_Comma);
         QTRY_VERIFY(popup("settingsDialog"));
+        QTRY_VERIFY(item("appearanceSettings"));
+        QVERIFY(click("settingsPane1"));
+        QTRY_VERIFY(item("tuneturbo"));
+        capture("modelSettings");
+        QVERIFY(click("settingsPane2"));
         QTRY_VERIFY(item("automaticBackups"));
+        capture("backupSettings");
         QVERIFY(click("automaticBackups"));
         QVERIFY(click("settingsDialogAccept"));
         auto config=last("settings").value("config").toMap();
@@ -1389,6 +1402,51 @@ private slots:
         QTRY_VERIFY(popup("audioEdit"));
         QTest::keyClick(window,Qt::Key_Escape);
         QTRY_VERIFY(!modal());
+    }
+    void searchBothMetadataAndTimedLyrics() {
+        auto songs=tracks["tracks"].toList();
+        auto imported=songs.at(2).toMap();
+        auto meta=imported["meta"].toMap();
+        meta["cues"]=QVariantList{QVariantMap{{"ms",1250},{"text","Apricot"}}};
+        imported["meta"]=meta;
+        auto details=recipe;
+        details["model"]="";
+        imported["recipe"]=details;
+        imported["source"]="import";
+        songs[2]=imported;
+        tracks["tracks"]=songs;
+        receive("library",tracks);
+        window->resize(760,590);
+        control(Qt::Key_2);
+        page("all");
+        QTRY_VERIFY(item("modelFilter"));
+        QVERIFY(click("modelFilter"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice4"));
+        QTRY_COMPARE(item("trackList")->property("count").toInt(),1);
+        QTRY_VERIFY(!modal());
+        control(Qt::Key_K);
+        QTRY_VERIFY(item("search")->hasActiveFocus());
+        type("apricot dawn");
+        QTRY_COMPARE(item("search")->property("text").toString(),"apricot dawn");
+        QTRY_COMPARE(item("trackList")->property("count").toInt(),1);
+        capture("findImported");
+        QVERIFY(click("saveSearch"));
+        QTRY_VERIFY(popup("smartDialog"));
+        QCOMPARE(item("smartSearch")->property("text").toString(),"apricot dawn");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        control(Qt::Key_K);
+        QTRY_VERIFY(item("search")->hasActiveFocus());
+        QVERIFY(item("track0")->property("track").toMap().value("id").toInt()==3);
+        QTest::keyClick(window,Qt::Key_M,Qt::ControlModifier|Qt::ShiftModifier);
+        capture("smartFromText");
+        QTRY_VERIFY(popup("smartDialog"));
+        type("keepers");
+        QVERIFY(click("smartDialogAccept"));
+        const auto rule=last("smart").value("rule").toMap();
+        QCOMPARE(rule.value("model").toString(),"import");
+        QCOMPARE(rule.value("text").toString(),"apricot dawn");
     }
 };
 QTEST_MAIN(StudioTests)

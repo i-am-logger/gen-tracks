@@ -97,6 +97,22 @@ ColumnLayout {
     readonly property var sorts: [{key:"newest",label:qsTr("Newest first")},{key:"oldest",label:qsTr("Oldest first")},
          {key:"title",label:qsTr("Title A–Z")},{key:"artist",label:qsTr("Artist")},{key:"genre",label:qsTr("Genre")},
          {key:"longest",label:qsTr("Longest first")},{key:"plays",label:qsTr("Most played")},{key:"rating",label:qsTr("Highest rated")}]
+    readonly property bool searching: query.length>0
+    // Preparing text once when search starts avoids joining every track's
+    // lyrics and metadata again for every keystroke.
+    readonly property var searchIndex: {
+        const index={}
+        if(!searching)return index
+        const models={}
+        for(const m of win.models)models[m.id]=m.name
+        for(const t of win.tracks) {
+            const m=t.meta,r=t.recipe
+            index[t.id]=[m.title,m.artist,m.album,m.genre,m.tags,m.notes,m.key,m.review,
+                r.prompt,r.lyrics,r.model,models[r.model]||"Imported",m.bpm||"",
+                (m.cues||[]).map(c=>c.text).join(" ")].join(" ").toLowerCase()
+        }
+        return index
+    }
     readonly property var rows: {
         let items=shelf.inPlaylist?win.playlist.members.map(i=>win.trackMap[i]).filter(t=>t&&!t.meta.trashed&&t.meta.review!=="archive")
             :win.page==="album"?(win.albums[win.albumName]||[]).slice()
@@ -105,12 +121,11 @@ ColumnLayout {
         if(win.page==="favorites")items=items.filter(t=>t.meta.favorite)
         if(win.page==="history")items=items.filter(t=>shelf.counts(t).played>0)
         if(genreFilter)items=items.filter(t=>t.meta.genre===genreFilter)
-        if(modelFilter)items=items.filter(t=>t.recipe.model===modelFilter)
+        if(modelFilter)items=items.filter(t=>(t.recipe.model||"import")===modelFilter)
         if(query) {
             const words=query.split(/\s+/)
             items=items.filter(t=>{
-                const m=t.meta
-                const all=[m.title,m.genre,m.artist,m.album,m.tags,m.bpm,m.key,m.notes,t.recipe.prompt,t.recipe.lyrics,ui.model(t.recipe.model)].join(" ").toLowerCase()
+                const all=searchIndex[t.id]||""
                 return words.every(w=>all.includes(w))
             })
         }
@@ -246,14 +261,15 @@ ColumnLayout {
         }
         Btn {
             objectName:"modelFilter"
-            visible:!shelf.compact || !!shelf.modelFilter
-            symbol:"list-filter";hint:qsTr("Filter by model")
-            text:shelf.modelFilter?ui.model(shelf.modelFilter):""
+            symbol:shelf.modelFilter&&shelf.compact?ui.modelIcon(shelf.modelFilter):"list-filter"
+            hint:qsTr("Filter by model")+(shelf.modelFilter?" · "+ui.model(shelf.modelFilter):"")
+            text:shelf.modelFilter&&!shelf.compact?ui.model(shelf.modelFilter):""
             active:!!shelf.modelFilter
             implicitHeight:ui.px(34)
             onClicked:{
                 let entries=[{key:"",label:qsTr("All models"),selected:!shelf.modelFilter}]
                 for(const m of win.models)entries.push({key:m.id,label:m.name,selected:shelf.modelFilter===m.id,icon:ui.modelIcon(m.id),color:ui.modelColor(m.id)})
+                entries.push({key:"import",label:qsTr("Imported"),selected:shelf.modelFilter==="import",icon:"file-audio"})
                 options.show(this,entries,k=>shelf.modelFilter=k,ui.px(242),true)
             }
         }

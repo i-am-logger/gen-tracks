@@ -59,6 +59,23 @@ class DesktopCommands(unittest.TestCase):
         self.assertEqual(len(self.command("list")),1)
         self.assertFalse((self.root/"missing.pt").exists())
 
+    def test_terms_across_metadata_and_timed_lyrics(self):
+        song = self.recording(seconds=8)
+        track = self.command("import", song)["ids"][0]
+        timing = self.root / "words.lrc"
+        timing.write_text("[00:00.120]Marigold\n[00:04.220]Apricot\n", encoding="utf-8")
+        self.command("edit", track, "--title", "Quiet", "--lrc", timing,
+                     "--fields", '{"bpm":86,"artist":"Copper"}')
+        text = "MARIGOLD 86 copper apricot"
+        self.assertEqual([t["id"] for t in self.command("list", text)], [track])
+        for name in ("One", "Two"):
+            rules = {"model": "import", "text": text}
+            result = self.command("playlist", "smart", name, "--rules", json.dumps(rules))
+            self.assertEqual(result["members"], [track])
+        self.command("edit", track, "--clear-lrc")
+        self.assertEqual(self.command("list", text), [])
+        self.assertEqual([p["members"] for p in self.command("playlists")], [[], []])
+
     def test_timed_lyrics_are_separate_and_reversible(self):
         song = self.recording(seconds=8)
         initial = song.read_bytes()

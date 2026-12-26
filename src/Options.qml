@@ -8,6 +8,7 @@ Popup {
     objectName: "options"
     property var choices: []
     property var choose: null
+    property var pending: null
     property var parentItems: []
     property int parentIndex: -1
     property int parentHeight: 0
@@ -19,7 +20,19 @@ Popup {
     dim: false
     focus: true
     closePolicy: inGroup ? Popup.CloseOnPressOutside : Popup.CloseOnEscape | Popup.CloseOnPressOutside
+    // Qt's Material exit animation restores focus to the anchor after 220 ms.
+    // Always finish that handoff before another dialog can take input.
+    enter: Transition {
+        NumberAnimation {property:"opacity";from:0;to:1;duration:ui.ms(90)}
+    }
+    exit: Transition {}
+    onClosed: {
+        const run=pending
+        pending=null
+        if(run)run()
+    }
     function show(anchor, entries, callback, desired, alignEnd) {
+        pending=null
         const pt = anchor.mapToItem(Overlay.overlay,0,0)
         parentIndex=-1
         parentItems=[]
@@ -86,8 +99,8 @@ Popup {
         if(item.back){back();return}
         if(item.items){openGroup(index);return}
         const fn=choose
+        if(fn)pending=()=>fn(item.key,index)
         close()
-        if(fn) fn(item.key,index)
     }
     background: Rectangle {
         radius: ui.panel

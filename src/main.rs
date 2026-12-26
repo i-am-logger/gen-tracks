@@ -294,13 +294,12 @@ fn execute(action: Command) -> Result<Value> {
         }
         Command::List { query, trash } => {
             let q = query.unwrap_or_default().to_lowercase();
+            let words: Vec<_> = q.split_whitespace().collect();
             let rows:Vec<_>=lib.tracks()?.into_iter().filter(|t|t.meta.trashed==trash)
                 .filter(|t| {
-                    let m=&t.meta;
-                    q.is_empty() || [&m.title, &m.artist, &m.genre, &m.album, &m.tags, &m.key, &m.notes,
-                        &m.review, &t.recipe.prompt, &t.recipe.model, &t.recipe.lyrics]
-                        .iter().any(|s|s.to_lowercase().contains(&q)) ||
-                        (m.bpm>0 && m.bpm.to_string().contains(&q))
+                    if words.is_empty() { return true; }
+                    let text=t.search_text();
+                    words.iter().all(|word| text.contains(word))
                 })
                 .map(|t|json!({"id":t.id,"title":t.meta.title,"artist":t.meta.artist,"genre":t.meta.genre,"duration":t.duration,
                         "model":t.recipe.model,"favorite":t.meta.favorite,"rating":t.meta.rating,"review":t.meta.review,"path":t.path})).collect();

@@ -296,7 +296,7 @@ ApplicationWindow {
         r.genre=t.meta.genre
         if(!r.prompt || !r.model) {
             const compatible=win.models.find(m=>m.id!=="flash"&&m.ready)
-            if(!compatible){settingsDialog.show();return}
+            if(!compatible){settingsDialog.show(1);return}
             r.model=compatible.id
             r.reference={path:t.path,title:t.meta.title,offset:null}
             r.settings=null
@@ -484,7 +484,7 @@ ApplicationWindow {
                             symbol:"search"
                             implicitHeight:ui.px(38)
                             placeholderText:qsTr("Search tracks")
-                            trailing:activeFocus||!!text?36:width<ui.px(222)?12:62
+                            trailing:text?ui.px(65):activeFocus||width<ui.px(222)?12:62
                             onTextEdited:{
                                 if(text && !win.isCollection) {win.page="all"; collection.reset()}
                             }
@@ -495,11 +495,20 @@ ApplicationWindow {
                                 visible:!search.activeFocus && !search.text && search.width>=ui.px(222)
                                 text:"Ctrl K";font.pixelSize:ui.px(11);color:ui.faint
                             }
-                            Btn {
-                                anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter
+                            Row {
+                                anchors.right:parent.right;anchors.rightMargin:3
+                                anchors.verticalCenter:parent.verticalCenter
                                 visible:!!search.text
-                                hint:qsTr("Clear search");symbol:"x";iconSize:14
-                                onClicked:search.clear()
+                                Btn {
+                                    objectName:"saveSearch";symbol:"list-filter";iconSize:ui.px(15)
+                                    implicitHeight:ui.px(29);hint:qsTr("Save as smart playlist")+"  ·  Ctrl+Shift+M"
+                                    onClicked:smartDialog.show()
+                                }
+                                Btn {
+                                    hint:qsTr("Clear search");symbol:"x";iconSize:ui.px(14)
+                                    implicitHeight:ui.px(29)
+                                    onClicked:search.clear()
+                                }
                             }
                         }
                         Btn {

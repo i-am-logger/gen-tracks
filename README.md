@@ -4,7 +4,7 @@
 
 [Development roadmap](ROADMAP.md)
 
-Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch on your own GPU, listen to each result and keep the takes you like in playlists. The Qt Quick interface follows the desktop theme and text size. The screenshots show a demonstration library with **Use rounded studio controls** enabled in **Settings → Appearance**.
+Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch on your own GPU, listen to each result and keep the takes you like in playlists. The Qt Quick interface follows the desktop theme and text size. The screenshots show a demonstration library with **Use rounded studio controls** enabled in **Settings → General → Appearance**.
 
 ## Make a track
 
@@ -112,9 +112,9 @@ The separator uses the Python environment in ACE-Step and the [TorchAudio Hybrid
 
 - Open a track’s **•••** menu or right-click its row. **Versions & prompts** includes variations and saved generation details. **Audio tools** includes editing, extension, separation, analysis, tags and lyric timing. Arrow keys navigate the groups and Escape goes back.
 - Import audio files or a folder, or drag them into the lower part of Studio. Imports are indexed in place. Keep the source paths available.
-- Search titles, artists, albums, tags, notes, musical keys, prompts and lyrics. Filter by genre or model. Switch between a waveform list and an album grid with **Ctrl + G**.
+- Search across titles, artists, albums, tags, notes, tempo, keys, prompts, lyrics and timed lines. Use words from different fields together. Filter by genre or model, including **Imported** for audio without a generation model. Switch between a waveform list and an album grid with **Ctrl + G**.
 - Edit title, artist, album, genre, tempo, key, tags, notes and cover art. Embedded pictures are read on import. Pick a built-in cover or a local PNG, JPEG or WebP. The library keeps a square JPEG copy of custom art.
-- Save a **Smart playlist** with **Ctrl + Shift + M**. It starts from the current search and filters. Combine genre, generation model, album, rating, review status, favorites, keywords and tempo limits. All criteria must match. Changes to a track update the list immediately. New tracks qualify automatically. Edit rules from the playlist menu.
+- Choose **Save as smart playlist** inside the search field or press **Ctrl + Shift + M**. It starts from the current search and filters. Combine genre, generation model, album, rating, review status, favorites, keywords and tempo limits. All criteria must match. Changes to a track update the list immediately. New tracks qualify automatically. Edit rules from the playlist menu.
 - To create an album, select tracks and press **Ctrl + Shift + A**. Enter a name and optionally apply an artist or cover. Leave those blank to preserve individual credits and artwork. The **Albums** view (**Ctrl + 7**) groups tracks by the exact album name. Changes affect library metadata and future exports.
 - Create playlists with **Ctrl + Shift + N**. Use **Ctrl + P** on a selection to add tracks. Drag the handle in an unfiltered playlist in **Playlist order**, or use **Playlist actions → Move up** and **Move down**. The playlist menu can rename, export or delete it. Deleting a playlist keeps the tracks.
 - Click the heart to save favorites. Shuffle, repeat, skip and seek in the bottom player while browsing or generating. Desktop media keys work through [MPRIS](https://specifications.freedesktop.org/mpris/latest/Player_Interface.html) after library playback starts. Temporary previews stay out of play history.
@@ -137,7 +137,7 @@ Gen Tracks accepts timestamps like `[00:14.2]`, `[00:14.25]` or `[00:14.250]`. I
 
 ### Appearance
 
-Press **Ctrl + .** or choose **Settings → Appearance**. Try a custom accent color or keep Omarchy’s live accent. **Compact**, **Balanced** and **Spacious** adjust list height, covers and grid spacing. The preview follows the selected track. You can also round the corners or reduce interface motion. **Save** applies these choices to this library. **Cancel** restores the previous look. **Reset** previews the desktop defaults.
+Press **Ctrl + .** or choose **Settings → General → Appearance**. Try a custom accent color or keep Omarchy’s live accent. **Compact**, **Balanced** and **Spacious** adjust list height, covers and grid spacing. The preview follows the selected track. You can also round the corners or reduce interface motion. **Save** applies these choices to this library. **Cancel** restores the previous look. **Reset** previews the desktop defaults.
 
 ## Shortcuts
 
@@ -196,7 +196,7 @@ Run these commands in the project directory. If Rust is already installed via ru
 
 ### Local models and storage
 
-Settings takes the parent directory containing the two model installations. Pick only trusted installations because the app uses their local executables and Python environments. The default directory layout is below.
+Select the folder containing both model installations in **Settings → Models**. Click the model count at the bottom of the sidebar to open this tab directly. A check beside a local tool means its files are present. Pick only trusted installations because the app uses their local executables and Python environments. The default directory layout is below.
 
 ```text
 ~/Models/
@@ -220,13 +220,13 @@ Settings takes the parent directory containing the two model installations. Pick
 
 The app uses each installed model independently. **Settings** shows missing files. `check` checks the files and tools without loading checkpoints. It cannot validate available VRAM or all Python packages. Generation uses a CUDA-capable NVIDIA GPU on this setup. The [ACE-Step 1.5](https://github.com/ACE-Music/ACE-Step-1.5) adapter uses int8 weights and CPU offload. The Flash adapter starts a temporary local service on loopback. Rendering sets the Hugging Face and Transformers offline flags. Model installations and weights are separate from this project.
 
-The first launch indexes audio in `test_outputs` when present, using the adjacent ACE reports for available prompts, genres, settings and seeds. Rescan from Settings after adding more files. Duplicate paths are skipped. The default data directory respects `XDG_DATA_HOME`. Override it with `GEN_TRACKS_HOME` for an independent library. `GEN_TRACKS_MODELS` and `GEN_TRACKS_AUDIO` set defaults until folders are saved in Settings.
+The first launch indexes audio in `test_outputs` when present, using the adjacent ACE reports for available prompts, genres, settings and seeds. Use **Settings → General → Rescan audio** after adding more files. Duplicate paths are skipped. The default data directory respects `XDG_DATA_HOME`. Override it with `GEN_TRACKS_HOME` for an independent library. `GEN_TRACKS_MODELS` and `GEN_TRACKS_AUDIO` set defaults until folders are saved in Settings.
 
 For a backup, close Gen Tracks, allow background rendering to finish and copy the whole library directory along with your music and reference recordings. The database stores file paths. The player and file picker use desktop services. MPRIS shares normal playing-track tags, and the app keeps prompts, reference paths and preview audio out of the media session.
 
 ### Library backups
 
-On the first desktop launch each UTC day with a populated library, Gen Tracks makes a private SQLite snapshot in the library’s `backups` folder. Settings lets you disable this and create **Back up now** snapshots. The seven most recent automatic copies are retained. Manual copies are never pruned. Backups include metadata, ratings, playlists, queue history, settings, prompts, lyrics, references by path and custom cover art. Keep a separate copy of generated and imported audio. Protect the snapshots like the original library.
+On the first desktop launch each UTC day with a populated library, Gen Tracks makes a private SQLite snapshot in the library’s `backups` folder. **Settings → Backups** lets you disable this and create **Back up now** snapshots. The seven most recent automatic copies are retained. Manual copies are never pruned. Backups include metadata, ratings, playlists, queue history, settings, prompts, lyrics, references by path and custom cover art. Keep a separate copy of generated and imported audio. Protect the snapshots like the original library.
 
 To recover, choose a trusted snapshot and a **new** directory. The original library stays in place. The recovered queue starts paused. Open the recovered copy and verify the tracks and paths before using it as your library.
 

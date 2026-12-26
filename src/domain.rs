@@ -330,6 +330,38 @@ pub struct Track {
     pub attached_picture: Option<u64>,
 }
 
+impl Track {
+    /// Keep command-line and saved searches aligned with TrackCollection.qml.
+    pub fn search_text(&self) -> String {
+        let m = &self.meta;
+        let recipe = &self.recipe;
+        let mut text = [
+            m.title.as_str(),
+            &m.artist,
+            &m.album,
+            &m.genre,
+            &m.tags,
+            &m.notes,
+            &m.key,
+            &m.review,
+            &recipe.prompt,
+            &recipe.lyrics,
+            &recipe.model,
+            model_name(&recipe.model),
+        ]
+        .join(" ");
+        if m.bpm != 0 {
+            text.push(' ');
+            text.push_str(&m.bpm.to_string());
+        }
+        for cue in &m.cues {
+            text.push(' ');
+            text.push_str(&cue.text);
+        }
+        text.to_lowercase()
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 pub struct Job {
     pub id: i64,
