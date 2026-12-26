@@ -4,6 +4,9 @@ import QtQuick.Layouts
 Rectangle {
     id: row
     required property var job
+    property double clock:0
+    readonly property real elapsed:job.started>0&&((active&&clock>0)||job.finished>0)?
+        Math.max(0,((active?clock:job.finished)-job.started)/1000):0
     readonly property var r:job.recipe
     readonly property bool live:job.state==="running" && backend.progress.id===job.id
     readonly property bool active:job.state==="running"||job.state==="canceling"
@@ -62,7 +65,7 @@ Rectangle {
                 Layout.fillWidth:true
                 font.pixelSize:ui.px(13);color:ui.muted
                 text:[ui.model(row.r.model),row.r.genre,ui.time(row.r.seconds),row.job.total>1?qsTr("Take %1 of %2").arg(row.job.number).arg(row.job.total):"",
-                    row.r.reference?qsTr("Reference audio"):"", qsTr("Seed %1").arg(row.r.seed)].filter(Boolean).join("  ·  ")
+                    row.r.reference?qsTr("Reference audio"):"", qsTr("Seed %1").arg(String(row.r.seed))].filter(Boolean).join("  ·  ")
             }
             Rectangle {
                 visible:row.active
@@ -78,7 +81,18 @@ Rectangle {
                 HoverHandler {cursorShape:Qt.PointingHandCursor}
             }
         }
-        Txt {color:row.mark;text:row.stateText+(row.active?"  "+Math.floor(row.fraction*100)+"%":"");font.pixelSize:ui.px(13);font.weight:Font.DemiBold}
+        ColumnLayout {
+            spacing:5
+            Layout.maximumWidth:row.width*0.24
+            Txt {Layout.alignment:Qt.AlignRight;color:row.mark;text:row.stateText+(row.active?"  "+Math.floor(row.fraction*100)+"%":"");font.pixelSize:ui.px(13);font.weight:Font.DemiBold}
+            Txt {
+                objectName:row.objectName+"Elapsed"
+                Layout.alignment:Qt.AlignRight
+                visible:row.elapsed>0
+                text:ui.time(row.elapsed)+(row.done&&row.elapsed>0?"  ·  "+(row.r.seconds/row.elapsed).toFixed(2)+"×":"")
+                color:ui.muted;font.pixelSize:ui.sm
+            }
+        }
         RowLayout {
             spacing:0
             LiveButton {objectName:row.objectName+"Preview";jobId:row.job.id;compact:row.width<ui.px(720)}

@@ -25,9 +25,9 @@ This is the project backlog for the studio, library and player. Each checked ite
 
 - [x] Unload model processes when the queue is empty or the next checkpoint changes.
 - [x] Run unattended batches while signed in, with resumable waiting jobs and recovery after interruption.
-- [ ] Notify the desktop when a batch ends.
-- [ ] Show elapsed times, per-model speed and estimated completion times.
-- [ ] Show live GPU memory, utilization, temperature and available output disk space.
+- [x] Notify the desktop when a batch ends.
+- [x] Show elapsed times, per-model speed and estimated completion times.
+- [x] Show live GPU memory, utilization, temperature and available output disk space.
 - [x] Back up library data automatically, with a documented recovery path.
 - [x] Export several tracks at once with customizable filenames.
 

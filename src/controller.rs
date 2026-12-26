@@ -22,6 +22,7 @@ use std::{
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum Action {
     Refresh,
+    Resources,
     Edit {
         #[serde(flatten)]
         selection: Selection,
@@ -249,6 +250,12 @@ impl Desk<'_> {
     fn command(&mut self, a: Action) -> Result<()> {
         use Action::*;
         match a {
+            Resources => {
+                return self
+                    .media
+                    .send(a)
+                    .map_err(|_| anyhow::anyhow!("Media worker unavailable."));
+            }
             Refresh => {
                 self.refresh()?;
                 return self.resume_pending();
@@ -494,6 +501,14 @@ fn run(
             let emit = |e| {
                 let _ = sender.send(Message::Update(e));
             };
+            if matches!(a, Action::Resources) {
+                let data = Library::open(&dir)
+                    .and_then(|lib| lib.config())
+                    .ok()
+                    .map(|cfg| crate::session::resources(&cfg));
+                emit(json!({"event":"resources","value":data}));
+                continue;
+            }
             let res = Library::open(&dir).and_then(|lib| do_media(&lib, a, &emit));
             match res {
                 Ok(v) => emit(v),

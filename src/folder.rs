@@ -19,11 +19,11 @@ pub fn prepare(dest: &Path) -> Result<TempDir> {
         .parent()
         .filter(|p| !p.as_os_str().is_empty())
         .unwrap_or_else(|| Path::new("."));
-    Ok(tempfile::Builder::new()
+    tempfile::Builder::new()
         .prefix(".gen-tracks-")
         .permissions(Permissions::from_mode(0o700))
         .tempdir_in(parent)
-        .context("Choose an existing, writable parent folder.")?)
+        .context("Choose an existing, writable parent folder.")
 }
 
 pub fn publish(stage: TempDir, dest: &Path) -> Result<PathBuf> {

@@ -141,7 +141,10 @@ impl Library {
             .collect::<rusqlite::Result<Vec<_>>>()?)
     }
     pub fn snapshot(&self) -> Result<Value> {
-        Ok(json!({"jobs":self.jobs()?,"paused":self.get::<bool>("paused")?.unwrap_or(false)}))
+        let jobs = self.jobs()?;
+        Ok(
+            json!({"jobs":jobs,"rates":crate::session::rates(&jobs),"paused":self.get::<bool>("paused")?.unwrap_or(false)}),
+        )
     }
     pub fn job(&self, id: i64) -> Result<Job> {
         Ok(self

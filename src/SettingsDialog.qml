@@ -9,6 +9,7 @@ Modal {
     heading:qsTr("Settings")
     property bool rounded:false
     property bool automaticBackups:true
+    property bool notifications:false
     property bool backingUp:false
     property string backupPath:""
     function show() {
@@ -16,13 +17,14 @@ Modal {
         const cfg=backend.status.config
         if(!cfg)return
         automaticBackups=cfg.automatic_backups!==false
+        notifications=!!cfg.notifications
         modelsRoot.text=cfg.models
         musicRoot.text=cfg.music
         open()
     }
     confirmText:qsTr("Save")
     canAccept:!!modelsRoot.text.trim() && !!musicRoot.text.trim()
-    onAccepted:backend.request({op:"settings",config:{models:modelsRoot.text.trim(),music:musicRoot.text.trim(),automatic_backups:automaticBackups}})
+    onAccepted:backend.request({op:"settings",config:{models:modelsRoot.text.trim(),music:musicRoot.text.trim(),automatic_backups:automaticBackups,notifications:notifications}})
     extraText:qsTr("Rescan audio")
     extraIcon:"refresh-cw"
     onExtra:{backend.request({op:"discover"});close()}
@@ -81,6 +83,12 @@ Modal {
         Layout.fillWidth:true;objectName:"roundControls"
         text:qsTr("Use rounded studio controls")
         on:dialog.rounded;onToggledTo:b=>dialog.rounded=b
+    }
+    Flip {
+        Layout.fillWidth:true;objectName:"notifications"
+        enabled:backend.status.canNotify!==false
+        text:enabled?qsTr("Notify me when a batch finishes"):qsTr("Install notify-send for desktop notifications")
+        on:dialog.notifications;onToggledTo:b=>dialog.notifications=b
     }
     Tagline{text:qsTr("Generated audio")}
     RowLayout {

@@ -1,0 +1,177 @@
+//! On-demand queue diagnostics and privacy-preserving completion messages.
+use crate::{
+    config::{self, Config},
+    domain::{Job, MODELS},
+    library::Library,
+};
+use anyhow::Result;
+use serde_json::{Value, json};
+use std::{
+    path::Path,
+    process::{Command, Stdio},
+};
+
+fn number(field: Option<&&str>) -> Option<u64> {
+    let n = field?.trim().parse::<f64>().ok()?;
+    (n.is_finite() && n >= 0.).then(|| n.round() as u64)
+}
+fn parse_gpu(s: &str) -> Option<Value> {
+    // A device name can contain a comma. Parse the numeric columns from the end.
+    let fields: Vec<_> = s.lines().next()?.rsplitn(5, ',').collect();
+    if fields.len() != 5 {
+        return None;
+    }
+    Some(
+        json!({"name":fields[4].trim(),"temperature":number(fields.first()),
+         "utilization":number(fields.get(1)),"total":number(fields.get(2))?,"used":number(fields.get(3))?}),
+    )
+}
+fn gpu() -> Option<Value> {
+    if !config::installed("nvidia-smi") {
+        return None;
+    }
+    let out = Command::new("timeout")
+        .args([
+            "3",
+            "nvidia-smi",
+            "--id=0",
+            "--query-gpu=name,memory.used,memory.total,utilization.gpu,temperature.gpu",
+            "--format=csv,noheader,nounits",
+        ])
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
+    if !out.status.success() {
+        return None;
+    }
+    parse_gpu(&String::from_utf8_lossy(&out.stdout))
+}
+fn free(path: &Path) -> Option<u64> {
+    let vfs = path.ancestors().find_map(|p| rustix::fs::statvfs(p).ok())?;
+    Some(vfs.f_bavail.saturating_mul(vfs.f_frsize))
+}
+pub fn resources(cfg: &Config) -> Value {
+    json!({"gpu":gpu(),"free":free(&cfg.music)})
+}
+
+/// Seconds of requested audio per second of real render time. jobs() orders
+/// completed work most recent first. Do not manufacture speeds for new models.
+pub fn rates(jobs: &[Job]) -> Value {
+    let mut speeds = json!({});
+    for (id, _) in MODELS {
+        let mut audio = 0_u64;
+        let mut wall = 0_i64;
+        let mut samples = 0;
+        for j in jobs
+            .iter()
+            .filter(|j| {
+                j.state == "complete"
+                    && j.recipe.model == id
+                    && j.started > 0
+                    && j.finished > j.started
+            })
+            .take(10)
+        {
+            audio += j.recipe.seconds as u64;
+            wall += j.finished - j.started;
+            samples += 1;
+        }
+        if wall > 0 && audio > 0 {
+            speeds[id] = json!({"speed":audio as f64*1000./wall as f64,"samples":samples});
+        }
+    }
+    speeds
+}
+
+fn counts(lib: &Library, batch: i64) -> Result<Option<(u32, u32, u32)>> {
+    let (ok,bad,canceled,waiting):(u32,u32,u32,u32)=lib.db.query_row(
+        "SELECT count(*) FILTER (WHERE state='complete'),count(*) FILTER (WHERE state='failed'),
+                count(*) FILTER (WHERE state='canceled'),count(*) FILTER (WHERE state IN ('running','queued','canceling'))
+          FROM jobs WHERE batch=?", [batch], |row|Ok((row.get(0)?,row.get(1)?,row.get(2)?,row.get(3)?)))?;
+    Ok((waiting == 0 && ok + bad > 0).then_some((ok, bad, canceled)))
+}
+
+/// Called only by the process holding the queue lock. Show counts only,
+/// never a title, a path, the prompt or the words of a song.
+pub fn notify_if_finished(lib: &Library, batch: i64) {
+    if !lib.config().is_ok_and(|c| c.notifications) {
+        return;
+    }
+    let Ok(Some((ok, bad, canceled))) = counts(lib, batch) else {
+        return;
+    };
+    let locale = config::home()
+        .ok()
+        .and_then(|p| std::fs::read_to_string(p.join(".config/omarchy/language")).ok())
+        .unwrap_or_default();
+    let message = match locale.lines().next().unwrap_or("").trim() {
+        "da" => format!("Serie færdig · {ok} klar, {bad} mislykkedes, {canceled} annulleret"),
+        "ar" => format!("اكتملت الدفعة · جاهزة {ok}، فشلت {bad}، أُلغيت {canceled}"),
+        _ => format!("Batch finished · {ok} ready, {bad} failed, {canceled} canceled"),
+    };
+    let _ = Command::new("timeout")
+        .args([
+            "3",
+            "notify-send",
+            "--app-name=Gen Tracks",
+            "--icon=gen-tracks",
+            "Gen Tracks",
+            &message,
+        ])
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::{Recipe, Track};
+    #[test]
+    fn reads_sensors_and_handles_missing_hardware() {
+        assert!(parse_gpu("").is_none());
+        let g = parse_gpu("Test, GPU, 123, 8192, 60, N/A").unwrap();
+        assert_eq!(g["name"], "Test, GPU");
+        assert_eq!(g["total"], 8192);
+        assert_eq!(g["used"], 123);
+        assert_eq!(g["utilization"], 60);
+        assert!(g["temperature"].is_null());
+        assert_eq!(
+            parse_gpu("GPU, 56, 8000, 15, 46.66").unwrap()["temperature"],
+            47
+        );
+        assert!(free(Path::new("/tmp/test/no/such/folder")).is_some());
+    }
+    #[test]
+    fn counts_only_completed_batches_and_real_renders() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let mut lib = Library::open(root.path())?;
+        let r = Recipe {
+            prompt: "studio test".into(),
+            seconds: 30,
+            ..Default::default()
+        };
+        let ids = lib.enqueue(r, 2, None, &[])?;
+        assert_eq!(rates(&lib.jobs()?), json!({}));
+        let j = lib.claim()?.unwrap();
+        lib.finish_track(
+            j.id,
+            &Track {
+                path: "demo.flac".into(),
+                ..Default::default()
+            },
+        )?;
+        assert_eq!(counts(&lib, ids[0])?, None);
+        let j = lib.claim()?.unwrap();
+        lib.failed(j.id, "failure")?;
+        assert_eq!(counts(&lib, ids[0])?, Some((1, 1, 0)));
+        lib.db
+            .execute("UPDATE jobs SET started=1,finished=60001", [])?;
+        assert_eq!(
+            rates(&lib.jobs()?),
+            json!({"flash":{"speed":0.5,"samples":1}})
+        );
+        Ok(())
+    }
+}

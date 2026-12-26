@@ -173,6 +173,7 @@ pub fn drain(dir: &Path, notify: &Notify<'_>) -> Result<bool> {
                 session = None;
             }
         }
+        crate::session::notify_if_finished(&lib, job.batch);
     }
     drop(session);
     Ok(true)

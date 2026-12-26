@@ -15,6 +15,7 @@ mod library;
 mod listen;
 mod process;
 mod rules;
+mod session;
 mod step;
 mod tuning;
 
@@ -152,6 +153,8 @@ enum Command {
         #[arg(long)]
         enqueue: bool,
     },
+    /// Sample available disk and NVIDIA GPU resources.
+    Resources,
     /// Show waiting, active and previous renders.
     Queue,
     /// Pause before the next take. The active take can finish.
@@ -443,6 +446,7 @@ fn execute(action: Command) -> Result<Value> {
                 }
             }
         }
+        Command::Resources => session::resources(&lib.config()?),
         Command::Queue => lib.snapshot()?,
         Command::Pause => {
             lib.set("paused", &true)?;

@@ -5,7 +5,8 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: queueScreen
-    spacing:14
+    spacing:win.shortWindow?9:14
+    QueueStats {id:summary;Layout.fillWidth:true}
     RowLayout {
         visible:win.jobs.length>0 || win.paused
         Layout.fillWidth:true
@@ -48,6 +49,7 @@ ColumnLayout {
             required property int index
             objectName:"job"+index
             job:modelData
+            clock:summary.clock
             width:queueList.width
         }
         Empty {

@@ -18,7 +18,7 @@ Modal {
             const value=label.toLowerCase()
             const haystack=value+" "+description.toLowerCase()+" "+key.toLowerCase()
             if(words.every(word=>haystack.includes(word)))
-                items.push({icon:icon,label:label,key:key,run:run,sub:description,rank:value.startsWith(term)?0:1})
+                items.push({order:items.length,icon:icon,label:label,key:key,run:run,sub:description,rank:value.startsWith(term)?0:1})
         }
         add("audio-lines",qsTr("Studio"),"Ctrl 1",()=>win.go("studio"))
         add("library",qsTr("All tracks"),"Ctrl 2",()=>win.go("all"))
@@ -66,7 +66,7 @@ Modal {
             add("play",t.meta.title,qsTr("Play"),()=>player.play(t,0,win.activeTracks),
                 [t.meta.artist,t.meta.genre,ui.model(t.recipe.model)].filter(Boolean).join(" · "))
         }
-        return items.sort((a,b)=>a.rank-b.rank)
+        return items.sort((a,b)=>a.rank-b.rank||a.order-b.order)
     }
     function launch(i) {
         if(i<0||i>=results.length)return

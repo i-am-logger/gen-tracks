@@ -278,6 +278,7 @@ mod tests {
         let lib = Library::open(dir.path())?;
         let cfg = Config {
             automatic_backups: true,
+            notifications: false,
             models: dir.path().to_owned(),
             music: dir.path().join("audio"),
         };

@@ -50,6 +50,10 @@ Press **Ctrl + H** to browse a track’s source, variations, batch mates and ref
 
 Press **Ctrl + 3** for progress, take numbers, seeds and error details. Move a waiting take to the front, pause after the current take, cancel individual takes, or retry with the same recipe. Queued takes keep the model settings they had when submitted. Two consecutive failures pause remaining work for review.
 
+The queue shows elapsed times and approximate time remaining. A speed of 2× means two seconds of audio for each second spent rendering. Estimates use the ten most recent successful jobs for each model, including model loading. They appear once each pending model has history. Changes in tuning, clip length and other GPU workloads affect these estimates. Clearing queue history also clears speed estimates.
+
+The resources panel shows free space on the output drive. With NVIDIA’s `nvidia-smi` available it also shows GPU memory, load and temperature on the first device. It refreshes while the queue is in focus and a job is active. Turn on **Notify me when a batch finishes** in Settings for on-device desktop notifications via `notify-send`. Notices include only counts.
+
 When you close the window during a render, **Finish and quit** lets the background process finish active work and any unpaused queue. Keep the computer signed in. Opening Gen Tracks again follows the current render. A killed render is marked interrupted on recovery and can be retried. Waiting jobs persist in SQLite.
 
 ## Review takes

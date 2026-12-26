@@ -1,5 +1,6 @@
 // These tests use the production QML, desktop bridge and audio decoder. Only
 // the GPU and desktop file chooser are replaced, at their message boundaries.
+#include <QDateTime>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
 #include <QDBusInterface>
@@ -443,7 +444,11 @@ private slots:
                                 {"number", i+1}, {"total", 5}, {"batch", 9}, {"track", i==4?2:0}, {"progress", 0.2},
                                 {"error", "No space left on device"}};
         }
-        receive("queue", QVariantMap{{"jobs", jobs}, {"paused", false}});
+        auto currentJob=jobs[0].toMap();
+        currentJob["started"]=QDateTime::currentMSecsSinceEpoch()-10000;
+        jobs[0]=currentJob;
+        QVariantMap speeds{{"flash",QVariantMap{{"speed",0.5},{"samples",5}}}};
+        receive("queue", QVariantMap{{"jobs", jobs}, {"paused", false},{"rates",speeds}});
         backend->receive({{"event", "progress"}, {"id", 201}, {"stage", "diffusion"}, {"progress", 0.68}});
         backend->receive({{"event","preview"},{"id",201},{"path",sample},{"duration",24}});
         QTRY_VERIFY(item("previewStrip"));
@@ -454,6 +459,13 @@ private slots:
         QVERIFY(last("played").isEmpty());
         QVERIFY(click("navQueue"));
         QTRY_VERIFY(item("job0"));
+        QTRY_VERIFY(!last("resources").isEmpty());
+        QVariantMap gpu{{"name","Test GPU"},{"used",4096},{"total",8192},{"utilization",68},{"temperature",56}};
+        backend->receive({{"event","resources"},{"value",QVariantMap{{"gpu",gpu},{"free",320LL*1024*1024*1024}}}});
+        QTRY_COMPARE(item("gpuMemory")->property("text").toString(),"4.0 / 8.0 GiB");
+        QTRY_VERIFY(item("job0Elapsed"));
+        QVERIFY(item("queueStats")->property("remaining").toInt()>345);
+        QVERIFY(item("queueStats")->property("remaining").toInt()<372);
         QVERIFY(click("job0Preview"));
         QTRY_VERIFY(!window->property("monitoring").toBool());
         QCOMPARE(item("job0")->property("fraction").toDouble(), 0.68);

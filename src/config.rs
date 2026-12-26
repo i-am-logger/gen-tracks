@@ -14,6 +14,8 @@ pub struct Config {
     pub music: PathBuf,
     #[serde(default = "enabled")]
     pub automatic_backups: bool,
+    #[serde(default)]
+    pub notifications: bool,
 }
 fn enabled() -> bool {
     true
@@ -70,6 +72,7 @@ impl Config {
     pub fn defaults() -> Result<Self> {
         Ok(Self {
             automatic_backups: true,
+            notifications: false,
             models: env::var_os("GEN_TRACKS_MODELS")
                 .map(PathBuf::from)
                 .unwrap_or(home()?.join("Models")),
@@ -178,6 +181,6 @@ impl Config {
                 json!({"id":id, "name":name, "ready":reason.is_empty(), "reason":reason})
             })
             .collect();
-        json!({"models":models, "config":self, "ffmpeg":installed("ffmpeg"),"ffprobe":installed("ffprobe")})
+        json!({"models":models, "config":self, "ffmpeg":installed("ffmpeg"),"ffprobe":installed("ffprobe"),"canNotify":installed("notify-send")})
     }
 }

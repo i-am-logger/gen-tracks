@@ -132,7 +132,7 @@ pub fn automatic(lib: &Library, stamp: i64) -> Result<()> {
             snapshots.push((n, entry.path()));
         }
     }
-    snapshots.sort_unstable_by(|a, b| b.0.cmp(&a.0));
+    snapshots.sort_unstable_by_key(|n| std::cmp::Reverse(n.0));
     for (_, old) in snapshots.into_iter().skip(KEEP) {
         fs::remove_file(old)?;
     }
