@@ -66,6 +66,9 @@ extern "C" int gen_tracks_open(int argc, char *argv[], Hooks hooks) {
     if (engine.rootObjects().isEmpty())
         return 1;
 
+    if (app.platformName() == "wayland")
+        theme.watchMiniPlayer(engine.rootObjects().constFirst()->findChild<QQuickWindow *>("miniPlayer"));
+
     backend.start();
 
     // `omarchy agent look app` runs the app offscreen with these set, to see

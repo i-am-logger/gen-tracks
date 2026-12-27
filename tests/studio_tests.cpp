@@ -2484,6 +2484,8 @@ private slots:
         meterFixture();
         auto *mini=window->findChild<QQuickWindow *>("miniPlayer");
         QVERIFY(mini);
+        QVERIFY(mini->flags().testFlag(Qt::FramelessWindowHint));
+        QVERIFY(!window->flags().testFlag(Qt::FramelessWindowHint));
         QVERIFY(click("play"));
         QTRY_VERIFY(playing());
         QVERIFY(click("popPlayer"));

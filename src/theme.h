@@ -5,9 +5,12 @@
 #include <QHash>
 #include <QLocalSocket>
 #include <QObject>
+#include <QPointer>
 #include <QProcess>
 #include <QTimer>
 #include <QVariantMap>
+
+class QWindow;
 
 // Follows the Omarchy theme live: its whole palette, whether it is light or
 // dark, and Hyprland's window rounding as radius.
@@ -27,6 +30,7 @@ public:
     explicit Theme(const QString &currentDirectory = {}, QObject *parent = nullptr, const QString &hyprctl = {},
                    const QString &hyprlandEvents = {});
     ~Theme() override;
+    void watchMiniPlayer(QWindow *window);
 
     QColor accent() const { return color("accent"); }
     QColor accentForeground() const;
@@ -49,7 +53,9 @@ signals:
 private:
     QColor color(const QString &key) const;
     void reload();
+    void refreshHyprland();
     void refreshRounding();
+    void refreshMiniPlayer();
 
     QString m_directory;
     QHash<QString, QColor> m_colors;
@@ -63,6 +69,10 @@ private:
     bool m_roundingAgain = false;
     QProcess m_roundingProcess;
     QTimer m_roundingTimeout;
+    QPointer<QWindow> m_miniPlayer;
+    QProcess m_miniRule;
+    QTimer m_miniTimeout;
+    bool m_miniAgain = false;
     QLocalSocket m_events;
     QTimer m_reconnect;
 };

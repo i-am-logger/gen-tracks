@@ -48,8 +48,16 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
 // A hyprctl that answers with response.json beside it and counts its calls.
 QString fakeHyprctl(const QString &directory) {
     const QString command = directory + "/hyprctl";
-    write(command, "#!/bin/bash\necho >> '" + directory.toUtf8() + "/calls'\ncat '" + directory.toUtf8()
-                       + "/response.json'\n");
+    write(command, R"sh(#!/bin/bash
+cd "$(dirname "$0")" || exit 1
+if [[ $1 == eval ]]; then
+    printf '%s' "$2" > mini.lua
+    echo >> mini.calls
+else
+    echo >> calls
+    cat response.json
+fi
+)sh");
     QFile::setPermissions(command, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner);
     return command;
 }
@@ -320,6 +328,49 @@ private slots:
         QVERIFY(events.listen(hypr.filePath("events.sock")));
         QTRY_VERIFY_WITH_TIMEOUT(events.hasPendingConnections(), 5000);
         QTRY_COMPARE(theme.radius(), 8);
+    }
+
+    void omarchySkipsTheTitleBarOnlyForTheMiniPlayer() {
+        QTemporaryDir dir, hypr;
+        QLocalServer events;
+        QVERIFY(events.listen(hypr.filePath("events.sock")));
+        QVERIFY(write(hypr.filePath("response.json"), "{\"int\":4}"));
+        Theme theme(dir.path(), nullptr, fakeHyprctl(hypr.path()), events.fullServerName());
+        QWindow mini;
+        theme.watchMiniPlayer(&mini);
+        QTRY_VERIFY(events.hasPendingConnections());
+        auto *server = events.nextPendingConnection();
+        QTRY_COMPARE(lines(hypr.filePath("calls")), 2);
+        const auto requests = hypr.filePath("mini.calls");
+        QCOMPARE(lines(requests), 0);
+        mini.show();
+        QTRY_COMPARE(lines(requests), 1);
+        QFile script(hypr.filePath("mini.lua"));
+        QVERIFY(script.open(QIODevice::ReadOnly));
+        const auto rule = QString::fromUtf8(script.readAll());
+        QVERIFY(rule.contains("hl.plugin.hyprbars"));
+        QVERIFY(rule.contains("not gen_tracks_mini_no_bar"));
+        QVERIFY(rule.contains("[\"hyprbars:no_bar\"] = true"));
+        QVERIFY(rule.contains("class = \"^gen-tracks$\""));
+        const auto pattern = QRegularExpression("initial_title = \"([^\"]+)\"").match(rule);
+        QVERIFY(pattern.hasMatch());
+        const QRegularExpression title(pattern.captured(1));
+        QVERIFY(!title.match("Gen Tracks").hasMatch());
+        QVERIFY(!title.match("Mini player themes").hasMatch());
+        const auto catalogs = QDir(":/i18n").entryInfoList({"*.json"}, QDir::Files);
+        QVERIFY(!catalogs.isEmpty());
+        for (const auto &file : catalogs) {
+            const auto name = readCatalog(file.filePath()).value("Mini player").toString("Mini player");
+            QVERIFY2(title.match(name).hasMatch(), qPrintable(name));
+        }
+        server->write("configreloaded>>\n");
+        QTRY_COMPARE(lines(requests), 2);
+        mini.hide();
+        server->write("configreloaded>>\n");
+        QTRY_COMPARE(lines(hypr.filePath("calls")), 4);
+        QCOMPARE(lines(requests), 2);
+        mini.show();
+        QTRY_COMPARE(lines(requests), 3);
     }
 
     void translatorFallsBackToEnglish() {

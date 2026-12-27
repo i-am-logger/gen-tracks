@@ -9,6 +9,7 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QSettings>
+#include <QWindow>
 #include <cmath>
 
 namespace {
@@ -87,12 +88,12 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
     connect(&m_events, &QLocalSocket::readyRead, this, [this] {
         while (m_events.canReadLine())
             if (m_events.readLine().startsWith("configreloaded>>"))
-                refreshRounding();
+                refreshHyprland();
     });
     // Asked again on every connection, since a reload may have come between.
     connect(&m_events, &QLocalSocket::connected, this, [this] {
         m_reconnect.setInterval(1000);
-        refreshRounding();
+        refreshHyprland();
     });
     // A socket that can't be reached or drops is tried again, less often each time.
     m_reconnect.setSingleShot(true);
@@ -113,11 +114,61 @@ Theme::Theme(const QString &directory, QObject *parent, const QString &hyprctl, 
 Theme::~Theme() {
     // Nothing reconnects or asks again while the members go.
     m_events.disconnect();
-    m_roundingProcess.disconnect();
-    if (m_roundingProcess.state() != QProcess::NotRunning) {
-        m_roundingProcess.kill();
-        m_roundingProcess.waitForFinished(1000);
+    for (auto *process : {&m_roundingProcess, &m_miniRule}) {
+        process->disconnect();
+        if (process->state() != QProcess::NotRunning) {
+            process->kill();
+            process->waitForFinished(1000);
+        }
     }
+}
+
+void Theme::refreshHyprland() {
+    refreshRounding();
+    refreshMiniPlayer();
+}
+
+void Theme::watchMiniPlayer(QWindow *window) {
+    if (!window || m_hyprctl.isEmpty())
+        return;
+    m_miniPlayer = window;
+    m_miniTimeout.setSingleShot(true);
+    m_miniTimeout.setInterval(500);
+    connect(&m_miniTimeout, &QTimer::timeout, &m_miniRule, &QProcess::kill);
+    connect(&m_miniRule, &QProcess::errorOccurred, &m_miniTimeout, &QTimer::stop);
+    connect(&m_miniRule, &QProcess::finished, this, [this] {
+        m_miniTimeout.stop();
+        if (m_miniAgain) {
+            m_miniAgain = false;
+            refreshMiniPlayer();
+        }
+    });
+    connect(window, &QWindow::visibleChanged, this, &Theme::refreshMiniPlayer);
+    refreshMiniPlayer();
+}
+
+void Theme::refreshMiniPlayer() {
+    if (!m_miniPlayer || !m_miniPlayer->isVisible())
+        return;
+    if (m_miniRule.state() != QProcess::NotRunning) {
+        m_miniAgain = true;
+        return;
+    }
+    // Omarchy can put a Hyprbar on a frameless Qt window. Keep the exception
+    // in memory, scoped to this app and the mini's original localized title.
+    // The initial title stays fixed across live language changes. Never
+    // interpolate window titles, track names or other input into Lua.
+    static const auto rule = QStringLiteral(R"lua(
+if hl.plugin and hl.plugin.hyprbars and not gen_tracks_mini_no_bar then
+    gen_tracks_mini_no_bar = hl.window_rule({
+        name = "gen-tracks-mini-no-bar",
+        match = { class = "^gen-tracks$", initial_title = "^(Mini player|Miniafspiller|مشغّل مصغّر)$" },
+        ["hyprbars:no_bar"] = true
+    })
+end
+)lua");
+    m_miniRule.start(m_hyprctl, {"eval", rule});
+    m_miniTimeout.start();
 }
 
 void Theme::refreshRounding() {

@@ -19,6 +19,8 @@ Press **Ctrl + Shift + Space**. Click the palette to preview the six players wit
 
 Drag an empty part of the player to move it. Click the timeline to seek. Right-click, press **M** or use **•••** for common controls including shuffle, repeat, EQ and party mode. Press **Esc** to return from a panel, then **Esc** again to hide the player. **Ctrl + Enter** brings the main window back. Playback continues. The desktop compositor controls always-on-top placement.
 
+On Omarchy, the mini player hides the desktop title bar for all six themes. Gen Tracks asks Hyprbars for an in-memory exception that matches only the mini player. The main window and other apps keep their usual title bars. Gen Tracks leaves your Hyprland configuration files untouched.
+
 You can also pick a theme before starting playback in **Settings → General → Appearance** (**Ctrl + .**). Click **Save** to apply it. Changes made directly in the mini player are saved automatically.
 
 ## Shape the sound
