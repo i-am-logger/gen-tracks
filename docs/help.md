@@ -28,6 +28,10 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 **Ctrl+0** · Describe your show or paste one speaker per line. Choose one to three hosts in Voices, preview their voices and edit the dialogue in Show order. Sources accepts public articles, feeds or a news API. Review the script and citations before you build the episode.
 
+## Write a podcast locally
+
+**** · Under the brief, open Local models and choose a text model. Review the size before setup. Auto chooses 16K or 32K for the brief, sources and script together. Gen Tracks unloads its writer after each draft, even if you press Stop. Pick voices separately in Voices.
+
 ## Mix a radio show
 
 **Ctrl+0** · Add a playlist to the script or insert songs, recordings and station IDs in Show order. Place a voice directly after a song and select After track, Over intro or Over outro. Mix settings controls the music level under speech. Episodes opens the finished audio and playlist.

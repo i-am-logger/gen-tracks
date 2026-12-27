@@ -130,6 +130,7 @@ This removes the user executable, saved previous executable, staged download, la
 | Library database, settings, artwork and snapshots | `~/.local/share/gen-tracks/` or `$XDG_DATA_HOME/gen-tracks/` |
 | Generated recordings and mixes | `~/Music/Gen Tracks/` |
 | Managed model runtimes and weights | `~/Models/Gen-Tracks/` |
+| Managed script writers and their private runtimes | `~/Models/Gen-Tracks/writers/` |
 | Original imports, references and exported files | Folders you selected |
 
 Custom folders may differ. Verify them in Settings before removal. A database backup does not contain the music files. Keep a separate copy of audio, references and exports.

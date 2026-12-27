@@ -21,7 +21,9 @@ Open **Queue → Model controls** with **Ctrl+3**, or use a model’s controls i
 - **Stop** releases the worker. During generation, confirm to cancel the current take and pause the queue. The recipe remains available for retry.
 - **Restart** reloads an idle model. During a take it discards that take’s progress and starts it again with the same settings and seed. Other waiting tracks retain their order.
 
-MiniMax Music 3 prepares its encoder. The GGUF version checks CUDA and prepares the runner. Both load the remaining stages with the take. These controls only manage this library’s music workers. They leave other applications alone. [Podcast](podcasts.md) speech and artwork workers exit after each task. Open the podcast writer selector to manage the Omarchy text service separately.
+MiniMax Music 3 prepares its encoder. The GGUF version checks CUDA and prepares the runner. Both load the remaining stages with the take. These controls only manage this library’s music workers. They leave other applications alone. [Podcast](podcasts.md) speech and artwork workers exit after each task.
+
+Open **Podcast → Script → Local models** to [set up a script writer](podcasts.md#local-script-writers) or manage an Omarchy text service. Gen Tracks starts its own writer for a single draft. It holds the same render lock as local music and speech until the writer exits, including after **Stop** or a failed draft. If a music model is already warm, release it with **Stop** in Model controls before drafting.
 
 ## Checking model memory
 

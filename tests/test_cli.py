@@ -53,6 +53,34 @@ class DesktopCommands(unittest.TestCase):
         self.assertGreater(stats["available"], 0)
         self.assertEqual(stats["workers"], [])
 
+    def test_local_writers_are_discoverable_without_loading_or_downloading(self):
+        expected = {"gemma-4-e4b", "qwen3-4b", "qwen2.5-vl-7b", "llama-3.2-3b", "neutrino-2"}
+        catalog = self.command("podcast", "writers")
+        self.assertEqual({entry["id"] for entry in catalog}, expected)
+        self.assertEqual(self.command("podcast", "voices")["localWriters"], catalog)
+        self.assertFalse(any(entry["ready"] for entry in catalog))
+        self.assertTrue(all(entry["downloadBytes"] >= entry["bytes"] > 0 for entry in catalog))
+        for entry in catalog:
+            self.assertIn(16384, entry["contexts"])
+            self.assertIn(32768, entry["contexts"])
+            self.assertEqual(65536 in entry["contexts"], entry["id"] == "neutrino-2")
+        plan = self.root / "brief.json"
+        request = dict(topic="Morning show", writer="managed", model="gemma-4-e4b", writerContext=16384)
+        plan.write_text(json.dumps(request))
+        self.assertIn("Set up Gemma", self.command("podcast", "write", plan, fails=True))
+        for size in (1, 65536, 131072):
+            plan.write_text(json.dumps(dict(request, writerContext=size, lookup="newsapi")))
+            self.assertIn("context size", self.command("podcast", "write", plan, fails=True))
+        request["endpoint"] = "http://127.0.0.1:8000"
+        plan.write_text(json.dumps(request))
+        self.assertIn("Clear the server", self.command("podcast", "write", plan, fails=True))
+        for model in ("../wrong", "kokoro", "qwen", "flash", "http://127.0.0.1:3000"):
+            plan.write_text(json.dumps(dict(request, model=model)))
+            self.assertIn("Choose a local model", self.command("podcast", "write", plan, fails=True))
+            self.assertIn("Choose a local model", self.command("podcast", "install-writer", model, fails=True))
+        self.assertFalse((self.models / "Gen-Tracks/writers").exists())
+        self.assertEqual(self.command("resources")["workers"], [])
+
     def test_mix_an_existing_playlist_locally(self):
         paths = [self.recording(f"track{i}.flac", seconds=24) for i in range(3)]
         before = [p.read_bytes() for p in paths]

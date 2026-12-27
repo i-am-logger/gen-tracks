@@ -1,4 +1,4 @@
-use super::{Project, Report, episode, history, mix, status, voice, writer};
+use super::{Project, Report, episode, history, managed, mix, status, voice, writer};
 use crate::{cloud::Key, library::Library};
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
@@ -23,6 +23,10 @@ enum Command {
     },
     /// List installed Omarchy text models and running state.
     Models,
+    /// List built-in script writers, supported contexts and setup status.
+    Writers,
+    /// Download and verify a local script writer and any missing runtime.
+    InstallWriter { model: String },
     /// Read, set (from stdin), or remove a key from the desktop keyring.
     NewsKey {
         #[arg(value_parser=["newsapi","tavily"])]
@@ -81,6 +85,11 @@ impl Options {
         match self.action {
             Command::Voices => status(lib),
             Command::Models => writer::text_models(lib, "list", "", report),
+            Command::Writers => Ok(json!(managed::catalog(&lib.config()?))),
+            Command::InstallWriter { model } => {
+                managed::install(lib, &model, report)?;
+                Ok(json!(managed::catalog(&lib.config()?)))
+            }
             Command::Install { engine } => {
                 voice::install(lib, &engine, report)?;
                 status(lib)

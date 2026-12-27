@@ -45,6 +45,8 @@ The first time you open an empty library, choose a starting point or take the fu
 
 Press **Ctrl+0** to start with a topic, your own script or a recording. Pick up to three hosts, preview their voices and review each line. Add songs from a playlist and place a station ID over an intro or outro. **Build episode** saves a continuous recording, the individual voice clips, a playlist and a transcript.
 
+Choose [**Local models**](docs/podcasts.md#local-script-writers) under the brief for Neutrino-2, Google Gemma 4 E4B, Qwen3 4B, Qwen2.5 VL 7B, Llama 3.2 3B or an installed Omarchy text service. Gen Tracks unloads its own writer after each draft to free memory for music and speech.
+
 ![The podcast editor with three hosts and a radio show brief](docs/podcast.png)
 
 The [podcast guide](docs/podcasts.md) includes a sample script, local voice setup, writer choices, research sources and a worked radio example. You can also build a show entirely from existing recordings.

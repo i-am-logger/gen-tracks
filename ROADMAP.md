@@ -1,6 +1,6 @@
 # Gen Tracks roadmap
 
-**Version 0.13.0** adds [podcasts and radio shows](docs/podcasts.md), [seed choices and prompt search](docs/manual.md#seeds-and-saved-prompts), [model controls](docs/local-models.md#model-controls) and [queue cleanup](docs/manual.md#queue). Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. See the [studio manual](docs/manual.md) and [changelog](CHANGELOG.md).
+**Version 0.14.0** adds [local podcast writers](docs/podcasts.md#local-script-writers), verified setup and automatic memory release after drafting. Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. See the [studio manual](docs/manual.md) and [changelog](CHANGELOG.md).
 
 ## 1 · Sort through a batch
 
@@ -116,6 +116,8 @@
 
 - [x] Start with a brief, a supplied script or recorded audio. Support one, two or three named hosts.
 - [x] Write with Omarchy, Ollama, a local endpoint, OpenRouter or the user’s Claude Code, Codex or Gemini tools.
+- [x] Offer Neutrino-2, Google Gemma 4 E4B, Qwen3 4B, Qwen2.5 VL 7B and Llama 3.2 3B alongside installed Omarchy text services. Check local files, install missing writers on request and remember context choices.
+- [x] Release the writer and its GPU allocation when a draft completes, fails or stops. Verify the handoff to ACE Flash.
 - [x] Read public articles, feeds, NewsAPI or Tavily results with a source review and citations.
 - [x] Install Kokoro, Qwen3-TTS and Chatterbox Turbo locally. Preview voices and choose CPU rendering.
 - [x] Place station IDs, dialogue and voice recordings after a track or over its intro or outro with automatic music reduction.

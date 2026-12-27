@@ -355,3 +355,120 @@ fn overlong_overlay_and_cancel_never_publish_partial_audio() -> Result<()> {
     assert_eq!(lib.tracks()?.len(), 2);
     Ok(())
 }
+
+#[test]
+fn station_control_markers_are_silent_only_in_generated_lines() -> Result<()> {
+    let solo = cast(1);
+    let line = "H1: [ID] Platform Radio. [ID]";
+    let drafted = writer::parse(&solo, line, true, &[])?;
+    assert_eq!(drafted["segments"][0]["text"], "Platform Radio.");
+    assert_eq!(drafted["segments"][0]["kind"], "station");
+    let pasted = writer::parse(&solo, line, false, &[])?;
+    assert_eq!(pasted["segments"][0]["text"], "Platform Radio. [ID]");
+    let end = writer::parse(&solo, "H1: This is Platform Radio. [Id]", true, &[])?;
+    assert_eq!(end["segments"][0]["text"], "This is Platform Radio.");
+    assert_eq!(end["segments"][0]["kind"], "station");
+    let lines = "H1: H2, how about it?\nH2: It's H2O. [ID] Platform Radio signing off.";
+    let spoken = writer::parse(&cast(2), lines, true, &[])?;
+    assert_eq!(spoken["segments"][0]["text"], "Sam, how about it?");
+    assert_eq!(
+        spoken["segments"][1]["text"],
+        "It's H2O. Platform Radio signing off."
+    );
+    assert_eq!(spoken["segments"][1]["kind"], "talk");
+    let pasted = writer::parse(&cast(2), lines, false, &[])?;
+    assert_eq!(pasted["segments"][0]["text"], "H2, how about it?");
+    assert_eq!(
+        pasted["segments"][1]["text"],
+        "It's H2O. [ID] Platform Radio signing off."
+    );
+    Ok(())
+}
+
+#[test]
+fn recover_an_explicit_station_opening_only_when_the_writer_said_it() -> Result<()> {
+    let mut p = cast(2);
+    p.writer = "managed".into();
+    let lines = "H1: Welcome to Platform Radio.\nH2: Here is the news.";
+    for (topic, expected) in [
+        (
+            "Radio news. Begin with a station ID for Platform Radio.",
+            "station",
+        ),
+        (
+            "Start with an ID for Platform Radio, then introduce the news.",
+            "station",
+        ),
+        ("Do not start with an ID for Platform Radio.", "talk"),
+        ("Begin with a radio ID for Another Station.", "talk"),
+        ("Discuss Platform Radio and train station IDs.", "talk"),
+    ] {
+        p.topic = topic.into();
+        let out = writer::parse(&p, lines, true, &[])?;
+        assert_eq!(out["segments"][0]["kind"], expected);
+        assert_eq!(out["segments"][0]["text"], "Welcome to Platform Radio.");
+        assert_eq!(
+            writer::parse(&p, lines, false, &[])?["segments"][0]["kind"],
+            "talk"
+        );
+    }
+    Ok(())
+}
+
+// Opt-in hardware check. Never use the user's music library, queue or services.
+// This warms the real music engine without submitting an audio request.
+#[test]
+#[ignore = "requires installed Neutrino-2, Gemma 4 E4B and ACE Flash on an idle NVIDIA GPU"]
+fn cancel_live_writers_then_prepare_flash() -> Result<()> {
+    use crate::{flash::Flash, local, process::memory};
+    use std::time::{Duration, Instant};
+    let (_root, lib) = library()?;
+    let mut cfg = lib.config()?;
+    cfg.models = Config::defaults()?.models;
+    lib.set("config", &cfg)?;
+    for id in ["gemma-4-e4b", "neutrino-2"] {
+        let mut p = cast(3);
+        p.topic = "Write a five-minute panel discussion on how creative teams work.".into();
+        p.minutes = 5;
+        p.writer = "managed".into();
+        p.model = id.into();
+        let mut writing = None;
+        let begin = Instant::now();
+        let result = writer::draft(&lib, &p, false, &mut |stage, _| {
+            if stage == "writingShow" && writing.is_none() {
+                writing = Some(Instant::now());
+                ensure!(
+                    local::gpu_lock(&lib)?.is_none(),
+                    "Lock not held during writing"
+                );
+                let workers = memory::workers(&lib.dir, || None).unwrap();
+                ensure!(
+                    workers.iter().any(|entry| entry["model"] == id),
+                    "Missing resource record"
+                );
+                eprintln!(
+                    "Writing with {id} after {:.1}s",
+                    begin.elapsed().as_secs_f32()
+                );
+            }
+            if writing.is_some_and(|t| t.elapsed() >= Duration::from_millis(600)) {
+                anyhow::bail!("Canceled")
+            }
+            Ok(())
+        });
+        assert_eq!(result.unwrap_err().to_string(), "Canceled");
+        assert!(memory::workers(&lib.dir, || None).unwrap().is_empty());
+        assert!(local::gpu_lock(&lib)?.is_some());
+        eprintln!(
+            "{id} canceled and released at {:.1}s",
+            begin.elapsed().as_secs_f32()
+        );
+    }
+    let _claim = local::gpu_lock(&lib)?.unwrap();
+    let music = Flash::launch(&cfg, &lib.dir, &mut |_, _| Ok(()))?;
+    music.check()?;
+    eprintln!("ACE Flash warmed successfully after cancellation");
+    drop(music);
+    assert!(memory::workers(&lib.dir, || None).unwrap().is_empty());
+    Ok(())
+}

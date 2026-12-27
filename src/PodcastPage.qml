@@ -26,12 +26,13 @@ ColumnLayout {
     readonly property bool narrow:width<ui.px(780)
     readonly property var enginesList:backend.status.podcast?.engines||[]
     readonly property var available:backend.status.podcast?.writers||{}
+    readonly property var localWriters:backend.status.podcast?.localWriters||[]
     readonly property var episodes:backend.library.episodes||[]
     readonly property var speakers:project.hosts
     readonly property var parts:project.segments
     readonly property var hostChoices:speakers.map((h,i)=>({key:i+1,label:h.name||qsTr("Host %1").arg(i+1),color:colorFor(i),icon:"mic"}))
     readonly property var writers:[
-        {key:"omarchy",label:qsTr("Omarchy local"),icon:"monitor"},
+        {key:"managed",label:qsTr("Local models"),icon:"monitor"},
         {key:"ollama",label:"Ollama",icon:"server"},
         {key:"local",label:qsTr("Local endpoint"),icon:"server"},
         {key:"claude",label:"Claude Code",icon:"command"},
@@ -40,8 +41,10 @@ ColumnLayout {
         {key:"gemini",label:"Gemini CLI",icon:"gem"},
         {key:"openrouter",label:"OpenRouter",icon:"cloud"}
     ]
-    readonly property string writerName:writers.find(e=>e.key===project.writer)?.label||""
-    readonly property bool localWriter:["omarchy","ollama","local"].includes(project.writer)
+    readonly property string writerName:project.writer==="managed"?
+        localWriters.find(w=>w.id===project.model)?.name||qsTr("Local models"):
+        project.writer==="omarchy"?qsTr("Local models"):writers.find(e=>e.key===project.writer)?.label||""
+    readonly property bool localWriter:["managed","omarchy","ollama","local"].includes(project.writer)
     readonly property var sourceNames:({"none":qsTr("No sources"),"links":qsTr("Links and feeds"),"newsapi":"NewsAPI","tavily":"Tavily","reviewed":qsTr("Reviewed sources")})
     readonly property string sourceLabel:project.sources.length?qsTr("%Ln sources","",project.sources.length):sourceNames[project.lookup]||""
     readonly property var lists:win.manualPlaylists.map(p=>({key:p.id,label:p.name,icon:"list-music",tracks:p.members.filter(i=>{
@@ -67,7 +70,7 @@ ColumnLayout {
         return {name:["Alex","Sam","Jules"][i],engine:"kokoro",voice:["af_heart","am_michael","bf_emma"][i],speed:1}
     }
     function blank(){
-        return {title:"",topic:"",content:"",direct:false,musicList:null,seed:null,minutes:3,writer:"omarchy",model:"",endpoint:"",
+        return {title:"",topic:"",content:"",direct:false,musicList:null,seed:null,minutes:3,writer:"omarchy",model:"",writerContext:0,endpoint:"",
             lookup:"none",links:"",search:"",sources:[],hosts:[host(0)],segments:[],gapMs:300,duckDb:14,cpu:false}
     }
     function restore(data){
@@ -93,7 +96,7 @@ ColumnLayout {
     function reset(){
         const begin=()=>{
             const old=project
-            restore(Object.assign(blank(),{hosts:old.hosts,writer:old.writer,model:old.model,endpoint:old.endpoint,cpu:old.cpu}))
+            restore(Object.assign(blank(),{hosts:old.hosts,writer:old.writer,model:old.model,writerContext:old.writerContext,endpoint:old.endpoint,cpu:old.cpu}))
             dirty=true;save()
         }
         if(hasInput&&!output)win.ask(qsTr("Start a new episode?"),qsTr("This replaces the current draft. Finished episodes stay in your library."),qsTr("New episode"),begin)
@@ -201,13 +204,16 @@ ColumnLayout {
         const values=({"preparingSpeech":qsTr("Balancing voices"),"mixingShow":qsTr("Mixing the show"),"loadingVoice":qsTr("Loading a voice"),
             "speaking":qsTr("Recording voices"),"cpuVoice":qsTr("Preparing CPU speech"),"gpuVoice":qsTr("Preparing GPU speech"),
             "readingSources":qsTr("Reading sources"),"writingShow":qsTr("Writing the script"),"startingWriter":qsTr("Starting local writer"),
+            "releasedWriter":qsTr("Writer unloaded"),"copy":qsTr("Reusing local files"),"retryWriter":qsTr("Redrafting dialogue"),
             "dependencies":qsTr("Installing dependencies"),"weights":qsTr("Downloading weights"),"verify":qsTr("Verifying files"),
             "checking":qsTr("Checking files"),"encoding":qsTr("Encoding audio"),"saving":qsTr("Saving episode")})
-        return values[stage]||({install:qsTr("Setting up speech"),sample:qsTr("Preparing preview"),render:qsTr("Building episode"),
+        return values[stage]||({install:qsTr("Setting up speech"),installWriter:qsTr("Setting up writer"),sample:qsTr("Preparing preview"),render:qsTr("Building episode"),
             script:qsTr("Reading script"),write:qsTr("Writing the script"),sources:qsTr("Reading sources"),textModel:qsTr("Checking local models")})[action]||qsTr("Working…")
     }
     function buildScript(){
         const directMode=direct
+        if(!directMode&&project.writer==="omarchy"&&!available.omarchy){writer();return}
+        if(!directMode&&project.writer==="managed"&&!localWriters.some(w=>w.id===project.model&&w.ready)){writer();return}
         const external=!directMode&&!localWriter
         const online=!directMode&&!["none","reviewed"].includes(project.lookup)
         const list=lists.find(p=>p.key===musicList)
@@ -223,6 +229,7 @@ ColumnLayout {
                 lastEdit=null
                 step=2
                 if(v.receipt?.tokens)win.notice(qsTr("%1 tokens used").arg(v.receipt.tokens))
+                if(!directMode&&project.writer==="managed")win.notice(qsTr("Script ready · %1 unloaded").arg(writerName))
             })
         }
         const submit=()=>{

@@ -37,13 +37,41 @@ Click the writer name below the brief to switch providers.
 
 | Writer | What to set up |
 | --- | --- |
-| Omarchy local | Choose an installed text model. Use Start, Stop or Restart here. For a draft, Gen Tracks starts the selected service if needed and requests release when finished. A service already running stays running. |
+| Local models | Choose a [managed script writer](#local-script-writers) or an installed Omarchy text service such as Inkling. The picker shows which models are installed and which need setup. |
 | Ollama | Use an installed local text model and a running server. The default is `http://127.0.0.1:11434`. The request releases a model loaded just for the draft. Cloud-backed Ollama models are rejected. |
 | Local endpoint | Run an OpenAI-compatible HTTP server on this computer, for example `http://127.0.0.1:8080/v1`. Enter a model ID or let the server list its first model. Gen Tracks does not manage the server process. |
 | Claude Code, Codex, Gemini CLI or Antigravity | Install and sign in to the corresponding desktop CLI. Gen Tracks submits a text request through that client. Availability, account limits and usage depend on its sign-in and plan. Choose the client default or enter its model ID. |
 | OpenRouter | Save a key under **Settings → Cloud**, then choose a text model. Reported tokens and costs appear in [API usage](cloud.md). |
 
 Review the confirmation before sending a brief to an external writer. The request includes your topic, notes, names and selected source excerpts. Audio remains local. A signed-in client may keep its own history. Check that it is configured for the account you intend to use.
+
+## Local script writers
+
+Under the brief in **Script**, click **Local models** or the current writer’s name. Choose **Local models → Text model**. These models write dialogue. Choose the voices that read it under **Voices**. For example, Gemma can write a show that Kokoro and Qwen3-TTS perform.
+
+![The local writer picker with Neutrino-2 and a 32K context selected](local-writer.png)
+
+| Writer and model card | CLI ID | Weights | Context choices |
+| --- | --- | ---: | --- |
+| [Neutrino-2](https://huggingface.co/FermionResearch/Neutrino-2) | `neutrino-2` | 4.80 GB | Auto, 8K, 16K, 32K, 64K |
+| [Google Gemma 4 E4B](https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf) | `gemma-4-e4b` | 5.15 GB | Auto, 8K, 16K, 32K |
+| [Qwen3 4B](https://huggingface.co/Qwen/Qwen3-4B-GGUF) | `qwen3-4b` | 2.50 GB | Auto, 8K, 16K, 32K |
+| [Qwen2.5 VL 7B](https://huggingface.co/mradermacher/Qwen2.5-VL-7B-Instruct-GGUF) | `qwen2.5-vl-7b` | 4.68 GB | Auto, 8K, 16K, 32K |
+| [Llama 3.2 3B](https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF) | `llama-3.2-3b` | 2.02 GB | Auto, 8K, 16K, 32K |
+
+**First use.** A check mark means the files and runtime are present. A download icon means setup is available. Open **Model terms**, review the size and choose **Set up**. Confirm to install in the models folder, then choose **Use writer**. Opening the picker and refreshing the list never download a model. After setup, choose **No sources** or use reviewed excerpts for a fully local draft.
+
+**Storage.** The table gives decimal file sizes. Allow extra space for the runtime. Gen Tracks stores its downloads in `~/Models/Gen-Tracks/writers/` by default. It checks the SHA-256 of weights before loading them. The Qwen models can reuse verified text weights from the artwork folder. The writer uses text only. It leaves artwork and speech engines stopped.
+
+**Hardware.** Neutrino needs NVIDIA CUDA. Its private Python 3.12 environment needs about 1.6 GB of additional disk space. Gen Tracks moves some of the model to system memory when GPU space is limited. The four GGUF models use a private llama.cpp process. Gen Tracks can use the packaged llama-server from Ollama or llama.cpp. Where neither is present, setup installs a verified Linux x86-64 Vulkan build. No Ollama server login or shared network port is required.
+
+**Context.** Start with **Auto**. It picks 16K for shorter briefs and 32K above 12 minutes of dialogue or 16,000 bytes of combined brief and evidence. The instructions, sources, notes and reply all share the selected window. A 32K window holds roughly 19,000 English dialogue words with frequent speaker labels before allowing for the other inputs. The estimate varies by language and model. The editor accepts up to 28,000 characters of notes for drafting and targets 1–30 minutes of speech. Check the actual length, speaker turns, station IDs and citations in **Show order**. Choose a smaller window to save memory or a larger one if the notes leave too little room to finish.
+
+**Switching to music.** A managed writer starts when you choose **Draft script**. It exits before the next local render can use the GPU. **Stop** cancels a draft and releases the writer. A failed draft also releases it. You can [check memory usage](local-models.md#checking-model-memory) in the queue. If a music model is already warm, stop it in **Model controls** before drafting.
+
+**Troubleshooting.** Use the refresh button after moving files. If a managed weight file fails verification, select the writer, click **Repair** beside the model name and confirm. For Omarchy services, the same picker offers **Start**, **Stop** and **Restart**. Gen Tracks requests release of a service it started for the draft. A service you had running stays available. Independently hosted endpoints stay under your control.
+
+Powered by Neutrino, Fermion Research. Built with Llama. Each model is available separately under its own terms.
 
 ## Research a topic
 
@@ -126,7 +154,29 @@ gen-tracks podcast render reviewed.json --json
 gen-tracks podcast list --json
 ```
 
-Review `reviewed.json` before rendering. With a topic instead of a verbatim script, set `writer` to `omarchy`, `ollama`, `local`, `codex`, `claude`, `gemini`, `agy` or `openrouter` and run `gen-tracks podcast write show.json --json`. Run `gen-tracks podcast models --json` for Omarchy text models. Online lookups and external writers require `--allow-network`. For a source review, set `lookup` to `links`, `newsapi` or `tavily`, supply the `links` or `search` field, then run `gen-tracks podcast sources show.json --allow-network --json`. Its returned project uses the reviewed sources. Save it under a new filename.
+Review `reviewed.json` before rendering. To draft with a managed writer, save a brief as `brief.json`. The default host is Alex. You can also include a `hosts` list as above. Set `writerContext` to zero for Auto or use a supported token count from `podcast writers`.
+
+```json
+{
+  "title": "Night Window",
+  "topic": "Open with a station ID for Night Window Radio. Introduce the sounds of a city waking up.",
+  "minutes": 2,
+  "writer": "managed",
+  "model": "gemma-4-e4b",
+  "writerContext": 32768
+}
+```
+
+```sh
+gen-tracks podcast writers --json
+gen-tracks podcast install-writer gemma-4-e4b
+gen-tracks podcast write brief.json --json > draft.json
+gen-tracks resources --json
+```
+
+The install command authorizes the download. Review the model card and available space first. To use an Omarchy service, run `gen-tracks podcast models --json` and set `writer` to `omarchy` with the desired service ID. Other writer values include `ollama`, `local`, `codex`, `claude`, `gemini`, `agy` and `openrouter`.
+
+Online lookups and external writers require `--allow-network`. For a source review, set `lookup` to `links`, `newsapi` or `tavily`, supply the `links` or `search` field, then run `gen-tracks podcast sources show.json --allow-network --json`. Its returned project uses the reviewed sources. Save it under a new filename.
 
 For existing recordings, replace `content` with a `segments` array. Substitute library IDs from `gen-tracks list --json` for the sample numbers below.
 

@@ -452,6 +452,15 @@ fn private_dir(path: &Path) -> Result<()> {
         .with_context(|| format!("Cannot create {}", path.display()))
 }
 
+pub(crate) fn owned_directory(root: &Path) -> bool {
+    let marker = root.join(".gen-tracks");
+    !root.is_symlink()
+        && marker
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_file() && m.len() == OWNER.len() as u64)
+        && fs::read_to_string(marker).as_deref().ok() == Some(OWNER)
+}
+
 pub(crate) fn claim_directory(root: &Path) -> Result<File> {
     let base = root.parent().context("Missing models directory")?;
     private_dir(base)?;
@@ -476,7 +485,7 @@ pub(crate) fn claim_directory(root: &Path) -> Result<File> {
             .write_all(OWNER.as_bytes())?;
     }
     ensure!(
-        !marker.is_symlink() && fs::read_to_string(marker).as_deref().ok() == Some(OWNER),
+        owned_directory(root),
         "This folder contains other files. Choose a different model directory. {}",
         root.display()
     );

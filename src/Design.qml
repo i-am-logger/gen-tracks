@@ -106,6 +106,8 @@ QtObject {
         return labels[model.id]||model.name
     }
     function model(id) {
+        const writer=backend.status.podcast?.localWriters?.find(w=>w.id===id)
+        if(writer)return writer.name
         if(id==="kokoro")return "Kokoro"
         if(id==="qwen")return "Qwen3-TTS"
         if(id==="chatterbox")return "Chatterbox Turbo"
@@ -121,6 +123,7 @@ QtObject {
             "elevenlabs":"Eleven 2.5","elevenlabs-v2":"Eleven 2"})[id] || qsTr("Imported")
     }
     function modelIcon(id) {
+        if(backend.status.podcast?.localWriters?.some(w=>w.id===id))return "text"
         if(id==="podcast")return "radio"
         if(id==="kokoro"||id==="chatterbox"||id==="qwen")return "mic"
         if(id==="flux"||id==="qwen-image")return "image"

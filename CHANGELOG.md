@@ -4,6 +4,16 @@
 
 Each tested push to `main` gets a unique build number. Multiple builds can share a version. The entries before 0.12.0 describe local development milestones.
 
+## 0.14.0 · 2026-12-27
+
+### Local podcast writers
+
+- Choose [Neutrino-2, Gemma 4 E4B, Qwen3 4B, Qwen2.5 VL 7B or Llama 3.2 3B](docs/podcasts.md#local-script-writers) in **Podcast → Script → Local models**. Installed Omarchy text services appear in the same list.
+- See the model size and terms before setup. Repair damaged weights from the writer dialog. Compatible Qwen files already installed for artwork can also write text.
+- Save a context size with the episode or let Auto choose 16K or 32K. Neutrino also offers 64K on NVIDIA CUDA.
+- Each managed writer exits on completion, cancellation or failure. Gen Tracks releases the render lock after the worker stops so music and speech can use the GPU.
+- Added command-line discovery and installation, updated Help in three languages and documented setup and recovery.
+
 ## 0.13.0 · 2026-12-27
 
 ### Podcasts and radio shows

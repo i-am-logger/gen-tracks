@@ -11,6 +11,7 @@ import unittest
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/podcast"))
+import neutrino
 import sources
 import writer
 
@@ -24,6 +25,42 @@ class Adapters(unittest.TestCase):
         self.enterContext(patch.dict(os.environ, HOME=tmp.name, PATH=tmp.name))
         self.job = {"messages": [{"role": "user", "content": "A late show. $(ignored)"}],
                     "allowNetwork": True, "model": "", "tokens": 800, "endpoint": ""}
+
+    def test_neutrino_releases_its_runtime_and_checks_memory_before_loading(self):
+        device, runtime, parser = Mock(), Mock(), Mock()
+        self.enterContext(patch.dict(sys.modules, {
+            "fermion._neutrino2.platform_check": device,
+            "fermion._neutrino2.runtime": runtime,
+            "fermion._neutrino2.server": parser,
+        }))
+        device.cuda_driver_problem.return_value = None
+        request = dict(self.job, path="example.weights", context=32768)
+        device.real_gpu_mem_info.side_effect = RuntimeError("unavailable")
+        with self.assertRaisesRegex(neutrino.Problem, "NVIDIA GPU"):
+            neutrino.draft(request)
+        device.real_gpu_mem_info.side_effect = None
+        device.real_gpu_mem_info.return_value = (100 << 20, 8192 << 20)
+        with self.assertRaisesRegex(neutrino.Problem, "Stop other models"):
+            neutrino.draft(request)
+        runtime.ColliderRuntime.assert_not_called()
+
+        device.real_gpu_mem_info.return_value = (7700 << 20, 8192 << 20)
+        model = runtime.ColliderRuntime.return_value
+        model.max_seq = 32768
+        model.tok.encode_messages_with_prefix.return_value = ([1, 2], 1)
+        model.generate_stream.return_value = [(0, "script", {"completion_tokens": 1})]
+        parser.StreamParser.return_value.message.return_value = {"content": "H1: Good evening."}
+        os.environ["UNRELATED_CREDENTIAL"] = "test"
+        self.assertEqual(neutrino.draft(request)["text"], "H1: Good evening.")
+        self.assertNotIn("UNRELATED_CREDENTIAL", os.environ)
+        self.assertEqual(os.environ["HF_HUB_OFFLINE"], "1")
+        self.assertGreater(int(os.environ["N2_MOE_HOST_LAYERS"]), 0)
+        model.close.assert_called_once()
+        model.close.reset_mock()
+        model.generate_stream.side_effect = KeyboardInterrupt()
+        with self.assertRaises(KeyboardInterrupt):
+            neutrino.draft(request)
+        model.close.assert_called_once()
 
     def test_cli_only_receives_the_script_via_stdin(self):
         for client in ("codex", "gemini", "claude", "agy"):

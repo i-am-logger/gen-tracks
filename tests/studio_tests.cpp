@@ -290,6 +290,89 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
     }
 
+    void managedScriptWriters() {
+        window->resize(1290,850);
+        const auto writer=[](QString id,QString name,QString author,qlonglong size,bool ready) {
+            QVariantList sizes{8192,16384,32768};
+            if(id=="neutrino-2") sizes.append(65536);
+            return QVariantMap{{"id",id},{"name",name},{"provider",author},{"bytes",size},
+                {"contexts",sizes},{"ready",ready},{"downloadBytes",ready?0LL:size},
+                {"url","https://huggingface.co/"},{"license","Example license"}};
+        };
+        QVariantList writers{
+            writer("neutrino-2","Neutrino-2","Fermion Research",4795427584LL,true),
+            writer("gemma-4-e4b","Gemma 4 E4B","Google",5154941280LL,false),
+            writer("qwen3-4b","Qwen3 4B","Qwen",2497280256LL,true),
+            writer("qwen2.5-vl-7b","Qwen2.5 VL 7B","Qwen",4683072512LL,true),
+            writer("llama-3.2-3b","Llama 3.2 3B","Meta",2019377696LL,true)
+        };
+        auto publish=[&](){
+            status["podcast"]=QVariantMap{{"engines",QVariantList{}},{"writers",QVariantMap{{"managed",true},{"local",true}}},
+                                         {"localWriters",writers}};
+            receive("status",status);
+        };
+        publish();
+        control(Qt::Key_0);
+        page("podcast");
+        QVERIFY(click("podcastTopicInput"));
+        type("Welcome to Platform Radio. Tell us about a missing blue umbrella.");
+        // A first draft without Omarchy text services opens the picker.
+        QVERIFY(click("podcastGenerate"));
+        QTRY_VERIFY(popup("podcastWriterDialog"));
+        QTRY_VERIFY(item("writerContext65536"));
+        QVERIFY(click("writerContext32768"));
+        capture("local-writer");
+        QVERIFY(click("omarchyTextModel"));
+        QTRY_VERIFY(popup("options"));
+        capture("local-writer-list");
+        QVERIFY(clickOption("Gemma 4 E4B"));
+        QTRY_VERIFY(!item("writerContext65536"));
+        QTRY_COMPARE(item("podcastWriterDialogAccept")->property("text").toString(),"Set up");
+        capture("local-writer-setup");
+        QVERIFY(click("podcastWriterDialogAccept"));
+        QTRY_VERIFY(popup("confirm"));
+        QVERIFY(last("local").isEmpty());
+        QVERIFY(click("confirmAccept"));
+        QTRY_VERIFY(!last("local").isEmpty());
+        auto call=last("local");
+        const auto setup=call["task"].toMap()["request"].toMap();
+        QCOMPARE(setup["action"].toString(),"installWriter");
+        QCOMPARE(setup["model"].toString(),"gemma-4-e4b");
+        QTRY_VERIFY(!window->findChild<QObject *>("confirm")->property("visible").toBool());
+        backend->receive({{"event","localResult"},{"token",call["token"]},{"value",QVariantMap{}}});
+        writers[1]=writer("gemma-4-e4b","Gemma 4 E4B","Google",5154941280LL,true);
+        publish();
+        QTRY_COMPARE(item("podcastWriterDialogAccept")->property("text").toString(),"Use writer");
+        QVERIFY(click("writerContext16384"));
+        QTRY_VERIFY(item("writerContext16384")->property("active").toBool());
+        capture("local-writer-ready");
+        QVERIFY(click("repairWriter"));
+        QTRY_VERIFY(popup("confirm"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!window->findChild<QObject *>("confirm")->property("visible").toBool());
+        QCOMPARE(last("local")["token"],call["token"]);
+        QVERIFY(click("podcastWriterDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QTRY_COMPARE(item("podcastWriter")->property("text").toString(),"Gemma 4 E4B");
+        QVERIFY(click("podcastGenerate"));
+        QTRY_VERIFY(last("local")["token"]!=call["token"]);
+        const auto request=last("local")["task"].toMap()["request"].toMap();
+        QCOMPARE(request["action"].toString(),"write");
+        QVERIFY(!request["allowNetwork"].toBool());
+        const auto project=request["project"].toMap();
+        QCOMPARE(project["model"].toString(),"gemma-4-e4b");
+        QCOMPARE(project["writer"].toString(),"managed");
+        QCOMPARE(project["writerContext"].toInt(),16384);
+        QVERIFY(project["endpoint"].toString().isEmpty());
+        QVERIFY(click("stopPodcast"));
+        QCOMPARE(last("stopLocal")["token"],last("local")["token"]);
+        QVERIFY(click("podcastWriter"));
+        QTRY_VERIFY(popup("podcastWriterDialog"));
+        QTRY_VERIFY(item("writerContext16384")->property("active").toBool());
+        window->resize(875,620);
+        capture("local-writer-compact");
+    }
+
     void podcastStudio() {
         window->resize(1290,850);
         const QVariantList engines{

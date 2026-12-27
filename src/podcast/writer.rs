@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, path::Path};
 
 pub fn available() -> Value {
-    json!({"omarchy":installed("omarchy"),"ollama":true,"local":true,"openrouter":true,
+    json!({"managed":true,"omarchy":installed("omarchy"),"ollama":true,"local":true,"openrouter":true,
         "claude":installed("claude"),"codex":installed("codex"),"gemini":installed("gemini"),"agy":installed("agy")})
 }
 
@@ -168,6 +168,37 @@ fn references(line: &str, count: usize) -> Result<(String, Vec<usize>)> {
     Ok((words.replace(" .", ".").trim().to_owned(), refs))
 }
 
+// A small writer can say the requested station name but omit its silent tag.
+// Recover only an explicit opening cue when the name also occurs in the audio
+// text. Never infer an ID just from a mention of radio or a train station.
+fn named_opening(topic: &str, first: &str) -> bool {
+    let topic = topic.to_lowercase();
+    let first = first.to_lowercase();
+    topic.split(['.', '!', '?', ';', '\n']).any(|sentence| {
+        let sentence = sentence.trim();
+        let sentence = sentence.strip_prefix("please ").unwrap_or(sentence);
+        let Some((verb, cue)) = sentence.split_once(" with ") else {
+            return false;
+        };
+        if !matches!(verb, "start" | "open" | "begin" | "lead") {
+            return false;
+        }
+        let Some((kind, name)) = cue.split_once(" for ") else {
+            return false;
+        };
+        let kind = kind.trim_start_matches("a ").trim_start_matches("an ");
+        let name = name
+            .split(',')
+            .next()
+            .unwrap_or("")
+            .trim()
+            .trim_matches(['"', '\'', '“', '”']);
+        matches!(kind, "id" | "station id" | "radio id" | "station ident")
+            && name.chars().count() >= 3
+            && first.contains(name)
+    })
+}
+
 pub fn parse(p: &Project, text: &str, strict: bool, sources: &[Source]) -> Result<Value> {
     p.check_hosts()?;
     ensure!(
@@ -234,11 +265,36 @@ pub fn parse(p: &Project, text: &str, strict: bool, sources: &[Source]) -> Resul
                 line = &line[1..line.len() - 1];
             }
         }
-        let (line, citations) = if strict && !sources.is_empty() {
+        let (mut line, citations) = if strict && !sources.is_empty() {
             references(line, sources.len())?
         } else {
             (line.to_owned(), vec![])
         };
+        if strict {
+            // Some writers mirror a silent ID marker at the end of the
+            // introduction, or insert it mid-sentence during a sign-off.
+            if line.contains('[') {
+                for tag in ["[ID]", "[Id]", "[id]", "[iD]"] {
+                    if line.ends_with(tag) || line.starts_with(tag) {
+                        kind = Kind::Station;
+                    }
+                    line = line.replace(tag, "");
+                }
+                line = line.split_whitespace().collect::<Vec<_>>().join(" ");
+            }
+            // Resolve a direct address like "H2, what did you think?".
+            // Leave technical terms such as H2O and pasted scripts alone.
+            for (i, person) in p.hosts.iter().enumerate() {
+                let label = format!("H{}", i + 1);
+                if line
+                    .strip_prefix(&label)
+                    .is_some_and(|rest| rest.starts_with([',', '，', '،', '?', '؟', '!']))
+                {
+                    line.replace_range(..label.len(), person.name.trim());
+                    break;
+                }
+            }
+        }
         ensure!(
             !line.trim().is_empty(),
             "One speaker has no words. Put each speaker and their text on the same line."
@@ -272,6 +328,12 @@ pub fn parse(p: &Project, text: &str, strict: bool, sources: &[Source]) -> Resul
         "Use between 1 and 400 spoken parts."
     );
     if strict {
+        if p.writer == "managed"
+            && turns.iter().all(|s| s.kind != Kind::Station)
+            && named_opening(&p.topic, &turns[0].text)
+        {
+            turns[0].kind = Kind::Station;
+        }
         ensure!(
             (1..=p.hosts.len()).all(|h| turns.iter().any(|t| t.host == h)),
             "The writer skipped a host. Draft again or choose fewer hosts."
@@ -339,7 +401,7 @@ pub fn draft(
         "Add a topic, notes or a script first."
     );
     let writer = p.writer.as_str();
-    let local = matches!(writer, "omarchy" | "ollama" | "local");
+    let local = matches!(writer, "omarchy" | "ollama" | "local" | "managed");
     ensure!(
         local || allow_network,
         "Confirm before sending the brief and sources to an external writer."
@@ -352,6 +414,9 @@ pub fn draft(
         p.content.chars().count() <= 28_000,
         "Shorten the notes to 28,000 characters, or use the script directly."
     );
+    if writer == "managed" {
+        super::managed::preflight(&lib.config()?, p)?;
+    }
     let sources = match p.lookup.as_str() {
         "none" => vec![],
         "reviewed" => p.sources.clone(),
@@ -394,6 +459,12 @@ pub fn draft(
         }
     );
     let brief = json!({"topic":p.topic,"notes":p.content,"evidence":evidence}).to_string();
+    if writer == "managed" {
+        let _lock = local::gpu_lock(lib)?.context(
+            "Another model is rendering. Release it in Model controls or wait for it to finish.",
+        )?;
+        return super::managed::draft(lib, p, &hosts, &rules, &brief, &sources, report);
+    }
     let messages = json!([{"role":"system","content":rules},{"role":"user","content":brief}]);
     let tokens = (u32::from(p.minutes) * 350 + 700).min(12_000);
     report("writingShow", 0.32)?;

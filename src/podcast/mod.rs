@@ -1,6 +1,7 @@
 //! An episode has an editable plan, an ordered set of cues, and a playable master.
 //! No writer can name a path, select a recording, or start playback.
 pub mod cli;
+mod managed;
 mod mix;
 #[cfg(test)]
 mod tests;
@@ -83,6 +84,7 @@ pub struct Project {
     seed: Option<u32>,
     minutes: u16,
     writer: String,
+    writer_context: u32,
     model: String,
     endpoint: String,
     lookup: String,
@@ -107,6 +109,7 @@ impl Default for Project {
             seed: None,
             minutes: 3,
             writer: "omarchy".into(),
+            writer_context: 0,
             model: String::new(),
             endpoint: String::new(),
             lookup: "none".into(),
@@ -274,6 +277,9 @@ pub enum Task {
     Install {
         engine: String,
     },
+    InstallWriter {
+        model: String,
+    },
     Script {
         project: Project,
     },
@@ -300,7 +306,11 @@ pub enum Task {
 }
 
 pub fn status(lib: &Library) -> Result<Value> {
-    Ok(json!({"engines":voice::catalog(&lib.config()?),"writers":writer::available()}))
+    let cfg = lib.config()?;
+    Ok(
+        json!({"engines":voice::catalog(&cfg),"writers":writer::available(),
+        "localWriters":managed::catalog(&cfg)}),
+    )
 }
 
 pub fn history(lib: &Library) -> Result<Value> {
@@ -338,6 +348,10 @@ pub fn execute(
         } => writer::research(lib, project, *allow_network, report),
         Task::Install { engine } => {
             voice::install(lib, engine, report)?;
+            status(lib)
+        }
+        Task::InstallWriter { model } => {
+            managed::install(lib, model, report)?;
             status(lib)
         }
         Task::Script { project } => writer::parse(project, &project.content, false, &[]),

@@ -5,6 +5,7 @@ import io
 import os
 from pathlib import Path
 import sys
+import tarfile
 import tempfile
 import unittest
 import wave
@@ -51,6 +52,67 @@ with target.open('ab') as out:
     def fetch(self, cached=None):
         installer.download("https://example.invalid/fixture", self.path, len(self.content),
                            self.digest, 0, len(self.content), cached)
+
+    def test_writer_setup_reuses_verified_files_and_repairs_corruption(self):
+        request = dict(id="gemma-4-e4b", name="writer.gguf", size=len(self.content), engine=False,
+                       reuse=False, base="https://example.invalid/", sha256=self.digest)
+        output = Path(request["name"])
+        output.write_bytes(b"x" * len(self.content))
+        for _ in range(2):
+            installer.writer_runtime(request)
+            self.assertEqual(output.read_bytes(), self.content)
+        self.assertEqual(Path("attempts").read_text().splitlines(), ["0"])
+        installer.writer_runtime(dict(request, id="qwen3-4b", name="cover.gguf", reuse=True))
+        self.assertFalse(Path("cover.gguf").exists())
+
+    def test_writer_runtime_extracts_only_the_pinned_engine(self):
+        with tarfile.open("origin", "w:gz") as tar:
+            for name, content in {
+                "llama-test/llama-server": b'#!/bin/sh\n[ "$1" = "--version" ]\n',
+                "llama-test/libllama.so.1.2.3": b"library",
+                "llama-test/libggml-vulkan.so": b"vulkan",
+                "llama-test/llama-quantize": b"unexpected",
+                "llama-test/../../llama-server": b"outside",
+            }.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(content)
+                tar.addfile(info, io.BytesIO(content))
+            link = tarfile.TarInfo("llama-test/libggml-cpu-x64.so")
+            link.type = tarfile.SYMTYPE
+            link.linkname = "../origin"
+            tar.addfile(link)
+        data = Path("origin").read_bytes()
+        spec = dict(llamaVersion="test", llamaBytes=len(data), llamaSha=hashlib.sha256(data).hexdigest())
+        installer.writer_gguf_engine(spec)
+        root = Path("test")
+        self.assertEqual({p.name for p in root.iterdir()}, {"llama-server", "libllama.so.1", "libggml-vulkan.so"})
+        self.assertTrue(os.access(root / "llama-server", os.X_OK))
+        self.assertFalse(Path("llama-server").exists())
+        self.assertFalse(Path("llama-test.tar.gz").exists())
+
+    def test_neutrino_uses_private_hashed_dependencies_and_read_only_cache(self):
+        request = dict(id="neutrino-2", name="server.weights", size=len(self.content), engine=True,
+                       reuse=False, base="https://example.invalid/", sha256=self.digest,
+                       cached=str(Path("origin").absolute()), fermionVersion="version", requirements="pins")
+        download = installer.download
+
+        def local_fixture(url, path, *args):
+            if path.name != "Fermion-LICENSE.md":
+                return download(url, path, *args)
+            self.assertTrue(url.endswith("LICENSE.md"))
+
+        with patch.object(installer, "download", side_effect=local_fixture), \
+             patch.object(installer, "find_uv", return_value="/usr/bin/uv"), \
+             patch.object(installer, "run") as run:
+            installer.writer_runtime(request)
+            deps = run.call_args_list[1]
+            self.assertIn("--require-hashes", deps.args[0])
+            self.assertIn(".venv/bin/python", deps.args[0])
+            self.assertEqual(deps.kwargs["data"], b"pins")
+        self.assertEqual(Path(".fermion").read_text(), "version")
+        self.assertFalse(Path("attempts").exists())
+        self.assertEqual(Path("server.weights").read_bytes(), self.content)
+        self.assertFalse(Path("server.weights").samefile("origin"))
 
     def image_engine(self, device=True):
         executable = b'#!/bin/sh\n[ "$1" = "--list-devices" ] || exit 3\n'

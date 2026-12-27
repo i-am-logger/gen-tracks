@@ -9,6 +9,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import zipfile
@@ -414,10 +415,81 @@ def speech_runtime(request):
     progress("checking", model, received=total, total=total)
 
 
+def writer_gguf_engine(request):
+    # Only needed on systems without a compatible local llama.cpp server.
+    # The shared runtime ships as a single, hash-pinned Linux x86_64 archive.
+    version = request["llamaVersion"]
+    folder = safe(Path(version))
+    archive = safe(Path(f"llama-{version}.tar.gz"))
+    size = request["llamaBytes"]
+    url = f"https://github.com/ggml-org/llama.cpp/releases/download/{version}/llama-{version}-bin-ubuntu-vulkan-x64.tar.gz"
+    download(url, archive, size, request["llamaSha"], 0, size)
+    with tempfile.TemporaryDirectory(dir=".") as tmp, tarfile.open(archive, "r:gz") as bundle:
+        stage = Path(tmp)
+        for member in bundle:
+            path = Path(member.name)
+            if not member.isfile() or path.parent != Path(f"llama-{version}"):
+                continue
+            name = path.name
+            if name not in ("llama-server", "LICENSE", "libllama-server-impl.so", "libggml-vulkan.so") and not re.fullmatch(
+                    r"lib(ggml(-base)?|llama(-common)?|mtmd)\.so\.1\.\d+\.\d+|libggml-cpu-[\w-]+\.so", name):
+                continue
+            # Account for the ELF soname without extracting archive symlinks.
+            dest = stage / re.sub(r"\.so\.1\.\d+\.\d+$", ".so.1", name)
+            with bundle.extractfile(member) as src, dest.open("xb") as dst:
+                shutil.copyfileobj(src, dst, 4 << 20)
+        binary = stage / "llama-server"
+        binary.chmod(0o700)
+        os.environ["LD_LIBRARY_PATH"] = str(stage.absolute())
+        run([str(binary.absolute()), "--version"], timeout=40)
+        if folder.exists():
+            raise RuntimeError("The writer runtime folder is incomplete. Move it aside and try again.")
+        stage.rename(folder)
+    archive.unlink()
+
+
+def writer_runtime(request):
+    model = request["id"]
+    size = request["size"]
+    name = request["name"]
+    path = safe(Path(name))
+    need = 0 if request["reuse"] or (path.is_file() and path.stat().st_size == size) else size
+    if request["engine"]:
+        need += 1_600_000_000 if model == "neutrino-2" else 130_000_000
+    if shutil.disk_usage(".").free < need:
+        raise RuntimeError("Make more space in the models folder and try again.")
+    if model == "neutrino-2":
+        download(request["base"] + "LICENSE.md", Path("Fermion-LICENSE.md"), 6559,
+                 "4262eb40b8a9ffd4d1fd6eb8eb60d029e65e7e130e3f2b60986e942373932537", 0, 6559)
+        if request["engine"]:
+            progress("dependencies", model)
+            uv = find_uv()
+            marker = safe(Path(".fermion"))
+            marker.unlink(missing_ok=True)
+            python = ".venv/bin/python"
+            if not safe(Path(".venv")).is_dir() or not os.access(python, os.X_OK):
+                run([uv, "--no-config", "venv", "--python", "3.12", ".venv"])
+            run([uv, "--no-config", "pip", "install", "--python", python, "--only-binary", ":all:", "--require-hashes",
+                 "--no-progress", "-r", "-"], data=request["requirements"].encode())
+            run([python, "-I", "-B", "-c",
+                 "from fermion._neutrino2.runtime import ColliderRuntime; from fermion._neutrino2.server import StreamParser"])
+            with marker.open("x") as f:
+                f.write(request["fermionVersion"])
+    elif request["engine"]:
+        writer_gguf_engine(request)
+    if not request["reuse"]:
+        download(request["base"] + name + "?download=true", path, size, request["sha256"], 0, size,
+                 request.get("cached"))
+    progress("checking", model, received=size, total=size)
+
+
 def setup(request):
     os.umask(0o077)
     setup_environment(request["extraBins"])
     family = request["family"]
+    if family == "writer":
+        writer_runtime(request)
+        return
     if family == "speech":
         speech_runtime(request)
         return

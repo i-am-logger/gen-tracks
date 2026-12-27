@@ -533,7 +533,9 @@ impl Desk<'_> {
                 if let crate::local::Task::Podcast { request } = task {
                     self.finish_podcast = matches!(
                         request.as_ref(),
-                        crate::podcast::Task::Render { .. } | crate::podcast::Task::Install { .. }
+                        crate::podcast::Task::Render { .. }
+                            | crate::podcast::Task::Install { .. }
+                            | crate::podcast::Task::InstallWriter { .. }
                     );
                     self.podcast.store(token, Ordering::Relaxed)
                 } else {
