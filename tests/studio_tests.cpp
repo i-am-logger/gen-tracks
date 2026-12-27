@@ -366,6 +366,15 @@ private slots:
         QVERIFY(project["endpoint"].toString().isEmpty());
         QVERIFY(click("stopPodcast"));
         QCOMPARE(last("stopLocal")["token"],last("local")["token"]);
+        QVERIFY(click("podcastGenerate"));
+        backend->receive({{"event","localResult"},{"token",last("local")["token"]},
+                          {"error","Gemma 4 E4B needs more GPU memory. Close other local models or select a smaller context."}});
+        QTRY_VERIFY(popup("error"));
+        QCOMPARE(window->findChild<QObject *>("error")->property("heading").toString(),"Gemma 4 E4B ran out of GPU memory");
+        QVERIFY(item("failureAdvice")->property("text").toString().contains("smaller context"));
+        QVERIFY(!item("failureAdvice")->property("text").toString().contains("track"));
+        QVERIFY(click("errorAccept"));
+        QTRY_VERIFY(!modal());
         QVERIFY(click("podcastWriter"));
         QTRY_VERIFY(popup("podcastWriterDialog"));
         QTRY_VERIFY(item("writerContext16384")->property("active").toBool());
@@ -662,8 +671,14 @@ private slots:
         QVERIFY(!user.contains("RuntimeError"));
         QVERIFY(click("job0Problem"));
         QTRY_VERIFY(popup("error"));
-        const QVariantMap gpu{{"name","Test GPU"},{"used",8158},{"total",8192}};
-        backend->receive({{"event","resources"},{"value",QVariantMap{{"gpu",gpu},{"workers",QVariantList{}}}}});
+        auto sampleGpu=[&](int used,int free) {
+            QVariantMap gpu{{"name","Test GPU"},{"used",used},{"total",8192}};
+            if(free>=0)gpu["free"]=free;
+            backend->receive({{"event","resources"},{"value",QVariantMap{{"gpu",gpu},{"workers",QVariantList{}}}}});
+        };
+        sampleGpu(7846,17); // The remaining 329 MiB are reserved by the driver.
+        QTRY_VERIFY(item("failureFreeMemory"));
+        QCOMPARE(item("failureFreeMemory")->property("text").toString(),"17 MiB free now");
         QVERIFY(item("failureAdvice")->property("text").toString().contains("retry"));
         QVERIFY(!item("failureRaw"));
         capture("gpu-error");
@@ -672,11 +687,19 @@ private slots:
         QCOMPARE(item("failureRaw")->property("text").toString(),raw);
         QVERIFY(click("errorExtra"));
         QTRY_VERIFY(popup("modelControls"));
+        sampleGpu(7863,0);
+        QTRY_VERIFY(item("controlsFreeMemory"));
+        QCOMPARE(item("controlsFreeMemory")->property("text").toString(),"0 MiB free now");
+        sampleGpu(7846,-1);
+        QCOMPARE(item("controlsFreeMemory")->property("text").toString(),"Unavailable");
+        sampleGpu(156,7707);
+        QCOMPARE(item("controlsFreeMemory")->property("text").toString(),"7.53 GiB free now");
         QVERIFY(click("startModel"));
         QCOMPARE(last("runModel").value("model").toString(),"flash");
         QCOMPARE(last("runModel").value("operation").toString(),"start");
         backend->receive({{"event","modelState"},{"model","flash"},{"state","ready"},{"seconds",115}});
         QTRY_VERIFY(item("restartModel")->isEnabled());
+        sampleGpu(3418,4445);
         capture("model-controls");
         QVERIFY(click("restartModel"));
         QCOMPARE(last("runModel").value("operation").toString(),"restart");
@@ -684,8 +707,10 @@ private slots:
         QCOMPARE(last("runModel").value("operation").toString(),"stop");
         backend->receive({{"event","modelState"},{"model",""},{"state","idle"}});
         QTRY_VERIFY(!item("stopModel")->isEnabled());
+        sampleGpu(156,7707);
         QVERIFY(click("modelControlsAccept"));
         QTRY_VERIFY(!window->findChild<QObject *>("modelControls")->property("visible").toBool());
+        QTRY_COMPARE(item("failureFreeMemory")->property("text").toString(),"7.53 GiB free now");
         QVERIFY(click("errorAccept"));
         QTRY_COMPARE(last("retry").value("id").toInt(),381);
         QTRY_VERIFY(!modal());
@@ -2253,7 +2278,7 @@ private slots:
         QVERIFY(click("navQueue"));
         QTRY_VERIFY(item("job0"));
         QTRY_VERIFY(!last("resources").isEmpty());
-        QVariantMap gpu{{"name","Test GPU"},{"used",4096},{"total",8192},{"utilization",68},{"temperature",56}};
+        QVariantMap gpu{{"name","Test GPU"},{"used",4096},{"total",8192},{"free",3767},{"utilization",68},{"temperature",56}};
         QVariantMap sampleStats{{"gpu",gpu},{"free",320LL*1024*1024*1024},{"available",40LL*1024*1024*1024},{"workers",QVariantList{}}};
         backend->receive({{"event","resources"},{"value",sampleStats}});
         QTRY_COMPARE(item("gpuMemory")->property("text").toString(),"4.0 / 8.0 GiB");

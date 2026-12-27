@@ -326,7 +326,7 @@ ColumnLayout {
             if(e.error){
                 workspace.previewing=""
                 if(fail)fail(e.error)
-                else win.error(e.error)
+                else win.error(e.error,action==="write"&&project.writer==="managed"?project.model:"")
             }else if(action==="sample"&&!workspace.visible){
                 backend.request({op:"closeEdit",token:e.token})
             }else if(done)done(e.value)

@@ -18,14 +18,19 @@ fn number(field: Option<&&str>) -> Option<u64> {
 }
 fn parse_gpu(s: &str) -> Option<Value> {
     // A device name can contain a comma. Parse the numeric columns from the end.
-    let fields: Vec<_> = s.lines().next()?.rsplitn(5, ',').collect();
-    if fields.len() != 5 {
+    let fields: Vec<_> = s.lines().next()?.rsplitn(6, ',').collect();
+    if fields.len() != 6 {
         return None;
     }
-    Some(
-        json!({"name":fields[4].trim(),"temperature":number(fields.first()),
-         "utilization":number(fields.get(1)),"total":number(fields.get(2))?,"used":number(fields.get(3))?}),
-    )
+    let total = number(fields.get(3)).filter(|&value| value > 0)?;
+    let used = number(fields.get(4)).filter(|&value| value <= total)?;
+    // The driver can reserve VRAM outside the reported usage. Never infer
+    // allocatable memory by subtracting usage from physical capacity.
+    let free = number(fields.get(2)).filter(|&value| value <= total);
+    Some(json!({
+        "name":fields[5].trim(), "temperature":number(fields.first()),
+        "utilization":number(fields.get(1)), "total":total, "used":used, "free":free
+    }))
 }
 pub(crate) fn nvidia(query: &str) -> Option<String> {
     if !config::installed("nvidia-smi") {
@@ -52,9 +57,11 @@ pub(crate) fn free(path: &Path) -> Option<u64> {
     Some(vfs.f_bavail.saturating_mul(vfs.f_frsize))
 }
 pub fn resources(dir: &Path, cfg: &Config) -> Value {
-    let gpu = nvidia("--query-gpu=name,memory.used,memory.total,utilization.gpu,temperature.gpu")
-        .as_deref()
-        .and_then(parse_gpu);
+    let gpu = nvidia(
+        "--query-gpu=name,memory.used,memory.total,memory.free,utilization.gpu,temperature.gpu",
+    )
+    .as_deref()
+    .and_then(parse_gpu);
     let workers = memory::workers(dir, || nvidia("--query-compute-apps=pid,used_gpu_memory"));
     json!({"gpu":gpu,"free":free(&cfg.music),"available":memory::available(),"workers":workers})
 }
@@ -141,17 +148,30 @@ mod tests {
     #[test]
     fn reads_sensors_and_handles_missing_hardware() {
         assert!(parse_gpu("").is_none());
-        let g = parse_gpu("Test, GPU, 123, 8192, 60, N/A").unwrap();
+        let g = parse_gpu("Test, GPU, 156, 8192, 7707, 60, N/A").unwrap();
         assert_eq!(g["name"], "Test, GPU");
         assert_eq!(g["total"], 8192);
-        assert_eq!(g["used"], 123);
+        assert_eq!(g["used"], 156);
+        assert_eq!(g["free"], 7707);
         assert_eq!(g["utilization"], 60);
         assert!(g["temperature"].is_null());
         assert_eq!(
-            parse_gpu("GPU, 56, 8000, 15, 46.66").unwrap()["temperature"],
+            parse_gpu("GPU, 56, 8000, 7700, 15, 46.66").unwrap()["temperature"],
             47
         );
         assert!(free(Path::new("/tmp/test/no/such/folder")).is_some());
+    }
+    #[test]
+    fn distinguishes_exhausted_memory_from_unavailable_readings() {
+        let full = parse_gpu("GPU, 7863, 8192, 0, 90, 71").unwrap();
+        assert_eq!(full["free"], 0);
+        for invalid in ["N/A", "NaN", "-1", "9000"] {
+            let g = parse_gpu(&format!("GPU, 4321, 8192, {invalid}, 70, 60")).unwrap();
+            assert!(g["free"].is_null());
+            assert_eq!(g["used"], 4321);
+        }
+        assert!(parse_gpu("GPU, 56, 0, 0, 0, 46").is_none());
+        assert!(parse_gpu("GPU, 56, 8192, 0, 46").is_none());
     }
     #[test]
     fn counts_only_completed_batches_and_real_renders() -> Result<()> {

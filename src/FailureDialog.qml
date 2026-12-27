@@ -36,10 +36,10 @@ Modal {
     }
     Connections {
         target:backend
-        function onEventReceived(e){if(dialog.opened&&e.event==="resources")dialog.gpu=e.value?.gpu||null}
+        function onEventReceived(e){if(dialog.visible&&e.event==="resources")dialog.gpu=e.value?.gpu||null}
     }
     Timer {
-        running:dialog.opened&&win.active&&dialog.problem.code==="GPU_MEMORY"&&win.page!=="queue"&&!modelControls.opened
+        running:dialog.opened&&win.active&&dialog.problem.code==="GPU_MEMORY"&&!modelControls.opened
         interval:2000;repeat:true;onTriggered:backend.request({op:"resources"})
     }
     Txt {
@@ -56,11 +56,12 @@ Modal {
             RowLayout{
                 Layout.fillWidth:true
                 Txt{Layout.fillWidth:true;text:dialog.gpu?.name||qsTr("GPU memory");font.pixelSize:ui.sm}
-                Txt{text:qsTr("%1 GiB free now").arg((Math.max(0,(dialog.gpu?.total||0)-(dialog.gpu?.used||0))/1024).toFixed(2));color:ui.active;font.weight:Font.DemiBold}
+                Txt{objectName:"failureFreeMemory";text:ui.gpuFreeText(dialog.gpu);color:ui.active;font.weight:Font.DemiBold}
             }
             Rectangle {
                 Layout.fillWidth:true;implicitHeight:ui.px(6);radius:3;color:ui.border
-                Rectangle{height:parent.height;width:parent.width*Math.min(1,(dialog.gpu?.used||0)/Math.max(1,dialog.gpu?.total||1));color:ui.orange;radius:3}
+                visible:dialog.gpu?.free!=null
+                Rectangle{height:parent.height;width:parent.width*ui.gpuPressure(dialog.gpu);color:ui.orange;radius:3}
             }
         }
     }

@@ -53,6 +53,21 @@ class DesktopCommands(unittest.TestCase):
         self.assertGreater(stats["available"], 0)
         self.assertEqual(stats["workers"], [])
 
+    def test_resources_distinguish_driver_reservations_from_free_memory(self):
+        tool = self.root / "nvidia-smi"
+        tool.write_text(
+            "#!/bin/sh\n"
+            'test "$1" = "--id=0" || exit 1\n'
+            'test "$2" = "--query-gpu=name,memory.used,memory.total,memory.free,utilization.gpu,temperature.gpu" || exit 1\n'
+            'echo "Test, GPU, 7846, 8192, 17, 100, 62"\n'
+        )
+        tool.chmod(0o700)
+        self.env["PATH"] = str(self.root) + os.pathsep + self.env["PATH"]
+        stats = self.command("resources")
+        self.assertEqual(stats["gpu"], {"name": "Test, GPU", "used": 7846, "total": 8192,
+                                        "free": 17, "utilization": 100, "temperature": 62})
+        self.assertEqual(stats["workers"], [])
+
     def test_local_writers_are_discoverable_without_loading_or_downloading(self):
         expected = {"gemma-4-e4b", "qwen3-4b", "qwen2.5-vl-7b", "llama-3.2-3b", "neutrino-2"}
         catalog = self.command("podcast", "writers")

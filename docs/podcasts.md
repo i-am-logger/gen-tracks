@@ -73,6 +73,8 @@ Under the brief in **Script**, click **Local models** or the current writer’s 
 
 **Troubleshooting.** Use the refresh button after moving files. If a managed weight file fails verification, select the writer, click **Repair** beside the model name and confirm. For Omarchy services, the same picker offers **Start**, **Stop** and **Restart**. Gen Tracks requests release of a service it started for the draft. A service you had running stays available. Independently hosted endpoints stay under your control.
 
+If a writer runs out of GPU memory, check the live reading in the error dialog. Open **Model controls** to stop an idle music model. You can also close the error, choose a smaller context or a smaller writer under the brief, then select **Draft script** again. Shorten long notes if they no longer fit the smaller context.
+
 Powered by Neutrino, Fermion Research. Built with Llama. Each model is available separately under its own terms.
 
 ## Research a topic

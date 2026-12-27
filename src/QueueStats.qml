@@ -48,7 +48,8 @@ Rectangle {
     }
     Timer {
         interval:!card.activeJob&&memoryRow.workers.length?1500:4000;repeat:true
-        running:card.visible&&win.active&&(card.activeJob>0||memoryRow.workers.length>0||memoryRow.opened)
+        running:card.visible&&win.active&&!modelControls.opened&&!(errorPopup.opened&&errorPopup.problem.code==="GPU_MEMORY")
+            &&(card.activeJob>0||memoryRow.workers.length>0||memoryRow.opened)
         onTriggered:card.sample()
     }
     Connections {

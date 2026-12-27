@@ -23,6 +23,7 @@ Modal {
     readonly property bool canStop:active&&(!job||(job.state==="running"&&job.stage!=="saving"))
     readonly property var gpu:stats.gpu||null
     function show(preferred=""){
+        stats=({})
         const activeId=win.running?.recipe.model||win.warm.model
         const ids=available.map(m=>m.id)
         selected=[preferred,activeId,compose.modelId,ids[0]].find(id=>ids.includes(id))||""
@@ -42,7 +43,7 @@ Modal {
     }
     Connections {
         target:backend
-        function onEventReceived(e){if(dialog.opened&&e.event==="resources")dialog.stats=e.value||{}}
+        function onEventReceived(e){if(dialog.visible&&e.event==="resources")dialog.stats=e.value||{}}
     }
     Timer {interval:1700;repeat:true;running:dialog.opened&&win.active;onTriggered:backend.request({op:"resources"})}
     RowLayout {
@@ -79,11 +80,12 @@ Modal {
             RowLayout{
                 Layout.fillWidth:true
                 Txt {Layout.fillWidth:true;text:dialog.gpu?.name||qsTr("GPU memory");font.pixelSize:ui.sm;color:ui.muted}
-                Txt {color:ui.soft;text:dialog.gpu?qsTr("%1 GiB free now").arg((Math.max(0,dialog.gpu.total-dialog.gpu.used)/1024).toFixed(2)):qsTr("Unavailable")}
+                Txt {objectName:"controlsFreeMemory";color:ui.soft;text:ui.gpuFreeText(dialog.gpu)}
             }
             Rectangle{
                 Layout.fillWidth:true;implicitHeight:ui.px(6);radius:3;color:ui.border
-                Rectangle {height:parent.height;radius:3;width:parent.width*Math.min(1,(dialog.gpu?.used||0)/Math.max(1,dialog.gpu?.total||1));color:width>parent.width*.88?ui.orange:ui.accent}
+                visible:dialog.gpu?.free!=null
+                Rectangle {height:parent.height;radius:3;width:parent.width*ui.gpuPressure(dialog.gpu);color:width>parent.width*.88?ui.orange:ui.accent}
             }
             Repeater {
                 model:dialog.stats.workers||[]

@@ -15,6 +15,11 @@ Each tested push to `main` gets a unique build number. Multiple builds can share
 - Added command-line discovery and installation, updated Help in three languages and documented setup and recovery.
 - Added a [Podcast chapter to the setup tour](docs/install.md#your-first-session). Open the writer and voice settings or jump straight into the editor. Previously saved tours resume on their original chapter.
 
+### GPU memory
+
+- Model controls and memory errors show the driver's free VRAM reading. Small amounts appear in MiB and the reading refreshes even when the queue is paused. The command line exposes the same value in `gpu.free`.
+- A script writer that runs out of GPU memory now names the writer and explains how to reduce its context.
+
 ## 0.13.0 · 2026-12-27
 
 ### Podcasts and radio shows

@@ -65,11 +65,24 @@ QtObject {
         return ({"vocals":qsTr("Vocals"),"drums":qsTr("Drums"),"bass":qsTr("Bass"),"other":qsTr("Other"),"accompaniment":qsTr("Backing")})[role]||""
     }
     function miniMax(id) { return id==="minimax" || id==="minimax-gguf" }
+    function gpuFreeText(gpu) {
+        if (gpu?.free==null) return qsTr("Unavailable")
+        return gpu.free<1024 ? qsTr("%1 MiB free now").arg(gpu.free)
+            : qsTr("%1 GiB free now").arg((gpu.free/1024).toLocaleString(Qt.locale(),"f",2))
+    }
+    function gpuPressure(gpu) {
+        if (!gpu?.total || gpu.free==null) return 0
+        return Math.max(0, Math.min(1, 1-gpu.free/gpu.total))
+    }
     function failure(message,id=""){
         const raw=String(message||"").trim()
         const name=id?model(id):qsTr("The model")
-        if(/outofmemoryerror|cuda.*out of memory|cuda_error_out_of_memory|cudamalloc failed|not enough free vram|insufficient vram|free at least .*gpu memory|cublas_status_alloc_failed|cuda allocation failed/i.test(raw))
-            return {code:"GPU_MEMORY",heading:qsTr("%1 ran out of GPU memory").arg(name),help:qsTr("Close other GPU-heavy apps or stop an idle model in Model controls. Once memory is free, retry the track. Gen Tracks will start a fresh worker automatically.")}
+        if(/outofmemoryerror|cuda.*out of memory|cuda_error_out_of_memory|cudamalloc failed|not enough free vram|insufficient vram|free at least .*gpu memory|cublas_status_alloc_failed|cuda allocation failed|needs more gpu memory|only .* of gpu memory is free/i.test(raw)){
+            const writer=backend.status.podcast?.localWriters?.some(w=>w.id===id)
+            return {code:"GPU_MEMORY",heading:qsTr("%1 ran out of GPU memory").arg(name),
+                help:writer?qsTr("Choose a smaller context in Script writer or stop an idle model in Model controls. Then choose Draft script again."):
+                qsTr("Close other GPU-heavy apps or stop an idle model in Model controls. Once memory is free, retry the track. Gen Tracks will start a fresh worker automatically.")}
+        }
         if(/no space left|not enough disk|insufficient disk|more space in the models/i.test(raw))
             return {code:"STORAGE_FULL",heading:qsTr("There is not enough disk space"),help:qsTr("Free up space or choose another music or models folder in Settings, then try again.")}
         if(/cuda driver|no nvidia|nvidia driver|cuda is not available|requires an nvidia|requires a cuda/i.test(raw))

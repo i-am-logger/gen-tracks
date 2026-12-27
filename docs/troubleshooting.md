@@ -21,7 +21,7 @@ A startup error can mean that the graphics card has too little **free** memory t
 
 ![A failed take with a short explanation and expandable diagnostics](gpu-error.png)
 
-1. Open **Queue** (**Ctrl+3**) and select the failed take. Gen Tracks pauses waiting takes on the first memory failure. Check current GPU usage in [Model controls](local-models.md#model-controls).
+1. Open **Queue** (**Ctrl+3**) and select the failed take. Gen Tracks pauses waiting takes on the first memory failure. The free-memory reading updates while the error is open, including when the queue is paused. Below 1 GiB it shows MiB. You can also check the same reading in [Model controls](local-models.md#model-controls).
 2. Stop any idle Gen Tracks model you no longer need. Save your work in other GPU applications before closing them yourself. Gen Tracks only manages its own music workers.
 3. Retry the take once memory is available. Resume the queue if it is paused. If the same model still fails at startup, try a smaller model. A shorter duration can help when a take runs out of memory later during generation.
 4. Expand **Technical details** to copy the original error for debugging. Review it for private paths before sharing it. **Queue → Clear queues and logs → Review errors** opens the recent errors again.
