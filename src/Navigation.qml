@@ -179,6 +179,8 @@ Rectangle {
             }
         }
         RowLayout {
+            id:localSummary
+            readonly property int count:win.modelCount+win.artModels.filter(m=>m.enabled).length
             visible: !nav.tight && !win.rail
             Layout.fillWidth: true
             spacing: 0
@@ -188,7 +190,7 @@ Rectangle {
                 spacing: ui.px(9)
                 Rectangle {
                     implicitHeight: 7; implicitWidth: 7; radius: 4
-                    color: win.installingId?ui.active:win.modelCount ? ui.green : ui.orange
+                    color: win.installingId?ui.active:localSummary.count ? ui.green : ui.orange
                 }
                 Txt {
                     Layout.fillWidth: true
@@ -196,14 +198,14 @@ Rectangle {
                     font.pixelSize: ui.sm
                     text: nav.installPercent ? ui.model(win.installingId)
                         : win.installingId ? qsTr("Setting up %1").arg(ui.model(win.installingId))
-                        : qsTr("%Ln local models","",win.modelCount)
+                        : qsTr("%Ln local models","",localSummary.count)
                 }
                 Txt {
                     visible:!!win.installProgress.total
                     font.pixelSize:ui.sm;color:ui.active
                     text:nav.installPercent
                 }
-                TapHandler { onTapped: settingsDialog.show(1) }
+                TapHandler { onTapped: settingsDialog.show(1,win.artModels.some(m=>m.id===win.installingId)) }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
             Btn {

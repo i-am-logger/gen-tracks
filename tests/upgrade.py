@@ -1,4 +1,4 @@
-"""Check a v0.1 through v0.5 library in an isolated directory.
+"""Check a v0.1 through v0.6 library in an isolated directory.
 
 python3 tests/upgrade.py /path/to/gen-tracks-v0.1 ./build/gen-tracks
 """
@@ -21,8 +21,9 @@ def check(root, previous, candidate):
         return json.loads(result)
 
     build = subprocess.check_output([previous, "--version"], env=env).decode().strip()
-    assert build.startswith(tuple(f"gen-tracks 0.{i}." for i in range(1, 6)))
+    assert build.startswith(tuple(f"gen-tracks 0.{i}." for i in range(1, 7)))
     legacy = build.startswith("gen-tracks 0.1.")
+    has_dj = build.startswith(("gen-tracks 0.5.", "gen-tracks 0.6."))
     audio = root / "old take.flac"
     subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi",
                     "-i", "anullsrc=r=48000:cl=stereo", "-t", "4", audio], check=True)
@@ -30,6 +31,11 @@ def check(root, previous, candidate):
     track = run(previous, "import", audio)["ids"][0]
     run(previous, "edit", track, "--title", "Sketch", "--genre", "Jazz",
         "--fields", '{"artist":"Mira","bpm":96,"favorite":true,"notes":"Saved in version one"}')
+    if build.startswith("gen-tracks 0.6."):
+        cover = root / "existing cover.png"
+        subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+                        "color=c=cyan:s=256x180", "-frames:v", "1", "-update", "1", cover], check=True)
+        run(previous, "edit", track, "--artwork", cover)
     extra = root / "second take.flac"
     extra.write_bytes(original)
     second = run(previous, "import", extra)["ids"][0]
@@ -41,8 +47,8 @@ def check(root, previous, candidate):
     with sqlite3.connect(home / "library.sqlite3") as db:
         assert bool(db.execute("SELECT name FROM sqlite_master WHERE name='takes'").fetchall()) != legacy
         cloud = db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'cloud_%'").fetchall()
-        assert bool(cloud) == build.startswith(("gen-tracks 0.3.", "gen-tracks 0.4.", "gen-tracks 0.5."))
-        if build.startswith("gen-tracks 0.5."):
+        assert bool(cloud) == (has_dj or build.startswith(("gen-tracks 0.3.", "gen-tracks 0.4.")))
+        if has_dj:
             db.execute("INSERT INTO dj_sets(batch,playlist,brief,planned,mix) VALUES(20,?,'{}',2,?)",
                        (playlist, second))
         db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('paused','true')")
@@ -57,7 +63,10 @@ def check(root, previous, candidate):
 
     upgraded = run(candidate, "show", track)
     assert run(candidate, "cloud", "usage")["models"] == []
-    models = run(candidate, "check")["status"]["models"]
+    status = run(candidate, "check")["status"]
+    assert status["artwork"] == {"model": "flux", "automatic": False}
+    assert [m["id"] for m in status["artworkModels"]] == ["flux", "qwen-image"]
+    models = status["models"]
     assert {m["id"] for m in models} == {"flash", "turbo", "sft", "xl-sft", "xl-turbo",
                                         "minimax", "minimax-gguf"}
     assert not any(m["enabled"] for m in models)
@@ -67,7 +76,7 @@ def check(root, previous, candidate):
         assert upgraded[key] == old[key], key
     assert (upgraded["batch"], upgraded["take"], upgraded["total"]) == (1, 1, 2)
     assert run(candidate, "playlists")[0]["members"] == [second, track]
-    if build.startswith("gen-tracks 0.5."):
+    if has_dj:
         assert run(candidate, "playlists")[0]["mix"] == second
     with sqlite3.connect(home / "library.sqlite3") as db:
         assert db.execute("PRAGMA user_version").fetchone()[0] == 2
@@ -76,6 +85,7 @@ def check(root, previous, candidate):
         db.rollback()
     queue = run(candidate, "queue")
     assert queue["paused"]
+    assert queue["cover"] is None
     assert sorted(j["state"] for j in queue["jobs"]) == ["complete", "queued"]
     assert all(j["playlist"] == playlist for j in queue["jobs"])
     timing = root / "timing.lrc"
@@ -93,6 +103,9 @@ def check(root, previous, candidate):
     assert run(candidate, "show", track)["meta"] == meta
     assert run(candidate, "playlists")[0]["members"] == [second, track]
     assert run(candidate, "queue")["paused"]
+    if meta.get("artwork"):
+        name = meta["artwork"] + ".jpg"
+        assert (home / "artwork" / name).read_bytes() == (restored / "artwork" / name).read_bytes()
     assert audio.read_bytes() == original
     print(f"PASS · {build} metadata, playlists, queue, take history, ratings, timed lyrics and recovery")
 

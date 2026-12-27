@@ -2,7 +2,7 @@
 
 # Gen Tracks
 
-[Media manager](docs/media-manager.md) · [DJ sets](docs/dj-sets.md) · [Local model setup](docs/local-models.md) · [Cloud setup and API usage](docs/cloud.md) · [Development roadmap](ROADMAP.md)
+[Media manager](docs/media-manager.md) · [Cover art](docs/artwork.md) · [DJ sets](docs/dj-sets.md) · [Local model setup](docs/local-models.md) · [Cloud setup and API usage](docs/cloud.md) · [Development roadmap](ROADMAP.md)
 
 Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch on your GPU or with a cloud provider, listen to each result and keep the takes you like in playlists. The Qt Quick interface follows the desktop theme and text size. The screenshots use a demonstration library. You can change the accent, density and corners in **Settings → General → Appearance**.
 
@@ -15,6 +15,12 @@ Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch 
 3. Use **Ctrl + D** for tempo, key, target duration, a destination playlist and a starting seed for local models. For vocals, use **Ctrl + L** to enter lyrics and select a language.
 4. Set **Tracks** to 1–100 and press **Ctrl + Enter**. A batch renders **one take at a time**. Each finished track is ready to play immediately. Local batches can use consecutive seeds or different random seeds. Cloud batches ask for confirmation before the first take.
 5. Click a cover to play, click a waveform to seek, or choose **Track info** from the track menu. **F2** opens its editor. Choose **Reuse prompt** to load a previous take's settings or click the bookmark to keep a named prompt.
+
+## Choose or generate cover art
+
+For your own image, select one or more tracks, press **F2** and click **Choose image**. You can also drop a local PNG, JPEG or WebP onto the collection to preview a square crop. Use **Ctrl + Shift + A** to give an album a shared cover.
+
+Press **Ctrl + Alt + G** to [preview and generate covers](docs/artwork.md). **FLUX.2 klein 4B** is the default. **Qwen-Image** is available for a longer render. Try your own prompt, compare takes and click **Use cover**. Each render saves a 1024 × 1024 PNG in your music output folder under **Artwork**. Go to **Settings → Local models → Artwork models** to manage downloads, change the default or enable automatic covers after music generation.
 
 ## Generate into a playlist
 
@@ -72,7 +78,7 @@ Use recordings you own or have permission to use. Keep the source file available
 
 ### Local models
 
-Open **Settings → Local models** to see what is available on this computer. Choose **Use** to switch the Studio draft. Each switch controls whether a model is available for new jobs. Turning it off keeps the model files, your music and queued work. Local setup runs in the background. You can stop it and resume incomplete downloads.
+Open **Settings → Local models → Music models** to see what is available on this computer. Choose **Use** to switch the Studio draft. Each switch controls whether a music model is available for new jobs. Turning it off keeps the model files, your music and queued songs. Local setup runs in the background. You can stop it and resume incomplete downloads.
 
 ![Local models showing the MiniMax Music 3 selection, GGUF download and five ACE switches](docs/local-models.png)
 
@@ -203,6 +209,7 @@ Press **Ctrl + .** or choose **Settings → General → Appearance**. Try a cust
 | Ctrl + Shift + L | Time lyrics |
 | Ctrl + J / Ctrl + Shift + J | Enhance prompt / Suggest tags from audio |
 | Ctrl + Alt + M | Local models and downloads |
+| Ctrl + Alt + G | Choose or generate cover art for the current track or selection |
 | Ctrl + Alt + D | Mix the open playlist or plan a new DJ set in Studio |
 | Ctrl + Alt + K / Ctrl + Alt + U | Cloud API keys / API usage |
 | Ctrl + Shift + S | Separate vocals and instruments |
@@ -260,6 +267,7 @@ The default layout supports the following folders.
     minimax-gguf/
     ace-step/                      shared by the four ACE-Step variants
     ace-flash/
+    artwork/                       FLUX and Qwen-Image share a Vulkan runtime
   ACE-Music-V1-Flash/              optional existing installation
     bin/acemusic
     .venv/bin/python
@@ -275,6 +283,7 @@ The default layout supports the following folders.
   test_outputs/                    optional existing renders
 
 ~/Music/Gen Tracks/                new FLAC files
+  Artwork/                         original generated PNGs
 ~/.local/share/gen-tracks/         SQLite library, artwork and private working files
 ```
 
@@ -336,7 +345,7 @@ Use `generate --enqueue` to submit without waiting. Use `pause` before staging a
 
 ## Development
 
-Rust owns the library, queue, model workers, media processing and CLI. A C++ bridge connects Qt Quick, Qt Multimedia, D-Bus and the desktop file chooser. Embedded workers call the selected ACE or MiniMax runtime. The [contributor notes](docs/local-models.md#maintaining-the-catalog) explain the catalog and runtime pins. The English, Danish and Arabic interface catalogs live in `src/i18n`. Model errors may include English diagnostics from the local runtime.
+Rust owns the library, queue, model workers, media processing and CLI. A C++ bridge connects Qt Quick, Qt Multimedia, D-Bus and the desktop file chooser. Embedded workers call the selected ACE, MiniMax or stable-diffusion.cpp runtime. The [contributor notes](docs/local-models.md#maintaining-the-catalog) explain the catalog and runtime pins. The English, Danish and Arabic interface catalogs live in `src/i18n`. Model errors may include English diagnostics from the local runtime.
 
 ```sh
 bin/test
@@ -345,11 +354,12 @@ cargo clippy --locked --all-targets -- -D warnings
 /usr/lib/qt6/bin/qmllint --unqualified disable src/*.qml
 ```
 
-The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. They require no account or provider credits. To verify migration and recovery with a v0.1 through v0.5 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.5 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
+The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. They require no account or provider credits. To verify migration and recovery with a v0.1 through v0.6 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.6 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
 
 ```sh
 cargo test --locked engine::tests::local_render -- --ignored --nocapture
 python tests/render_studio.py ./build/gen-tracks /path/to/my-own-recording.flac
+python tests/render_artwork.py ./build/gen-tracks --both
 python tests/worker_memory.py ./build/gen-tracks
 python tests/render_dj_set.py ./build/gen-tracks --minutes 2 --render
 python tests/render_compare.py ./build/gen-tracks

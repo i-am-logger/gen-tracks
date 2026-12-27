@@ -20,6 +20,10 @@ impl Profile {
             architecture: None,
         }
     }
+    pub fn with_encoder(mut self, name: &str) -> Self {
+        self.language_model = Some(name.to_owned());
+        self
+    }
     pub fn with_language(mut self, dir: &Path, checkpoint: &str) -> Self {
         // An existing user installation can differ from our bundled catalog.
         // Only label architectures reported by its actual checkpoint.

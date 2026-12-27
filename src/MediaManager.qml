@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: manager
+    readonly property alias trackView:table.trackView
     objectName:"mediaManager"
     spacing:0
     property string scope:"active"

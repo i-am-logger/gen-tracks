@@ -58,6 +58,7 @@ Modal {
             add("columns-2",qsTr("Compare takes"),"Ctrl B",()=>compareDialog.show(ids),name)
             add("files",qsTr("Export tracks"),"Ctrl Shift E",()=>exportSet.show(collection.choosing?ids:collection.ids),collection.choosing?name:win.heading)
             add("disc-album",qsTr("Create album"),"Ctrl Shift A",()=>albumDialog.show(ids),name)
+            add("image",qsTr("Generate cover"),"Ctrl Alt G",()=>coverDialog.showSelection(ids),name)
             add("list-plus",qsTr("Add to playlist"),"Ctrl P",()=>addDialog.showMany(ids),name)
             if(ids.length>1)add("pencil",qsTr("Edit selected tracks"),"F2",()=>mediaEditor.show(ids),name)
             if(ids.length===1) {

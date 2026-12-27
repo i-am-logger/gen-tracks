@@ -34,6 +34,18 @@ ColumnLayout {
         const set=new Set(marked)
         return ids.filter(id=>set.has(id))
     }
+    function coverTargets(area,x,y) {
+        if(!visible||bin||!rows.length)return []
+        if(chosen.length>1)return chosen
+        const view=managing?manager.trackView:win.gridMode?tiles:list
+        const local=view.mapFromItem(area,x,y)
+        if(local.x>=0&&local.y>=0&&local.x<view.width&&local.y<view.height){
+            const point=view.contentItem.mapFromItem(area,x,y)
+            const index=view.indexAt(point.x,point.y)
+            if(index>=0&&index<ids.length)return [ids[index]]
+        }
+        return win.reviewTarget||[]
+    }
     function endSelection(){
         choosing=false
         marked=[]

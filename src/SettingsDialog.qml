@@ -15,8 +15,9 @@ Modal {
     property int pane:0
     property string importResult:""
     readonly property bool modelPathChanged: modelsRoot.text.trim()!==backend.status.config?.models
-    function show(page=0) {
+    function show(page=0,artwork=false) {
         savedRoot=false
+        modelPanel.artwork=artwork
         if(page===1&&pane===1)backend.request({op:"scanModels"})
         pane=page
         importResult=""
@@ -162,15 +163,15 @@ Modal {
                 onClicked:backend.request({op:"scanModels"})
             }
         }
-        LocalModels { Layout.fillWidth:true;pathChanged:dialog.modelPathChanged }
-        Divider {Layout.fillWidth:true}
+        LocalModels { id:modelPanel;Layout.fillWidth:true;pathChanged:dialog.modelPathChanged }
+        Divider {Layout.fillWidth:true;visible:!modelPanel.images}
         Txt {
             visible:dialog.modelPathChanged
             Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:ui.sm;color:ui.orange
             text:qsTr("Save to check the new folder. The list shows the current installation.")
         }
         RowLayout {
-            Layout.fillWidth:true
+            Layout.fillWidth:true;visible:!modelPanel.images
             Tagline {text:qsTr("Local tools")}
             Item {Layout.fillWidth:true}
             Repeater {

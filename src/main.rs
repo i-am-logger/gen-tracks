@@ -22,6 +22,7 @@ mod local;
 mod lyrics;
 mod media;
 mod models;
+mod pictures;
 mod process;
 mod rework;
 mod rules;
@@ -80,13 +81,20 @@ enum LocalModels {
     Install { model: String },
     /// Switch on an installed model without downloading anything.
     Enable { model: String },
-    /// Hide a model from new generations. Files and queued work are kept.
+    /// Stop new generations and pending covers for this model. Keep its files.
     Disable { model: String },
+    /// Show or change the default local artwork model and automatic covers.
+    Artwork {
+        #[arg(long, value_parser=["flux","qwen-image"])]
+        model: Option<String>,
+        #[arg(long, action=clap::ArgAction::Set)]
+        automatic: Option<bool>,
+    },
 }
 
 #[derive(Subcommand)]
 enum Command {
-    /// Manage optional local music models.
+    /// Manage optional local music and artwork models.
     Models {
         #[command(subcommand)]
         action: LocalModels,
@@ -97,6 +105,20 @@ enum Command {
     Cloud {
         #[command(subcommand)]
         action: Cloud,
+    },
+    /// Render a local 1024px cover. Supply a prompt or use a track's saved details.
+    Cover {
+        #[arg(long)]
+        track: Option<i64>,
+        #[arg(long)]
+        prompt: Option<String>,
+        #[arg(long, value_parser=["flux","qwen-image"])]
+        model: Option<String>,
+        #[arg(long)]
+        seed: Option<u32>,
+        /// Assign this cover to the track. The source audio is unchanged.
+        #[arg(long, requires = "track")]
+        apply: bool,
     },
     /// Check all local models and FFmpeg without loading the GPU.
     Check,
@@ -460,11 +482,69 @@ fn execute(action: Command) -> Result<Value> {
                 }
                 LocalModels::Enable { model } => lib.enable_model(&model, true)?,
                 LocalModels::Disable { model } => lib.enable_model(&model, false)?,
+                LocalModels::Artwork { model, automatic } => {
+                    let mut prefs = lib.artwork_preferences()?;
+                    if model.is_some() || automatic.is_some() {
+                        if let Some(id) = model {
+                            prefs.model = id;
+                        }
+                        if let Some(value) = automatic {
+                            prefs.automatic = value;
+                        }
+                        lib.set_artwork_preferences(&prefs)?;
+                    }
+                    return Ok(json!(prefs));
+                }
             }
-            lib.config()?.info()["models"].take()
+            let cfg = lib.config()?;
+            Value::Array(
+                domain::MODELS
+                    .into_iter()
+                    .chain(models::ARTWORK_MODELS)
+                    .map(|(id, name)| cfg.model_info(id, name))
+                    .collect(),
+            )
+        }
+        Command::Cover {
+            track,
+            prompt,
+            model,
+            seed,
+            apply,
+        } => {
+            let source = track.map(|id| lib.track(id)).transpose()?;
+            if apply {
+                ensure!(
+                    !source.as_ref().is_some_and(|t| t.meta.trashed),
+                    "Restore the track before changing its cover."
+                );
+            }
+            let prompt = prompt
+                .or_else(|| source.as_ref().map(pictures::track_prompt))
+                .context("Supply --prompt or --track to generate a cover.")?;
+            let request = pictures::Request {
+                model,
+                prompt,
+                seed,
+            };
+            let result = pictures::generate(&lib, &request, &mut |stage, progress| {
+                if !stage.is_empty() {
+                    eprintln!("{}", json!({"stage":stage, "progress":progress}));
+                }
+                Ok(())
+            })?;
+            if apply {
+                lib.edit(
+                    track.context("Choose a track.")?,
+                    &json!({"artwork":result["id"]}),
+                )?;
+            }
+            result
         }
         Command::Check => {
-            json!({"status":lib.config()?.info(),"options":lib.tunings()?,"data":dir})
+            let mut info = lib.config()?.info();
+            info["artwork"] = json!(lib.artwork_preferences()?);
+            json!({"status":info,"options":lib.tunings()?,"data":dir})
         }
         Command::List { query, trash } => {
             let q = query.unwrap_or_default().to_lowercase();
@@ -697,6 +777,10 @@ fn execute(action: Command) -> Result<Value> {
             enqueue,
         } => {
             let cfg = lib.config()?;
+            ensure!(
+                !models::is_artwork(&model) && !compare.iter().any(|id| models::is_artwork(id)),
+                "Use the cover command to generate artwork."
+            );
             cfg.check(&model)?;
             for other in &compare {
                 cfg.check(other)?;

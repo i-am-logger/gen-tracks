@@ -7,7 +7,9 @@ Open **Settings → Local models** with **Ctrl + Alt + M**, or click the model c
 3. Choose **Download and enable** or **Set up and enable**. Gen Tracks prepares the runtime, checks each model file and makes the model available when setup completes. Close Settings to follow progress in the sidebar. If you close the app, **Finish and quit** lets setup continue in the background while you stay signed in.
 4. In Studio, select the model, set the duration and choose the number of tracks. **Ctrl + M** opens model settings. **Ctrl + Enter** queues takes one at a time. **Ctrl + 3** shows progress and resource usage.
 
-Turning a model off hides it from new generations in this library. Installed files, recipes, completed music and queued jobs stay in place. Switch it on again to use it immediately. Local models run on demand. The switches do not preload weights into GPU memory.
+Turning a music model off hides it from new generations in this library. Installed files, recipes, completed music and queued songs stay in place. Switch it on again to use it immediately. Local models run on demand. The switches do not preload weights into GPU memory.
+
+Choose **Artwork models** to set up **FLUX.2 klein 4B** (the default, 5.29 GB) or **Qwen-Image** (18.00 GB). Each has its own switch. Both share a Vulkan runtime and run locally. Disabling an artwork model cancels its pending covers. The [cover art guide](artwork.md) explains custom images, automatic generation, the hardware test and where to find full-resolution PNGs.
 
 ## Checking model memory
 
@@ -59,7 +61,9 @@ Each row represents one run. Both files decoded fully at 44,100 Hz with audio in
 
 ## Setup and storage
 
-Managed setup targets x86-64 Linux with a CUDA-capable NVIDIA GPU and a working NVIDIA driver. It checks for `nvidia-smi`, `python3`, `git`, `curl`, `ffmpeg` and `ffprobe`. It needs internet access to fetch missing runtimes, packages or weights. There are no cloud API keys or credits involved.
+Managed music setup targets x86-64 Linux with a CUDA-capable NVIDIA GPU and a working NVIDIA driver. It checks for `nvidia-smi`, `python3`, `git`, `curl`, `ffmpeg` and `ffprobe`. It needs internet access to fetch missing runtimes, packages or weights. There are no cloud API keys or credits involved.
+
+Artwork setup checks for `python3`, `curl` and `ffmpeg` and runs a local Vulkan device check. The managed folder is `Gen-Tracks/artwork/`. Setup checks for matching weights in `sd.cpp/` under the models folder, in the ACE Flash `models/sd.cpp/` folder and in the Hugging Face cache. Verified files can be reused. A file of the expected size still needs to pass its checksum.
 
 - **Python runtimes** use `uv`. Gen Tracks uses an installed copy when possible. Otherwise it verifies a pinned Linux x86-64 wheel and unpacks a temporary executable. Each family has a private virtual environment.
 - **Flash** also needs Cargo and a C compiler to build its CLI. The installer checks the Rust toolchain under `$CARGO_HOME/bin` or `~/.cargo/bin` if the desktop launcher cannot find it.

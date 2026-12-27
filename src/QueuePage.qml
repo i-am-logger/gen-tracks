@@ -5,14 +5,18 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: queueScreen
+    readonly property var cover:win.coverJob
+    readonly property bool drawing:!!cover&&cover.stage!=="queued"
     spacing:win.shortWindow?9:14
     QueueStats {id:summary;Layout.fillWidth:true}
     RowLayout {
         Layout.fillWidth:true
         Txt {
             Layout.fillWidth:true;color:ui.muted
-            text:!win.jobs.length&&!win.paused?"":win.paused?(win.running?qsTr("Pausing after this track"):qsTr("Queue paused")):
-                win.pending.length?qsTr("%Ln tracks in queue","",win.pending.length):qsTr("No pending tracks")
+            text:!win.jobs.length&&!win.paused&&!queueScreen.cover?"":win.paused?(win.running?qsTr("Pausing after this track"):
+                queueScreen.drawing?qsTr("Pausing after this cover"):qsTr("Queue paused")):
+                win.pending.length?qsTr("%Ln tracks in queue","",win.pending.length):
+                queueScreen.cover?qsTr("Cover art"):qsTr("No pending tracks")
         }
         Btn {
             objectName:"queueUsage"
@@ -22,9 +26,9 @@ ColumnLayout {
         }
         Btn {
             objectName:"queuePause"
-            text:!win.jobs.length&&!win.paused?"":win.paused?qsTr("Resume queue"):qsTr("Pause queue")
+            text:win.paused?qsTr("Resume queue"):qsTr("Pause queue")
             symbol:win.paused?"play":"pause"
-            visible:win.pending.length>0 || win.paused
+            visible:win.pending.length>0 || win.paused || !!queueScreen.cover
             kind:win.paused?"primary":"outline"
             onClicked:backend.request({op:"pause",paused:!win.paused})
         }
@@ -40,6 +44,39 @@ ColumnLayout {
                 if(k==="cancel")win.ask(qsTr("Cancel all waiting tracks?"),qsTr("The current render will keep running."),
                     qsTr("Cancel tracks"),()=>backend.request({op:"cancelWaiting"}))
             },ui.px(254),true)
+        }
+    }
+    Rectangle {
+        objectName:"queuedCovers"
+        visible:!!queueScreen.cover
+        Layout.fillWidth:true;implicitHeight:ui.px(74)
+        color:ui.selected;radius:ui.radius
+        RowLayout {
+            anchors.fill:parent;anchors.margins:ui.px(12);spacing:ui.px(10)
+            Glyph {name:"image";tint:ui.active;edge:ui.px(24)}
+            ColumnLayout {
+                Layout.fillWidth:true;spacing:ui.px(4)
+                Txt {
+                    Layout.fillWidth:true;font.weight:Font.DemiBold
+                    text:queueScreen.cover?ui.model(queueScreen.cover.model)+"  ·  "+(win.trackMap[queueScreen.cover.track]?.meta.title||qsTr("Cover art")):""
+                }
+                Txt {
+                    Layout.fillWidth:true;font.pixelSize:ui.sm;color:ui.active
+                    text:!queueScreen.cover?"":(queueScreen.drawing?
+                        ui.stage(queueScreen.cover.stage)+"  "+Math.floor(100*queueScreen.cover.progress)+"%":
+                        win.paused?qsTr("Queue paused"):qsTr("Waiting for music"))+
+                        "  ·  "+qsTr("%Ln covers left","",queueScreen.cover.count)
+                }
+            }
+            Btn {
+                objectName:"skipCover";kind:"outline";text:qsTr("Skip cover")
+                onClicked:if(queueScreen.cover)backend.request({op:"cancelCovers",track:queueScreen.cover.track})
+            }
+            Btn {
+                visible:(queueScreen.cover?.count||0)>1;symbol:"x";hint:qsTr("Cancel all covers")
+                onClicked:win.ask(qsTr("Cancel all covers?"),qsTr("This stops the current cover and clears waiting covers. Your music is safe."),
+                    qsTr("Cancel all covers"),()=>backend.request({op:"cancelCovers"}))
+            }
         }
     }
     ListView {
@@ -59,7 +96,7 @@ ColumnLayout {
             width:queueList.width
         }
         Empty {
-            anchors.fill:parent;visible:!win.jobs.length
+            anchors.fill:parent;visible:!win.jobs.length&&!queueScreen.cover
             symbol:"layers";heading:qsTr("Your queue is empty")
             explanation:qsTr("Choose a track count in Studio. Each take renders in turn and appears in your library as soon as it finishes.")
             action:qsTr("Go to Studio")

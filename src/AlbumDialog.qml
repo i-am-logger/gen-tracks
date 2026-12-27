@@ -8,18 +8,17 @@ Modal {
     targetWidth:ui.px(510)
     property var ids:[]
     property string picture:""
-    property string pending:""
     property bool editing:false
     heading:editing?qsTr("Edit album"):qsTr("Create album")
     confirmText:qsTr("Apply")
-    canAccept:!!title.text.trim()&&!pending&&ids.length>0
+    canAccept:!!title.text.trim()&&!picker.pending&&ids.length>0
     function show(selection,existing=""){
         ids=selection.slice()
         editing=!!existing
         title.text=existing
         artist.text=""
         picture=""
-        pending=""
+        picker.reset()
         open()
     }
     onOpened:{title.forceActiveFocus();title.selectAll()}
@@ -31,21 +30,13 @@ Modal {
     }
     Connections {
         target:backend
-        function onSent(action) {
-            if(dialog.visible && action.op==="artwork")dialog.pending=action.path
-        }
         function onEventReceived(e) {
             if(!dialog.visible)return
-            if(e.event==="artwork" && e.path===dialog.pending) {
-                dialog.picture=e.id
-                dialog.pending=""
-            }
             if(e.event==="batchEdited" && e.fields.album) {
                 dialog.close()
                 win.openAlbum(e.fields.album)
             }
         }
-        function onFailed(message){dialog.pending=""}
     }
     RowLayout {
         Layout.fillWidth:true;spacing:14
@@ -58,7 +49,13 @@ Modal {
         ColumnLayout {
             Layout.fillWidth:true
             Tagline{text:qsTr("%Ln tracks selected","",dialog.ids.length)}
-            Btn{objectName:"albumImage";kind:"outline";text:qsTr("Choose image");symbol:"image";enabled:!dialog.pending;onClicked:backend.pickArtwork()}
+            ImageChooser {id:picker;objectName:"albumImage";onChosen:(id,path)=>dialog.picture=id}
+            Btn {
+                objectName:"albumGenerateCover";kind:"outline";text:qsTr("Generate cover")
+                symbol:"wand-sparkles";iconColor:ui.active;enabled:!picker.pending
+                onClicked:coverDialog.show(win.findTrack(dialog.ids[0]),"album",
+                    {title:title.text.trim(),artwork:dialog.picture||undefined})
+            }
             Btn{visible:!!dialog.picture;text:qsTr("Keep individual covers");onClicked:dialog.picture=""}
         }
     }

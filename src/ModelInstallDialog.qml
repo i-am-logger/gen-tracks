@@ -62,7 +62,10 @@ Modal {
     }
     Txt {
         Layout.fillWidth:true;wrapMode:Text.Wrap;elide:Text.ElideNone;color:ui.soft
-        text:dialog.gguf?qsTr("Gen Tracks will build the CUDA runner for your GPU. The first build can take several minutes. Long tracks can use system memory."):
+        text:dialog.entry.artwork?(dialog.entry.runtimeBytes?
+             qsTr("Setup adds a shared Vulkan engine (%1). Artwork runs locally on Linux x86-64.").arg(ui.modelSize(dialog.entry.runtimeBytes)):
+             qsTr("Gen Tracks will reuse the local Vulkan engine. Artwork stays on this computer.")):
+            dialog.gguf?qsTr("Gen Tracks will build the CUDA runner for your GPU. The first build can take several minutes. Long tracks can use system memory."):
             qsTr("Gen Tracks will set up a private Python environment for your NVIDIA GPU. New runtimes need additional disk space.")
     }
     Txt {

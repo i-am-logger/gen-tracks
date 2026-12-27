@@ -10,25 +10,12 @@ Modal {
     property int trackId:0
     property int chosen:0
     property string imageId:""
-    property string pendingImage:""
-    Connections {
-        target:backend
-        function onSent(action) {
-            if(action.op==="artwork")dialog.pendingImage=action.path
-        }
-        function onEventReceived(e) {
-            if(e.event!=="artwork" || !dialog.visible || e.path!==dialog.pendingImage)return
-            dialog.pendingImage=""
-            dialog.imageId=e.id
-        }
-        function onFailed(message){dialog.pendingImage=""}
-    }
     property string original:""
     readonly property var fields:({title:titleField.text,artist:artist.text,album:album.text,genre:genre.text,cover:chosen,artwork:imageId,
                                    bpm:Number(bpm.text)||0,key:musicKey.text,tags:tags.text,notes:notes.text})
     protect:original!=="" && JSON.stringify(fields)!==original
     confirmText:qsTr("Save changes")
-    canAccept:!pendingImage&&!!titleField.text.trim() && (!bpm.text || bpm.acceptableInput)
+    canAccept:!picker.pending&&!!titleField.text.trim() && (!bpm.text || bpm.acceptableInput)
     gap:ui.px(9)
     function show(t){
         trackId=t.id
@@ -43,12 +30,19 @@ Modal {
         tags.text=m.tags
         chosen=m.cover
         imageId=m.artwork||""
-        pendingImage=""
+        picker.reset()
         original=JSON.stringify(fields)
         open()
     }
     onOpened:{titleField.forceActiveFocus();titleField.selectAll()}
-    onAccepted:if(canAccept)backend.request({op:"edit",id:trackId,fields:fields})
+    onAccepted:{
+        if(!canAccept)return
+        // A background cover may have finished while the user edited the title.
+        const old=JSON.parse(original)
+        const values=Object.assign({},fields)
+        if(old.artwork===imageId&&old.cover===chosen){delete values.artwork;delete values.cover}
+        backend.request({op:"edit",id:trackId,fields:values})
+    }
     onDismiss:win.ask(qsTr("Discard edits?"),qsTr("Your unsaved changes will be lost."),qsTr("Discard"),()=>dialog.close())
     Tagline{text:qsTr("Title")}
     Field {
@@ -109,11 +103,15 @@ Modal {
             visible:!!dialog.imageId
             edge:ui.px(46);custom:dialog.imageId;cover:dialog.chosen
         }
+        ImageChooser {
+            id:picker;objectName:"pickArtwork"
+            onChosen:(id,path)=>dialog.imageId=id
+        }
         Btn {
-            objectName:"pickArtwork"
-            symbol:"image";kind:"outline";text:qsTr("Choose image")
-            enabled:!dialog.pendingImage
-            onClicked:backend.pickArtwork()
+            objectName:"editGenerateCover"
+            symbol:"wand-sparkles";kind:"outline";text:qsTr("Generate cover")
+            iconColor:ui.active;enabled:!picker.pending
+            onClicked:coverDialog.show(win.findTrack(dialog.trackId),"editor",dialog.fields)
         }
     }
     GridLayout {
@@ -130,7 +128,7 @@ Modal {
                 Layout.preferredHeight:width
                 Layout.preferredWidth:40
                 hint:qsTr("Cover %1").arg(index+1)
-                onClicked:{dialog.chosen=index;dialog.imageId="";dialog.pendingImage=""}
+                onClicked:{dialog.chosen=index;dialog.imageId="";picker.reset()}
                 background:Rectangle {
                     radius:ui.radius
                     color:"transparent"

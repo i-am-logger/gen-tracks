@@ -200,7 +200,16 @@ pub fn drain(dir: &Path, notify: &Notify<'_>) -> Result<bool> {
     }
     let mut session = None;
     let mut failures = 0;
-    while let Some(job) = lib.claim()? {
+    loop {
+        let Some(job) = lib.claim()? else {
+            // Keep consecutive audio takes warm. Unload the whole music
+            // session before drawing, and check for new audio between covers.
+            session = None;
+            if crate::pictures::next(&mut lib, notify)? {
+                continue;
+            }
+            break;
+        };
         notify(json!({"event":"queue","started":job.id}));
         match run_one(&lib, &mut session, &job, notify) {
             Ok(track) => {

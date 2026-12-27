@@ -93,6 +93,7 @@ Rectangle {
                         onClicked:player.toggle(panel.track,win.activeTracks)
                     }
                     Btn {Layout.fillWidth:true;kind:"outline";symbol:"pencil";text:qsTr("Edit");onClicked:panel.act("edit")}
+                    Btn {objectName:"infoGenerateCover";kind:"outline";symbol:"image";hint:qsTr("Generate cover");onClicked:panel.act("cover")}
                     Btn {Layout.fillWidth:true;kind:"outline";symbol:"download";text:qsTr("Export");onClicked:panel.act("export")}
                     Btn {kind:"outline";symbol:"list-plus";hint:qsTr("Add to playlist");onClicked:panel.act("playlist")}
                 }

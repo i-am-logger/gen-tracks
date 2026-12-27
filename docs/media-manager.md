@@ -17,6 +17,8 @@ Open **Media manager** in the sidebar or press **Ctrl + 8**. For one playlist, o
 
 Press **F2** or choose **Edit details**. For one track, edit its metadata and cover. For a group, only checked fields change. Typing in a field checks it. Leave an unchecked field alone to preserve each track’s values. Check a blank artist or album field to clear it across the selection.
 
+Click **Choose image** to give the selection one custom picture. **Generate cover** opens the [cover preview](artwork.md), where you can compare local images and generated takes before saving. Uncheck the cover field to keep the current artwork for each track.
+
 To number recordings, sort the table in the desired order and enter a pattern such as `Sunrise {number} – {title}`. With a start number of 1, a track titled **First light** becomes **Sunrise 01 – First light**. Check the sample titles before saving. **Add tags** keeps existing tags and skips duplicates. **Replace tags** replaces the entire tag list.
 
 **Ctrl + Z** undoes a metadata change for the whole selection. **Ctrl + Shift + Z** reapplies it. Library edits leave the source filename and embedded tags intact. To create new files with the revised titles and metadata, select **Export** and choose a destination. Multi-track exports support a filename pattern and track numbering.

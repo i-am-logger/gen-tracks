@@ -27,9 +27,11 @@ Backend::Backend(Hooks hooks, FilePicker *picker, QObject *parent)
     : QObject(parent), m_hooks(hooks), m_picker(picker ? picker : new PortalFilePicker(this)) {
     connect(m_picker, &FilePicker::failed, this, &Backend::failed);
     connect(m_picker, &FilePicker::openSelected, this, [this](const QList<QUrl> &urls) {
-        if (m_kind == "artwork" || m_kind == "lyrics") {
+        if (m_kind == "artwork" && !urls.isEmpty()) {
+            artworkUrl(urls.first(), m_artworkToken);
+        } else if (m_kind == "lyrics") {
             if (!urls.isEmpty() && urls.first().isLocalFile())
-                request({{"op", m_kind == "lyrics" ? "readLyrics" : "artwork"}, {"path", urls.first().toLocalFile()}});
+                request({{"op", "readLyrics"}, {"path", urls.first().toLocalFile()}});
             else
                 emit failed(tr("Choose a local file."));
         } else if (m_kind == "reference" && !urls.isEmpty())
@@ -106,7 +108,17 @@ void Backend::copy(const QString &text) { QGuiApplication::clipboard()->setText(
 QUrl Backend::localUrl(const QString &path) const { return QUrl::fromLocalFile(path); }
 void Backend::importFiles() { m_kind="audio"; m_picker->openAudio(); }
 void Backend::pickLyrics() { m_kind="lyrics"; m_picker->openLyrics(); }
-void Backend::pickArtwork() { m_kind="artwork"; m_picker->openArtwork(); }
+void Backend::pickArtwork(quint64 token) {
+    m_kind="artwork";
+    m_artworkToken=token;
+    m_picker->openArtwork();
+}
+void Backend::artworkUrl(const QUrl &url, quint64 token) {
+    if (url.isLocalFile() && url.host().isEmpty())
+        request({{"op","artwork"},{"path",url.toLocalFile()},{"token",token}});
+    else
+        emit failed(tr("Choose a local file."));
+}
 void Backend::pickReference() { m_kind="reference"; m_picker->openAudio(false); }
 void Backend::referenceUrl(const QUrl &url) {
     if (url.isLocalFile())

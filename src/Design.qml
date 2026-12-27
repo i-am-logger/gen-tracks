@@ -72,6 +72,8 @@ QtObject {
     }
     function modelDescription(model) {
         const labels={
+            "flux":qsTr("Fast artwork · 4 steps · Q4"),
+            "qwen-image":qsTr("Detailed artwork · 20 steps · Q4"),
             "minimax":qsTr("Balanced · W4A8 + INT8 · Up to 5 min"),
             "minimax-gguf":qsTr("Native CUDA · GGUF · Up to 5 min"),
             "flash":qsTr("Fast drafts · ACE Music V1"),
@@ -83,6 +85,9 @@ QtObject {
         return labels[model.id]||model.name
     }
     function model(id) {
+        if(id==="flux")return "FLUX.2 klein 4B"
+        if(id==="qwen-image")return "Qwen-Image Q4"
+        if(id==="Qwen3-4B"||id==="Qwen2.5-VL-7B")return id
         if(id==="playlist")return qsTr("Playlist")
         if(id==="dj-mix")return qsTr("DJ set")
         return ({"minimax":"MiniMax 3","minimax-gguf":"M3 GGUF","flash":"Flash", "turbo":"Turbo", "xl-sft":"XL SFT", "sft":"SFT", "xl-turbo":"XL Turbo",
@@ -91,6 +96,7 @@ QtObject {
             "elevenlabs":"Eleven 2.5","elevenlabs-v2":"Eleven 2"})[id] || qsTr("Imported")
     }
     function modelIcon(id) {
+        if(id==="flux"||id==="qwen-image")return "image"
         if(id==="dj-mix")return "disc-3"
         if(id==="minimax")return "audio-waveform"
         if(id==="minimax-gguf")return "disc-3"
@@ -99,6 +105,8 @@ QtObject {
         return ({"flash":"zap", "turbo":"gauge", "xl-sft":"gem", "sft":"layers", "xl-turbo":"rabbit"})[id] || "file-audio"
     }
     function modelColor(id) {
+        if(id==="flux")return pink
+        if(id==="qwen-image")return blue
         if(id==="dj-mix")return active
         if(id==="minimax")return active
         if(id==="minimax-gguf")return green
@@ -114,6 +122,9 @@ QtObject {
         return muted
     }
     function stage(id) {
+        if(id==="artLoading")return qsTr("Loading artwork model")
+        if(id==="artDrawing")return qsTr("Drawing cover")
+        if(id==="artDecoding")return qsTr("Finishing artwork")
         return ({"connecting":qsTr("Connecting"),"cloudRender":qsTr("Cloud render"),"download":qsTr("Downloading"),
             "levels":qsTr("Measuring tracks"),"mixing":qsTr("Mixing DJ set"),"needsTracks":qsTr("Needs tracks"),"shortSet":qsTr("Needs tracks"),
             "loading":qsTr("Loading model"),"checkpoint":qsTr("Loading checkpoint"),

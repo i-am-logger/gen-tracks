@@ -5,6 +5,8 @@ import QtQuick.Layouts
 ColumnLayout {
     id: panel
     required property bool pathChanged
+    property bool artwork:false
+    readonly property bool images:artwork&&win.artModels.length>0
     readonly property var info:win.installProgress
     readonly property var progress:info.total?Math.min(1,info.received/info.total):0
     readonly property var ordered:win.localCatalog.filter(m=>ui.miniMax(m.id))
@@ -26,19 +28,49 @@ ColumnLayout {
 
     RowLayout {
         Layout.fillWidth:true;Layout.topMargin:ui.px(4)
-        Tagline {text:qsTr("Music models")}
+        spacing:ui.px(6)
+        Btn {
+            objectName:"musicModels";symbol:"audio-lines";text:qsTr("Music models")
+            textSize:ui.sm;active:!panel.images;onClicked:panel.artwork=false
+        }
+        Btn {
+            objectName:"artworkModels";symbol:"image";text:qsTr("Artwork models")
+            textSize:ui.sm;active:panel.images;visible:win.artModels.length>0
+            onClicked:panel.artwork=true
+        }
         Item {Layout.fillWidth:true}
-        Txt {font.pixelSize:ui.sm;color:ui.muted;text:qsTr("%1 active").arg(win.modelCount)}
+        Txt {
+            font.pixelSize:ui.sm;color:ui.muted
+            text:qsTr("%1 active").arg(panel.images?win.artModels.filter(m=>m.enabled).length:win.modelCount)
+        }
     }
     Repeater {
-        model:panel.ordered
-        delegate:Rectangle {
+        model:panel.images?win.artModels:panel.ordered
+        delegate: ModelRow {}
+    }
+    Divider {Layout.fillWidth:true; Layout.topMargin:ui.px(7);visible:panel.images}
+    Flip {
+        objectName:"automaticArtwork"
+        Layout.fillWidth:true;Layout.topMargin:ui.px(5)
+        visible:panel.images
+        on:!!win.artPrefs.automatic
+        enabled:!panel.pathChanged && (on||(!!win.defaultArt?.ready&&win.defaultArt.enabled!==false))
+        text:qsTr("Generate covers for new tracks")
+        onToggledTo:b=>win.configureArt(win.artPrefs.model,b)
+    }
+    Txt {
+        visible:panel.images;Layout.fillWidth:true;wrapMode:Text.Wrap
+        font.pixelSize:ui.sm;color:ui.muted;elide:Text.ElideNone
+        text:qsTr("After music finishes, %1 draws one cover per new track. You can also generate covers manually.").arg(ui.model(win.artPrefs.model))
+    }
+    component ModelRow:Rectangle {
             id:row
             required property var modelData
             readonly property string key:modelData.id
+            readonly property bool art:!!modelData.artwork
             readonly property bool active:modelData.ready&&modelData.enabled!==false
             readonly property bool working:win.installingId===key
-            readonly property bool current:active&&(djDialog.visible?djDialog.modelId:compose.modelId)===key
+            readonly property bool current:art?win.artPrefs.model===key:active&&(djDialog.visible?djDialog.modelId:compose.modelId)===key
             readonly property color tone:ui.modelColor(key)
             Layout.fillWidth:true
             implicitHeight:ui.px(55)
@@ -61,16 +93,17 @@ ColumnLayout {
                         text:row.working?panel.currentStage():ui.modelDescription(row.modelData)
                     }
                 }
-                Glyph {visible:row.current;name:"circle-check";edge:ui.px(17);tint:row.tone;Layout.rightMargin:ui.px(9)}
+                Txt {visible:row.art&&row.current; text:qsTr("Default");font.pixelSize:ui.sm;color:ui.active}
+                Glyph {visible:row.current&&!row.art;name:"circle-check";edge:ui.px(17);tint:row.tone;Layout.rightMargin:ui.px(9)}
                 Btn {
                     objectName:"use"+row.key
-                    visible:row.active&&!row.current&&(djDialog.visible||!compose.reference||ui.supportsReference(row.modelData))
-                    text:qsTr("Use");textSize:ui.sm;pad:8;hint:qsTr("Use model")
+                    visible:row.active&&!row.current&&(row.art||djDialog.visible||!compose.reference||ui.supportsReference(row.modelData))
+                    text:row.art?qsTr("Make default"):qsTr("Use");textSize:ui.sm;pad:8;hint:row.art?qsTr("Default artwork model"):qsTr("Use model")
                     enabled:!panel.pathChanged
-                    onClicked:win.useLocal(row.key)
+                    onClicked:if(row.art)win.configureArt(row.key,!!win.artPrefs.automatic);else win.useLocal(row.key)
                 }
                 Btn {
-                    visible:row.modelData.ready;objectName:"tune"+row.key
+                    visible:row.modelData.ready&&!row.art;objectName:"tune"+row.key
                     symbol:"sliders-horizontal";hint:qsTr("Model settings")
                     onClicked:tuningDialog.show(row.key)
                 }
@@ -119,7 +152,6 @@ ColumnLayout {
                     }
                 }
             }
-        }
     }
     Txt {
         visible:!!win.installingId;Layout.fillWidth:true;wrapMode:Text.Wrap
@@ -140,6 +172,7 @@ ColumnLayout {
     Txt {
         visible:!win.installingId&&!win.installIssue.id;Layout.fillWidth:true
         wrapMode:Text.Wrap;font.pixelSize:ui.sm;color:ui.muted;Layout.topMargin:ui.px(5)
-        text:qsTr("Turning a model off keeps its files, tracks and queued jobs.")
+        text:panel.images?qsTr("Turning off an artwork model cancels its pending covers. Your files and music stay in place."):
+            qsTr("Turning a model off keeps its files, tracks and queued jobs.")
     }
 }

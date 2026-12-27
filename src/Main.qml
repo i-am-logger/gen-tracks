@@ -59,12 +59,20 @@ ApplicationWindow {
     readonly property var presets: backend.library.presets || []
     readonly property var playlist: playlists.find(p=>p.id===playlistId) || null
     readonly property var localCatalog: backend.status.models || []
+    readonly property var artModels: backend.status.artworkModels || []
+    readonly property var artPrefs: backend.status.artwork || ({model:"flux",automatic:false})
+    readonly property var defaultArt: artModels.find(m=>m.id===artPrefs.model)
+    readonly property var coverJob: backend.queue.cover || null
+    function configureArt(id,automatic) {
+        backend.request({op:"coverPreferences",preferences:{model:id,automatic:automatic}})
+    }
     readonly property var models: localCatalog.filter(m=>m.ready&&m.enabled!==false)
     property string installingId:""
     property var installProgress:({})
     property var installIssue:({})
     property bool cancelingInstall:false
     function useLocal(id) {
+        if(artModels.some(m=>m.id===id))return
         const item=models.find(m=>m.id===id)
         if(item && djDialog.visible){djDialog.chooseModel(id);return}
         if(item && (!compose.reference||ui.supportsReference(item)))compose.selectModel(id)
@@ -154,6 +162,9 @@ ApplicationWindow {
         }
     }
     function findTrack(id) { return trackMap[id] || null }
+    function isCoverFile(event) {
+        return event.hasUrls&&event.urls.length===1&&/\.(png|jpe?g|webp)$/i.test(String(event.urls[0]))
+    }
     function chooseDestination(id) {
         const list=manualPlaylists.find(p=>p.id===id)
         compose.destination=list?list.id:0
@@ -286,6 +297,7 @@ ApplicationWindow {
         if(t.meta.trashed)rows=[{key:"restore",label:qsTr("Restore"),icon:"undo-2"},{key:"forget",label:qsTr("Remove from library"),icon:"trash-2",danger:true}]
         else {
             rows=[{key:"info",label:qsTr("Track info"),icon:"info"},{key:"edit",label:qsTr("Edit details"),icon:"pencil"},
+                {key:"cover",label:qsTr("Generate cover"),icon:"image"},
                 {key:"playlist",label:qsTr("Add to playlist"),icon:"list-plus"}]
             if(t.dj)rows.unshift({key:"cues",label:qsTr("Cue points"),icon:"list-music"},{key:"bundle",label:qsTr("Export DJ set"),icon:"files"})
             if(page==="playlist" && playlist && !playlist.rule){
@@ -325,6 +337,7 @@ ApplicationWindow {
         case "cues":cueDialog.show(t);break
         case "bundle":exportSet.showMix(t);break
         case "edit": editor.show(t); break
+        case "cover": coverDialog.show(t); break
         case "playlist": addDialog.show(t); break
         case "remove": backend.request({op:"membership",list:playlistId,id:t.id,present:false});break
         case "up": case "down": collection.sortMode="position"; backend.request({op:"moveTrack",list:playlistId,id:t.id,up:k==="up"});break
@@ -402,7 +415,7 @@ ApplicationWindow {
         saveDraft()
         if(allowExit){miniPlayer.hide();return}
         if(dialogDepth>0){event.accepted=false;return}
-        if(installingId || backend.mediaJobs || running || (pending.length && !paused)){
+        if(installingId || backend.mediaJobs || running || ((pending.length || coverJob) && !paused)){
             event.accepted=false
             ask(qsTr("Finish work in the background?"),qsTr("The window will close. Gen Tracks will finish active work and any unpaused queue before quitting."),
                 qsTr("Finish and quit"),()=>{allowExit=true;win.close()},false)
@@ -446,7 +459,9 @@ ApplicationWindow {
                     if(!settingsDialog.visible)win.notice(qsTr("Setup stopped. You can resume it in Local models."))
                 } else if(e.error){
                     win.installIssue={id:e.model,message:e.error}
-                    if(!settingsDialog.visible)win.notice(qsTr("Model setup failed"),qsTr("Review"),()=>settingsDialog.show(1))
+                    if(!settingsDialog.visible&&!coverDialog.visible)win.notice(qsTr("Model setup failed"),qsTr("Review"),()=>settingsDialog.show(1,win.artModels.some(m=>m.id===e.model)))
+                } else if(win.artModels.some(m=>m.id===e.model)){
+                    if(!coverDialog.visible&&!settingsDialog.visible)win.notice(qsTr("%1 is ready").arg(ui.model(e.model)))
                 } else {
                     if(djDialog.visible?!djDialog.usable:!compose.usable)win.useLocal(e.model)
                     if(!settingsDialog.visible)win.notice(qsTr("%1 is ready").arg(ui.model(e.model)),qsTr("Use model"),()=>win.useLocal(e.model))
@@ -454,6 +469,10 @@ ApplicationWindow {
                 break
             case "modelEnabled":
                 if(e.enabled&&(djDialog.visible?!djDialog.usable:!compose.usable))win.useLocal(e.model)
+                break
+            case "coverFinished":
+                if(e.error)win.notice(qsTr("Cover skipped. Your audio is saved."),qsTr("Details"),()=>win.error(e.error))
+                else if(e.recovered)win.notice(qsTr("The renderer stopped after saving. The PNG passed verification."))
                 break
             case "playCount":{
                 let stats=Object.assign({},win.recentPlays)
@@ -536,6 +555,8 @@ ApplicationWindow {
                 win.notice(qsTr("Removed %Ln tracks from the library","",e.count))
                 break
             case "edited":
+                if(e.fields.artwork!==undefined&&e.fields.title===undefined)
+                    win.notice(qsTr("Cover updated"),qsTr("Undo"),()=>backend.request({op:"undo"}))
                 if(e.fields.trashed!==undefined){
                     win.selectedId=0
                     win.notice(e.fields.trashed?qsTr("Moved to Trash"):qsTr("Track restored"),qsTr("Undo"),()=>backend.request({op:"undo"}))
@@ -681,7 +702,7 @@ ApplicationWindow {
                         onEdited:if(win.ready)draftTimer.restart()
                     }
                     JobStrip {
-                        visible:win.pending.length>0 && win.page!=="queue" && (!collection.mixBatch||collection.mixBatch!==first?.batch)
+                        visible:(win.pending.length>0||!!win.coverJob) && win.page!=="queue" && (!collection.mixBatch||collection.mixBatch!==first?.batch)
                         Layout.topMargin:win.page==="studio"?14:0
                         Layout.fillWidth:true
                         Layout.bottomMargin:win.page==="studio"?0:12
@@ -716,12 +737,23 @@ ApplicationWindow {
             anchors.fill: parent
             enabled: !win.modalOpen
             property bool singleFile:false
-            onEntered: e=>{singleFile=e.hasUrls && e.urls.length===1;e.accepted=e.hasUrls}
-            readonly property bool canReference: containsDrag && compose.visible && singleFile
+            property bool imageFile:false
+            onEntered: e=>{
+                singleFile=e.hasUrls&&e.urls.length===1
+                imageFile=win.isCoverFile(e)
+                e.accepted=e.hasUrls&&(!imageFile||(win.isCollection&&!collection.bin&&collection.rows.length>0))
+            }
+            readonly property var targets:containsDrag&&imageFile?collection.coverTargets(drop,drag.x,drag.y):[]
+            readonly property bool canReference: containsDrag && compose.visible && singleFile && !imageFile
             readonly property bool asReference: canReference && drag.y <= height*0.44
             onDropped: e=>{
                 if(!e.hasUrls)return
-                if(compose.visible && e.urls.length===1 && e.y<=height*0.44)referenceDialog.dropFile(e.urls[0])
+                if(win.isCoverFile(e)){
+                    const ids=collection.coverTargets(drop,e.x,e.y)
+                    if(!ids.length)return
+                    coverDialog.dropFile(ids,e.urls[0])
+                }
+                else if(compose.visible && e.urls.length===1 && e.y<=height*0.44)referenceDialog.dropFile(e.urls[0])
                 else backend.importUrls(e.urls)
                 e.acceptProposedAction()
             }
@@ -732,10 +764,30 @@ ApplicationWindow {
                 Empty { anchors.fill:parent;symbol:"audio-waveform";heading:qsTr("Drop to use as a reference") }
             }
             Rectangle {
-                visible:drop.containsDrag
+                visible:drop.containsDrag&&!drop.imageFile
                 x:16;y:drop.canReference?parent.height*0.44+4:16;width:parent.width-32;height:parent.height-y-16
                 radius:ui.panel;border.width:2;border.color:drop.asReference?ui.border:ui.active;color:ui.alpha(ui.base,0.96)
-                Empty { anchors.fill:parent;symbol:"import";heading:qsTr("Drop audio to import") }
+                Empty {anchors.fill:parent;symbol:"import";heading:qsTr("Drop audio to import")}
+            }
+            Rectangle {
+                visible:drop.containsDrag&&drop.imageFile
+                anchors.horizontalCenter:parent.horizontalCenter
+                y:drop.drag.y<ui.px(86)?parent.height-height-ui.px(16):ui.px(16)
+                width:Math.min(parent.width-32,ui.px(464));height:ui.px(66);radius:ui.panel
+                color:ui.modal;border.color:ui.active
+                RowLayout {
+                    anchors.fill:parent;anchors.margins:ui.px(12);spacing:ui.px(12)
+                    Glyph {name:"image";tint:ui.active;edge:ui.px(24)}
+                    ColumnLayout {
+                        Layout.fillWidth:true;spacing:ui.px(3)
+                        Txt {Layout.fillWidth:true;text:qsTr("Drop to preview cover");font.weight:Font.DemiBold}
+                        Txt {
+                            Layout.fillWidth:true;font.pixelSize:ui.sm;color:ui.active
+                            text:drop.targets.length>1?qsTr("%Ln tracks selected","",drop.targets.length):
+                                win.trackMap[drop.targets[0]]?.meta.title||qsTr("Select tracks")
+                        }
+                    }
+                }
             }
         }
     }
@@ -766,6 +818,7 @@ ApplicationWindow {
     VersionsDialog{id:versionsDialog}
     CompareDialog{id:compareDialog}
     AlbumDialog{id:albumDialog}
+    ArtworkDialog{id:coverDialog}
     SmartDialog{id:smartDialog}
     AddDialog{id:addDialog}
     ExportSetDialog{id:exportSet}
@@ -836,6 +889,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+8";enabled:!win.modalOpen;onActivated:win.go("media")}
     Shortcut {sequence:"Ctrl+Shift+M";enabled:!win.modalOpen;onActivated:smartDialog.show()}
     Shortcut {sequence:"Ctrl+Shift+A";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:albumDialog.show(win.reviewTarget)}
+    Shortcut {sequence:"Ctrl+Alt+G";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:coverDialog.showSelection(win.reviewTarget)}
     Shortcut {sequence:"Ctrl+Shift+G";enabled:!win.modalOpen&&compose.visible;onActivated:compose.generate(true)}
     Shortcut {sequence:"V";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:win.variation(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"F11";enabled:!win.dialogDepth&&!options.visible&&(win.fullView||player.hasSong);onActivated:if(win.fullView)win.leaveStage();else win.showStage()}

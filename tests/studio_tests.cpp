@@ -95,6 +95,15 @@ class StudioTests : public QObject {
         auto *obj = window->findChild<QObject *>(name);
         return obj && obj->property("opened").toBool();
     }
+    bool clickOption(const QString &label) {
+        const auto menu = window->findChild<QObject *>("options");
+        if (!menu) return false;
+        const auto choices = menu->property("choices").value<QJSValue>();
+        for (int i=0; i<choices.property("length").toInt(); ++i)
+            if (choices.property(i).property("label").toString() == label)
+                return click("choice" + QString::number(i));
+        return false;
+    }
     bool modal() const { return window->property("modalOpen").toBool(); }
     bool playing() { return item("player")->property("playing").toBool(); }
     void page(const QString &name) { QTRY_COMPARE(window->property("page").toString(), name); }
@@ -123,6 +132,33 @@ class StudioTests : public QObject {
         if (dir.isEmpty()) return;
         QTest::qWait(170);
         QVERIFY(window->grabWindow().save(dir + "/" + name + ".png"));
+    }
+    void artworkModels(bool ready=true,QString selected="flux",bool automatic=false) {
+        QVariantList images;
+        for (QString id : {QString("flux"),QString("qwen-image")}) {
+            images << QVariantMap{{"id",id},{"artwork",true},{"ready",ready},{"enabled",ready},
+                {"name",id=="flux"?"FLUX.2 klein 4B":"Qwen-Image Q4"},{"path","~/Models/Gen-Tracks/artwork"},
+                {"downloadBytes",id=="flux"?5293871164LL:18002625734LL},{"runtimeBytes",48714199},
+                {"spaceNeeded",5500000000LL},{"spaceFree",95000000000LL}};
+        }
+        status["artworkModels"]=images;
+        status["artwork"]=QVariantMap{{"model",selected},{"automatic",automatic}};
+        receive("status",status);
+        QTest::qWait(50);
+    }
+    void coverInfo(QVariant saved={}) {
+        backend->receive({{"event","coverInfo"},{"token",last("coverInfo")["token"]},{"saved",saved},
+            {"suggestion","A lone figure in a yellow jacket above the ocean at twilight. A glowing red sun on the horizon."}});
+        QTest::qWait(40);
+    }
+    QVariantMap sampleCover(QString model="flux") {
+        return {{"model",model},{"prompt","Morning fog"},{"seconds",model=="flux"?11.2:206.5},
+                {"seed",7442},{"id",model=="flux"?"1111111111111111":"2222222222222222"},
+                {"path",temp.filePath(model+".png")}};
+    }
+    void finishCover(QString model="flux") {
+        backend->receive({{"event","localResult"},{"token",last("local")["token"]},{"value",sampleCover(model)}});
+        QTest::qWait(45);
     }
 
 private slots:
@@ -221,6 +257,172 @@ private slots:
         QCoreApplication::removeTranslator(translator.get());
         translator.reset();
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
+    }
+
+    void generateCover() {
+        artworkModels();
+        QTest::keyClick(window,Qt::Key_G,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_VERIFY(popup("coverDialog"));
+        QCOMPARE(last("coverInfo")["title"].toString(),"Night lights");
+        QCOMPARE(last("coverInfo")["music"].toString(),"Bright arpeggios");
+        QCOMPARE(last("coverInfo")["genre"].toString(),"Electronic");
+        coverInfo();
+        QVERIFY(item("coverModelflux")->property("active").toBool());
+        QVERIFY(!item("coverDialogAccept")->isEnabled());
+        capture("artwork");
+        QVERIFY(click("coverGenerate"));
+        const auto task=last("local")["task"].toMap();
+        QCOMPARE(task["kind"].toString(),"cover");
+        const auto first=task["request"].toMap();
+        QCOMPARE(first["model"].toString(),"flux");
+        QVERIFY(first["seed"].isNull());
+        QVERIFY(first["prompt"].toString().startsWith("A lone figure"));
+        QVERIFY(!item("coverModelqwen-image")->isEnabled());
+        const auto canceled=last("local")["token"];
+        backend->receive({{"event","localProgress"},{"token",canceled},{"stage","artDrawing"},{"progress",0.5}});
+        QVERIFY(click("coverStop"));
+        QCOMPARE(last("stopLocal")["token"],canceled);
+        QVERIFY(click("coverModelqwen-image"));
+        QVERIFY(click("coverSeed"));
+        type("978");
+        QVERIFY(click("coverGenerate"));
+        const auto second=last("local")["task"].toMap()["request"].toMap();
+        QCOMPARE(second["model"].toString(),"qwen-image");
+        QCOMPARE(second["seed"].toInt(),978);
+        backend->receive({{"event","localResult"},{"token",canceled},{"value",sampleCover()}});
+        QVERIFY(!item("coverDialogAccept")->isEnabled());
+        finishCover("qwen-image");
+        QVERIFY(last("edit").isEmpty());
+        QVERIFY(click("coverReuse"));
+        QCOMPARE(item("coverSeed")->property("text").toString(),"7442");
+        QCOMPARE(item("coverPrompt")->property("text").toString(),"Morning fog");
+        QVERIFY(click("coverModelflux"));
+        QVERIFY(click("coverGenerate"));
+        finishCover();
+        QVERIFY(click("coverPrevious"));
+        QCOMPARE(item("coverPreview")->property("custom").toString(),"2222222222222222");
+        QVERIFY(click("coverPrevious"));
+        QVERIFY(!item("coverDialogAccept")->isEnabled());
+        QVERIFY(click("coverNext"));
+        QVERIFY(click("coverDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(last("edit")["id"].toInt(),1);
+        QCOMPARE(last("edit")["fields"].toMap()["artwork"].toString(),"2222222222222222");
+        QVERIFY(last("coverPreferences").isEmpty());
+    }
+    void coverSetupAndSettings() {
+        artworkModels(false);
+        QTest::keyClick(window,Qt::Key_G,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_VERIFY(popup("coverDialog"));
+        coverInfo();
+        QVERIFY(click("coverGenerate"));
+        QTRY_VERIFY(popup("modelInstallDialog"));
+        QVERIFY(last("installModel").isEmpty());
+        QVERIFY(last("local").isEmpty());
+        capture("artworkInstall");
+        QVERIFY(click("modelInstallDialogAccept"));
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QCOMPARE(last("installModel")["model"].toString(),"flux");
+        backend->receive({{"event","modelSetup"},{"model","flux"},
+             {"value",QVariantMap{{"stage","weights"},{"received",2050000000LL},{"total",5293871164LL}}}});
+        QTRY_VERIFY(item("coverStop"));
+        artworkModels();
+        backend->receive({{"event","modelSetupFinished"},{"model","flux"}});
+        QTRY_VERIFY(item("coverGenerate"));
+        QCOMPARE(item("studio")->property("modelId").toString(),"flash");
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QTest::keyClick(window,Qt::Key_M,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(click("artworkModels"));
+        QTRY_VERIFY(item("useqwen-image"));
+        capture("artworkSettings");
+        QVERIFY(click("useqwen-image"));
+        auto preferences=last("coverPreferences")["preferences"].toMap();
+        QCOMPARE(preferences["model"].toString(),"qwen-image");
+        QVERIFY(!preferences["automatic"].toBool());
+        artworkModels(true,"qwen-image");
+        QVERIFY(click("automaticArtwork"));
+        QVERIFY(last("coverPreferences")["preferences"].toMap()["automatic"].toBool());
+        artworkModels(true,"qwen-image",true);
+        QVERIFY(click("settingsDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QTest::keyClick(window,Qt::Key_G,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_VERIFY(popup("coverDialog"));
+        coverInfo(sampleCover());
+        QVERIFY(item("coverModelqwen-image")->property("active").toBool());
+        QCOMPARE(item("coverPrompt")->property("text").toString(),"Morning fog");
+        QVERIFY(click("coverGenerate"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QCOMPARE(last("stopLocal")["token"],last("local")["token"]);
+        QVERIFY(last("edit").isEmpty());
+    }
+    void coverQueue() {
+        artworkModels();
+        QVariantMap art{{"model","flux"},{"track",2},{"stage","artDrawing"},{"progress",0.52},{"count",2}};
+        receive("queue",QVariantMap{{"jobs",QVariantList{}},{"paused",false},{"cover",art}});
+        control(Qt::Key_3);
+        page("queue");
+        QTRY_VERIFY(item("queuedCovers"));
+        capture("artworkQueue");
+        QVERIFY(click("skipCover"));
+        QCOMPARE(last("cancelCovers")["track"].toInt(),2);
+        QVERIFY(click("queuePause"));
+        QVERIFY(last("pause")["paused"].toBool());
+        receive("queue",QVariantMap{{"jobs",QVariantList{}},{"paused",false}});
+        QTRY_VERIFY(!item("queuedCovers"));
+    }
+    void stageCover_data() {
+        QTest::addColumn<QString>("target");
+        QTest::newRow("track") << QString("edit");
+        QTest::newRow("album") << QString("album");
+        QTest::newRow("bulk") << QString("bulk");
+    }
+    void stageCover() {
+        QFETCH(QString,target);
+        artworkModels();
+        control(Qt::Key_2);
+        page("all");
+        const bool album=target=="album";
+        const auto form=album?"albumDialog":target=="edit"?"editor":"mediaEditor";
+        if(target!="edit")control(Qt::Key_A);
+        if(album)QTest::keyClick(window, Qt::Key_A, Qt::ControlModifier|Qt::ShiftModifier);
+        else QTest::keyClick(window, Qt::Key_F2);
+        QTRY_VERIFY(popup(form));
+        if(target!="bulk")type("new title");
+        QVERIFY(click(target+"GenerateCover"));
+        QTRY_VERIFY(popup("coverDialog"));
+        if(target!="bulk")QCOMPARE(last("coverInfo")["title"].toString(),"new title");
+        coverInfo();
+        QTest::keyClick(window,Qt::Key_Return,Qt::ControlModifier);
+        QTRY_COMPARE(last("local")["task"].toMap()["kind"].toString(),"cover");
+        finishCover();
+        QVERIFY(click("coverDialogAccept"));
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(last("edit").isEmpty());
+        QVERIFY(click(QString(form)+"Accept"));
+        const auto change=last("edit");
+        const auto fields=change["fields"].toMap();
+        QCOMPARE(fields["artwork"].toString(),"1111111111111111");
+        if(target!="edit")QCOMPARE(change["ids"].toList().size(),6);
+        if(target!="bulk")QCOMPARE(fields[album?"album":"title"].toString(),"new title");
+    }
+
+    void applyCoverToSelection() {
+        artworkModels();
+        control(Qt::Key_2);
+        page("all");
+        control(Qt::Key_A);
+        QTest::keyClick(window,Qt::Key_G,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_VERIFY(popup("coverDialog"));
+        coverInfo();
+        QVERIFY(click("coverGenerate"));
+        finishCover();
+        QVERIFY(click("coverDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(last("edit")["ids"].toList().size(),6);
+        QCOMPARE(last("edit")["fields"].toMap()["artwork"].toString(),"1111111111111111");
     }
 
     void firstLocalModel() {
@@ -1201,7 +1403,7 @@ private slots:
         QVERIFY(click("track0More"));
         QTRY_VERIFY(popup("options"));
         capture("playlistMenu");
-        QVERIFY(click("choice3"));
+        QVERIFY(clickOption("Playlist actions"));
         QTRY_VERIFY(item("menuBack"));
         capture("playlistActions");
         QVERIFY(click("choice3"));
@@ -1467,13 +1669,14 @@ private slots:
         QCOMPARE(list->property("contentY").toDouble(),before);
     }
     void dropFilesIntoTheStudio() {
-        auto drop = [&](const QList<QUrl> &urls, int height) {
+        auto drop = [&](const QList<QUrl> &urls, int height, int x=-1) {
             QMimeData mime;
             mime.setUrls(urls);
+            if(x<0)x=window->width()/2;
 #if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
-            const QPointF at(window->width()/2, height);
+            const QPointF at(x, height);
 #else
-            const QPoint at(window->width()/2, height);
+            const QPoint at(x, height);
 #endif
             QDragEnterEvent enter(at, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
             QCoreApplication::sendEvent(window, &enter);
@@ -1508,6 +1711,92 @@ private slots:
         QVERIFY(item("importProgress"));
         backend->receive({{"event","mediaFinished"}});
         QVERIFY(!item("importProgress"));
+        artworkModels(false);
+        const auto prior=last("import");
+        const auto image=QUrl::fromLocalFile(temp.filePath("local cover.WEBP"));
+        QTRY_VERIFY(item("track1"));
+        auto *row=item("track1");
+        const auto y=row->mapToScene(QPointF(0,row->height()/2)).y();
+        QVERIFY(drop({image}, int(y)));
+        QTRY_VERIFY(popup("coverDialog"));
+        QCOMPARE(last("coverInfo")["title"].toString(),"High tide");
+        QCOMPARE(last("import"),prior);
+        QCOMPARE(last("artwork")["path"].toString(),image.toLocalFile());
+        backend->receive({{"event","artwork"},{"id","1234567812345678"},{"path",image.toLocalFile()},
+                          {"token",last("artwork")["token"]}});
+        QTRY_COMPARE(item("coverPreview")->property("custom").toString(),"1234567812345678");
+        QVERIFY(!item("coverReuse"));
+        QVERIFY(last("edit").isEmpty());
+        QVERIFY(click("coverDialogAccept"));
+        QCOMPARE(last("edit")["id"].toInt(),2);
+        QCOMPARE(last("edit")["fields"].toMap()["artwork"].toString(),"1234567812345678");
+        QVERIFY(last("installModel").isEmpty());
+        QVERIFY(last("local").isEmpty());
+        QTRY_VERIFY(!modal());
+        const auto dropOn = [&](const QString &name) {
+            QTRY_VERIFY(item(name));
+            auto *target=item(name);
+            const auto at=target->mapToScene(QPointF(target->width()/2,target->height()/2)).toPoint();
+            QVERIFY(drop({image},at.y(),at.x()));
+            QTRY_VERIFY(popup("coverDialog"));
+            backend->receive({{"event","artwork"},{"id","1234567812345678"},{"path",image.toLocalFile()},
+                              {"token",last("artwork")["token"]}});
+            QTRY_VERIFY(item("coverDialogAccept")->isEnabled());
+            QVERIFY(click("coverDialogAccept"));
+            QTRY_VERIFY(!modal());
+        };
+        control(Qt::Key_2);
+        page("all");
+        control(Qt::Key_G);
+        dropOn("tile2");
+        QCOMPARE(last("edit")["id"].toInt(),3);
+        control(Qt::Key_8);
+        page("media");
+        dropOn("mediaRow3");
+        QCOMPARE(last("edit")["id"].toInt(),4);
+        QVERIFY(click("mediaCheck0"));
+        QVERIFY(click("mediaCheck1"));
+        dropOn("mediaRow3");
+        QCOMPARE(last("edit")["ids"].toList(),QVariantList({1,2}));
+        QCOMPARE(last("import"),prior);
+    }
+    void coverChooserKeepsParentDraft() {
+        artworkModels(false);
+        QTest::keyClick(window,Qt::Key_F2);
+        QTRY_VERIFY(popup("editor"));
+        QVERIFY(click("editGenerateCover"));
+        QTRY_VERIFY(popup("coverDialog"));
+        QVERIFY(click("coverChooseImage"));
+        const auto path=temp.filePath("my photo.jpg");
+        emit picker.openSelected({QUrl::fromLocalFile(path)});
+        const auto token=last("artwork")["token"].toInt();
+        QVERIFY(token>0);
+        backend->receive({{"event","artwork"},{"id","1111111111111111"},{"path",path},{"token",token-1}});
+        QVERIFY(!item("coverDialogAccept")->isEnabled());
+        backend->receive({{"event","artwork"},{"id","2222222222222222"},{"path",path},{"token",token}});
+        QTRY_VERIFY(item("coverDialogAccept")->isEnabled());
+        QCOMPARE(item("coverPreview")->property("custom").toString(),"2222222222222222");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(!item("customArt"));
+        QVERIFY(last("edit").isEmpty());
+        QVERIFY(last("local").isEmpty());
+    }
+    void bulkImage() {
+        control(Qt::Key_2);
+        page("all");
+        control(Qt::Key_A);
+        QTest::keyClick(window,Qt::Key_F2);
+        QTRY_VERIFY(popup("mediaEditor"));
+        QVERIFY(click("bulkImage"));
+        const auto path=temp.filePath("my cover.png");
+        emit picker.openSelected({QUrl::fromLocalFile(path)});
+        backend->receive({{"event","artwork"},{"id","0123456789abcdef"},{"path",path},
+                          {"token",last("artwork")["token"]}});
+        QTRY_VERIFY(item("mediaEditorAccept")->isEnabled());
+        QVERIFY(click("mediaEditorAccept"));
+        QCOMPARE(last("edit")["ids"].toList().size(),6);
+        QCOMPARE(last("edit")["fields"].toMap()["artwork"].toString(),"0123456789abcdef");
     }
     void customArtwork() {
         QTest::keyClick(window, Qt::Key_F2);
@@ -1524,7 +1813,7 @@ private slots:
         QImage test(150,150,QImage::Format_RGB32);
         test.fill(QColor(0,253,204));
         QVERIFY(test.save(root + "/artwork/" + key + ".jpg"));
-        backend->receive({{"event","artwork"},{"id",key},{"path",path}});
+        backend->receive({{"event","artwork"},{"id",key},{"path",path},{"token",last("artwork")["token"]}});
         QTRY_VERIFY(item("customArt"));
         auto *image = item("customArt");
         const auto painted = [&] {
@@ -2212,7 +2501,7 @@ private slots:
         QVERIFY(menu->property("y").toInt()>=0);
         QVERIFY(menu->property("height").toInt()+menu->property("y").toInt()<=window->height());
         capture("compactMenu");
-        QVERIFY(click("choice8"));
+        QVERIFY(clickOption("Audio tools"));
         QTRY_VERIFY(item("menuBack"));
         capture("audioTools");
         QTest::keyClick(window,Qt::Key_Escape);
@@ -2222,13 +2511,13 @@ private slots:
         QTRY_VERIFY(item("menuBack"));
         QTest::keyClick(window,Qt::Key_Left);
         QTRY_VERIFY(!item("menuBack"));
-        QVERIFY(click("choice8"));
+        QVERIFY(clickOption("Audio tools"));
         QTRY_VERIFY(item("menuBack"));
         QVERIFY(click("menuBack"));
         QTRY_VERIFY(!item("menuBack"));
-        QVERIFY(click("choice8"));
+        QVERIFY(clickOption("Audio tools"));
         QTRY_VERIFY(item("menuBack"));
-        QVERIFY(click("choice2"));
+        QVERIFY(clickOption("Edit audio"));
         QTRY_VERIFY(popup("audioEdit"));
         QTest::keyClick(window,Qt::Key_Escape);
         QTRY_VERIFY(!modal());

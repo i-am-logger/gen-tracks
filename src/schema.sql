@@ -9,6 +9,13 @@ CREATE TABLE IF NOT EXISTS tracks (
     added INTEGER NOT NULL, document TEXT NOT NULL CHECK(json_valid(document))
 );
 CREATE INDEX IF NOT EXISTS tracks_by_date ON tracks(added DESC);
+-- Optional artwork runs after audio. A completed song is never retried or
+-- charged again because its picture was interrupted.
+CREATE TABLE IF NOT EXISTS cover_queue (
+    track INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE,
+    model TEXT NOT NULL, cover INTEGER NOT NULL,
+    stage TEXT NOT NULL DEFAULT 'queued', progress REAL NOT NULL DEFAULT 0
+);
 -- Separate review fields keep existing track documents readable by v0.1.
 CREATE TABLE IF NOT EXISTS reviews (
     track INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE,

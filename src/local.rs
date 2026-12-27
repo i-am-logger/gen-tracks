@@ -20,6 +20,9 @@ use std::{
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Task {
+    Cover {
+        request: crate::pictures::Request,
+    },
     Stems {
         id: i64,
         count: u8,
@@ -54,6 +57,7 @@ impl Task {
         preview: &mut Option<crate::edit::Preview>,
     ) -> Result<Value> {
         match self {
+            Self::Cover { request } => crate::pictures::generate(lib, request, report),
             Self::Router { request } => crate::cloud::router::write(lib, request, report),
             Self::SetWriter {
                 brief,

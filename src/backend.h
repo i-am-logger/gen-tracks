@@ -42,7 +42,8 @@ public:
     Q_INVOKABLE void request(const QVariantMap &action);
     Q_INVOKABLE void importFiles();
     Q_INVOKABLE void pickReference();
-    Q_INVOKABLE void pickArtwork();
+    Q_INVOKABLE void pickArtwork(quint64 token);
+    Q_INVOKABLE void artworkUrl(const QUrl &url, quint64 token);
     Q_INVOKABLE void pickLyrics();
     Q_INVOKABLE void referenceUrl(const QUrl &url);
     Q_INVOKABLE void importUrls(const QList<QUrl> &urls);
@@ -72,5 +73,6 @@ private:
     QVariantMap m_library, m_status, m_queue, m_progress;
     QString m_extension, m_kind;
     qint64 m_track = 0;
+    quint64 m_artworkToken = 0;
     int m_mediaJobs = 0;
 };

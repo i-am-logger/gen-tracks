@@ -141,6 +141,12 @@ impl Library {
                 );
             }
             if track.meta != before {
+                if before.artwork != track.meta.artwork
+                    || before.cover != track.meta.cover
+                    || track.meta.trashed
+                {
+                    tx.execute("DELETE FROM cover_queue WHERE track=?1", [id])?;
+                }
                 store_edit(&tx, &track)?;
             }
             edits.push(Change {
@@ -161,11 +167,19 @@ impl Library {
             } else {
                 (&change.before, &change.after)
             };
+            // Automatic covers can arrive between an edit and its undo.
+            // Leave a later image alone if this change never touched it.
+            let mut expected = from.clone();
+            let mut restored = to.clone();
+            if from.artwork == to.artwork && from.cover == to.cover {
+                expected.artwork.clone_from(&track.meta.artwork);
+                restored.artwork.clone_from(&track.meta.artwork);
+            }
             ensure!(
-                &track.meta == from,
+                track.meta == expected,
                 "A track was edited elsewhere. Reload the library."
             );
-            track.meta = to.clone();
+            track.meta = restored;
             store_edit(&tx, &track)?;
         }
         tx.commit()?;

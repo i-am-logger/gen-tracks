@@ -5,6 +5,7 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: table
+    readonly property alias trackView:rows
     required property var desk
     spacing:0
     readonly property bool all:collection.rows.length>0&&collection.rows.length===desk.selected.length

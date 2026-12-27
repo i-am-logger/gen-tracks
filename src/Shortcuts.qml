@@ -36,6 +36,7 @@ Modal {
             [qsTr("Select all tracks"),"Ctrl  A"],[qsTr("Exit selection"),"Esc"],
             [qsTr("Add to playlist"),"Ctrl  P"],[qsTr("Track info"),"Ctrl  I"],
             [qsTr("Edit track"),"F2"],[qsTr("Export"),"Ctrl  E"],
+            [qsTr("Generate cover"),"Ctrl  Alt  G"],
             [qsTr("Play or pause"),"Space"],[qsTr("Seek 10 seconds"),"←   →"],
             [qsTr("Previous or next"),"Ctrl  ←   →"],[qsTr("Undo or redo"),"Ctrl  Z / Shift  Z"],
             [qsTr("Appearance"),"Ctrl  ."],

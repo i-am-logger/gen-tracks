@@ -1,6 +1,6 @@
 # Gen Tracks roadmap
 
-**Version 0.6.0** adds playlist destinations, local mixes of existing recordings and [Media manager](docs/media-manager.md). Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. The [guide](README.md) covers shortcuts, model requirements and recovery.
+**Version 0.7.0** adds [local cover generation and custom artwork](docs/artwork.md) for tracks, albums and selections. Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. The [guide](README.md) covers shortcuts, model requirements and recovery.
 
 ## 1 · Sort through a batch
 
@@ -10,6 +10,10 @@
 - [x] Save a group as an album with credits and shared cover art.
 - [x] Reorder tracks by dragging in playlists.
 - [x] Choose custom cover art and embed it in exported MP3 and FLAC files.
+- [x] Preview a local image by dropping it on the library. Apply one picture to selected tracks.
+- [x] Generate artwork with FLUX.2 klein by default or Qwen-Image. Compare takes and reuse a saved image prompt, model and seed.
+- [x] Optionally render covers after the audio queue. Support cancellation and keep manual cover changes.
+- [ ] Let users position title and artist lettering over a cover independently of the image prompt.
 - [x] Save named generation presets with the prompt, model, settings, lyrics, seed and reference.
 
 ## 2 · Listen, compare and iterate
@@ -95,6 +99,7 @@ Run `bin/test` before installing a new build. Test fixtures and generated listen
 | Workflow | How to verify |
 |---|---|
 | Library, review, editing and recovery | `bin/test` runs isolated desktop, interaction, Rust, command-line and file-picker suites. |
+| [Cover art](docs/artwork.md) | `python3 -B tests/render_artwork.py ./build/gen-tracks --both` checks both installed models, worker cleanup, PNG receipts and embedded FLAC artwork in a temporary library. |
 | [Cloud providers](docs/cloud.md) and recovery | `bin/test` uses simulated API replies and [Agent DJ fixtures](tests/test_hermes.py). Live generation requires a configured account and can consume credits. |
 | [Local models](docs/local-models.md) | `bin/test` covers setup, interrupted and invalid files, toggle state and the five-minute limit. [MiniMax render check](tests/render_minimax.py) verifies stereo output on a local GPU. |
 | [DJ sets](docs/dj-sets.md) | `bin/test` checks the planner, mixer, queue and export. The [desktop render check](tests/render_dj_set.py) can run an entire set on a local GPU with `--render`. |

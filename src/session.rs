@@ -27,7 +27,7 @@ fn parse_gpu(s: &str) -> Option<Value> {
          "utilization":number(fields.get(1)),"total":number(fields.get(2))?,"used":number(fields.get(3))?}),
     )
 }
-fn nvidia(query: &str) -> Option<String> {
+pub(crate) fn nvidia(query: &str) -> Option<String> {
     if !config::installed("nvidia-smi") {
         return None;
     }

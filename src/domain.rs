@@ -88,6 +88,7 @@ pub fn model_name(id: &str) -> &'static str {
     }
     MODELS
         .iter()
+        .chain(crate::models::ARTWORK_MODELS.iter())
         .find(|m| m.0 == id)
         .map(|m| m.1)
         .or_else(|| crate::cloud::model(id).map(|m| m.name))

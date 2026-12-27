@@ -9,6 +9,7 @@ Modal {
     targetWidth:ui.px(668)
     gap:ui.px(10)
     property var ids:[]
+    property string picture:""
     property bool submitting:false
     property int first:1
     property bool append:true
@@ -18,6 +19,7 @@ Modal {
         for(const input of inputs){
             if(input.checked)result[input.key]=input===bpm?Number(input.text):input.text.trim()
         }
+        if(picture)result.artwork=picture
         return result
     }
     readonly property bool changed:titles.checked||Object.keys(fields).length>0
@@ -28,10 +30,12 @@ Modal {
     })
     protect:changed||submitting
     confirmText:qsTr("Save changes")
-    canAccept:available&&!submitting&&changed&&(!titles.checked||!!titles.text.trim())&&
+    canAccept:available&&!submitting&&!picker.pending&&changed&&(!titles.checked||!!titles.text.trim())&&
         (!bpm.checked||!bpm.text||bpm.input.acceptableInput)&&(!tags.checked||!append||!!tags.text.trim())
     function show(selection){
         ids=selection.slice()
+        picker.reset()
+        picture=""
         submitting=false
         first=1
         append=true
@@ -148,4 +152,32 @@ Modal {
         }
     }
     ChangeField{id:notes;key:"notes";label:qsTr("Notes")}
+    RowLayout {
+        Layout.fillWidth:true
+        Btn {
+            objectName:"bulkArtReset";Layout.preferredWidth:ui.px(28)
+            symbol:dialog.picture?"square-check-big":"square";iconSize:ui.px(16)
+            ink:dialog.picture?ui.active:ui.muted
+            hint:dialog.picture?qsTr("Keep individual covers"):qsTr("Choose image")
+            Accessible.role:Accessible.CheckBox;Accessible.checked:!!dialog.picture
+            enabled:picker.enabled
+            onClicked:if(dialog.picture)dialog.picture="";else picker.click()
+        }
+        Txt {
+            Layout.fillWidth:true;font.weight:Font.Medium;color:dialog.picture?ui.active:ui.soft
+            text:dialog.picture?qsTr("One cover for all selected tracks"):qsTr("Cover art")
+        }
+        Cover {visible:!!dialog.picture;edge:ui.px(42);custom:dialog.picture}
+        ImageChooser {
+            id:picker;objectName:"bulkImage";blocked:!dialog.available||dialog.submitting
+            onChosen:(id,path)=>dialog.picture=id
+        }
+        Btn {
+            objectName:"bulkGenerateCover";text:qsTr("Generate cover")
+            kind:"outline";symbol:"wand-sparkles";iconColor:ui.active
+            enabled:picker.enabled
+            onClicked:coverDialog.show(win.findTrack(dialog.ids[0]),"media",
+                {title:dialog.fields.album,genre:dialog.fields.genre,artwork:dialog.picture||undefined})
+        }
+    }
 }

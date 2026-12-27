@@ -4,8 +4,9 @@ description: Generate and manage original tracks in the local Gen Tracks library
 ---
 
 Inspect the library with `gen-tracks check --json`, `gen-tracks list --json` and `gen-tracks show ID --json`.
-Use `gen-tracks models list --json` to check `ready`, `enabled`, `requires`, `downloadBytes` and `spaceNeeded`. The IDs are `flash`, `turbo`, `xl-sft`, `xl-turbo`, `sft`, `minimax` and `minimax-gguf`.
-For requested local setup, use `gen-tracks models install ID`. This can download several gigabytes of weights, runtime code and dependencies. Use `models enable ID` or `models disable ID` for an installed model. Switching off keeps queued jobs and files.
+Use `gen-tracks models list --json` to check `ready`, `enabled`, `requires`, `downloadBytes` and `spaceNeeded`. Music IDs are `flash`, `turbo`, `xl-sft`, `xl-turbo`, `sft`, `minimax` and `minimax-gguf`. Artwork IDs are `flux` (default) and `qwen-image`.
+For requested local setup, use `gen-tracks models install ID`. This can download several gigabytes of weights, runtime code and dependencies. Use `models enable ID` or `models disable ID` for an installed model. Switching off preserves queued songs and files but cancels pending artwork for that model.
+Use `gen-tracks cover --track ID --json` for a local cover from the saved track details. An optional `--prompt` overrides the suggestion. Use `--apply` when assigning the image to the track. The PNG stays under `Artwork` in the music folder. Inspect preferences with `gen-tracks models artwork --json`.
 MiniMax Music 3 supports 10–300 seconds. Use `--settings '{"fill_duration":false}'` to allow an early instrumental ending. Vocal takes follow the model's ending. Both variants accept text and lyrics. Select ACE-Step for local audio references and section edits.
 Run `gen-tracks generate "original instrumental prompt" --model turbo --seconds 60 --count 2 --json` for two sequential takes.
 For a DJ set, preview `gen-tracks dj-set "90 minutes of deep house" --model turbo --title "Night Ferry" --intro "Quiet piano" --middle "Peak percussion" --ending "Return to piano" --plan --json`. Report the runtime, model and planned track count. Remove `--plan` to generate the requested instrumental playlist and continuous mix. Use `--minutes` for an explicit duration. Keep the chosen model and seed for reproducibility.

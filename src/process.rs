@@ -22,11 +22,34 @@ pub struct Worker {
 
 impl Worker {
     pub fn spawn(
-        mut command: Command,
+        command: Command,
         root: tempfile::TempDir,
         profile: Option<memory::Profile>,
     ) -> Result<Self> {
+        Self::start(command, root, profile, false)
+    }
+    /// sd-cli writes status and carriage-return progress to different streams.
+    /// Keep both in the private work directory, never a pipe that can fill up.
+    pub fn logged(
+        command: Command,
+        root: tempfile::TempDir,
+        profile: memory::Profile,
+    ) -> Result<Self> {
+        Self::start(command, root, Some(profile), true)
+    }
+    pub fn log_tail(&self) -> String {
+        tail(&self.root.path().join("worker.log"))
+    }
+    fn start(
+        mut command: Command,
+        root: tempfile::TempDir,
+        profile: Option<memory::Profile>,
+        combine: bool,
+    ) -> Result<Self> {
         let log = File::create(root.path().join("worker.log"))?;
+        if combine {
+            command.stdout(Stdio::from(log.try_clone()?));
+        }
         command
             .stderr(Stdio::from(log))
             .env("HF_HUB_OFFLINE", "1")

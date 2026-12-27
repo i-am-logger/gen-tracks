@@ -520,6 +520,39 @@ class DesktopCommands(unittest.TestCase):
         self.command("generate", "--not-an-option", fails=True)
         self.assertEqual(self.command("queue")["jobs"], [])
 
+    def test_artwork_catalog_defaults_and_requests_are_local(self):
+        status = self.command("check")["status"]
+        self.assertEqual(status["artwork"], {"model": "flux", "automatic": False})
+        catalog = status["artworkModels"]
+        self.assertEqual([m["id"] for m in catalog], ["flux", "qwen-image"])
+        self.assertEqual([m["steps"] for m in catalog], [4, 20])
+        self.assertEqual([m["downloadBytes"] for m in catalog], [5293871164, 18002625734])
+        self.assertTrue(all(m["runtimeBytes"] == 48714199 for m in catalog))
+        self.assertTrue(all(m["artwork"] and m["width"] == m["height"] == 1024 for m in catalog))
+        self.assertTrue(all(not m["ready"] and not m["enabled"] for m in catalog))
+        self.assertFalse(any(m.get("artwork") for m in status["models"]))
+        self.assertEqual([m["id"] for m in self.command("models", "list") if m.get("artwork")],
+                         ["flux", "qwen-image"])
+        self.assertIn("FLUX", self.command("cover", "--prompt", "Night sky", fails=True))
+        self.command("models", "artwork", "--automatic", "true", fails=True)
+        self.assertFalse(self.command("models", "artwork")["automatic"])
+        self.command("models", "artwork", "--model", "qwen-image")
+        self.assertEqual(self.command("check")["status"]["artwork"]["model"], "qwen-image")
+        self.assertIn("Qwen-Image", self.command("cover", "--prompt", "Snow", fails=True))
+        self.assertIn("FLUX", self.command("cover", "--model", "flux", "--prompt", "Stars", fails=True))
+        self.assertEqual(self.command("models", "artwork")["model"], "qwen-image")
+        self.command("cover", "--apply", "--prompt", "No track", fails=True)
+        self.command("cover", "--model", "turbo", "--prompt", "Snow", fails=True)
+        self.command("cover", "--prompt", "  ", fails=True)
+        self.command("cover", "--prompt", "x" * 2001, fails=True)
+        self.command("models", "disable", "qwen-image")
+        self.assertIn("off", self.command("cover", "--prompt", "Ice", fails=True))
+        self.command("generate", "Guitar", "--model", "flux", "--enqueue", fails=True)
+        self.assertIsNone(self.command("queue")["cover"])
+        self.assertFalse((self.models / "Gen-Tracks").exists())
+        self.assertEqual(self.command("resources")["workers"], [])
+        self.assertEqual(self.command("cloud", "usage")["models"], [])
+
     def test_local_model_download_estimate_reuses_only_known_files(self):
         manifest = Path(__file__).resolve().parents[1] / "src/models/catalog.json"
         gguf = json.loads(manifest.read_text())["gguf"]

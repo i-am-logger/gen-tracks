@@ -326,16 +326,66 @@ def setup_environment(extra_bins):
                       GIT_CONFIG_NOSYSTEM="1", UV_NO_PROGRESS="1", GIT_LFS_SKIP_SMUDGE="1")
 
 
+def artwork_runtime(spec, allowance, weights_needed):
+    """Verify the exact distribution, including the libraries loaded by sd-cli."""
+    if sys.platform != "linux" or os.uname().machine != "x86_64":
+        raise RuntimeError("The bundled artwork engine requires Linux x86-64.")
+    folder = safe(Path("engine") / spec["version"])
+    marker = safe(Path(".runtime-v1"))
+    progress("checking", "stable-diffusion.cpp")
+
+    def matches(path, expected):
+        size, checksum = expected
+        return path.is_file() and path.stat().st_size == size and digest(path) == checksum
+
+    ready = all(matches(safe(folder / name), expected) for name, expected in spec["files"].items())
+    if shutil.disk_usage(".").free < weights_needed + (0 if ready else allowance):
+        raise RuntimeError("Free more space in the models directory before installing artwork.")
+    if not ready:
+        archive = safe(Path("engine") / (spec["version"] + ".zip"))
+        download(spec["url"], archive, spec["size"], spec["sha256"], 0, spec["size"])
+        # Never unpack arbitrary ZIP members or execute anything unverified.
+        # Keep the old engine available until all replacement files pass.
+        with tempfile.TemporaryDirectory(dir=archive.parent) as stage, zipfile.ZipFile(archive) as bundle:
+            for name, expected in spec["files"].items():
+                if Path(name).name != name or bundle.getinfo(name).file_size != expected[0]:
+                    raise RuntimeError("Unexpected file in the artwork engine package.")
+                dst = Path(stage) / name
+                with bundle.open(name) as src, dst.open("xb") as out:
+                    shutil.copyfileobj(src, out, 4 << 20)
+                if not matches(dst, expected):
+                    raise RuntimeError(f"Invalid artwork engine file: {name}.")
+            folder.mkdir(exist_ok=True)
+            for name in spec["files"]:
+                (Path(stage) / name).replace(safe(folder / name))
+        archive.unlink()
+    binary = safe(folder / "sd-cli")
+    if not os.access(binary, os.X_OK):
+        if binary.stat().st_nlink != 1:
+            raise RuntimeError("Expected a private artwork engine executable.")
+        binary.chmod(0o700)
+    os.environ["LD_LIBRARY_PATH"] = str(folder.absolute())
+    nvidia = "/usr/share/vulkan/icd.d/nvidia_icd.json"
+    if "VK_DRIVER_FILES" not in os.environ and Path(nvidia).is_file() and shutil.which("nvidia-smi"):
+        os.environ["VK_DRIVER_FILES"] = nvidia
+    devices = run([str(binary.absolute()), "--list-devices"], timeout=40)
+    if not any(line.lower().startswith(b"vulkan0\t") for line in devices.splitlines()):
+        raise RuntimeError("No Vulkan device found. Check the graphics driver and Vulkan loader.")
+    with tempfile.NamedTemporaryFile(dir=".", mode="w", delete=False) as temp:
+        temp.write(spec["sha256"])
+    os.replace(temp.name, marker)
+
+
 def setup(request):
     os.umask(0o077)
     setup_environment(request["extraBins"])
     family = request["family"]
-    if not run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], timeout=15).strip():
+    if family != "artwork" and not run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], timeout=15).strip():
         raise RuntimeError("No NVIDIA GPU detected. Check the driver before installing.")
     model = request["id"]
     files = []
     for group in request["groups"]:
-        base = "https://huggingface.co/{repo}/resolve/{rev}/".format(**group)
+        base = "https://huggingface.co/{repo}/resolve/{rev}/".format(**group) + group.get("remote", "")
         for name, (size, sha256) in group["files"].items():
             path = safe(Path(group["prefix"]) / name)
             files.append((base + name + "?download=true", path, size, sha256))
@@ -345,6 +395,14 @@ def setup(request):
         if not path.is_file() or path.stat().st_size != size:
             partial = partial_file(path)
             need += size - min(size, partial.stat().st_size if partial.is_file() else 0)
+    if family == "artwork":
+        artwork_runtime(request["imageEngine"], request["runtimeBytes"], need)
+        completed = 0
+        for url, path, size, sha256 in files:
+            download(url, path, size, sha256, completed, total, request["cached"].get(str(path)))
+            completed += size
+        progress("checking", model, received=total, total=total)
+        return
     marker = safe(Path(".runtime-v1"))
     runtime_ready = (marker.is_file() and marker.read_text() == SOURCES[family][1]
                      and os.access("build-mm/mm-synth" if family == "minimax-gguf"

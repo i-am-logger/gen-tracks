@@ -218,7 +218,7 @@ impl Library {
             job.extra = self.missing_audio(job.id)?;
         }
         Ok(
-            json!({"jobs":jobs,"rates":crate::session::rates(&jobs),"paused":self.get::<bool>("paused")?.unwrap_or(false)}),
+            json!({"jobs":jobs,"cover":self.cover_queue()?,"rates":crate::session::rates(&jobs),"paused":self.get::<bool>("paused")?.unwrap_or(false)}),
         )
     }
     pub fn job(&self, id: i64) -> Result<Job> {
@@ -335,6 +335,18 @@ impl Library {
             params![track_id, now(), id],
         )?;
         ensure!(n == 1, "Unknown generation.");
+        if track.source == "generated"
+            && track.recipe.change.is_none()
+            && track.meta.artwork.is_empty()
+        {
+            tx.execute(
+                "INSERT INTO cover_queue(track, model, cover)
+                SELECT ?1,json_extract(value,'$.model'),?2 FROM settings
+                WHERE key='cover.defaults' AND json_extract(value,'$.automatic')=1
+                AND json_extract(value,'$.model') IS NOT NULL",
+                params![track_id, track.meta.cover],
+            )?;
+        }
         if !crate::dj::finish(&tx, id, track_id)? {
             tx.execute("INSERT INTO members(playlist,track,position)
             SELECT playlist,?2,coalesce((SELECT max(position)+1 FROM members WHERE playlist=jobs.playlist),1)

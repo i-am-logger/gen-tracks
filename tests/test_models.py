@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 import wave
+import zipfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/models"))
@@ -50,6 +51,52 @@ with target.open('ab') as out:
     def fetch(self, cached=None):
         installer.download("https://example.invalid/fixture", self.path, len(self.content),
                            self.digest, 0, len(self.content), cached)
+
+    def image_engine(self, device=True):
+        executable = b'#!/bin/sh\n[ "$1" = "--list-devices" ] || exit 3\n'
+        executable += b'printf "Vulkan0\\tTest device\\n"\n' if device else b'echo CPU\n'
+        files = {"sd-cli": executable, "libengine.so": b"example"}
+        with zipfile.ZipFile("origin", "w") as archive:
+            for name, content in files.items():
+                archive.writestr(name, content)
+            archive.writestr("../outside", b"unexpected")
+            archive.writestr("sd-server", b"unused")
+        content = Path("origin").read_bytes()
+        return dict(version="pinned", url="https://example.invalid/engine.zip",
+                    size=len(content), sha256=hashlib.sha256(content).hexdigest(),
+                    files={k: (len(v), hashlib.sha256(v).hexdigest()) for k, v in files.items()})
+
+    def test_artwork_engine_verified_extraction_and_reuse(self):
+        spec = self.image_engine()
+        for _ in range(2):
+            installer.artwork_runtime(spec, 4096, 0)
+        self.assertEqual(Path(".runtime-v1").read_text(), spec["sha256"])
+        self.assertEqual(Path("attempts").read_text().splitlines(), ["0"])
+        root = Path("engine/pinned")
+        self.assertEqual({p.name for p in root.iterdir()}, set(spec["files"]))
+        self.assertTrue(os.access(root / "sd-cli", os.X_OK))
+        self.assertFalse(Path("engine/outside").exists())
+        self.assertFalse(Path("outside").exists())
+        (root / "libengine.so").write_bytes(b"changed")
+        installer.artwork_runtime(spec, 4096, 0)
+        self.assertEqual((root / "libengine.so").read_bytes(), b"example")
+
+    def test_reject_unverified_engine_and_unavailable_device(self):
+        spec = self.image_engine(device=False)
+        valid = spec["files"]["sd-cli"]
+        spec["files"]["sd-cli"] = (valid[0], "0" * 64)
+        with self.assertRaisesRegex(RuntimeError, "Invalid artwork"):
+            installer.artwork_runtime(spec, 4096, 0)
+        self.assertFalse(Path("engine/pinned/sd-cli").exists())
+        spec["files"]["sd-cli"] = valid
+        with self.assertRaisesRegex(RuntimeError, "No Vulkan device"):
+            installer.artwork_runtime(spec, 4096, 0)
+        self.assertFalse(Path(".runtime-v1").exists())
+        runner = Path("engine/pinned/sd-cli")
+        runner.unlink()
+        runner.symlink_to(Path("origin").resolve())
+        with self.assertRaisesRegex(RuntimeError, "link"):
+            installer.artwork_runtime(spec, 4096, 0)
 
     def test_resume_and_reuse(self):
         self.part.write_bytes(self.content[:7])

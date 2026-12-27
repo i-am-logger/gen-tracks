@@ -35,6 +35,19 @@ pub enum Action {
         model: String,
         enabled: bool,
     },
+    CoverPreferences {
+        preferences: crate::pictures::Preferences,
+    },
+    CoverInfo {
+        token: u64,
+        id: String,
+        title: String,
+        genre: String,
+        music: String,
+    },
+    CancelCovers {
+        track: Option<i64>,
+    },
     Resources,
     Measure {
         id: i64,
@@ -202,6 +215,7 @@ pub enum Action {
     },
     Artwork {
         path: PathBuf,
+        token: u64,
     },
     Discover,
     Backup,
@@ -314,7 +328,7 @@ struct Desk<'a> {
     local: Arc<AtomicU64>,
     undo: Vec<Vec<Change>>,
     redo: Vec<Vec<Change>>,
-    external_result: Option<i64>,
+    external_result: (Option<i64>, Option<i64>),
 }
 
 impl Desk<'_> {
@@ -324,6 +338,7 @@ impl Desk<'_> {
     }
     fn status(&self) -> Result<()> {
         let mut info = self.lib.config()?.info();
+        info["artwork"] = json!(self.lib.artwork_preferences()?);
         info["options"] = self.lib.tunings()?;
         info["writer"] = json!(self.lib.get::<String>("openrouter.model")?);
         info["storage"] = json!(self.lib.dir);
@@ -360,6 +375,7 @@ impl Desk<'_> {
             .jobs()?
             .iter()
             .any(|job| matches!(job.state.as_str(), "running" | "queued" | "canceling"))
+            || !self.lib.cover_queue()?.is_null()
         {
             self.gpu.send(()).context("Generation queue unavailable.")?;
         }
@@ -408,9 +424,33 @@ impl Desk<'_> {
             }
             SetModelEnabled { model, enabled } => {
                 self.lib.enable_model(&model, enabled)?;
+                if crate::models::is_artwork(&model) {
+                    self.queue()?;
+                }
                 self.status()?;
                 (self.ui)(json!({"event":"modelEnabled","model":model,"enabled":enabled}));
                 return Ok(());
+            }
+            CoverPreferences { preferences } => {
+                self.lib.set_artwork_preferences(&preferences)?;
+                self.status()?;
+                return self.queue();
+            }
+            CoverInfo {
+                token,
+                id,
+                title,
+                genre,
+                music,
+            } => {
+                (self.ui)(json!({"event":"coverInfo","token":token,
+                    "suggestion":crate::pictures::suggestion(&title,&genre,&music),
+                    "saved":self.lib.saved_cover(&id)?}));
+                return Ok(());
+            }
+            CancelCovers { track } => {
+                self.lib.cancel_covers(track)?;
+                return self.queue();
             }
             Local { token, .. } => {
                 ensure!(token != 0, "Invalid task identifier.");
@@ -474,6 +514,13 @@ impl Desk<'_> {
                         self.undo.remove(0);
                     }
                     self.redo.clear();
+                }
+                if changed > 0
+                    && (fields.get("artwork").is_some()
+                        || fields.get("cover").is_some()
+                        || fields["trashed"] == true)
+                {
+                    self.queue()?;
                 }
                 match selection {
                     Selection::Single { id } => {
@@ -712,15 +759,16 @@ impl Desk<'_> {
                 let latest = state["jobs"]
                     .as_array()
                     .and_then(|jobs| jobs.iter().find_map(|job| job["track"].as_i64()));
-                if latest != self.external_result {
+                let results = (latest, state["cover"]["track"].as_i64());
+                if results != self.external_result {
                     self.library()?;
-                    self.external_result = latest;
+                    self.external_result = results;
                 }
                 (self.ui)(json!({"event":"queue","value":state}));
                 return Ok(());
             }
             Some("queue") => return self.queue(),
-            Some("rendered") => {
+            Some("rendered" | "coverFinished") => {
                 self.queue()?;
                 self.library()?;
             }
@@ -758,7 +806,7 @@ fn run(
         resources,
         undo: vec![],
         redo: vec![],
-        external_result: None,
+        external_result: (None, None),
     };
     desk.refresh()?;
     ui(json!({"event":"draft","value":desk.lib.get::<Value>("draft")?.unwrap_or(Value::Null)}));
@@ -944,9 +992,9 @@ fn do_media(
         Action::ReadLyrics { path } => {
             Ok(json!({"event":"lyricsRead","path":path,"text":crate::lyrics::read(&path)?}))
         }
-        Action::Artwork { path } => {
+        Action::Artwork { path, token } => {
             let id = crate::artwork::cache(&lib.dir, &path, None)?;
-            Ok(json!({"event":"artwork","id":id,"path":path}))
+            Ok(json!({"event":"artwork","id":id,"path":path,"token":token}))
         }
         Action::Compare {
             first,

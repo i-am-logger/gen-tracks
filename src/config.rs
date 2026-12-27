@@ -180,6 +180,7 @@ impl Config {
             .into_iter()
             .map(|(id, name)| self.model_info(id, name))
             .collect();
-        json!({"models":models, "cloud":crate::cloud::usage::catalog(), "config":self, "ffmpeg":installed("ffmpeg"),"ffprobe":installed("ffprobe"),"canNotify":installed("notify-send"),"stems":crate::stems::info(self),"assistant":crate::assist::info(self)})
+        let artwork = crate::models::ARTWORK_MODELS.map(|(id, name)| self.model_info(id, name));
+        json!({"models":models, "artworkModels":artwork, "cloud":crate::cloud::usage::catalog(), "config":self, "ffmpeg":installed("ffmpeg"),"ffprobe":installed("ffprobe"),"canNotify":installed("notify-send"),"stems":crate::stems::info(self),"assistant":crate::assist::info(self)})
     }
 }

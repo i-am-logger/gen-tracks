@@ -375,5 +375,55 @@
         "6e34cc2be16c7f832198ca07837d026d8adc1f5b7914b76a95b9b4f7e5acd902"
       ]
     }
+  },
+  "flux": {
+    "repo": "leejet/FLUX.2-klein-4B-GGUF",
+    "rev": "3b1f5a9dc3abb32238b053aeb3d823c30afdacbd",
+    "prefix": "sd.cpp",
+    "files": {
+      "flux-2-klein-4b-Q4_0.gguf": [2460378560, "d1023499ef3f2f82ff7c50e6778495195c1b6cc34835741778868428111f9ff4"]
+    }
+  },
+  "flux-text": {
+    "repo": "unsloth/Qwen3-4B-GGUF",
+    "rev": "22c9fc8a8c7700b76a1789366280a6a5a1ad1120",
+    "prefix": "sd.cpp",
+    "files": {
+      "Qwen3-4B-Q4_K_M.gguf": [2497281312, "f6f851777709861056efcdad3af01da38b31223a3ba26e61a4f8bf3a2195813a"]
+    }
+  },
+  "flux-vae": {
+    "repo": "Comfy-Org/Flux-2-Klein-4B",
+    "rev": "5b3abca5c0dc1ecd4eaf3340868d09063fc1c965",
+    "prefix": "sd.cpp",
+    "remote": "split_files/vae/",
+    "files": {
+      "flux2-vae.safetensors": [336211292, "868fe7b343cc8f3a19dbcfcafbc3d5f888802be3f89bd81b65b3621a066ce8f3"]
+    }
+  },
+  "qwen-image": {
+    "repo": "QuantStack/Qwen-Image-GGUF",
+    "rev": "257f261fa92593bed760aa6fa3f7921a49fea00f",
+    "prefix": "sd.cpp",
+    "files": {
+      "Qwen_Image-Q4_K_M.gguf": [13065746976, "645473886d7dbb0103f84c563c798f7b0867293d919752d4d6be6a432b0bc988"]
+    }
+  },
+  "qwen-text": {
+    "repo": "mradermacher/Qwen2.5-VL-7B-Instruct-GGUF",
+    "rev": "cfa2baa09946b211c107e6e104948987a64dd2c1",
+    "prefix": "sd.cpp",
+    "files": {
+      "Qwen2.5-VL-7B-Instruct.Q4_K_M.gguf": [4683072512, "0f00a930ba3108b6861ddadf74d8ebbd82e257c63eba728e62c3e8970f5eed94"]
+    }
+  },
+  "qwen-vae": {
+    "repo": "Comfy-Org/Qwen-Image",
+    "rev": "1f12b17be14c89b026c51a91d67c32f84bb047bc",
+    "prefix": "sd.cpp",
+    "remote": "split_files/vae/",
+    "files": {
+      "qwen_image_vae.safetensors": [253806246, "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"]
+    }
   }
 }
