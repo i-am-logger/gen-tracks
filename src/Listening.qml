@@ -5,18 +5,22 @@ import QtQuick
 QtObject {
     id:listen
     readonly property var skins:[
-        {id:"studio",name:qsTr("Studio")},
-        {id:"amp",name:"Amp 98"},
-        {id:"cassette",name:qsTr("Cassette")},
-        {id:"orbit",name:qsTr("Orbit")},
-        {id:"horizon",name:qsTr("Horizon")},
-        {id:"vinyl",name:qsTr("Vinyl")}
+        {id:"studio",name:qsTr("Studio"),w:326,h:386},
+        {id:"amp",name:"Amp 98",w:460,h:196},
+        {id:"cassette",name:qsTr("Cassette"),w:434,h:268},
+        {id:"orbit",name:qsTr("Orbit"),w:356,h:356},
+        {id:"horizon",name:qsTr("Horizon"),w:472,h:266},
+        {id:"vinyl",name:qsTr("Vinyl"),w:496,h:262}
     ]
     readonly property var scenes:[
-        {id:"halo",name:qsTr("Halo")},
-        {id:"silk",name:qsTr("Silk")},
-        {id:"prism",name:qsTr("Prism")},
-        {id:"terrain",name:qsTr("Terrain")}
+        {id:"eclipse",name:qsTr("Eclipse"),color:"#ffb47a",cinematic:true},
+        {id:"opal",name:qsTr("Opal"),color:"#e3bfff",cinematic:true},
+        {id:"warp",name:qsTr("Warp"),color:"#86edff",cinematic:true},
+        {id:"aurora",name:qsTr("Aurora"),color:"#81f9c9",cinematic:true},
+        {id:"halo",name:qsTr("Halo"),color:"#82f3ec"},
+        {id:"silk",name:qsTr("Silk"),color:"#ffc1ab"},
+        {id:"prism",name:qsTr("Prism"),color:"#ff9dce"},
+        {id:"terrain",name:qsTr("Terrain"),color:"#ffcf81"}
     ]
     readonly property var curves:[
         {id:"flat",name:qsTr("Flat"),db:[0,0,0,0,0,0,0,0,0,0],trim:0},
@@ -29,7 +33,7 @@ QtObject {
         {id:"custom",name:qsTr("Custom"),db:custom,trim:customTrim}
     ]
     property string skin:"studio"
-    property string scene:"halo"
+    property string scene:scenes[0].id
     property bool autoScenes:false
     property bool enabled:false
     property string preset:"flat"
@@ -44,7 +48,7 @@ QtObject {
     function restore(settings) {
         const p=settings||{}
         skin=skins.some(s=>s.id===p.skin)?p.skin:"studio"
-        scene=scenes.some(s=>s.id===p.scene)?p.scene:"halo"
+        scene=scenes.some(s=>s.id===p.scene)?p.scene:scenes[0].id
         autoScenes=p.autoScenes===true
         // Qt delivers a saved JSON array as a sequence backed by QVariantList.
         const bands=p.custom

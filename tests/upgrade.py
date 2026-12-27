@@ -1,4 +1,4 @@
-"""Check a v0.1 through v0.7 library in an isolated directory.
+"""Check a v0.1 through v0.8 library in an isolated directory.
 
 python3 tests/upgrade.py /path/to/gen-tracks-v0.1 ./build/gen-tracks
 """
@@ -21,9 +21,9 @@ def check(root, previous, candidate):
         return json.loads(result)
 
     build = subprocess.check_output([previous, "--version"], env=env).decode().strip()
-    assert build.startswith(tuple(f"gen-tracks 0.{i}." for i in range(1, 8)))
+    assert build.startswith(tuple(f"gen-tracks 0.{i}." for i in range(1, 9)))
     legacy = build.startswith("gen-tracks 0.1.")
-    has_dj = build.startswith(("gen-tracks 0.5.", "gen-tracks 0.6.", "gen-tracks 0.7."))
+    has_dj = build.startswith(tuple(f"gen-tracks 0.{i}." for i in range(5, 9)))
     audio = root / "old take.flac"
     subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi",
                     "-i", "anullsrc=r=48000:cl=stereo", "-t", "4", audio], check=True)
@@ -31,7 +31,7 @@ def check(root, previous, candidate):
     track = run(previous, "import", audio)["ids"][0]
     run(previous, "edit", track, "--title", "Sketch", "--genre", "Jazz",
         "--fields", '{"artist":"Mira","bpm":96,"favorite":true,"notes":"Saved in version one"}')
-    if build.startswith(("gen-tracks 0.6.", "gen-tracks 0.7.")):
+    if build.startswith(tuple(f"gen-tracks 0.{i}." for i in range(6, 9))):
         cover = root / "existing cover.png"
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
                         "color=c=cyan:s=256x180", "-frames:v", "1", "-update", "1", cover], check=True)

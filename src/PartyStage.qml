@@ -22,9 +22,12 @@ Rectangle {
     readonly property bool small:width<ui.px(1000)||height<ui.px(710)
     readonly property bool tiny:width<ui.px(690)
     readonly property int inset:Math.round(Math.max(ui.px(20),width*.045))
-    readonly property color accent:["#82f3ec","#ffc1ab","#ff9dce","#ffcf81"][sceneIndex]
+    readonly property var scene:listening.scenes[sceneIndex]||listening.scenes[0]
+    readonly property color accent:scene.color
     readonly property color copy:"#e4dfef"
-    readonly property bool shortcuts:win.dialogDepth===0&&!options.visible
+    property bool browsing:false
+    readonly property bool available:win.dialogDepth===0&&!options.visible
+    readonly property bool shortcuts:available&&!browsing
     readonly property bool live:visible&&player.playing&&win.motion&&win.meters&&shortcuts
     property bool controls:true
     property bool quiet:false
@@ -37,6 +40,7 @@ Rectangle {
     function choose(id){
         effect=id
         listening.scene=id
+        browsing=false
         if(rotationTimer.running)rotationTimer.restart()
         if(controls)showTools()
     }
@@ -78,25 +82,10 @@ Rectangle {
         focusPolicy:Qt.TabFocus
     }
 
-    Item {
-        id:visual
+    PartyCanvas {
         anchors.fill:parent
-        LayoutMirroring.enabled:false
-        LayoutMirroring.childrenInherit:true
-        property var surface:null
-        function paint(delta=0){
-            if(surface)surface.advance(stage.effect,delta,stage.live)
-        }
-        Component.onCompleted:{surface=backend.spectrum.createScene(visual);paint()}
-        Connections{
-            target:stage
-            function onEffectChanged(){visual.paint()}
-            function onLiveChanged(){visual.paint()}
-        }
-        FrameAnimation {
-            running:stage.live
-            onTriggered:visual.paint(frameTime)
-        }
+        scene:stage.scene
+        live:stage.live
     }
     Cover{
         visible:stage.effect==="halo"&&!!stage.track
@@ -115,10 +104,11 @@ Rectangle {
     }
     Rectangle{
         id:header
+        visible:!stage.browsing
         anchors.left:parent.left;anchors.right:parent.right;anchors.top:parent.top
         height:ui.px(stage.small?100:128)
         opacity:stage.controls?1:0
-        enabled:stage.controls
+        enabled:stage.controls&&!stage.browsing
         Behavior on opacity{NumberAnimation{duration:ui.ms(250)}}
         gradient:Gradient{
             GradientStop{position:0;color:"#bc070817"}
@@ -156,29 +146,30 @@ Rectangle {
                 anchors.centerIn:parent
                 implicitWidth:effects.implicitWidth+ui.px(10)
                 implicitHeight:ui.px(stage.small?42:49)
-                color:"#27ffffff";border.color:"#24ffffff";radius:height/2
+                color:"#b00d0d1b";border.color:"#40ffffff";radius:height/2
                 RowLayout{
                     id:effects
-                    anchors.centerIn:parent;spacing:ui.px(3)
-                    Repeater{
-                        model:listening.scenes
-                        delegate:StageButton{
-                            required property int index
-                            required property var modelData
-                            objectName:"scene"+modelData.id
-                            text:stage.tiny?"":modelData.name;hint:stage.tiny?modelData.name:""
-                            implicitHeight:ui.px(stage.small?33:39)
-                            active:modelData.id===stage.effect
-                            fill:active?stage.accent:hovered?"#23ffffff":"transparent"
-                            ink:active?"#0c1022":stage.copy
-                            symbol:stage.small&&!stage.tiny?"":["disc-3","audio-lines","chart-no-axes-column","activity"][index]
-                            iconSize:ui.px(16)
-                            pad:stage.tiny?0:stage.small?12:17
-                            textSize:ui.px(stage.small?13:14)
-                            Accessible.role:Accessible.RadioButton
-                            Accessible.checked:active
-                            onClicked:stage.choose(modelData.id)
-                        }
+                    anchors.centerIn:parent;spacing:ui.px(2)
+                    StageButton{
+                        visible:!stage.tiny
+                        symbol:win.rtl?"chevron-right":"chevron-left";hint:qsTr("Previous visual effect")
+                        iconSize:ui.px(17)
+                        onClicked:stage.choose(listening.scenes[(stage.sceneIndex+listening.scenes.length-1)%listening.scenes.length].id)
+                    }
+                    StageButton {
+                        objectName:"sceneMenu"
+                        symbol:"layout-grid";iconSize:ui.px(17);iconColor:stage.accent
+                        text:stage.scene.name;hint:qsTr("Visual effects")+"  ·  G"
+                        textSize:ui.px(15);pad:ui.px(10);arrow:stage.tiny
+                        Accessible.name:qsTr("Visual effects")+" · "+text
+                        onClicked:stage.browsing=true
+                    }
+                    StageButton{
+                        objectName:"nextScene"
+                        visible:!stage.tiny
+                        symbol:win.rtl?"chevron-left":"chevron-right";hint:qsTr("Next visual effect")
+                        iconSize:ui.px(17)
+                        onClicked:stage.choose(stage.nextEffect)
                     }
                 }
             }
@@ -211,6 +202,7 @@ Rectangle {
     }
     Rectangle {
         id:foot
+        visible:!stage.browsing
         height:Math.max(ui.px(stage.small?228:290),stage.height*.34)
         anchors.bottom:parent.bottom;anchors.left:parent.left;anchors.right:parent.right
         gradient:Gradient{
@@ -225,13 +217,14 @@ Rectangle {
     }
     RowLayout {
         id:details
+        visible:!stage.browsing
         anchors.left:parent.left;anchors.right:parent.right
         anchors.leftMargin:stage.inset;anchors.rightMargin:stage.inset
         anchors.bottom:parent.bottom
         anchors.bottomMargin:ui.px(stage.controls?(stage.small?107:134):(stage.small?19:32))
         Behavior on anchors.bottomMargin{NumberAnimation{duration:ui.ms(320);easing.type:Easing.InOutCubic}}
         spacing:ui.px(stage.small?12:17)
-        opacity:stage.information?1:0;enabled:stage.controls
+        opacity:stage.information?1:0;enabled:stage.controls&&!stage.browsing
         Behavior on opacity{NumberAnimation{duration:ui.ms(220)}}
         Cover{
             edge:ui.px(stage.small?54:74);meta:stage.track?.meta||null
@@ -279,10 +272,11 @@ Rectangle {
         }
     }
     ColumnLayout {
+        visible:!stage.browsing
         anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom
         anchors.leftMargin:stage.inset;anchors.rightMargin:stage.inset
         anchors.bottomMargin:ui.px(stage.small?15:23)
-        spacing:ui.px(4);enabled:stage.controls
+        spacing:ui.px(4);enabled:stage.controls&&!stage.browsing
         opacity:stage.controls?1:0
         Behavior on opacity{NumberAnimation{duration:ui.ms(250)}}
         RowLayout {
@@ -350,11 +344,30 @@ Rectangle {
             }
         }
     }
-    Shortcut{sequence:"Escape";enabled:stage.shortcuts;onActivated:win.toggleParty()}
+    Loader{
+        active:stage.browsing
+        anchors.fill:parent
+        focus:active
+        sourceComponent:PartyGallery{
+            selected:stage.effect
+            onChosen:id=>stage.choose(id)
+            onDismissed:stage.browsing=false
+        }
+    }
+    Repeater{
+        model:listening.scenes
+        delegate:Item{
+            required property int index
+            required property var modelData
+            Shortcut{sequence:String(index+1);enabled:stage.available;onActivated:stage.choose(modelData.id)}
+        }
+    }
+    Shortcut{sequence:"Escape";enabled:stage.available;onActivated:if(stage.browsing)stage.browsing=false;else win.toggleParty()}
+    Shortcut{sequence:"G";enabled:stage.available;onActivated:stage.browsing=!stage.browsing}
     Shortcut{sequence:"V";enabled:stage.shortcuts;onActivated:stage.choose(stage.nextEffect)}
     Shortcut{sequence:"A";enabled:stage.shortcuts&&win.motion;onActivated:stage.toggleRotation()}
     Shortcut{sequence:"H";enabled:stage.shortcuts;onActivated:if(stage.controls)stage.hideTools();else stage.showTools()}
-    Shortcut{sequence:"Space";enabled:stage.shortcuts;onActivated:player.toggleCurrent()}
+    Shortcut{sequence:"Space";enabled:stage.available;onActivated:player.toggleCurrent()}
     Shortcut{sequence:"Left";enabled:stage.shortcuts;onActivated:{stage.showTools();player.jump(-10)}}
     Shortcut{sequence:"Right";enabled:stage.shortcuts;onActivated:{stage.showTools();player.jump(10)}}
     Shortcut{sequence:"Up";enabled:stage.shortcuts;onActivated:{stage.showTools();player.volume=Math.min(1,player.volume+.05)}}

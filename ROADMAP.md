@@ -1,6 +1,6 @@
 # Gen Tracks roadmap
 
-**Version 0.8.0** adds [six mini player themes, live EQ and party mode](docs/player.md). Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. The [guide](README.md) covers shortcuts, model requirements and recovery.
+**Version 0.9.0** redesigns [six mini players](docs/player.md) and adds four animated scenes to the original four in [party mode](docs/player.md#play-a-party-set). Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. The [guide](README.md) covers shortcuts, model requirements and recovery.
 
 ## 1 · Sort through a batch
 
@@ -54,8 +54,10 @@
 - [x] Suggest genre and mood tags with a local model.
 - [x] Provide a compact floating player.
 - [x] Switch between six mini player themes during playback and remember the selection.
+- [x] Preview the actual controls for each design, resize the player to match it and support seeking on the Orbit ring.
 - [x] Adjust ten EQ bands and a preamp live, with presets, a saved custom curve and bypass.
 - [x] Loop a playlist or the playing queue in party mode with four audio-reactive effects, optional rotation and a reduced motion setting.
+- [x] Keep the four original effects and add Eclipse, Opal, Warp and Aurora with a preview gallery and support for software rendering.
 - [x] Show full-screen artwork, an audio visualizer and timed lyrics.
 - [x] Offer color and density choices with smooth transitions.
 - [x] Follow the Omarchy theme, text size and language. Allow rounded controls independently.
@@ -106,7 +108,8 @@ Run `bin/test` before installing a new build. Test fixtures and generated listen
 | [Cloud providers](docs/cloud.md) and recovery | `bin/test` uses simulated API replies and [Agent DJ fixtures](tests/test_hermes.py). Live generation requires a configured account and can consume credits. |
 | [Local models](docs/local-models.md) | `bin/test` covers setup, interrupted and invalid files, toggle state and the five-minute limit. [MiniMax render check](tests/render_minimax.py) verifies stereo output on a local GPU. |
 | [DJ sets](docs/dj-sets.md) | `bin/test` checks the planner, mixer, queue and export. The [desktop render check](tests/render_dj_set.py) can run an entire set on a local GPU with `--render`. |
-| Upgrade from 0.1 through 0.5 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
+| [Players and party mode](docs/player.md) | The interaction suite checks seeking, EQ, remembered settings, all eight scene shortcuts, live frame changes, queue looping and reduced motion. |
+| Upgrade from 0.1 through 0.8 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
 | Sequential generation with a reference | [Desktop render check](tests/render_studio.py) submits two XL SFT takes, verifies their order, settings and playlist, then inspects the FLACs. |
 | Model comparison and variation | [Comparison check](tests/render_compare.py) renders one prompt with three models and creates a linked variation using the first take as reference. |
 | Extension and replacement | [Region check](tests/render_changes.py) compares the original samples outside the edited region. |

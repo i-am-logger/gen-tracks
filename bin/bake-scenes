@@ -1,0 +1,15 @@
+#!/bin/bash
+# Only needed when changing the shaders. Release builds embed the baked packs.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+qsb="${QSB:-/usr/lib/qt6/bin/qsb}"
+temp="$(mktemp -d)"
+trap 'rm -rf "$temp"' EXIT
+mkdir -p share/scenes
+for source in src/shaders/*.frag; do
+    name="$(basename "$source" .frag)"
+    cat src/shaders/common.glsl "$source" > "$temp/$name.frag"
+    "$qsb" --glsl "100 es,120,150,300 es,330" --qsbversion 65 \
+        -o "$temp/$name.qsb" "$temp/$name.frag"
+    install -m644 "$temp/$name.qsb" "share/scenes/$name.qsb"
+done

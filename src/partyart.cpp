@@ -54,6 +54,23 @@ void PartyArt::resizeSurface() {
     const double ratio=std::max({1.,size.width()/1440.,size.height()/960.});
     setSize(size/ratio);
     setScale(ratio);
+    prepareBackdrop();
+}
+
+// On a software scene graph use a frame from the actual GPU scene, cropped
+// only on resize. Moving lights, spray and reflections are painted live.
+void PartyArt::prepareBackdrop() {
+    m_backdrop={};
+    if (width()<1 || height()<1 || (m_effect!="eclipse" && m_effect!="opal" &&
+        m_effect!="warp" && m_effect!="aurora")) return;
+    QImage frame(":/scenes/"+m_effect+".jpg");
+    if (frame.isNull()) return;
+    m_scale=std::max(width()/frame.width(),height()/frame.height());
+    const QSize source=frame.size();
+    const auto area=QSizeF(width()/m_scale,height()/m_scale).toSize();
+    const QRect crop(QPoint((source.width()-area.width())/2,(source.height()-area.height())/2),area);
+    m_backdrop=frame.copy(crop).scaled(size().toSize(),Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+    m_scale*=source.height();
 }
 
 void PartyArt::advance(const QString &effect,double delta,bool live) {
@@ -77,7 +94,10 @@ void PartyArt::advance(const QString &effect,double delta,bool live) {
         m_time+=m_pending*(1.+m_bass*.7);
         m_pending=0;
     }
-    m_effect=effect;
+    if (effect!=m_effect) {
+        m_effect=effect;
+        prepareBackdrop();
+    }
     update();
 }
 
@@ -91,11 +111,101 @@ void PartyArt::paint(QPainter *p) {
     const double w=width(),h=height();
     if (w<1 || h<1) return;
     p->setRenderHint(QPainter::Antialiasing);
+    if (!m_backdrop.isNull()) {
+        p->drawImage(QRectF(0,0,w,h),m_backdrop);
+        accents(*p,w,h);
+        return;
+    }
     p->fillRect(QRectF(0,0,w,h),QColor("#070819"));
     if (m_effect=="silk") silk(*p,w,h);
     else if (m_effect=="prism") prism(*p,w,h);
     else if (m_effect=="terrain") terrain(*p,w,h);
     else halo(*p,w,h);
+}
+
+void PartyArt::accents(QPainter &p,double w,double h) const {
+    p.save();
+    p.translate(w*.5,h*.5);
+    p.scale(m_scale*.5,-m_scale*.5);
+    p.setCompositionMode(QPainter::CompositionMode_Screen);
+    p.setPen(Qt::NoPen);
+    const auto air=(level(.75)+level(.85)+level(.95))/3.;
+    if (m_effect=="eclipse") {
+        p.translate(0,.036);
+        p.rotate(10.31);
+        const QColor amber("#ff9b3d"),white("#fff2ce");
+        for (int i=0;i<265;++i) {
+            const double radius=.52+1.74*noise(i+119);
+            const double phase=noise(i+83)*tau+m_time*.61/std::pow(radius,1.5);
+            const double x=radius*std::cos(phase),z=std::sin(phase);
+            const double y=-z*radius*.118+(noise(i+7)-.5)*(.26+.09*level(i/265.));
+            if (z<0 && std::hypot(x,y)<.43) continue;
+            const double power=noise(i+43)*(.68+.25*std::cos(2*phase)+.49*air);
+            p.setBrush(alpha(white,power));
+            p.drawEllipse(QPointF(x,y),.002+.012*power,.001+.003*power);
+        }
+        for (int i=0;i<4;++i) {
+            const double phase=m_time*.33+tau*i*.25;
+            glow(p,QPointF(.423*std::cos(phase),.423*std::sin(phase)),.091+.12*level(i*.25),
+                 amber,.23+.35*m_bass);
+        }
+        glow(p,QPointF(-.56,-.11),.42,amber,.1+.39*m_bass);
+    } else if (m_effect=="opal") {
+        for (int i=0;i<16;++i) {
+            const double phase=tau*noise(i+52)+m_time*(.071+.06*noise(i+147));
+            const double radius=.79+.57*noise(i+6)+.13*level(i/16.);
+            const QPointF pos(radius*std::cos(phase),radius*.73*std::sin(phase));
+            const double size=.012+.039*noise(i+13);
+            const QColor tint=QColor::fromHsvF(.53+.4*noise(i+78),.64,1.);
+            QRadialGradient bubble(pos,size);
+            bubble.setColorAt(0,alpha(tint,.03));
+            bubble.setColorAt(.73,alpha(tint,.25));
+            bubble.setColorAt(.96,alpha(tint,.92));
+            bubble.setColorAt(1.,alpha(tint,0));
+            p.setBrush(bubble);
+            p.drawEllipse(pos,size,size);
+            glow(p,pos+QPointF(-.39,.54)*size,.49*size,Qt::white,.83+.17*air);
+        }
+        const double drift=std::cos(.62*m_time);
+        glow(p,QPointF(.59*drift,.34),.33,QColor("#68ddff"),.15+.27*m_bass);
+        glow(p,QPointF(-.57*drift,-.4),.32,QColor("#ef83ff"),.1+.28*air);
+    } else if (m_effect=="warp") {
+        p.translate(0,.12);
+        p.rotate(-3.66);
+        for (int i=0;i<170;++i) {
+            const double t=std::fmod(noise(i+42)+m_time*(.22+.43*noise(i+17)),1.);
+            const double phase=noise(i+785)*tau;
+            const double radius=.09+2.2*t*t;
+            const double length=radius*(.046+.19*level(i/170.));
+            const QPointF dir(std::cos(phase),std::sin(phase));
+            const QColor color=dir.x()<0?QColor("#86ebff"):QColor("#ff79cb");
+            const double power=std::sin(t*3.14159);
+            p.setPen(QPen(alpha(color,.23*power),.013*radius));
+            p.drawLine(dir*radius,dir*(radius+length));
+            p.setPen(QPen(alpha(color.lighter(143),.81*power),.004*radius));
+            p.drawLine(dir*radius,dir*(radius+length));
+        }
+        glow(p,QPointF(),.24+.44*m_bass,QColor("#8ddcff"),.41+.49*air);
+    } else {
+        for (int i=0;i<172;++i) {
+            const double x=3.6*(noise(i+9)-.5);
+            double t=m_time*.48+tau*noise(i+852);
+            const double y=.13+.89*noise(i+178);
+            const double light=std::pow(.5+.5*std::sin(t*1.93),4.);
+            glow(p,QPointF(x,y),.003+.012*light,Qt::white,light*(.64+.6*air));
+            const double sy=.25+.73*noise(i+81);
+            const auto tint=x>.73&&x<1.03?QColor("#ecf6ff"):QColor("#61ffd7");
+            p.setBrush(alpha(tint,light*(.16+.25*air)));
+            p.drawEllipse(QPointF(x+.031*std::sin(t),-sy+.008*std::cos(t)),.029*sy,.003*sy);
+        }
+        for (int i=0;i<6;++i) {
+            const double x=-1.34+.52*i+.16*std::sin(m_time*.3+i);
+            const double y=.31+.109*std::sin(2.65*x-m_time*.47);
+            glow(p,QPointF(x,y),.36+.18*m_bass,QColor("#36ffbb"),.16+.25*level(i/6.));
+            glow(p,QPointF(x,-y-.44),.36,QColor("#02e8c0"),.06+.14*level(i/6.));
+        }
+    }
+    p.restore();
 }
 
 void PartyArt::halo(QPainter &p,double w,double h) const {

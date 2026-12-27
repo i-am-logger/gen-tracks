@@ -4,20 +4,20 @@ Start a track from the library. The main window, mini player, full-screen player
 
 ## Choose a mini player
 
-Press **Ctrl + Shift + Space**. Click the palette beside the theme name to see all six designs. With the mini player focused, press **T** to cycle or use a number key.
+Press **Ctrl + Shift + Space**. Click the palette to preview the six players with the current track. With the mini player focused, press **T** to cycle or use a number key. The window resizes to fit each design.
 
 ![The same recording playing in Studio, Amp 98, Cassette, Orbit, Horizon and Vinyl](mini-players.png)
 
 | Key | Theme | What moves during playback |
 | --- | --- | --- |
-| 1 | Studio | A compact spectrum next to the title, with the current cover and desktop accent |
-| 2 | Amp 98 | A segmented clock and green LED meters in a Winamp-inspired deck |
-| 3 | Cassette | Two tape reels on a cream and orange cassette |
-| 4 | Orbit | A cyan radial spectrum around the artwork |
-| 5 | Horizon | A live meter above a neon sunset and perspective grid |
-| 6 | Vinyl | A spinning cover label and a tonearm that tracks song position |
+| 1 | Studio | The cover fills the upper panel. A spectrum follows the music beside the artist and genre. |
+| 2 | Amp 98 | A segmented clock and green LED meters with peak indicators sit above a set of chrome keys. |
+| 3 | Cassette | The hubs turn underneath a handwritten title. The tape position changes their speed. |
+| 4 | Orbit | A circular spectrum surrounds the artwork. Drag the illuminated rim clockwise from the top to seek. |
+| 5 | Horizon | A neon sunset frames the title. The car’s taillights pulse with the bass. |
+| 6 | Vinyl | The cover label turns at 33⅓ rpm. Separate needles respond to low and high frequencies. |
 
-Drag the header to move the window. Click the timeline to seek. Press **Esc** to return from a panel, then **Esc** again to hide the player. Playback continues. The desktop compositor controls always-on-top placement.
+Drag an empty part of the player to move it. Click the timeline to seek. Right-click, press **M** or use **•••** for common controls including shuffle, repeat, EQ and party mode. Press **Esc** to return from a panel, then **Esc** again to hide the player. **Ctrl + Enter** brings the main window back. Playback continues. The desktop compositor controls always-on-top placement.
 
 You can also pick a theme before starting playback in **Settings → General → Appearance** (**Ctrl + .**). Click **Save** to apply it. Changes made directly in the mini player are saved automatically.
 
@@ -38,9 +38,22 @@ Moving a fader or choosing a preset enables the EQ. Edits apply during library p
 
 Choose **Party mode** in a playlist’s **•••** menu to play that list. **F10** or the sparkles button opens party mode for the current playback queue. If nothing is playing yet, it starts playback. A paused track resumes. The queue loops temporarily, preserving the regular repeat setting. The next track appears beside the current title.
 
-![Party mode showing Halo with the current track, upcoming track and playback controls](party-mode.png)
+![Eclipse with the current title, next track, playback controls and waveform](party-mode.png)
 
-**Halo** wraps a spectrum around the cover. **Silk** draws flowing ribbons. **Prism** reflects a multicolor bar display. **Terrain** moves a wireframe landscape beneath a sunset. All four respond to the playback signal.
+Click the scene name at the top or press **G** to see the effects. Click a preview or use the arrow keys and **Enter**. Number shortcuts work even while the controls are hidden. **Esc** closes the gallery. Playback continues as you browse.
+
+![The eight effects in shortcut order](visuals.png)
+
+| Key | Scene | What you see |
+| --- | --- | --- |
+| 1 | Eclipse | Bands of hot gas orbit a dark center. Bass changes the glow and treble brings out the stars. |
+| 2 | Opal | A twisting liquid-metal knot reflects colored light. Its thickness and glints follow the track. |
+| 3 | Warp | Light gates race past a wet road. Bass drives the travel speed and treble brightens passing sparks. |
+| 4 | Aurora | Curtains of green and violet light drift above moonlit peaks and reflect in moving water. |
+| 5 | Halo | A circular spectrum wraps around the current cover. |
+| 6 | Silk | Ribbons flow across the screen. |
+| 7 | Prism | The spectrum rises above its reflection. |
+| 8 | Terrain | A wireframe landscape rolls beneath a sunset. |
 
 | Control | Action |
 | --- | --- |
@@ -54,7 +67,9 @@ Choose **Party mode** in a playlist’s **•••** menu to play that list. **
 | **Ctrl + Alt + E** | Open or close the equalizer |
 | **Esc** or **F10** | Return to the previous view and keep listening |
 
-Controls fade after a few seconds. Move the pointer to bring them back. **Reduce motion** in Appearance freezes party visuals, removes automatic rotation and stops decorative mini player motion. The last manually chosen effect and the Auto setting are saved with the library.
+Controls fade after a few seconds. Move the pointer to bring them back. **Reduce motion** in Appearance freezes party visuals, disables automatic rotation and stops decorative mini player motion. Gen Tracks remembers the last manually chosen effect and the Auto setting. New libraries start on Eclipse. Existing libraries keep their choice.
+
+OpenGL and Vulkan draw the four new scenes in real time. On Qt’s software renderer, each uses a still from the same scene with animated lights, reflections or particles responding to the track. Both paths work offline. Only the selected scene runs. The animation clock stops while paused, minimized or browsing the gallery. [Player artwork and shader notes](player-art.md) cover the assets and how to rebuild them.
 
 For the cover, spectrum and timed lyrics view, press **F11** from the main window. To create a continuous audio file with transitions and keep the individual tracks, use [DJ sets](dj-sets.md). Party mode only controls playback.
 

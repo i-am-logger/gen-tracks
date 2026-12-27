@@ -180,13 +180,17 @@ The separator uses the Python environment in ACE-Step and the [TorchAudio Hybrid
 
 ![Six mini players showing the same track](docs/mini-players.png)
 
-Press **Ctrl + Shift + Space** to open the mini player. Click the palette or press **1–6** to jump between Studio, Amp 98, Cassette, Orbit, Horizon and Vinyl. Press **T** to cycle through them. Both windows share playback and the same queue.
+Press **Ctrl + Shift + Space** to open the mini player. Click the palette to preview all six designs or use **1–6** to choose Studio, Amp 98, Cassette, Orbit, Horizon or Vinyl. Press **T** to cycle. Drag Orbit’s illuminated ring to seek, watch the reels turn on Cassette or read the low and high frequencies on Vinyl’s twin meters. Right-click the player or press **M** for more controls. Both windows share playback and the same queue.
 
 Open **EQ** or press **Ctrl + Alt + E** to adjust the preamp and ten frequency bands as you listen. Try a preset or make a custom curve. The EQ starts off and only affects library playback. Your recordings and exports stay unchanged.
 
 ### Party mode
 
-Choose **Party mode** from a playlist menu, or press **F10** to loop the current queue. Press **V** to change the effect, **A** to rotate effects every 30 seconds and **H** to hide the controls. **Esc** leaves party mode while the music keeps playing. See the [player guide](docs/player.md) for the full controls and audio requirements.
+![Party mode showing a preview of each of the eight visual effects](docs/visuals.png)
+
+Choose **Party mode** from a playlist menu, or press **F10** to loop the current queue. Click the scene name or press **G** to open the gallery. Keys **1–4** select Eclipse, Opal, Warp and Aurora. Keys **5–8** select Halo, Silk, Prism and Terrain. A saved choice carries over from previous versions.
+
+Press **V** for the next effect, **A** to rotate effects every 30 seconds or **H** to hide the controls. **Esc** closes the gallery first, then leaves party mode while playback continues. See the [player guide](docs/player.md) for controls, audio requirements and graphics support.
 
 ### Full-screen playback
 
@@ -239,8 +243,10 @@ Press **Ctrl + .** or choose **Settings → General → Appearance**. Try a cust
 | F11 / Esc | Full-screen player / Return |
 | Ctrl + Shift + Space | Toggle mini player |
 | T or 1–6 in the mini player | Cycle themes or pick one directly |
+| M or right-click in the mini player | Show player controls |
 | Ctrl + Alt + E | Playback equalizer |
 | F10 | Toggle party mode |
+| G or 1–8 in party mode | Open the visual effects gallery or choose a scene |
 | V / A / H in party mode | Next visual effect / Auto / Hide controls |
 | Space / ← / → | Play or pause / Seek back or forward 10 seconds |
 | Ctrl + ← / Ctrl + → | Previous / Next |
@@ -382,4 +388,4 @@ python tests/render_minimax.py ./build/gen-tracks --model minimax-gguf --seconds
 python tests/render_changes.py ./build/gen-tracks /path/to/my-own-48khz-stereo.flac
 ```
 
-[MIT license](LICENSE). The desktop shell uses the Omarchy app scaffold and an adapted [Omacut](https://github.com/omacom/omacut) file picker. Icons come from [Lucide](https://lucide.dev/license) under the [included terms](share/icons/LICENSE). See [artwork notes](docs/artwork.md) for the original preset images.
+[MIT license](LICENSE). The desktop shell uses the Omarchy app scaffold and an adapted [Omacut](https://github.com/omacom/omacut) file picker. Icons come from [Lucide](https://lucide.dev/license) under the [included terms](share/icons/LICENSE). See the notes on [preset cover art](docs/artwork.md) and [player materials, fonts and shaders](docs/player-art.md).

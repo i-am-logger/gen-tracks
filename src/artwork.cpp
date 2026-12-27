@@ -3,6 +3,7 @@
 #include <array>
 #include <cmath>
 #include <QImage>
+#include <QImageReader>
 #include <QPainter>
 #include <QPainterPath>
 #include <QQuickImageProvider>
@@ -112,6 +113,59 @@ public:
         return image;
     }
 };
+
+// Clip materials in the provider, once at the target resolution. In particular
+// Orbit needs true transparent corners even with Qt's software scene graph.
+class DeckMaterials final : public QQuickImageProvider {
+public:
+    DeckMaterials(): QQuickImageProvider(Image, ForceAsynchronousImageLoading) {}
+    QImage requestImage(const QString &key, QSize *size, const QSize &requested) override {
+        struct Shell { QString name; QRect crop; int radius; };
+        static const Shell shells[] = {
+            {"orbit", {8,7,1236,1236},618}, {"tape", {21,21,1543,951},46},
+            {"vinyl",{0,0,1727,910},47}, {"horizon",{0,0,1672,941},58}
+        };
+        for (const auto &shell : shells) {
+            if (key!=shell.name) continue;
+            const QImage material(":/decks/"+key+".jpg");
+            if (material.isNull()) return {};
+            const int w=qBound(100,requested.width(),shell.crop.width());
+            const double scale=double(w)/shell.crop.width();
+            *size=QSize(w,qRound(shell.crop.height()*scale));
+            QImage image(*size,QImage::Format_ARGB32_Premultiplied);
+            image.fill(Qt::transparent);
+            QPainter p(&image);
+            p.setRenderHints(QPainter::Antialiasing|QPainter::SmoothPixmapTransform);
+            QPainterPath outline;
+            outline.addRoundedRect(image.rect(),shell.radius*scale,shell.radius*scale);
+            p.setClipPath(outline);
+            p.drawImage(image.rect(),material,shell.crop);
+            return image;
+        }
+        return {};
+    }
+};
+
+class ScenePreviews final : public QQuickImageProvider {
+public:
+    ScenePreviews():QQuickImageProvider(Image,ForceAsynchronousImageLoading) {}
+    QImage requestImage(const QString &key,QSize *size,const QSize &requested) override {
+        if (key.contains('/') || key.contains('.')) return {};
+        QImageReader reader(":/scenes/"+key+".jpg");
+        const int w=qBound(80,requested.width(),640);
+        *size=QSize(w,qRound(w*9./16));
+        reader.setScaledSize(*size);
+        QImage image(*size,QImage::Format_ARGB32_Premultiplied);
+        image.fill(Qt::transparent);
+        QPainter painter(&image);
+        painter.setRenderHint(QPainter::Antialiasing);
+        QPainterPath outline;
+        outline.addRoundedRect(image.rect(),w*.047,w*.047);
+        painter.setClipPath(outline);
+        painter.drawImage(0,0,reader.read());
+        return image;
+    }
+};
 }
 static void initCoverResource() {
     static const bool ready = [] { Q_INIT_RESOURCE(studio); return true; }();
@@ -131,4 +185,6 @@ extern "C" bool gen_tracks_write_cover(unsigned char index, int fd) {
 void installArtwork(QQmlEngine &engine) {
     engine.addImageProvider("mark", new Icons);
     engine.addImageProvider("cover", new Covers);
+    engine.addImageProvider("deck", new DeckMaterials);
+    engine.addImageProvider("scene", new ScenePreviews);
 }

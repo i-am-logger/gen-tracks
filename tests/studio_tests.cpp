@@ -2490,10 +2490,12 @@ private slots:
         QVERIFY(QTest::qWaitForWindowActive(mini));
         auto find=[&](const QString &name){return findItem(mini->contentItem(),name);};
         auto tap=[&](const QString &key, double at=.5){
+            QTRY_COMPARE(mini->contentItem()->size(),QSizeF(mini->size()));
             auto *target=find(key);
             QVERIFY2(target,qPrintable(key));
             QPointF pt=target->boundingRect().center();
             pt.setX(target->width()*at);
+            QTRY_VERIFY(QRect(QPoint(),mini->size()).contains(target->mapToScene(pt).toPoint()));
             QTest::mouseClick(mini,Qt::LeftButton,Qt::NoModifier,target->mapToScene(pt).toPoint());
             QTest::qWait(50);
         };
@@ -2509,11 +2511,8 @@ private slots:
         QTRY_VERIFY(item("player")->property("position").toDouble()>20);
         const QStringList names{"studio","amp","cassette","orbit","horizon","vinyl"};
         const auto dir=qEnvironmentVariable("GEN_TRACKS_TEST_SHOTS");
-        QImage sheet;
-        if (!dir.isEmpty()) {
-            sheet=QImage(2*mini->width()+54,3*mini->height()+72,QImage::Format_RGB32);
-            sheet.fill(QColor("#0e0e15"));
-        }
+        QList<QImage> views;
+        QSet<QSize> sizes;
         for(int i=0;i<names.size();++i) {
             tap("miniThemes");
             QTRY_VERIFY(find("miniSkin"+names[i]));
@@ -2525,13 +2524,49 @@ private slots:
             QVERIFY(find("miniPlay")&&find("miniNext")&&find("miniWave"));
             QVERIFY(playing());
             QCOMPARE(item("player")->property("idNow"),id);
+            QTRY_COMPARE(mini->size(),QSize(mini->property("panelWidth").toInt(),mini->property("panelHeight").toInt()));
+            sizes.insert(mini->size());
             shot("theme-"+names[i]);
-            if (!sheet.isNull()) {
-                QPainter pen(&sheet);
-                pen.drawImage(18+(mini->width()+18)*(i%2),18+(mini->height()+18)*(i/2),mini->grabWindow());
+            if (!dir.isEmpty()) views << mini->grabWindow();
+            tap("miniWave",.55);
+            QTRY_VERIFY(item("player")->property("position").toDouble()>30);
+            if (names[i]=="orbit") {
+                tap("miniDial",.87);
+                QTRY_VERIFY(item("player")->property("position").toDouble()<20);
+                const QPoint right(qRound(mini->width()*.87),mini->height()/2);
+                const QPoint bottom(mini->width()/2,qRound(mini->height()*.87));
+                QTest::mousePress(mini,Qt::LeftButton,Qt::NoModifier,right);
+                QTest::mouseMove(mini,bottom,35);
+                QTest::mouseRelease(mini,Qt::LeftButton,Qt::NoModifier,bottom);
+                QTRY_VERIFY(item("player")->property("position").toDouble()>29);
             }
+            tap("miniWave",.36);
+            QTRY_VERIFY(item("player")->property("position").toDouble()>20);
+            QTRY_VERIFY(item("player")->property("position").toDouble()<29);
         }
-        if (!sheet.isNull()) QVERIFY(sheet.save(dir+"/mini-players.png"));
+        QCOMPARE(sizes.size(),6);
+        if (!views.isEmpty()) {
+            // A contact sheet of the real windows. Keep every skin at native scale.
+            int w=0,h=0;
+            for (const auto &v:views) w=qMax(w,v.width());
+            const int margin=28;
+            const QList<int> order{0,3,2,5,1,4};
+            for(int i=0;i<6;i+=2)h+=qMax(views[order[i]].height(),views[order[i+1]].height())+margin;
+            QImage sheet(2*w+3*margin,h+margin,QImage::Format_RGB32);
+            sheet.fill(QColor("#191a20"));
+            QPainter pen(&sheet);
+            int y=margin;
+            for(int i=0;i<6;i+=2) {
+                const int row=qMax(views[order[i]].height(),views[order[i+1]].height());
+                for(int column=0;column<2;++column) {
+                    const auto &v=views[order[i+column]];
+                    pen.drawImage(margin+(w+margin)*column+(w-v.width())/2,y+(row-v.height())/2,v);
+                }
+                y+=row+margin;
+            }
+            pen.end();
+            QVERIFY(sheet.save(dir+"/mini-players.png"));
+        }
         QTest::keyClick(mini,Qt::Key_T);
         QTRY_COMPARE(mini->property("skinKey").toString(),"studio");
         QTest::keyClick(mini,Qt::Key_2);
@@ -2544,6 +2579,13 @@ private slots:
         QTRY_COMPARE(mini->property("skinKey").toString(),"amp");
         tap("miniPlay");
         QTRY_VERIFY(!playing());
+        tap("miniMore");
+        QTRY_VERIFY(find("miniControlshuffle"));
+        tap("miniControlshuffle");
+        QTRY_VERIFY(item("player")->property("shuffle").toBool());
+        tap("miniControlrepeat");
+        QTRY_COMPARE(item("player")->property("repeatMode").toInt(),1);
+        tap("miniDone");
         tap("miniEq");
         QTRY_VERIFY(find("miniEqNext"));
         tap("miniEqNext");
@@ -2561,6 +2603,7 @@ private slots:
 
     void partyModeLoopsOnlyThePlayingQueue() {
         meterFixture();
+        receive("draft",QVariantMap{{"volume",0.0},{"listening",QVariantMap{{"scene","halo"}}}});
         QVERIFY(click("playlist0"));
         page("playlist");
         auto *p=item("player");
@@ -2573,12 +2616,14 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(backend->spectrum()->levels().size(),40,2800);
         QTest::mouseMove(window,QPoint(4,4));
         auto *stage=item("partyStage");
-        for(const auto &scene:QStringList{"halo","silk","prism","terrain"}) {
+        for(const auto &scene:QStringList{"halo","silk","prism","terrain","eclipse","opal","warp","aurora"}) {
             QTRY_COMPARE(stage->property("effect").toString(),scene);
             capture("party-"+scene);
             QTest::keyClick(window,Qt::Key_V);
         }
         QCOMPARE(stage->property("effect").toString(),"halo");
+        QVERIFY(click("sceneMenu"));
+        QTRY_VERIFY(item("partyGallery"));
         QVERIFY(click("sceneprism"));
         QTRY_COMPARE(stage->property("effect").toString(),"prism");
         QTest::keyClick(window,Qt::Key_H);
@@ -2656,6 +2701,7 @@ private slots:
     }
 
     void partyCanRotateWithoutInput() {
+        receive("draft",QVariantMap{{"volume",0.0},{"listening",QVariantMap{{"scene","halo"}}}});
         QTest::keyClick(window,Qt::Key_F10);
         QTRY_VERIFY(item("partyStage"));
         QTRY_VERIFY(playing());
@@ -2686,6 +2732,94 @@ private slots:
         QCOMPARE(item("partyStage")->property("effect").toString(),"silk");
     }
 
+    void partyGalleryAndScenes() {
+        meterFixture();
+        QTest::keyClick(window,Qt::Key_F10);
+        QTRY_VERIFY(item("partyStage"));
+        QTRY_VERIFY(playing());
+        auto *stage=item("partyStage");
+        auto *canvas=item("partyCanvas");
+        QVERIFY(canvas);
+        QCOMPARE(stage->property("effect").toString(),"eclipse");
+        QTest::keyClick(window,Qt::Key_G);
+        QTRY_VERIFY(item("partyGallery"));
+        QVERIFY(!stage->property("live").toBool());
+        const QStringList names{"eclipse","opal","warp","aurora","halo","silk","prism","terrain"};
+        for(const auto &scene:names) QVERIFY(item("scene"+scene));
+        QTest::mouseMove(window,QPoint(4,4));
+        capture("visuals");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!item("partyGallery"));
+        QTRY_VERIFY(stage->property("live").toBool());
+        QTest::keyClick(window,Qt::Key_G);
+        QTRY_VERIFY(item("partyGallery"));
+        const int columns=item("partyGallery")->property("columns").toInt();
+        QTest::keyClick(window,Qt::Key_Right);
+        QTest::keyClick(window,Qt::Key_Down);
+        QTRY_COMPARE(item("partyGallery")->property("cursor").toInt(),columns+1);
+        QTest::keyClick(window,Qt::Key_Return);
+        QTRY_COMPARE(stage->property("effect").toString(),names[columns+1]);
+        QTRY_VERIFY(!item("partyGallery"));
+        QTest::keyClick(window,Qt::Key_H);
+        QTRY_VERIFY(stage->property("quiet").toBool());
+        QTest::qWait(410);
+        QList<QImage> rendered;
+        for(int i=0; i<names.size(); ++i) {
+            QTest::keyClick(window,Qt::Key(Qt::Key_1+i));
+            QTRY_COMPARE(stage->property("effect").toString(),names[i]);
+            QVERIFY(!stage->property("controls").toBool());
+            if (i<4 && canvas->property("gpu").toBool()) {
+                QTRY_VERIFY(item("partyFilm"));
+                const double t=item("partyFilm")->property("seconds").toDouble();
+                QTRY_VERIFY(item("partyFilm")->property("seconds").toDouble()>t);
+            } else {
+                QVERIFY(!item("partyFilm"));
+            }
+            // A reused shader pack can stay in the Qt Uncompiled state.
+            // Exercise actual pixels, including the software renderer.
+            if (i<4) {
+                const auto frame=[&] {
+                    return window->grabWindow().scaled(64,36,Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
+                };
+                QTest::qWait(78);
+                const auto a=frame();
+                QVERIFY(!a.isNull());
+                QTest::qWait(120);
+                const auto b=frame();
+                QVERIFY(!b.isNull());
+                int bright=0, changed=0;
+                for(int y=0;y<a.height();++y)for(int x=0;x<a.width();++x) {
+                    if(qGray(a.pixel(x,y))>75)++bright;
+                    if(a.pixel(x,y)!=b.pixel(x,y))++changed;
+                }
+                QVERIFY2(bright>55 && changed>10,qPrintable(names[i]+": "+
+                    QString::number(bright)+" bright, "+QString::number(changed)+" changing"));
+                for(const auto &previous:rendered) {
+                    int different=0;
+                    for(int y=0;y<a.height();++y)for(int x=0;x<a.width();++x)
+                        if(qAbs(qGray(a.pixel(x,y))-qGray(previous.pixel(x,y)))>32)++different;
+                    QVERIFY2(different>200,qPrintable(names[i]));
+                }
+                rendered<<a;
+            }
+            capture("art-"+names[i]);
+        }
+        QCOMPARE(rendered.size(),4);
+        QTest::keyClick(window,Qt::Key_G);
+        QTRY_VERIFY(item("partyGallery"));
+        QVERIFY(click("sceneopal"));
+        QTRY_COMPARE(stage->property("effect").toString(),"opal");
+        QVERIFY(!item("partyGallery"));
+        QVERIFY(stage->property("controls").toBool());
+        QTest::keyClick(window,Qt::Key_Space);
+        QTRY_VERIFY(!stage->property("live").toBool());
+        if (auto *film=item("partyFilm")) {
+            const auto frozen=film->property("seconds");
+            QTest::qWait(110);
+            QCOMPARE(film->property("seconds"),frozen);
+        }
+    }
+
     void partyStartsPlaylistWithReducedMotion() {
         receive("draft",QVariantMap{{"volume",0.0},{"motion",false},
             {"listening",QVariantMap{{"scene","oldscene"},{"skin","unknown"},{"autoScenes",true}}}});
@@ -2706,7 +2840,7 @@ private slots:
         QVERIFY(!item("partyStage")->property("live").toBool());
         QVERIFY(!item("partyAuto"));
         QVERIFY(backend->spectrum()->levels().isEmpty());
-        QCOMPARE(item("partyStage")->property("effect").toString(),"halo");
+        QCOMPARE(item("partyStage")->property("effect").toString(),"eclipse");
         QTest::keyClick(window,Qt::Key_F10);
         QTRY_VERIFY(!item("partyStage"));
         QVERIFY(playing());

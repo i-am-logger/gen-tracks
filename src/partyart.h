@@ -1,5 +1,6 @@
 #pragma once
 #include <QQuickPaintedItem>
+#include <QImage>
 #include <array>
 class Spectrum;
 
@@ -13,6 +14,8 @@ public:
     void paint(QPainter *p) override;
 private:
     void resizeSurface();
+    void prepareBackdrop();
+    void accents(QPainter &p,double w,double h) const;
     void halo(QPainter &p, double w,double h) const;
     void silk(QPainter &p, double w,double h) const;
     void prism(QPainter &p, double w,double h) const;
@@ -20,6 +23,8 @@ private:
     double level(double x) const;
     Spectrum *m_analyzer;
     QString m_effect;
+    QImage m_backdrop;
+    double m_scale=1;
     double m_time=0,m_pending=0,m_bass=0;
     std::array<double,40> m_bars{};
 };

@@ -28,6 +28,7 @@ Modal {
             [qsTr("Mini player themes"),"T  /  1–6"],
             [qsTr("Equalizer"),"Ctrl  Alt  E"],
             [qsTr("Party mode"),"F10"],
+            [qsTr("Visual effects"),"G  /  1–8"],
             [qsTr("Next visual effect"),"V"],
             [qsTr("Change visual effect every 30 seconds"),"A"],
             [qsTr("Hide controls"),"H"],

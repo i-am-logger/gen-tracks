@@ -1,117 +1,111 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 
-Rectangle {
+Item {
     id:tape
-    property real progress:0
-    property bool running:false
-    color:"#282623";border.color:"#0f0e0b";border.width:2
-    radius:width*.055
-    Rectangle{
-        anchors.fill:parent;anchors.margins:3
-        radius:width*.05;color:"#3e3a34";border.color:"#5a5348"
+    required property var face
+    FontLoader{id:marker;source:"qrc:/fonts/Kalam-Bold.ttf"}
+    Image{
+        anchors.fill:parent;source:"image://deck/tape";sourceSize.width:1085
+        mipmap:true
     }
-    Rectangle {
-        anchors.horizontalCenter:parent.horizontalCenter
-        y:parent.height*.09;width:parent.width*.86;height:parent.height*.72
-        radius:width*.045;clip:true;color:"#f8ebcf"
-        Row {
-            x:parent.width*.06;y:parent.height*.083
-            width:parent.width*.88;spacing:ui.px(5)
-            Rectangle{width:parent.width*.085;height:width;radius:1;color:"#201e1c"
-                Txt{anchors.centerIn:parent;color:"#fff8ed";text:"A";font.weight:Font.Black;font.pixelSize:Math.max(6,parent.width*.82)}}
-            Column{
-                width:parent.width*.68;spacing:ui.px(3);y:ui.px(3)
-                Repeater{model:2;Rectangle{width:parent.width;height:1;color:"#8f826f"}}
-            }
-            Txt{text:"90";font.italic:true;font.weight:Font.Black;font.pixelSize:ui.px(10);color:"#241f1b"}
-        }
-        Column{
-            y:parent.height*.29;width:parent.width;height:parent.height*.63
-            Repeater {
-                model:["#edb536","#ed842c","#d94123","#8f201a"]
-                delegate:Rectangle{
-                    required property string modelData
-                    width:parent.width;height:Math.ceil(parent.height/4)
-                    color:modelData
-                }
+    readonly property color ink:"#231e1b"
+    Rectangle{x:32;y:34;width:32;height:31;radius:4;color:tape.ink
+        Txt{anchors.centerIn:parent;text:"A";font.pixelSize:24;font.weight:Font.Black;color:"#f7e9cc"}
+    }
+    Txt{
+        objectName:"miniTitle";x:75;y:23;width:244;height:44
+        rotation:-1.6
+        color:"#151d30";text:tape.face.title
+        font.family:marker.name;font.weight:Font.Bold;font.pixelSize:29
+    }
+    Rectangle{x:72;y:60;width:248;height:1;color:"#76675a";opacity:.66}
+    Txt{
+        x:74;y:61;width:254;height:21
+        text:tape.face.artist;color:"#484039";font.family:marker.name;font.weight:Font.Bold;font.pixelSize:15
+    }
+    DeckKey{x:330;y:29;command:"themes";ink:tape.ink;edge:17}
+    DeckKey{x:362;y:29;command:"close";ink:tape.ink}
+    DeckKey{x:330;y:57;command:"heart";ink:tape.ink;accent:"#b12d17"}
+    DeckKey{x:362;y:57;command:"more";ink:tape.ink}
+    Txt{
+        x:32;y:116;color:"#221916"
+        text:"C 90";font.pixelSize:16;font.weight:Font.Black;font.letterSpacing:-.5
+    }
+    Txt{
+        anchors.right:parent.right;anchors.rightMargin:33;y:119;color:"#221916"
+        text:"TYPE II";font.pixelSize:11;font.weight:Font.Black;font.letterSpacing:.4
+    }
+
+    // Only the hubs turn. The shell and highlights remain stationary.
+    component Reel:Item {
+        id:hub;required property bool supply
+        y:96.5;width:52;height:52
+        Rectangle{
+            anchors.fill:parent;radius:26
+            gradient:Gradient{
+                GradientStop{position:0;color:"#a89279"}
+                GradientStop{position:.5;color:"#e9dbc2"}
+                GradientStop{position:1;color:"#fff6e4"}
             }
         }
         Rectangle{
-            id:windowBox
-            width:parent.width*.79;height:parent.height*.49
-            anchors.horizontalCenter:parent.horizontalCenter;y:parent.height*.35
-            color:"#141516";radius:height/2
-            Rectangle{
-                anchors.centerIn:parent
-                width:parent.width*.38;height:parent.height*.57
-                color:"#a79478";clip:true
-                Repeater{
-                    model:2
-                    delegate:Rectangle{
-                        required property int index
-                        property real ratio:index===0?1-tape.progress:tape.progress
-                        width:parent.height*(1.15+1.7*Math.sqrt(ratio));height:width;radius:width/2
-                        y:(parent.height-height)/2
-                        x:(index===0?-width*.62:parent.width-width*.38)
-                        color:"#403128"
-                    }
-                }
-                Rectangle{width:1;height:parent.height*.45;anchors.centerIn:parent;color:"#ead8b6"}
-            }
+            id:rotor
+            x:4;y:4;width:44;height:44;radius:22;color:"#0e0c0a"
             Repeater {
-                model:2
-                delegate:Rectangle {
+                model:6
+                delegate:Item{
                     required property int index
-                    width:windowBox.height*.72;height:width;radius:width/2
-                    x:index===0?(parent.height-height)/2:parent.width-(parent.height+height)/2
-                    y:(parent.height-height)/2
-                    color:"#eee8d8"
+                    anchors.fill:parent;rotation:60*index
                     Rectangle{
-                        anchors.centerIn:parent
-                        width:parent.width*.66;height:width;radius:width/2;color:"#272523"
-                    }
-                    Repeater {
-                        model:6
-                        delegate:Item{
-                            required property int index
-                            anchors.fill:parent;rotation:index*60
-                            Rectangle{
-                                width:parent.width*.13;height:parent.height*.24
-                                y:parent.height*.1;color:"#eee8d8";anchors.horizontalCenter:parent.horizontalCenter
-                            }
-                        }
-                    }
-                    RotationAnimator on rotation {
-                        from:0;to:360;duration:2400;loops:Animation.Infinite;running:tape.running
+                        x:19;y:-.7;width:6;height:6;radius:.9
+                        color:"#e2d3ba"
                     }
                 }
             }
+            Rectangle{anchors.centerIn:parent;width:15;height:15;radius:8;color:"#242225"
+                border.color:"#555156";border.width:1}
+            Rectangle{anchors.centerIn:parent;width:9;height:2;radius:1;color:"#050506"}
         }
-    }
-    Rectangle {
-        width:parent.width*.60;height:parent.height*.13
-        anchors.bottom:parent.bottom;anchors.horizontalCenter:parent.horizontalCenter
-        color:"#242320";radius:2
-        Repeater {
-            model:4
-            delegate:Rectangle{
-                required property int index
-                width:parent.height*(index===1||index===2?.38:.60);height:width;radius:width/2
-                color:"#0c0c0b";anchors.verticalCenter:parent.verticalCenter
-                x:parent.width*[.10,.23,.77,.9][index]-width/2
+        FrameAnimation{
+            running:tape.face.animate
+            onTriggered:{
+                const spent=hub.supply?tape.face.progress:1-tape.face.progress
+                rotor.rotation=(rotor.rotation+frameTime*120/Math.sqrt(1.5-spent))%360
             }
         }
     }
-    Repeater {
-        model:4
-        delegate:Rectangle {
-            required property int index
-            width:tape.width*.031;height:width;radius:width/2;color:"#938e83"
-            x:tape.width*(index%2?.95:.05)-width/2
-            y:tape.height*(index<2?.085:.90)-height/2
-            rotation:22+index*19
-            Rectangle{anchors.centerIn:parent;color:"#282723";height:1;width:parent.width*.78}
+    Reel{x:99;supply:true}
+    Reel{x:280.5;supply:false}
+    Rectangle{
+        anchors.horizontalCenter:parent.horizontalCenter;y:110
+        width:72;height:25;radius:4;color:"#d9110e0d";border.color:"#46e6cba1"
+        Txt{anchors.centerIn:parent;font.pixelSize:13;font.family:tape.face.mono
+            text:tape.face.elapsed;color:"#ffd89f";font.weight:Font.Bold}
+    }
+    DeckSeek{x:82;y:160;width:264;height:23;face:tape.face;accent:"#bb3818";track:"#70594736";square:true}
+    DeckKey{x:28;y:157;command:"shuffle";ink:tape.ink;accent:"#c33f1d"}
+    DeckKey{x:365;y:157;command:"repeat";ink:tape.ink;accent:"#c33f1d"}
+    Rectangle{
+        x:45;y:204;width:344;height:46;radius:6;color:"#151311"
+        border.color:"#5b5a52";border.width:1
+        Row{
+            x:4;y:4;spacing:1
+            component Piano:DeckKey{
+                width:42;height:38;corners:3
+                finish:"ivory";ink:"#292622";edge:19;accent:"#b73313"
+            }
+            Piano{command:"previous"}
+            Piano{command:"play";finish:"orange";width:57;ink:"#231611"}
+            Piano{command:"next"}
+            Piano{command:"eq";text:"EQ";edge:13}
+            Piano{command:"party";finish:"graphite";ink:"#ffdfae"}
+            Item{
+                width:105;height:38
+                DeckKey{x:2;y:4;command:"mute";ink:"#efdfc9";edge:13}
+                VolumeControl{x:29;y:4;width:69;value:player.volume;onMoved:player.volume=value
+                    grip:"#f4ede3";tone:"#f47732";rail:"#5c5046";highlight:"#ff8939"}
+            }
         }
     }
 }

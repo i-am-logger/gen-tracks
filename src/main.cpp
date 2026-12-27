@@ -5,8 +5,11 @@
 #include <QKeySequence>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
+#include <QQuickItem>
+#include <QQuickItemGrabResult>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSet>
 #include <QTemporaryFile>
 #include <QTimer>
 #include <QUrl>
@@ -35,7 +38,7 @@ extern "C" int gen_tracks_open(int argc, char *argv[], Hooks hooks) {
     }
     QGuiApplication app(argc, argv);
     app.setApplicationName("gen-tracks");
-    app.setApplicationVersion("0.8.0");
+    app.setApplicationVersion("0.9.0");
 
     // Matches the window to gen-tracks.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -83,21 +86,40 @@ extern "C" int gen_tracks_open(int argc, char *argv[], Hooks hooks) {
             QTimer::singleShot(800 + i * 300, &app, [activeWindow, key = QKeySequence(keys[i])] {
                 auto *view=activeWindow();
                 if (!view) return;
-                for (QObject *shortcut : view->findChildren<QObject *>()) {
-                    if (qstrcmp(shortcut->metaObject()->className(), "QQuickShortcut") == 0
-                        && shortcut->property("enabled").toBool()
-                        && QKeySequence(shortcut->property("sequence").toString()) == key) {
-                        QMetaObject::invokeMethod(shortcut, "activated");
-                        break;
+                // A Repeater's visual delegates may not be QObject children
+                // of the window. Include their number-key shortcuts too.
+                QList<QObject *> queue{view};
+                QSet<QObject *> seen;
+                while (!queue.isEmpty()) {
+                    auto *object=queue.takeLast();
+                    if (seen.contains(object)) continue;
+                    seen.insert(object);
+                    if (object->inherits("QQuickShortcut") && object->property("enabled").toBool()
+                        && QKeySequence(object->property("sequence").toString())==key) {
+                        QMetaObject::invokeMethod(object,"activated");
+                        return;
+                    }
+                    if (auto *child=qobject_cast<QQuickWindow *>(object); child && child!=view) continue;
+                    queue.append(object->children());
+                    if (auto *item=qobject_cast<QQuickItem *>(object)) {
+                        for (auto *node:item->childItems()) queue.append(node);
                     }
                 }
             });
         }
         const int delay = qEnvironmentVariableIsSet("OMARCHY_LOOK_DELAY_MS") ? qEnvironmentVariableIntValue("OMARCHY_LOOK_DELAY_MS") : 1500;
-        QTimer::singleShot(800 + keys.size() * 300 + delay, &app, [activeWindow, shot] {
-            if (auto *window = activeWindow())
-                window->grabWindow().save(shot);
-            QCoreApplication::exit(0);
+        QTimer::singleShot(800 + keys.size() * 300 + delay, &app, [activeWindow, shot, &app] {
+            auto *window = activeWindow();
+            if (!window) return QCoreApplication::exit(1);
+            // GLX offscreen surfaces can retain the first window's pixel
+            // dimensions after a theme switch. Render the current item tree
+            // to a target of its own size, including the translucent edges.
+            auto frame=window->contentItem()->grabToImage();
+            if (!frame) return QCoreApplication::exit(window->grabWindow().save(shot)?0:1);
+            QObject::connect(frame.get(), &QQuickItemGrabResult::ready, &app, [frame, shot] {
+                QCoreApplication::exit(frame->image().save(shot)?0:1);
+            }, Qt::SingleShotConnection);
+            QTimer::singleShot(4500, &app, [] { QCoreApplication::exit(1); });
         });
     }
 
