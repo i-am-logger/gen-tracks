@@ -32,6 +32,7 @@ Modal {
         if(player.current)add("picture-in-picture-2",qsTr("Mini player"),"Ctrl Shift Space",()=>miniPlayer.toggle())
         add("palette",qsTr("Appearance"),"Ctrl .",()=>appearanceDialog.show(),qsTr("Accent color, spacing, corners and motion"))
         add("settings",qsTr("Settings"),"Ctrl ,",()=>settingsDialog.show())
+        add("layers",qsTr("Local models"),"Ctrl Alt M",()=>settingsDialog.show(1),"MiniMax Music 3 · ACE Music Flash · ACE-Step")
         add("cloud",qsTr("Cloud API keys"),"Ctrl Alt K",()=>settingsDialog.show(3),"ACE Cloud · Google Lyria · ElevenLabs · OpenRouter · Hermes")
         add("chart-column",qsTr("API usage"),"Ctrl Alt U",()=>usageDialog.show(),qsTr("Requests, audio and costs"))
         add("audio-waveform",qsTr("Reference audio"),"Ctrl R",()=>referenceDialog.show(null))

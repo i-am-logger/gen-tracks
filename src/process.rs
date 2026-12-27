@@ -87,7 +87,7 @@ impl Drop for Worker {
         // Each model owns a fresh process group. Never signal a shared ACE
         // service, the invoking terminal, or any other application.
         unsafe {
-            libc::kill(pid, libc::SIGINT);
+            libc::kill(-pid, libc::SIGINT);
         }
         let deadline = Instant::now() + Duration::from_secs(12);
         loop {

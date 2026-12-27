@@ -223,6 +223,155 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
     }
 
+    void firstLocalModel() {
+        QVariantMap row{{"id","minimax"},{"name","MiniMax Music 3"},{"ready",false},
+                        {"enabled",false},{"min",10},{"max",300},{"downloadBytes",8627184576LL}};
+        status["models"]=QVariantList{row};
+        receive("status",status);
+        QTRY_COMPARE(window->property("modelCount").toInt(),0);
+        QVERIFY(!item("studio")->property("usable").toBool());
+        QVERIFY(click("generate"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(item("installminimax"));
+        QVERIFY(last("generate").isEmpty());
+        backend->receive({{"event","modelSetup"},{"model","minimax"},
+                          {"value",QVariantMap{{"stage","dependencies"}}}});
+        QVERIFY(click("settingsDialogAccept"));
+        QTRY_VERIFY(!modal());
+        control(Qt::Key_Q);
+        QTRY_VERIFY(popup("confirm"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(window->isVisible());
+        row["ready"]=true;
+        row["enabled"]=true;
+        status["models"]=QVariantList{row};
+        receive("status",status);
+        backend->receive({{"event","modelSetupFinished"},{"model","minimax"}});
+        QTRY_COMPARE(item("studio")->property("modelId").toString(),"minimax");
+        QVERIFY(item("studio")->property("usable").toBool());
+        QVERIFY(last("generate").isEmpty());
+    }
+
+    void localModelPanel() {
+        window->resize(1280,840);
+        QVariantMap mini{{"id","minimax"},{"name","MiniMax Music 3"},{"ready",false},
+                         {"enabled",false},{"min",10},{"max",300},{"reference",false},
+                         {"downloadBytes",8627184576LL},{"path","~/Models/Gen-Tracks/minimax"},
+                         {"spaceNeeded",20627184576LL},{"spaceFree",129000000000LL},
+                         {"source","https://huggingface.co/MiniMaxAI/MiniMax-Music3"}};
+        QVariantMap gguf=mini;
+        gguf["id"]="minimax-gguf";
+        gguf["name"]="MiniMax Music 3 GGUF";
+        gguf["downloadBytes"]=8760577408LL;
+        gguf["spaceNeeded"]=11760577408LL;
+        gguf["path"]="~/Models/Gen-Tracks/minimax-gguf";
+        auto models=status["models"].toList();
+        models << QVariantMap{{"id","xl-turbo"},{"name","ACE-Step XL Turbo"},{"ready",true}}
+               << QVariantMap{{"id","sft"},{"name","ACE-Step SFT"},{"ready",true}}
+               << gguf;
+        auto tuning=status["options"].toMap()["tuning"].toMap();
+        tuning["minimax"]=QVariantMap{{"steps",30},{"lm_guidance",1.7},{"guidance",1.7},
+            {"top_k",50},{"thinking",false},{"normalize",true},{"fill_duration",true},{"sampler","euler"}};
+        status["options"]=QVariantMap{{"tuning",tuning},{"defaults",tuning}};
+        status["config"]=QVariantMap{{"models","~/Models"},{"music","~/Music/Gen Tracks"}};
+        auto scan=[&] {
+            auto catalog=models;
+            catalog.insert(0,mini);
+            status["models"]=catalog;
+            receive("status",status);
+            QTest::qWait(50);
+        };
+        scan();
+        QVERIFY(click("promptInput"));
+        type("breezy harp and marimba");
+        item("studio")->setProperty("seconds",600);
+        QTest::keyClick(window,Qt::Key_M,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_VERIFY(popup("settingsDialog"));
+        QCOMPARE(window->property("modelCount").toInt(),5);
+        QVERIFY(click("scanModels"));
+        QVERIFY(!last("scanModels").isEmpty());
+        const auto closeSetup = [&] {
+            QTest::keyClick(window, Qt::Key_Escape);
+            QTRY_COMPARE(window->property("dialogDepth").toInt(), 1);
+        };
+        for (bool missingTools : {false, true}) {
+            mini["spaceFree"]=missingTools ? 129000000000LL : 1000000000LL;
+            mini["requires"]=missingTools ? QStringList{"git"} : QStringList{};
+            scan();
+            QVERIFY(click("installminimax"));
+            QTRY_VERIFY(popup("modelInstallDialog"));
+            QVERIFY(!item("modelInstallDialogAccept")->isEnabled());
+            closeSetup();
+            QVERIFY(last("installModel").isEmpty());
+        }
+        mini["requires"]=QStringList{};
+        scan();
+        QVERIFY(click("installminimax"));
+        QTRY_VERIFY(popup("modelInstallDialog"));
+        QVERIFY(last("installModel").isEmpty());
+        capture("downloadMiniMax");
+        QVERIFY(click("modelInstallDialogAccept"));
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QCOMPARE(last("installModel").value("model").toString(),"minimax");
+        backend->receive({{"event","modelSetup"},{"model","minimax"},
+                          {"value",QVariantMap{{"stage","weights"},{"detail","minimax_music3_dit_int8_convrot.safetensors"},
+                                               {"received",4198000000LL},{"total",8627184576LL}}}});
+        QTRY_VERIFY(item("stopminimax"));
+        // Wait for the newly visible control to move into the button column.
+        QTRY_VERIFY(item("stopminimax")->x()>item("stopminimax")->width());
+        QTRY_VERIFY(!item("installminimax-gguf")->isEnabled());
+        capture("localDownload");
+        QVERIFY(click("stopminimax"));
+        QVERIFY(!last("cancelInstall").isEmpty());
+        backend->receive({{"event","modelSetupFinished"},{"model","minimax"},{"canceled",true}});
+        QTRY_VERIFY(item("installminimax"));
+        mini["ready"]=true;
+        mini["enabled"]=true;
+        scan();
+        backend->receive({{"event","modelSetupFinished"},{"model","minimax"}});
+        QTRY_COMPARE(window->property("modelCount").toInt(),6);
+        QVERIFY(click("useminimax"));
+        QTRY_COMPARE(item("studio")->property("modelId").toString(),"minimax");
+        QCOMPARE(item("studio")->property("seconds").toInt(),300);
+        QCOMPARE(item("studio")->property("maximum").toInt(),300);
+        QCOMPARE(item("studio")->property("prompt").toString(),"breezy harp and marimba");
+        capture("localModels");
+        QVERIFY(click("enableminimax"));
+        QCOMPARE(last("setModelEnabled").value("model").toString(),"minimax");
+        QVERIFY(!last("setModelEnabled").value("enabled").toBool());
+        mini["enabled"]=false;
+        scan();
+        QVERIFY(!item("studio")->property("usable").toBool());
+        QCOMPARE(window->property("modelCount").toInt(),5);
+        QVERIFY(click("enableminimax"));
+        QVERIFY(last("setModelEnabled").value("enabled").toBool());
+        mini["enabled"]=true;
+        scan();
+        QVERIFY(item("studio")->property("usable").toBool());
+        QVERIFY(click("settingsDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("modelSettings"));
+        QTRY_VERIFY(popup("tuningDialog"));
+        QVERIFY(!item("thinking"));
+        QVERIFY(!item("sampler"));
+        QVERIFY(click("fillDuration"));
+        QVERIFY(click("lmGuidancePlus"));
+        QVERIFY(click("minimaxTopKMinus"));
+        QVERIFY(click("saveTuning"));
+        capture("minimaxTuning");
+        QVERIFY(click("tuningDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("generate"));
+        const auto r=last("generate").value("recipe").toMap();
+        QCOMPARE(r.value("model").toString(),"minimax");
+        QCOMPARE(r.value("seconds").toInt(),300);
+        const auto options=r.value("settings").toMap();
+        QCOMPARE(options.value("lm_guidance").toDouble(),1.8);
+        QCOMPARE(options.value("top_k").toInt(),49);
+        QVERIFY(!options.value("fill_duration").toBool());
+    }
+
     void generateBatch() {
         QVERIFY(click("titleInput"));
         type("harbor");

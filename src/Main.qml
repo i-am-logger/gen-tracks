@@ -55,10 +55,19 @@ ApplicationWindow {
     }
     readonly property var presets: backend.library.presets || []
     readonly property var playlist: playlists.find(p=>p.id===playlistId) || null
-    readonly property var models: backend.status.models || []
+    readonly property var localCatalog: backend.status.models || []
+    readonly property var models: localCatalog.filter(m=>m.ready&&m.enabled!==false)
+    property string installingId:""
+    property var installProgress:({})
+    property var installIssue:({})
+    property bool cancelingInstall:false
+    function useLocal(id) {
+        const item=models.find(m=>m.id===id)
+        if(item && (!compose.reference||ui.supportsReference(item)))compose.selectModel(id)
+    }
     readonly property var cloudModels: backend.status.cloud||[]
-    readonly property var allModels: models.concat(cloudModels)
-    readonly property int modelCount: models.filter(m=>m.ready).length
+    readonly property var allModels: localCatalog.concat(cloudModels)
+    readonly property int modelCount: models.length
     CloudState {id:accounts}
     readonly property var genres: [...new Set(activeTracks.map(t=>t.meta.genre).filter(Boolean))].sort()
     readonly property var genreChoices: [...new Set(genres.concat(["Acoustic Folk","Afrobeats","Ambient","Blues","Cinematic","Classical","Country","Dance","Disco","Drum & Bass","Electronic","Funk","Hip-Hop","House","Indie Rock","Jazz","Latin","Lo-Fi","Metal","Neo-Soul","Pop","R&B","Reggae","Rock","Soul","Synthwave","Techno","Trap"]))].sort()
@@ -298,7 +307,7 @@ ApplicationWindow {
         r.title=t.meta.title.slice(0,130)+" · "+qsTr("Variation")
         r.genre=t.meta.genre
         if(!r.prompt || !r.model) {
-            const compatible=win.models.find(m=>m.id!=="flash"&&m.ready)
+            const compatible=win.models.find(m=>ui.supportsReference(m))
             if(!compatible){settingsDialog.show(1);return}
             r.model=compatible.id
             r.reference={path:t.path,title:t.meta.title,offset:null}
@@ -329,7 +338,7 @@ ApplicationWindow {
         saveDraft()
         if(allowExit){miniPlayer.hide();return}
         if(dialogDepth>0){event.accepted=false;return}
-        if(backend.mediaJobs || running || (pending.length && !paused)){
+        if(installingId || backend.mediaJobs || running || (pending.length && !paused)){
             event.accepted=false
             ask(qsTr("Finish work in the background?"),qsTr("The window will close. Gen Tracks will finish active work and any unpaused queue before quitting."),
                 qsTr("Finish and quit"),()=>{allowExit=true;win.close()},false)
@@ -358,6 +367,28 @@ ApplicationWindow {
         function onEventReceived(e){
             if(e.event==="cloud"){accounts.receive(e);return}
             switch(e.event){
+            case "modelSetup":
+                win.installingId=e.model
+                win.installProgress=e.value
+                win.installIssue={}
+                break
+            case "modelSetupFinished":
+                win.installingId=""
+                win.cancelingInstall=false
+                win.installProgress={}
+                if(e.canceled) {
+                    if(!settingsDialog.visible)win.notice(qsTr("Setup stopped. You can resume it in Local models."))
+                } else if(e.error){
+                    win.installIssue={id:e.model,message:e.error}
+                    if(!settingsDialog.visible)win.notice(qsTr("Model setup failed"),qsTr("Review"),()=>settingsDialog.show(1))
+                } else {
+                    if(!compose.usable)win.useLocal(e.model)
+                    if(!settingsDialog.visible)win.notice(qsTr("%1 is ready").arg(ui.model(e.model)),qsTr("Use model"),()=>win.useLocal(e.model))
+                }
+                break
+            case "modelEnabled":
+                if(e.enabled&&!compose.usable)win.useLocal(e.model)
+                break
             case "playCount":{
                 let stats=Object.assign({},win.recentPlays)
                 stats[e.id]=e
@@ -424,7 +455,11 @@ ApplicationWindow {
                 if(e.fields.title===undefined&&(e.fields.bpm!==undefined||e.fields.key!==undefined))win.notice(qsTr("Track details saved"),qsTr("Undo"),()=>backend.request({op:"undo"}))
                 if(e.fields.title!==undefined){editor.close();win.notice(qsTr("Track details saved"))}
                 break
-            case "settingsSaved":settingsDialog.close();win.notice(qsTr("Settings saved"));break
+            case "settingsSaved":
+                if(settingsDialog.savedRoot)settingsDialog.savedRoot=false
+                else settingsDialog.close()
+                win.notice(qsTr("Settings saved"))
+                break
             case "tuningSaved":
                 if(compose.modelId===e.model)compose.overrideOptions=null
                 tuningDialog.close()
@@ -625,6 +660,7 @@ ApplicationWindow {
     ReferenceDialog{id:referenceDialog}
     TuningDialog{id:tuningDialog}
     SettingsDialog{id:settingsDialog}
+    ModelInstallDialog{id:modelInstallDialog}
     CloudConfirm{id:cloudConfirm}
     CloudUsage{id:usageDialog}
     AppearanceDialog{id:appearanceDialog}
@@ -722,6 +758,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+Shift+L";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:timingDialog.show(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+L";enabled:!win.modalOpen;onActivated:lyricsDialog.show()}
     Shortcut {sequence:"Ctrl+.";enabled:!win.modalOpen;onActivated:appearanceDialog.show()}
+    Shortcut {sequence:"Ctrl+Alt+M";enabled:!win.modalOpen;onActivated:settingsDialog.show(1)}
     Shortcut {sequence:"Ctrl+Alt+K";enabled:!win.modalOpen;onActivated:settingsDialog.show(3)}
     Shortcut {sequence:"Ctrl+Alt+U";enabled:!win.modalOpen;onActivated:usageDialog.show()}
     Shortcut {sequence:"Ctrl+,";enabled:!win.modalOpen;onActivated:settingsDialog.show()}

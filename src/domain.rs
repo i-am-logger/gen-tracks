@@ -72,12 +72,14 @@ impl Default for Recipe {
     }
 }
 
-pub const MODELS: [(&str, &str); 5] = [
+pub const MODELS: [(&str, &str); 7] = [
     ("flash", "ACE Music Flash"),
     ("turbo", "ACE-Step Turbo"),
     ("xl-sft", "ACE-Step XL SFT"),
     ("xl-turbo", "ACE-Step XL Turbo"),
     ("sft", "ACE-Step SFT"),
+    ("minimax", "MiniMax Music 3"),
+    ("minimax-gguf", "MiniMax Music 3 GGUF"),
 ];
 
 pub fn model_name(id: &str) -> &'static str {
@@ -96,9 +98,16 @@ impl Recipe {
             ensure!(MODELS.iter().any(|m| m.0 == self.model), "Unknown model");
             self.tuning().validate(&self.model)?;
         }
+        let minimax = crate::models::is_minimax(&self.model);
+        if minimax {
+            ensure!(
+                (10..=300).contains(&self.seconds),
+                "MiniMax Music 3 supports 10 to 300 seconds."
+            );
+        }
         if self.change.is_some() {
             ensure!(
-                self.model != "flash",
+                self.model != "flash" && !minimax,
                 "Use an ACE-Step model to extend or replace a section."
             );
             ensure!(
@@ -112,7 +121,7 @@ impl Recipe {
         }
         if let Some(reference) = &self.reference {
             ensure!(
-                self.model != "flash",
+                self.model != "flash" && !minimax,
                 "Choose an ACE-Step model for reference audio."
             );
             ensure!(
@@ -123,7 +132,10 @@ impl Recipe {
             );
         }
         ensure!(
-            cloud.is_some() || self.model == "flash" || self.caption().chars().count() < 512,
+            cloud.is_some()
+                || minimax
+                || self.model == "flash"
+                || self.caption().chars().count() < 512,
             "ACE-Step prompts including genre must be under 512 characters."
         );
         ensure!(

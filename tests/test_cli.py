@@ -23,6 +23,7 @@ class DesktopCommands(unittest.TestCase):
         self.env = dict(os.environ, HOME=str(self.root),
                         GEN_TRACKS_HOME=str(self.root / "library"),
                         GEN_TRACKS_MODELS=str(self.models),
+                        HF_HUB_CACHE=str(self.root / "hub"),
                         GEN_TRACKS_AUDIO=str(self.root / "music"))
         for key in ("WAYLAND_DISPLAY", "DISPLAY", "QT_QPA_PLATFORM"):
             self.env.pop(key, None)
@@ -388,11 +389,127 @@ class DesktopCommands(unittest.TestCase):
 
     def test_queue_never_starts_an_unavailable_model(self):
         result = self.command("check")
-        self.assertEqual(len(result["status"]["models"]), 5)
+        self.assertEqual(len(result["status"]["models"]), 7)
         self.assertFalse(any(m["ready"] for m in result["status"]["models"]))
         self.command("generate", "Quiet night", "--enqueue", fails=True)
         self.command("generate", "--not-an-option", fails=True)
         self.assertEqual(self.command("queue")["jobs"], [])
+
+    def test_local_model_download_estimate_reuses_only_known_files(self):
+        manifest = Path(__file__).resolve().parents[1] / "src/models/catalog.json"
+        gguf = json.loads(manifest.read_text())["gguf"]
+
+        def estimate():
+            return next(m for m in self.command("models", "list") if m["id"] == "minimax-gguf")
+
+        original = estimate()
+        self.assertEqual(original["downloadBytes"], original["weightBytes"])
+        parts = list(gguf["files"].items())
+        file, (size, _) = parts[0]
+        # Sizes are candidates for reuse. Setup verifies content before copying.
+        with (self.models / file).open("wb") as out:
+            out.truncate(size)
+        hub = Path(self.env["HF_HUB_CACHE"])
+        blobs = hub / ("models--" + gguf["repo"].replace("/", "--")) / "blobs"
+        blobs.mkdir(parents=True)
+        _, (cached, digest) = parts[1]
+        with (blobs / digest).open("wb") as out:
+            out.truncate(cached)
+        missing, (full, _) = parts[2]
+        directory = self.models / "Gen-Tracks/minimax-gguf/weights"
+        directory.mkdir(parents=True)
+        (directory / (missing + ".part")).write_bytes(b"part")
+        with (self.models / missing).open("wb") as out:
+            out.truncate(full - 1)
+        new = estimate()
+        self.assertFalse(new["ready"])
+        self.assertTrue(new["partial"])
+        self.assertEqual(new["cachedBytes"], size + cached)
+        self.assertEqual(new["downloadBytes"], original["downloadBytes"] - size - cached - 4)
+        self.assertEqual(new["spaceNeeded"], original["spaceNeeded"] - 4)
+
+    def test_local_models_detect_cargo_outside_launcher_path(self):
+        self.env["PATH"] = str(self.root / "launcher")
+        self.env.pop("CARGO_HOME", None)
+
+        def missing():
+            return next(m["requires"] for m in self.command("models", "list") if m["id"] == "flash")
+
+        self.assertIn("cargo", missing())
+        cargo = self.root / ".cargo/bin/cargo"
+        cargo.parent.mkdir(parents=True)
+        cargo.symlink_to("/usr/bin/false")
+        self.assertNotIn("cargo", missing())
+        self.assertIn("cc", missing())
+        self.assertIn("nvidia-smi", missing())
+        self.assertIn("Install", self.command("models", "install", "flash", fails=True))
+        self.assertFalse((self.models / "Gen-Tracks").exists())
+
+    def test_local_model_switches_and_minimax_preflight(self):
+        by_id = lambda rows: {m["id"]: m for m in rows}
+        catalog = by_id(self.command("models", "list"))
+        for name in ("minimax", "minimax-gguf"):
+            self.assertEqual((catalog[name]["min"], catalog[name]["max"]), (10, 300))
+            self.assertFalse(catalog[name]["reference"])
+            self.assertFalse(catalog[name]["enabled"])
+            self.assertGreater(catalog[name]["downloadBytes"], 8_000_000_000)
+        self.assertFalse((self.models / "Gen-Tracks").exists())
+        self.command("models", "enable", "minimax", fails=True)
+        self.command("models", "install", "../external", fails=True)
+        self.command("models", "disable", "lyria-4", fails=True)
+        self.assertFalse((self.models / "Gen-Tracks").exists())
+
+        # Sparse files exercise the fast installed-file check. A render is
+        # never started and no network or Python packages are needed.
+        self.command("pause")
+        root = self.models / "Gen-Tracks/minimax"
+        catalog_path = Path(__file__).resolve().parents[1] / "src/models/catalog.json"
+        groups = json.loads(catalog_path.read_text())
+        for group in ("int8", "w4a8"):
+            for name, (size, _) in groups[group]["files"].items():
+                asset = root / "weights" / name
+                asset.parent.mkdir(parents=True, exist_ok=True)
+                with asset.open("wb") as stream:
+                    stream.truncate(size)
+        for name in ("ui/comfy_extras/nodes_minimax_music.py", "ui/comfy/ldm/minimax_music/ar.py",
+                     ".runtime-v1"):
+            target = root / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("a" * 40)
+        stamp = root / ".ready-minimax-v1"
+        stamp.write_text("minimax\n")
+        (root / ".gen-tracks").write_text("gen-tracks-v1\n")
+        python = root / ".venv/bin/python"
+        python.parent.mkdir(parents=True)
+        python.symlink_to("/usr/bin/false")
+        self.assertTrue(by_id(self.command("models", "list"))["minimax"]["enabled"])
+        args = ["generate", "Muted brass and piano", "--model", "minimax", "--enqueue"]
+        self.assertIn("300", self.command(*args, "--seconds", 301, fails=True))
+        self.assertIn("reference", self.command(*args, "--reference", self.recording(), fails=True))
+        jobs = self.command(*args, "--seconds", 300, "--seed", 41, "--count", 2,
+                            "--settings", '{"lm_guidance":2.0,"steps":27}')["queued"]
+        self.assertEqual(len(jobs), 2)
+        disabled = by_id(self.command("models", "disable", "minimax"))["minimax"]
+        self.assertTrue(disabled["ready"])
+        self.assertFalse(disabled["enabled"])
+        self.assertIn("off", self.command(*args, fails=True))
+        queue = self.command("queue")["jobs"]
+        self.assertEqual([j["recipe"]["seed"] for j in queue], [41, 42])
+        self.assertEqual(queue[0]["recipe"]["settings"]["steps"], 27)
+        self.assertTrue(by_id(self.command("models", "enable", "minimax"))["minimax"]["enabled"])
+        self.assertEqual(by_id(self.command("models", "install", "minimax"))["minimax"]["downloadBytes"], 0)
+        # Detect a same-size replacement without rehashing on every listing.
+        later = stamp.stat().st_mtime_ns + 1_000_000_000
+        os.utime(asset, ns=(later, later))
+        changed = by_id(self.command("models", "list"))["minimax"]
+        self.assertFalse(changed["ready"])
+        self.assertTrue(changed["repair"])
+        self.assertIn("changed", changed["reason"])
+        asset.write_bytes(b"partial")
+        broken = by_id(self.command("models", "list"))["minimax"]
+        self.assertFalse(broken["ready"])
+        self.assertTrue(broken["partial"])
+        self.assertGreater(broken["downloadBytes"], 0)
 
     def test_staged_batch_and_reference(self):
         # Satisfy the file preflight only. The queue is paused throughout.

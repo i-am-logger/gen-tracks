@@ -15,7 +15,7 @@ use std::{
     path::PathBuf,
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
         mpsc::{self, Receiver, Sender},
     },
     thread,
@@ -26,6 +26,15 @@ use std::{
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum Action {
     Refresh,
+    ScanModels,
+    InstallModel {
+        model: String,
+    },
+    CancelInstall,
+    SetModelEnabled {
+        model: String,
+        enabled: bool,
+    },
     Resources,
     Measure {
         id: i64,
@@ -248,7 +257,16 @@ impl Drop for Controller {
     }
 }
 
+// Keep downloads independent of the render and library workers. Playback,
+// browsing and imports stay responsive during builds and network stalls.
+struct Installation {
+    cancel: Arc<AtomicBool>,
+    handle: thread::JoinHandle<()>,
+}
+
 struct Desk<'a> {
+    mailbox: Sender<Message>,
+    installation: Option<Installation>,
     lib: Library,
     ui: &'a Ui,
     gpu: Sender<()>,
@@ -308,9 +326,53 @@ impl Desk<'_> {
         }
         Ok(())
     }
+    fn install(&mut self, model: String) -> Result<()> {
+        ensure!(
+            self.installation.is_none(),
+            "Another model installation is running."
+        );
+        let tx = self.mailbox.clone();
+        let folder = self.lib.dir.clone();
+        let cancel = Arc::new(AtomicBool::new(false));
+        let stop = cancel.clone();
+        (self.ui)(json!({"event":"modelSetup","model":model,"value":{"stage":"checking"}}));
+        let handle = thread::spawn(move || {
+            let result = Library::open(&folder).and_then(|lib| {
+                lib.install_model(&model, &mut |update| {
+                    ensure!(!stop.load(Ordering::Relaxed), "Canceled");
+                    if !update.is_null() {
+                        let _ = tx.send(Message::Update(
+                            json!({"event":"modelSetup","model":model,"value":update}),
+                        ));
+                    }
+                    Ok(())
+                })
+            });
+            let canceled = result.is_err() && stop.load(Ordering::Relaxed);
+            let _ = tx.send(Message::Update(json!({"event":"modelSetupFinished",
+                "model":model, "canceled":canceled, "error":result.err().map(|e| format!("{e:#}"))})));
+        });
+        self.installation = Some(Installation { cancel, handle });
+        Ok(())
+    }
+
     fn command(&mut self, a: Action) -> Result<()> {
         use Action::*;
         match a {
+            ScanModels => return self.status(),
+            InstallModel { model } => return self.install(model),
+            CancelInstall => {
+                if let Some(install) = &self.installation {
+                    install.cancel.store(true, Ordering::Relaxed);
+                }
+                return Ok(());
+            }
+            SetModelEnabled { model, enabled } => {
+                self.lib.enable_model(&model, enabled)?;
+                self.status()?;
+                (self.ui)(json!({"event":"modelEnabled","model":model,"enabled":enabled}));
+                return Ok(());
+            }
             Local { token, .. } => {
                 ensure!(token != 0, "Invalid task identifier.");
                 self.local.store(token, Ordering::Relaxed);
@@ -443,6 +505,10 @@ impl Desk<'_> {
             DeletePreset { id } => self.lib.remove_preset(id)?,
             Draft { value } => return self.lib.set("draft", &value),
             Settings { config } => {
+                ensure!(
+                    self.installation.is_none() || self.lib.config()?.models == config.models,
+                    "Wait for setup to finish or cancel it before changing the models folder."
+                );
                 config.validate()?;
                 self.lib.set("config", &config)?;
                 self.status()?;
@@ -530,6 +596,10 @@ impl Desk<'_> {
     }
     fn update(&mut self, e: Value) -> Result<()> {
         match e["event"].as_str() {
+            Some("modelSetupFinished") => {
+                self.installation = None;
+                self.status()?;
+            }
             Some("following") => {
                 // A previous window or a CLI process may still own the GPU.
                 // Refresh the library only as new results become available.
@@ -571,6 +641,8 @@ fn run(
     let measurement = Arc::new(AtomicU64::new(0));
     let local = Arc::new(AtomicU64::new(0));
     let mut desk = Desk {
+        mailbox: sender.clone(),
+        installation: None,
         local: local.clone(),
         measurement: measurement.clone(),
         lib,
@@ -711,7 +783,13 @@ fn run(
     }
     desk.measurement.store(0, Ordering::Relaxed);
     desk.local.store(0, Ordering::Relaxed);
+    // The desktop offers "Finish and quit" for active work, including
+    // setup. Only an explicit cancel should interrupt an approved download.
+    let installation = desk.installation.take();
     drop(desk);
+    if let Some(task) = installation {
+        let _ = task.handle.join();
+    }
     let _ = gpu_thread.join();
     let _ = media_thread.join();
     Ok(())

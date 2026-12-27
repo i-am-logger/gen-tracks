@@ -25,7 +25,7 @@ impl Step {
         let root = tempfile::Builder::new().prefix(".step-").tempdir_in(dir)?;
         let script = root.path().join("render.py");
         std::fs::write(&script, include_str!("step_worker.py"))?;
-        let project = config.step();
+        let project = config.model_path(&recipe.model);
         let mut command = Command::new(project.join(".venv/bin/python"));
         command
             .current_dir(&project)

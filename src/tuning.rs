@@ -11,6 +11,10 @@ use serde_json::{Value, json};
 pub struct Tuning {
     pub steps: u16,
     pub guidance: f32,
+    #[serde(default = "lm_guidance")]
+    pub lm_guidance: f32,
+    #[serde(default)]
+    pub fill_duration: bool,
     pub temperature: f32,
     pub top_p: f32,
     pub top_k: u16,
@@ -22,26 +26,54 @@ pub struct Tuning {
     pub meter: String,
 }
 
+fn lm_guidance() -> f32 {
+    1.7
+}
+
 impl Tuning {
     pub fn defaults(id: &str) -> Self {
         let flash = id == "flash";
         let turbo = id.ends_with("turbo");
+        let minimax = crate::models::is_minimax(id);
         Self {
-            steps: if flash {
+            lm_guidance: lm_guidance(),
+            fill_duration: minimax,
+            steps: if minimax {
+                30
+            } else if flash {
                 16
             } else if turbo {
                 8
             } else {
                 50
             },
-            guidance: if flash || turbo { 1.0 } else { 7.0 },
+            guidance: if minimax {
+                1.7
+            } else if flash || turbo {
+                1.0
+            } else {
+                7.0
+            },
             temperature: if flash { 1.0 } else { 0.85 },
-            top_k: if flash { 100 } else { 0 },
+            top_k: if minimax {
+                50
+            } else if flash {
+                100
+            } else {
+                0
+            },
             top_p: if flash { 0.95 } else { 0.9 },
-            sampler: if flash { "midpoint" } else { "ode" }.into(),
+            sampler: if minimax {
+                "euler"
+            } else if flash {
+                "midpoint"
+            } else {
+                "ode"
+            }
+            .into(),
             shift: if turbo { 3.0 } else { 1.0 },
-            thinking: true,
-            streaming: true,
+            thinking: !minimax,
+            streaming: !minimax,
             normalize: true,
             meter: String::new(),
         }
@@ -50,6 +82,26 @@ impl Tuning {
         ensure!(MODELS.iter().any(|m| m.0 == id), "Unknown model.");
         let flash = id == "flash";
         let turbo = id.ends_with("turbo");
+        if crate::models::is_minimax(id) {
+            ensure!(
+                id != "minimax-gguf" || self.steps >= 2,
+                "MiniMax GGUF requires at least 2 inference steps."
+            );
+            ensure!(
+                (1..=100).contains(&self.steps),
+                "Choose 1 to 100 inference steps."
+            );
+            ensure!(
+                (1.0..=5.0).contains(&self.lm_guidance) && (1.0..=5.0).contains(&self.guidance),
+                "MiniMax guidance must be between 1 and 5."
+            );
+            ensure!(
+                (1..=100).contains(&self.top_k),
+                "Choose a Top K between 1 and 100."
+            );
+            ensure!(self.sampler == "euler", "MiniMax uses the Euler sampler.");
+            return Ok(());
+        }
         let max_steps = if flash {
             100
         } else if turbo {

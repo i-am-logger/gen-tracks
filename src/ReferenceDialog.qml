@@ -15,7 +15,7 @@ Modal {
     property bool analyzing:false
     property string pendingPath:""
     property bool restoring:false
-    readonly property var compatible:win.models.filter(m=>m.id!=="flash" && m.ready).concat(win.cloudModels.filter(m=>m.reference))
+    readonly property var compatible:win.models.filter(m=>ui.supportsReference(m)).concat(win.cloudModels.filter(m=>m.reference))
     readonly property var choices:win.activeTracks.filter(t=>!find.text||[t.meta.title,t.meta.genre,t.meta.artist].join(" ").toLowerCase().includes(find.text.toLowerCase()))
     readonly property real length:selectedTrack?selectedTrack.duration:0
     readonly property var sound:preview.item
@@ -110,7 +110,7 @@ Modal {
         }
     }
     Txt {
-        visible:compose.modelId==="flash"||dialog.modelId==="lyria-4"||compose.cloud
+        visible:!ui.supportsReference(compose.modelInfo)||dialog.modelId==="lyria-4"||compose.cloud
         Layout.fillWidth:true;color:ui.orange;wrapMode:Text.Wrap;font.pixelSize:ui.sm
         text:dialog.modelId==="lyria-4"&&dialog.selectedTrack&&dialog.length<3?qsTr("Lyria 4 needs at least three seconds of instrumental audio."):
             dialog.modelId==="lyria-4"?qsTr("Choose instrumental audio only. Lyria 4 uses up to 30 seconds from the selected start. You will confirm before uploading."):

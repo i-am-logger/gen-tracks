@@ -277,6 +277,7 @@ mod tests {
         let dir = tempfile::tempdir()?;
         let lib = Library::open(dir.path())?;
         let cfg = Config {
+            disabled: Default::default(),
             automatic_backups: true,
             notifications: false,
             models: dir.path().to_owned(),

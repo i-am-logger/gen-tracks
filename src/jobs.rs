@@ -42,6 +42,11 @@ impl Library {
         playlist: Option<i64>,
         compare: &[String],
     ) -> Result<Vec<i64>> {
+        let cfg = self.config()?;
+        cfg.require_enabled(&recipe.model)?;
+        for id in compare {
+            cfg.require_enabled(id)?;
+        }
         let model_count = 1 + compare.len();
         ensure!(
             model_count <= crate::domain::MODELS.len()
@@ -240,6 +245,8 @@ impl Library {
         Ok(self.db.execute("UPDATE jobs SET state='canceled',finished=?1 WHERE state='queued' AND (?2 IS NULL OR batch=?2)",params![now(),batch])?)
     }
     pub fn retry(&self, id: i64, recover_only: bool) -> Result<()> {
+        self.config()?
+            .require_enabled(&self.job(id)?.recipe.model)?;
         // Recheck in the same UPDATE. A stale recovery dialog must never
         // authorize a new submission if another window cleared the saved ID.
         let n = self.db.execute(

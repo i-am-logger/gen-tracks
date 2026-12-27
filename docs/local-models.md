@@ -1,0 +1,94 @@
+# Local models
+
+Open **Settings → Local models** with **Ctrl + Alt + M**, or click the model count in the sidebar. You can use the library, local playback and cloud features with no local music models installed.
+
+1. Pick the parent folder for models. The default is `~/Models`. Save folder changes first. Use **Rescan models** after adding files outside the app.
+2. Find the model you want. **Use** puts an enabled model in the current draft. A download button shows the estimated missing weights. Open it to check disk space, prerequisites and **Model terms** before confirming.
+3. Choose **Download and enable** or **Set up and enable**. Gen Tracks prepares the runtime, checks each model file and makes the model available when setup completes. Close Settings to follow progress in the sidebar. If you close the app, **Finish and quit** lets setup continue in the background while you stay signed in.
+4. In Studio, select the model, set the duration and choose the number of tracks. **Ctrl + M** opens model settings. **Ctrl + Enter** queues takes one at a time. **Ctrl + 3** shows progress and resource usage.
+
+Turning a model off hides it from new generations in this library. Installed files, recipes, completed music and queued jobs stay in place. Switch it on again to use it immediately. Local models run on demand. The switches do not preload weights into GPU memory.
+
+## Which model to choose
+
+| CLI ID | Weights for a fresh install | Duration | Use |
+|---|---:|---|---|
+| `minimax` | 8.63 GB | 10–300 s | MiniMax Music 3 with a W4A8 text encoder and INT8 diffusion |
+| `minimax-gguf` | 8.76 GB | 10–300 s | MiniMax Music 3 with a compiled CUDA runner and quantized weights |
+| `flash` | 8.60 GB | 10–600 s | ACE Music Flash with optional preview during synthesis |
+| `turbo` | 7.71 GB | 10–600 s | ACE-Step with a fast default of eight steps |
+| `sft` | 7.71 GB | 10–600 s | ACE-Step with adjustable guidance |
+| `xl-turbo` | 25.25 GB | 10–600 s | Larger ACE-Step checkpoint with eight steps by default |
+| `xl-sft` | 25.25 GB | 10–600 s | Larger ACE-Step checkpoint with adjustable guidance |
+
+The four ACE-Step choices share a runtime, audio decoder and text encoder. Turbo and SFT use the 0.6B planning model. Both XL variants use the 1.7B planner. The size in the app reflects what is already installed. For **reference audio**, **Extend** or **Replace section**, use one of the four ACE-Step variants.
+
+### MiniMax Music 3
+
+Choose **Instrumental** or supply lyrics and a vocal language. The model uses your prompt, genre, tempo and key as guidance. An instrumental gets section markers based on the target length. The two MiniMax implementations use the same controls and separate saved defaults.
+
+- **Fill requested duration** keeps the model generating an instrumental through the target, trims the codec output and fades the last half-second. It is on by default. Turn it off to allow the model to finish early. Vocal takes always permit a natural ending.
+- **Inference steps** controls diffusion work. Start with 30. **Prompt guidance** and **Language model guidance** start at 1.7. **Top K** starts at 50.
+- Use a fixed seed for related comparisons. Different implementations can produce different results with the same seed. Each take starts a separate process and releases GPU memory when it finishes.
+
+Both engines output 44.1 kHz stereo FLAC. Try a 10-second test before queuing a long batch. Start with `minimax` on an 8 GB NVIDIA card. The GGUF build can use nearly the entire card on a long track and may spill into system memory. Close other GPU workloads if a render runs out of memory. Duration, prompt length, settings and other applications all affect performance.
+
+### Five-minute test on an RTX 3070 Laptop GPU
+
+Both variants completed a 300-second instrumental on an 8 GB RTX 3070 Laptop GPU with 64 GB of system RAM. Each used the same prompt, 90 BPM, D minor, 30 steps, guidance of 1.7, Top K of 50 and **Fill requested duration**. The seeds differed. These were separate runs with the desktop active.
+
+| Engine | Time from queue start through saving | Peak device memory sampled | Decoded frames per channel |
+|---|---:|---:|---:|
+| MiniMax Music 3 | 14 min 56 s | 7,271 MiB | 13,230,000 |
+| MiniMax Music 3 GGUF | 16 min 51 s | 7,819 MiB | 13,230,000 |
+
+Each row represents one run. Both files decoded fully at 44,100 Hz with audio in the last 30 seconds. The timings include loading the model and exclude first-time setup. Memory readings came from `nvidia-smi` every two seconds and include other applications. Leave extra room for longer prompts and other GPU work.
+
+## Setup and storage
+
+Managed setup targets x86-64 Linux with a CUDA-capable NVIDIA GPU and a working NVIDIA driver. It checks for `nvidia-smi`, `python3`, `git`, `curl`, `ffmpeg` and `ffprobe`. It needs internet access to fetch missing runtimes, packages or weights. There are no cloud API keys or credits involved.
+
+- **Python runtimes** use `uv`. Gen Tracks uses an installed copy when possible. Otherwise it verifies a pinned Linux x86-64 wheel and unpacks a temporary executable. Each family has a private virtual environment.
+- **Flash** also needs Cargo and a C compiler to build its CLI. The installer checks the Rust toolchain under `$CARGO_HOME/bin` or `~/.cargo/bin` if the desktop launcher cannot find it.
+- **GGUF** needs CMake, Make, C++ and the CUDA toolkit with `nvcc`. Setup compiles for the first NVIDIA GPU. Allow several minutes for the first build. On Arch the CUDA compiler is also detected at `/opt/cuda/bin/nvcc`.
+- **Disk space** is shown in decimal GB. Setup reserves an estimate of 12 GB per new Python runtime or 3 GB for a new GGUF runtime in addition to the weights. Package caches, temporary build files, output audio and repairs can need more space. Check both the model drive and the drive containing your home directory.
+
+The installer creates a private directory for each family under `Gen-Tracks/` in the selected folder. Choose a trusted local directory. Setup runs downloaded inference code with your user permissions and never installs a system driver. Each managed directory has an ownership marker. Setup refuses an unrelated nonempty directory.
+
+### Existing files and recovery
+
+- Gen Tracks uses compatible existing `ACE-Step-1.5/` and `ACE-Music-V1-Flash/` installations directly. See the [folder layout](../README.md#local-models-and-storage). It leaves these installations alone when creating a managed runtime.
+- Setup looks for candidate files in the Hugging Face hub cache, existing ACE checkpoint folders, `MiniMax-Music3/`, `MiniMax-Music3-GGUF/` and `ComfyUI/models/` under the model folder. It also recognizes the catalog's GGUF files and ComfyUI's `text_encoders/`, `diffusion_models/` and `vae/` directories directly under the model folder. File names and sizes must match the catalog. A verified cache hit saves bandwidth and gets an independent copy. A different quantization needs its own compatible weights.
+- Stop a transfer with the square button. Reopen the same model to continue. Partial downloads use `.part` files. Setup checks size and SHA-256 before moving a download into place. A failed hash check discards that partial download.
+- **Repair** appears when a managed installation loses a required file or a model file changes after setup. It rechecks the selected weights and replaces damaged files. Ordinary scans check the expected layout, file sizes, timestamps and executables. They skip the expensive full hash pass. A successful scan alone cannot guarantee sufficient VRAM or a working driver.
+- If a build or download fails, review the message in **Local models**, resolve the listed issue, rescan and select the model again. Keep other installers out of the same folder while setup runs. Gen Tracks does not fall back to a paid service.
+
+## Command line
+
+```sh
+gen-tracks models list --json
+gen-tracks models install minimax
+gen-tracks models disable minimax
+gen-tracks models enable minimax
+gen-tracks generate "Warm keys, brushed drums and a rising instrumental refrain" \
+  --model minimax --seconds 300 --count 2 --seed 422 \
+  --settings '{"steps":30,"lm_guidance":1.7,"guidance":1.7,"top_k":50,"fill_duration":true}'
+```
+
+`models list` returns an entry for every supported local model. `ready` reports an available installation and `enabled` reports whether the library allows new jobs. `requires` lists missing tools. `weightBytes`, `downloadBytes`, `cachedBytes`, `spaceNeeded` and `spaceFree` describe the installation estimate. An explicit `models install ID` also enables an existing installation. `models enable ID` never initiates a download.
+
+## Sources and terms
+
+The [Gen Tracks license](../LICENSE) covers the app. Each separately downloaded runtime and model has its own terms. Check the upstream model card and license before using or redistributing a model. The repository contains setup code and file manifests. The weights stay outside Git.
+
+- [MiniMax-Music3](https://huggingface.co/MiniMaxAI/MiniMax-Music3) uses the [MiniMax Music 3 Community License](https://huggingface.co/MiniMaxAI/MiniMax-Music3/blob/main/LICENSE). The Python option uses the [neuregex W4A8 encoder](https://huggingface.co/neuregex/MiniMax-Music-3-w4a8-comfy) with [Comfy-Org diffusion and decoder files](https://huggingface.co/Comfy-Org/MiniMax-Music-3) and a headless [ComfyUI](https://github.com/Comfy-Org/ComfyUI) runtime.
+- The native option uses [Serveurperso GGUF weights](https://huggingface.co/Serveurperso/MiniMax-Music3-GGUF), [minimaxmusic.cpp](https://github.com/ServeurpersoCom/minimaxmusic.cpp) and [ggml](https://github.com/ggml-org/ggml). The language model uses Q5_K_M, the depth decoder Q8_0 and the diffusion transformer Q4_K_M.
+- [ACE-Step 1.5 weights](https://huggingface.co/ACE-Music/Ace-Step1.5) work with the [ACE-Step runtime](https://github.com/ACE-Music/ACE-Step-1.5). [ACE Music V1 Flash weights](https://huggingface.co/ACE-Music/ACE-Music-V1-Flash) use the [ACE Music runtime](https://github.com/ACE-Music/ACE-Music-V1-Flash).
+
+## Maintaining the catalog
+
+1. Add the model ID, display name and validation to [the domain](../src/domain.rs). Define its settings in [tuning](../src/tuning.rs), its runtime family, file groups and prerequisites in [models](../src/models/mod.rs), and its capabilities in Studio.
+2. Pin each model repository, full revision, relative path, size and SHA-256 in [catalog.json](../src/models/catalog.json). Keep shared assets in a common group. The desktop and CLI accept catalog IDs. Download URLs and commands come from the embedded app.
+3. Pin runtime source revisions in [setup.py](../src/models/setup.py). Review the source selection, build commands and local patches. The MiniMax Python patch frees prompt embeddings and moves completed conditioning frames to system memory. The native patch allows quantized attention caches and control over instrumental endings. Both check pre- and post-patch hashes.
+4. Rebuild the [Python dependency lock](../src/models/minimax-requirements.txt) with `uv pip compile --generate-hashes --no-annotate --no-header --python-platform x86_64-unknown-linux-gnu --python-version 3.13 --only-binary :all:` on a reviewed list of pinned dependencies. Test the result in a clean environment. ACE uses its upstream frozen lockfiles. Change the runtime or readiness marker version if existing installations need a migration.
+5. Update the translations, tests and this table. Run `bin/test` for the offline suites. Use `python3 tests/render_minimax.py ./build/gen-tracks --model minimax-gguf --seconds 10 --count 2` for a real GPU test against an installed model. Add `--output /path/to/a/new/folder` to keep the isolated test library. Test 300 seconds before releasing changes to the duration or memory handling.

@@ -18,7 +18,7 @@ Modal {
     property bool vocal:false
     property bool pending:false
     readonly property var track:win.findTrack(trackId)
-    readonly property var compatible:win.models.filter(m=>m.ready&&m.id!=="flash")
+    readonly property var compatible:win.models.filter(m=>ui.supportsReference(m))
     readonly property var sound:engine.item
     readonly property bool playing:!!sound&&sound.playing
     readonly property real duration:track?track.duration:0

@@ -11,27 +11,32 @@ use std::process::Command;
 
 const WORKER: &str = include_str!("step_worker.py");
 
-pub fn info(config: &Config) -> Value {
-    let root = config.step();
-    let installed = |name: &str| {
-        crate::config::is_executable(&root.join(".venv/bin/python"))
-            && root.join("acestep/inference.py").is_file()
-            && root
-                .join("checkpoints")
-                .join(name)
-                .join("model.safetensors")
-                .is_file()
-    };
-    json!({"small":installed(step_lm("turbo")),"large":installed(step_lm("xl-sft"))})
+fn language_root(config: &Config, model: &str) -> Option<std::path::PathBuf> {
+    let managed = config.managed("turbo");
+    [config.models.join("ACE-Step-1.5"), managed.clone()]
+        .into_iter()
+        .find(|root| {
+            (root != &managed || root.join(".runtime-v1").is_file())
+                && crate::config::is_executable(&root.join(".venv/bin/python"))
+                && root.join("acestep/inference.py").is_file()
+                && root
+                    .join("checkpoints")
+                    .join(model)
+                    .join("model.safetensors")
+                    .is_file()
+        })
 }
 
-fn check(lib: &Library, large: bool) -> Result<&'static str> {
-    let models = info(&lib.config()?);
-    ensure!(
-        models[if large { "large" } else { "small" }] == true,
-        "Install the selected ACE-Step 5Hz language model and Python runtime."
-    );
-    Ok(step_lm(if large { "xl-sft" } else { "turbo" }))
+pub fn info(config: &Config) -> Value {
+    json!({"small":language_root(config,step_lm("turbo")).is_some(),
+           "large":language_root(config,step_lm("xl-sft")).is_some()})
+}
+
+fn check(lib: &Library, large: bool) -> Result<(&'static str, std::path::PathBuf)> {
+    let model = step_lm(if large { "xl-sft" } else { "turbo" });
+    let root = language_root(&lib.config()?, model)
+        .context("Install the selected ACE-Step 5Hz language model and Python runtime.")?;
+    Ok((model, root))
 }
 
 fn lock(lib: &Library) -> Result<std::fs::File> {
@@ -62,10 +67,11 @@ pub fn write(
                 .all(|c| c.is_ascii_alphabetic() || c == '-'),
         "Invalid language."
     );
-    let model = check(lib, large)?;
+    let (model, root) = check(lib, large)?;
     let _lock = lock(lib)?;
     let result = local::run(
         lib,
+        &root,
         WORKER,
         json!({"kind":if draft {"lyrics"}else{"prompt"},"prompt":prompt.trim(),
          "model":model,"lyrics":lyrics,"language":language}),
@@ -225,7 +231,7 @@ fn labels(caption: &str) -> (&'static str, Vec<&'static str>) {
 
 pub fn tags(lib: &Library, id: i64, large: bool, report: &mut Report<'_>) -> Result<Value> {
     let source = lib.track(id)?;
-    let model = check(lib, large)?;
+    let (model, root) = check(lib, large)?;
     lib.config()?.check("turbo")?;
     ensure!(
         source.path.is_file() && !source.meta.trashed,
@@ -272,8 +278,9 @@ pub fn tags(lib: &Library, id: i64, large: bool, report: &mut Report<'_>) -> Res
     );
     let mut result = local::run(
         lib,
+        &lib.config()?.model_path("turbo"),
         WORKER,
-        json!({"kind":"tags","clip":clip,"model":model}),
+        json!({"kind":"tags","clip":clip,"model":model,"lm_root":root.join("checkpoints")}),
         report,
     )?;
     let caption = result["caption"]

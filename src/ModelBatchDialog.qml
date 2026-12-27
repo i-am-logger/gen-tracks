@@ -13,7 +13,7 @@ Modal {
     readonly property var ordered: [compose.modelId].concat(win.models.map(m=>m.id).filter(id=>id!==compose.modelId))
     function supported(id) {
         const m=win.models.find(model=>model.id===id)
-        return !!m&&m.ready&&!(id==="flash"&&compose.reference)
+        return !!m&&m.ready&&(!compose.reference||ui.supportsReference(m))&&compose.seconds<=(m.max||600)
     }
     function show() {
         const other=ordered.find(id=>id!==compose.modelId&&supported(id))
@@ -56,7 +56,8 @@ Modal {
                 Txt{Layout.fillWidth:true;text:ui.model(row.modelData);font.weight:Font.DemiBold}
                 Txt{
                     Layout.fillWidth:true;font.pixelSize:ui.sm;color:ui.muted
-                    text:row.modelData==="flash"&&compose.reference?qsTr("Remove reference to use Flash")
+                    text:!row.usable&&compose.reference?qsTr("Remove the reference to use this model")
+                        :!row.usable&&ui.miniMax(row.modelData)?qsTr("Choose 5 minutes or less")
                         :!row.usable?qsTr("Files missing · Check settings"):row.tuning?
                         qsTr("%1 steps").arg(row.tuning.steps)+"  ·  "+row.tuning.sampler:""
                 }

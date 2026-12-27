@@ -4,7 +4,9 @@ description: Generate and manage original tracks in the local Gen Tracks library
 ---
 
 Inspect the library with `gen-tracks check --json`, `gen-tracks list --json` and `gen-tracks show ID --json`.
-Use the requested installed model. Local model IDs are `flash`, `turbo`, `xl-sft`, `xl-turbo` and `sft`.
+Use `gen-tracks models list --json` to check `ready`, `enabled`, `requires`, `downloadBytes` and `spaceNeeded`. The IDs are `flash`, `turbo`, `xl-sft`, `xl-turbo`, `sft`, `minimax` and `minimax-gguf`.
+For requested local setup, use `gen-tracks models install ID`. This can download several gigabytes of weights, runtime code and dependencies. Use `models enable ID` or `models disable ID` for an installed model. Switching off keeps queued jobs and files.
+MiniMax Music 3 supports 10–300 seconds. Use `--settings '{"fill_duration":false}'` to allow an early instrumental ending. Vocal takes follow the model's ending. Both variants accept text and lyrics. Select ACE-Step for local audio references and section edits.
 Run `gen-tracks generate "original instrumental prompt" --model turbo --seconds 60 --count 2 --json` for two sequential takes.
 Use `--lyrics FILE` for provided lyrics, `--settings '{"steps":8}'` for overrides and `--playlist ID` for a destination.
 For a provided reference, select an ACE-Step model and add `--reference FILE`. Optionally add `--reference-start 12` for a 30-second excerpt.

@@ -79,21 +79,50 @@ pub fn gpu_lock(lib: &Library) -> Result<Option<File>> {
     })
 }
 
-pub fn run(lib: &Library, code: &str, request: Value, report: &mut Report<'_>) -> Result<Value> {
-    let project = lib.config()?.step();
+pub fn run(
+    lib: &Library,
+    project: &std::path::Path,
+    code: &str,
+    request: Value,
+    report: &mut Report<'_>,
+) -> Result<Value> {
     let python = project.join(".venv/bin/python");
     ensure!(
         crate::config::is_executable(&python),
         "Install the ACE-Step Python runtime and check the Models folder."
     );
     report("loading", 0.01)?;
+    script(&lib.dir, project, &python, code, request, &mut |v| {
+        forward(v, report)
+    })
+}
+
+pub fn forward(v: &Value, report: &mut Report<'_>) -> Result<()> {
+    report(
+        v["stage"].as_str().unwrap_or(""),
+        v["progress"]
+            .as_f64()
+            .or_else(|| v["fraction"].as_f64())
+            .unwrap_or(0.) as f32,
+    )
+}
+
+/// Run one isolated job, including cancellation checks while the child is silent.
+pub fn script(
+    data: &std::path::Path,
+    project: &std::path::Path,
+    python: &std::path::Path,
+    code: &str,
+    request: Value,
+    update: &mut dyn FnMut(&Value) -> Result<()>,
+) -> Result<Value> {
     let root = tempfile::Builder::new()
         .prefix(".helper-")
-        .tempdir_in(&lib.dir)?;
+        .tempdir_in(data)?;
     let script = root.path().join("process.py");
     std::fs::write(&script, code)?;
     let mut cmd = Command::new(python);
-    cmd.current_dir(&project)
+    cmd.current_dir(project)
         .args(["-I", "-B", "-u"])
         .arg(script)
         .stdin(Stdio::piped())
@@ -123,7 +152,7 @@ pub fn run(lib: &Library, code: &str, request: Value, report: &mut Report<'_>) -
     let mut done = None;
     loop {
         ensure!(
-            started.elapsed() < Duration::from_secs(3600),
+            started.elapsed() < Duration::from_secs(14400),
             "Local processing timed out."
         );
         match rx.recv_timeout(Duration::from_millis(200)) {
@@ -134,16 +163,10 @@ pub fn run(lib: &Library, code: &str, request: Value, report: &mut Report<'_>) -
                 if v["done"] == true {
                     done = Some(v["value"].clone());
                 } else {
-                    report(
-                        v["stage"].as_str().unwrap_or("loading"),
-                        v["progress"]
-                            .as_f64()
-                            .or_else(|| v["fraction"].as_f64())
-                            .unwrap_or(0.) as f32,
-                    )?;
+                    update(&v)?;
                 }
             }
-            Err(RecvTimeoutError::Timeout) => report("", 0.)?,
+            Err(RecvTimeoutError::Timeout) => update(&Value::Null)?,
             Err(RecvTimeoutError::Disconnected) => {
                 let status = worker.child.wait()?;
                 if status.success()
@@ -154,5 +177,39 @@ pub fn run(lib: &Library, code: &str, request: Value, report: &mut Report<'_>) -
                 bail!("Local processing stopped. {}", worker.reason())
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn cancel_a_stalled_install_before_it_can_publish() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let code = r#"import signal
+print('GT:{"stage":"build"}',flush=True)
+signal.pause()
+"#;
+        let mut started = false;
+        let result = script(
+            tmp.path(),
+            tmp.path(),
+            std::path::Path::new("python3"),
+            code,
+            json!({}),
+            &mut |e| {
+                if e["stage"] == "build" {
+                    started = true;
+                }
+                if started && e.is_null() {
+                    bail!("Canceled")
+                }
+                Ok(())
+            },
+        );
+        assert!(started);
+        assert_eq!(result.unwrap_err().to_string(), "Canceled");
+        assert_eq!(std::fs::read_dir(tmp.path())?.count(), 0);
+        Ok(())
     }
 }

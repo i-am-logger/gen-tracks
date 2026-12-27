@@ -29,6 +29,8 @@ Rectangle {
     readonly property int toolsHeight: ui.px(win.shortWindow ? 62 : 72)
     readonly property var modelInfo: win.allModels.find(m=>m.id===creator.modelId)
     readonly property bool cloud: !!modelInfo?.provider
+    readonly property bool usable: cloud || (!!modelInfo?.ready && modelInfo.enabled!==false)
+    readonly property bool miniMax: ui.miniMax(modelId)
     readonly property int minimum: modelInfo?.min||10
     readonly property int maximum: modelInfo?.max||600
     function bounded(n){return Math.max(minimum,Math.min(maximum,n))}
@@ -70,7 +72,7 @@ Rectangle {
             count=data.count || 1
             destination=win.manualPlaylists.some(p=>p.id===data.destination) ? data.destination : 0
             if(!data.overridden) overrideOptions=null
-        } else if (!modelInfo || !modelInfo.ready) {
+        } else if (!usable) {
             let first=win.models.find(m=>m.ready)
             if(first) modelId=first.id
         }
@@ -117,8 +119,8 @@ Rectangle {
     function generate(compare=false) {
         if(submitting)return
         countEditor.commit()
+        if(!usable){settingsDialog.show(1);return}
         if(!prompt.trim()) { focusPrompt(); win.notice(qsTr("Describe your music to start.")); return }
-        if(!modelInfo || (!cloud&&!modelInfo.ready)){settingsDialog.show(1);return}
         if(compare&&cloud){win.notice(qsTr("Select a local model to compare matched takes."));return}
         if(!instrumental&&!lyrics.trim()){lyricsDialog.show();return}
         if(compare)modelBatchDialog.show()
@@ -144,16 +146,15 @@ Rectangle {
     function showDuration(anchor) {
         if(minimum===maximum){detailsDialog.show();return}
         let times=[15,30,60,90,120,180,210,240,300,360,600]
-        if(cloud)times=[...new Set([minimum,...times,maximum])].filter(n=>n>=minimum&&n<=maximum)
+        if(cloud||miniMax)times=[...new Set([minimum,...times,maximum])].filter(n=>n>=minimum&&n<=maximum)
         let rows=times.map(n=>({key:n,label:ui.time(n),selected:n===seconds}))
         rows.unshift({key:-1,label:qsTr("Custom time"),icon:"timer"})
         options.show(anchor,rows,k=>{if(k===-1) detailsDialog.show(); else seconds=k},ui.px(186))
     }
     function showModel(anchor) {
-        const tips={"flash":qsTr("Fast drafts · ACE Music V1"),"turbo":qsTr("Quick renders · 8 steps by default"),
-            "xl-sft":qsTr("High quality · 50 steps by default"),"xl-turbo":qsTr("Larger model · 8 steps by default"),"sft":qsTr("Fine control · 50 steps by default")}
         const rows=win.models.map(m=>({key:m.id,label:m.name,icon:ui.modelIcon(m.id),color:ui.modelColor(m.id),selected:m.id===modelId,
-                                      disabled:!!reference&&m.id==="flash",sub:reference&&m.id==="flash"?qsTr("Remove reference to use Flash"):m.ready?tips[m.id]:qsTr("Files missing · Check settings")}))
+                                      disabled:!!reference&&!ui.supportsReference(m),
+                                      sub:reference&&!ui.supportsReference(m)?qsTr("Remove the reference to use this model"):ui.modelDescription(m)}))
         if(win.cloudModels.length) {
             const choices=[]
             for(const m of win.cloudModels) {
@@ -163,13 +164,17 @@ Rectangle {
                     disabled:!!reference&&!m.reference})
             }
             choices.push({line:true},{key:"keys",label:qsTr("Cloud API keys"),icon:"key-round"})
-            rows.push({line:true},{key:"cloud",label:qsTr("Cloud models"),icon:"cloud",color:ui.blue,items:choices,
+            if(rows.length)rows.push({line:true})
+            rows.push({key:"cloud",label:qsTr("Cloud models"),icon:"cloud",color:ui.blue,items:choices,
                 selected:cloud,sub:reference?qsTr("Lyria 4 · Instrumental clips"):"ACE Cloud · Google Lyria · ElevenLabs"})
         }
-        rows.push({line:true},{key:"settings",label:qsTr("Model settings"),icon:"sliders-horizontal"})
-        rows.push(cloud?{key:"usage",label:qsTr("API usage"),icon:"chart-column"}:{key:"compare",label:qsTr("Compare models"),icon:"columns-2"})
+        if(rows.length)rows.push({line:true})
+        rows.push({key:"manage",label:qsTr("Local models"),icon:"layers",sub:qsTr("Download, enable or turn off")})
+        if(usable)rows.push({key:"settings",label:qsTr("Model settings"),icon:"sliders-horizontal"})
+        if(usable)rows.push(cloud?{key:"usage",label:qsTr("API usage"),icon:"chart-column"}:{key:"compare",label:qsTr("Compare models"),icon:"columns-2"})
         options.show(anchor,rows,k=>{
-            if(k==="settings")tuningDialog.show()
+            if(k==="manage")settingsDialog.show(1)
+            else if(k==="settings")tuningDialog.show()
             else if(k==="compare")generate(true)
             else if(k==="keys")settingsDialog.show(3)
             else if(k==="usage")usageDialog.show()
@@ -326,11 +331,11 @@ Rectangle {
         Btn {
             id:modelButton
             objectName: "model"
-            text: ui.model(creator.modelId)
-            symbol: ui.modelIcon(creator.modelId)
-            iconColor: ui.modelColor(creator.modelId)
+            text: creator.usable?ui.model(creator.modelId):qsTr("Models")
+            symbol: creator.usable?ui.modelIcon(creator.modelId):"layers"
+            iconColor: creator.usable?ui.modelColor(creator.modelId):ui.active
             arrow:true;kind:"outline"; pad:creator.mini?8:12
-            hint: creator.modelInfo ? creator.modelInfo.name : qsTr("Select model")
+            hint: creator.usable ? creator.modelInfo.name : qsTr("Select model")
             implicitHeight: ui.px(39)
             onClicked: creator.showModel(modelButton)
         }
@@ -354,6 +359,7 @@ Rectangle {
         }
         Btn {
             objectName:"modelSettings"
+            enabled:creator.usable
             symbol:"sliders-horizontal"
             hint:qsTr("Model settings")
             kind:"outline";active:!!creator.overrideOptions
@@ -376,8 +382,9 @@ Rectangle {
         }
         Btn {
             objectName:"generate"
-            text: creator.mini ? "" : creator.submitting ? qsTr("Queuing…") : qsTr("Generate")
-            symbol:creator.cloud?"cloud":"sparkles"; hint: qsTr("Generate %Ln tracks","",creator.count) + "  ·  Ctrl+Enter"
+            text: creator.mini ? "" : !creator.usable?qsTr("Choose model"):creator.submitting ? qsTr("Queuing…") : qsTr("Generate")
+            symbol:!creator.usable?"layers":creator.cloud?"cloud":"sparkles"
+            hint:creator.usable?qsTr("Generate %Ln tracks","",creator.count) + "  ·  Ctrl+Enter":qsTr("Local models")
             enabled:!creator.submitting
             kind:"primary"
             implicitHeight:ui.px(41)

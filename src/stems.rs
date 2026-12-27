@@ -91,6 +91,7 @@ pub fn prepare(
     let lock = local::gpu_lock(lib)?;
     let result = local::run(
         lib,
+        &lib.config()?.step(),
         include_str!("stems_worker.py"),
         json!({
             "weights":weights,"dir":dir,"gpu":lock.is_some(),"count":count

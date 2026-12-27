@@ -5,8 +5,9 @@ import QtQuick.Layouts
 Modal {
     id:dialog
     objectName:"settingsDialog"
-    targetWidth:ui.px(610)
+    targetWidth:ui.px(658)
     heading:qsTr("Settings")
+    property bool savedRoot:false
     property bool automaticBackups:true
     property bool notifications:false
     property bool backingUp:false
@@ -15,6 +16,8 @@ Modal {
     property string importResult:""
     readonly property bool modelPathChanged: modelsRoot.text.trim()!==backend.status.config?.models
     function show(page=0) {
+        savedRoot=false
+        if(page===1&&pane===1)backend.request({op:"scanModels"})
         pane=page
         importResult=""
         const cfg=backend.status.config
@@ -28,12 +31,14 @@ Modal {
     readonly property bool changed:modelPathChanged || musicRoot.text.trim()!==backend.status.config?.music ||
         automaticBackups!==(backend.status.config?.automatic_backups!==false) || notifications!==!!backend.status.config?.notifications
     function saveOptions(){
-        if(!changed && pane===3){close();return}
+        if(!changed && (pane===3||pane===1)){close();return}
+        savedRoot=pane===1&&modelPathChanged
         backend.request({op:"settings",config:{models:modelsRoot.text.trim(),music:musicRoot.text.trim(),automatic_backups:automaticBackups,notifications:notifications}})
     }
+    onPaneChanged:if(pane===1)backend.request({op:"scanModels"})
     onClosed:cloudPane.clearInputs()
-    confirmText:cloudPane.hasInput?qsTr("Save keys"):pane===3&&!changed?qsTr("Done"):qsTr("Save")
-    cancelText:pane===3&&!changed&&!cloudPane.hasInput?"":qsTr("Cancel")
+    confirmText:cloudPane.hasInput?qsTr("Save keys"):(pane===3||pane===1)&&!changed?qsTr("Done"):pane===1&&modelPathChanged?qsTr("Save and rescan"):qsTr("Save")
+    cancelText:(pane===3||pane===1)&&!changed&&!cloudPane.hasInput?"":qsTr("Cancel")
     canAccept:!cloudPane.saving && (!cloudPane.hasInput||!cloudPane.busy) && !!modelsRoot.text.trim() && !!musicRoot.text.trim()
     onAccepted:{if(cloudPane.hasInput)cloudPane.apply();else saveOptions()}
     extraText:pane===3?qsTr("API usage"):qsTr("Library data")
@@ -62,7 +67,7 @@ Modal {
         RowLayout {
             anchors.fill:parent;anchors.margins:ui.px(4);spacing:ui.px(3)
             Repeater {
-                model:[qsTr("General"),qsTr("Models"),qsTr("Backups"),qsTr("Cloud")]
+                model:[qsTr("General"),qsTr("Local models"),qsTr("Backups"),qsTr("Cloud")]
                 delegate:Btn {
                     required property int index
                     required property string modelData
@@ -140,42 +145,24 @@ Modal {
     ColumnLayout {
         Layout.fillWidth:true;Layout.minimumHeight:ui.px(300)
         visible:dialog.pane===1;spacing:ui.px(8)
-        Tagline{text:qsTr("Models folder")}
         RowLayout {
-            Layout.fillWidth:true
-            Field {id:modelsRoot;objectName:"modelsRoot";Layout.fillWidth:true;placeholderText:qsTr("Models folder")}
-            Btn {symbol:"folder-open";kind:"outline";hint:qsTr("Choose folder");onClicked:backend.pickFolder("models",modelsRoot.text)}
-        }
-        ColumnLayout {
-            Layout.fillWidth:true;spacing:2
-            Repeater {
-                model:win.models
-                delegate:ColumnLayout {
-                    id:modelRow
-                    required property var modelData
-                    Layout.fillWidth:true
-                    spacing:0
-                    RowLayout {
-                        Layout.fillWidth:true
-                        Glyph {name:ui.modelIcon(modelRow.modelData.id);tint:ui.modelColor(modelRow.modelData.id);edge:17}
-                        Txt {Layout.fillWidth:true;Layout.leftMargin:6;text:modelRow.modelData.name;font.weight:Font.Medium}
-                        Txt {
-                            text:modelRow.modelData.ready?qsTr("Installed"):qsTr("Missing files")
-                            color:modelRow.modelData.ready?ui.green:ui.orange;font.pixelSize:ui.sm
-                        }
-                        Btn {
-                            objectName:"tune"+modelRow.modelData.id
-                            symbol:"sliders-horizontal";hint:qsTr("Model settings")
-                            onClicked:tuningDialog.show(modelRow.modelData.id)
-                        }
-                    }
-                    Txt {
-                        visible:!modelRow.modelData.ready;Layout.fillWidth:true;text:modelRow.modelData.reason
-                        wrapMode:Text.Wrap;color:ui.muted;font.pixelSize:ui.sm
-                    }
-                }
+            Layout.fillWidth:true;spacing:ui.px(6)
+            Field {
+                id:modelsRoot;objectName:"modelsRoot";Layout.fillWidth:true
+                enabled:!win.installingId;placeholderText:qsTr("Models folder")
+                Accessible.name:qsTr("Models folder")
+            }
+            Btn {
+                symbol:"folder-open";kind:"outline";hint:qsTr("Choose folder");enabled:!win.installingId
+                onClicked:backend.pickFolder("models",modelsRoot.text)
+            }
+            Btn {
+                objectName:"scanModels";symbol:"refresh-cw";kind:"outline";hint:qsTr("Rescan models")
+                enabled:!dialog.modelPathChanged&&!win.installingId
+                onClicked:backend.request({op:"scanModels"})
             }
         }
+        LocalModels { Layout.fillWidth:true;pathChanged:dialog.modelPathChanged }
         Divider {Layout.fillWidth:true}
         Txt {
             visible:dialog.modelPathChanged

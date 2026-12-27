@@ -9,6 +9,7 @@ Modal {
     property string modelId:"flash"
     property var tuning:({})
     readonly property bool flash:modelId==="flash"
+    readonly property bool miniMax:ui.miniMax(modelId)
     readonly property bool turbo:modelId.endsWith("turbo")
     property bool saveDefault:true
     property bool section:false
@@ -20,6 +21,7 @@ Modal {
         open()
     }
     function show(id) {
+        if(!id&&!compose.usable){settingsDialog.show(1);return}
         if(!id&&compose.cloud){detailsDialog.show();return}
         section=false
         modelId=id||compose.modelId
@@ -48,7 +50,7 @@ Modal {
         }
         ColumnLayout {
             Layout.fillWidth:true;spacing:4
-            Txt {Layout.fillWidth:true;text:(win.models.find(m=>m.id===dialog.modelId)||{}).name||"";font.pixelSize:ui.px(16);font.weight:Font.DemiBold}
+            Txt {Layout.fillWidth:true;text:(win.localCatalog.find(m=>m.id===dialog.modelId)||{}).name||"";font.pixelSize:ui.px(16);font.weight:Font.DemiBold}
             Txt {
                 Layout.fillWidth:true;color:ui.muted;font.pixelSize:ui.sm;wrapMode:Text.Wrap
                 text:qsTr("Changes apply to future renders. Queued tracks keep their settings.")
@@ -62,7 +64,7 @@ Modal {
         StepBox {
             objectName:"steps"
             label:qsTr("Inference steps");value:dialog.tuning.steps||1
-            low:1;high:dialog.flash?100:dialog.turbo?20:200
+            low:dialog.modelId==="minimax-gguf"?2:1;high:dialog.flash||dialog.miniMax?100:dialog.turbo?20:200
             onEdited:n=>dialog.setOption("steps",n)
         }
     }
@@ -71,12 +73,29 @@ Modal {
         Txt {Layout.fillWidth:true;text:qsTr("Prompt guidance")}
         StepBox {
             objectName:"guidance";label:qsTr("Prompt guidance")
-            decimals:1;step:5;low:10;high:dialog.flash?200:150;value:Math.round((dialog.tuning.guidance||1)*10)
+            decimals:1;step:dialog.miniMax?1:5;low:10;high:dialog.miniMax?50:dialog.flash?200:150;value:Math.round((dialog.tuning.guidance||1)*10)
             onEdited:n=>dialog.setOption("guidance",n/10)
         }
     }
     RowLayout {
-        Layout.fillWidth:true;visible:!dialog.flash
+        Layout.fillWidth:true;visible:dialog.miniMax
+        Txt {Layout.fillWidth:true;text:qsTr("Language model guidance")}
+        StepBox {
+            objectName:"lmGuidance";label:qsTr("Language model guidance")
+            decimals:1;step:1;low:10;high:50;value:Math.round((dialog.tuning.lm_guidance||1.7)*10)
+            onEdited:n=>dialog.setOption("lm_guidance",n/10)
+        }
+    }
+    RowLayout {
+        Layout.fillWidth:true;visible:dialog.miniMax
+        Txt {Layout.fillWidth:true;text:"Top K"}
+        StepBox {
+            objectName:"minimaxTopK";label:"Top K";low:1;high:100;value:dialog.tuning.top_k||50
+            onEdited:n=>dialog.setOption("top_k",n)
+        }
+    }
+    RowLayout {
+        Layout.fillWidth:true;visible:!dialog.flash&&!dialog.miniMax
         Txt {Layout.fillWidth:true;text:qsTr("Timestep shift")}
         StepBox {
             objectName:"shift";label:qsTr("Timestep shift")
@@ -86,6 +105,7 @@ Modal {
     }
     RowLayout {
         Layout.fillWidth:true
+        visible:!dialog.miniMax
         Txt {Layout.fillWidth:true;text:dialog.flash?qsTr("Sampler"):qsTr("Diffusion method")}
         Pick {
             objectName:"sampler"
@@ -96,6 +116,7 @@ Modal {
     }
     RowLayout {
         Layout.fillWidth:true
+        visible:!dialog.miniMax
         Txt {Layout.fillWidth:true;text:qsTr("Time signature")}
         Pick {
             value:dialog.tuning.meter||""
@@ -105,7 +126,7 @@ Modal {
     }
     Flip {
         objectName:"thinking"
-        visible:!dialog.flash&&!dialog.section;Layout.fillWidth:true
+        visible:!dialog.flash&&!dialog.miniMax&&!dialog.section;Layout.fillWidth:true
         text:qsTr("Plan with the language model")
         on:!!dialog.tuning.thinking
         onToggledTo:b=>dialog.setOption("thinking",b)
@@ -113,7 +134,7 @@ Modal {
     GridLayout {
         columns:3;columnSpacing:14;rowSpacing:8
         Layout.fillWidth:true
-        visible:dialog.flash||!!dialog.tuning.thinking
+        visible:!dialog.miniMax&&(dialog.flash||!!dialog.tuning.thinking)
         Tagline{text:qsTr("Temperature")}
         Tagline{text:"Top P"}
         Tagline{text:"Top K"}
@@ -135,6 +156,18 @@ Modal {
             step:1;low:dialog.flash?1:0;high:1000;value:dialog.tuning.top_k||0
             onEdited:n=>dialog.setOption("top_k",n)
         }
+    }
+    Flip {
+        objectName:"fillDuration"
+        visible:dialog.miniMax
+        Layout.fillWidth:true;text:qsTr("Fill requested duration")
+        on:!!dialog.tuning.fill_duration
+        onToggledTo:b=>dialog.setOption("fill_duration",b)
+    }
+    Txt {
+        Layout.fillWidth:true;visible:dialog.miniMax
+        text:qsTr("Applies to instrumentals. Turn off to let the model choose an earlier ending.")
+        wrapMode:Text.Wrap;color:ui.muted;font.pixelSize:ui.sm
     }
     Flip {
         visible:dialog.flash

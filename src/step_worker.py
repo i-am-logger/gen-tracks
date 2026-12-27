@@ -36,9 +36,26 @@ def progress(value, desc="", **_kwargs):
     event(stage=stage, fraction=max(0.10, min(0.94, 0.10 + 0.84 * value)))
 
 
-def initialize(model, lm_path, thinking):
+def local_checkpoints(model):
+    # Upstream checks the entire default bundle, including the 1.7B LM and
+    # Turbo even when the requested model needs neither. Restrict that check
+    # to the selected DiT and its shared audio/text encoders in this process.
+    os.environ.pop("ACESTEP_CHECKPOINTS_DIR", None)
+    os.environ.pop("ACESTEP_VAE_CHECKPOINT", None)
+    from acestep import model_downloader
+    required = ["vae", "Qwen3-Embedding-0.6B", "acestep-v15-" + model]
+    root = Path.cwd() / "checkpoints"
+    model_downloader.MAIN_MODEL_COMPONENTS = required
+    for name in required:
+        if not model_downloader.check_model_exists(name, root):
+            raise RuntimeError(f"Missing {name}. Check the installation in Local models.")
+    return root
+
+
+def initialize(model, lm_path, thinking, lm_root=None):
     """Use the memory profile of the local 8 GB NVIDIA installation."""
     event(stage="loading", fraction=0.02)
+    checkpoints = local_checkpoints(model)
     import torch
     from acestep.gpu_config import get_gpu_config, set_global_gpu_config
     from acestep.handler import AceStepHandler
@@ -61,7 +78,7 @@ def initialize(model, lm_path, thinking):
     if thinking:
         event(stage="language", fraction=0.08)
         status, ready = lm.initialize(
-            checkpoint_dir=str(Path.cwd() / "checkpoints"), lm_model_path=lm_path,
+            checkpoint_dir=str(lm_root or checkpoints), lm_model_path=lm_path,
             backend="pt", device="cuda", offload_to_cpu=True, dtype=None,
         )
         if not ready:
@@ -130,7 +147,7 @@ def assistant(request):
     model = request["model"]
     set_global_gpu_config(get_gpu_config())
     if task == "tags":
-        dit, lm = initialize("turbo", model, True)
+        dit, lm = initialize("turbo", model, True, request["lm_root"])
         event(stage="reference", progress=.46)
         codes = dit.convert_src_audio_to_codes(request["clip"])
         if not codes.startswith("<|audio_code_"):

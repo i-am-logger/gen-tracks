@@ -19,6 +19,7 @@ mod library;
 mod listen;
 mod local;
 mod lyrics;
+mod models;
 mod process;
 mod rework;
 mod rules;
@@ -70,7 +71,24 @@ enum Cloud {
 }
 
 #[derive(Subcommand)]
+enum LocalModels {
+    /// Check installed runtimes and weights without using the network.
+    List,
+    /// Download, verify and enable a local model. Reuses existing installations.
+    Install { model: String },
+    /// Switch on an installed model without downloading anything.
+    Enable { model: String },
+    /// Hide a model from new generations. Files and queued work are kept.
+    Disable { model: String },
+}
+
+#[derive(Subcommand)]
 enum Command {
+    /// Manage optional local music models.
+    Models {
+        #[command(subcommand)]
+        action: LocalModels,
+    },
     /// Open the desktop studio and optionally import local audio.
     Open { files: Vec<PathBuf> },
     /// Manage a cloud music connection using the desktop keyring.
@@ -193,6 +211,7 @@ enum Command {
     /// Queue a sequential batch and wait for completion unless --enqueue is set.
     Generate {
         prompt: String,
+        /// Run models list for local IDs, or check for cloud options.
         #[arg(long, default_value = "flash")]
         model: String,
         /// Permit external processing and potential provider charges for this batch.
@@ -213,9 +232,10 @@ enum Command {
         /// Regenerate one section of the parent recording (start and end seconds).
         #[arg(long,num_args=2,value_names=["START","END"],requires="parent",conflicts_with_all=["reference","seconds"])]
         replace: Vec<f64>,
+        /// Sequential takes per model, up to 100 tracks total.
         #[arg(long, default_value_t = 1)]
         count: u32,
-        /// Target duration. Defaults to 120 seconds, or 30 for Lyria Clip.
+        /// Target duration. MiniMax accepts 10–300 seconds. Default 120, or 30 for Lyria Clip.
         #[arg(long)]
         seconds: Option<u32>,
         #[arg(long, default_value = "")]
@@ -366,6 +386,22 @@ fn execute(action: Command) -> Result<Value> {
             unreachable!()
         }
         Command::Backup => json!({"file":backup::manual(&lib)?}),
+        Command::Models { action } => {
+            match action {
+                LocalModels::List => {}
+                LocalModels::Install { model } => {
+                    lib.install_model(&model, &mut |event| {
+                        if !event.is_null() {
+                            eprintln!("{event}");
+                        }
+                        Ok(())
+                    })?;
+                }
+                LocalModels::Enable { model } => lib.enable_model(&model, true)?,
+                LocalModels::Disable { model } => lib.enable_model(&model, false)?,
+            }
+            lib.config()?.info()["models"].take()
+        }
         Command::Check => {
             json!({"status":lib.config()?.info(),"options":lib.tunings()?,"data":dir})
         }

@@ -19,6 +19,7 @@ pub type Notify<'a> = dyn Fn(Value) + 'a;
 
 enum Driver {
     Cloud,
+    MiniMax,
     Flash(Box<Flash>),
     Step(Step),
 }
@@ -58,9 +59,12 @@ fn render(
     if !session.as_ref().is_some_and(|s| s.identity == identity) {
         *session = None;
         report("loading", 0.01)?;
-        config.check(&r.model)?;
+        // Turning off a model applies to new submissions. Honor work already queued.
+        config.available(&r.model)?;
         let driver = if crate::cloud::model(&r.model).is_some() {
             Driver::Cloud
+        } else if crate::models::is_minimax(&r.model) {
+            Driver::MiniMax
         } else if r.model == "flash" {
             Driver::Flash(Box::new(Flash::launch(config, dir, report)?))
         } else {
@@ -71,6 +75,7 @@ fn render(
     report("", 0.0)?;
     let metadata = match &mut session.as_mut().unwrap().driver {
         Driver::Cloud => crate::cloud::generate(lib, job, &output, report)?,
+        Driver::MiniMax => crate::models::minimax::render(lib, config, r, &output, report)?,
         Driver::Flash(model) => model.render(r, &output, report, preview)?,
         Driver::Step(model) => {
             if let Some((track, window)) = &rework {

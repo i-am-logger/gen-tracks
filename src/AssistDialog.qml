@@ -32,10 +32,10 @@ Modal {
     readonly property var installed:backend.status.assistant||{}
     readonly property bool ready:router?!!connection.configured:(large?!!installed.large:!!installed.small)&&(!tags||!!win.models.find(m=>m.id==="turbo"&&m.ready))
     readonly property string combined:!has?"":drafting&&append&&lyricsDialog.draftLyrics.trim()?lyricsDialog.draftLyrics.trim()+"\n\n"+output.text.trim():output.text.trim()
-    readonly property int limit:drafting?4095:compose.modelId==="flash"||compose.cloud?2000:511
+    readonly property int limit:drafting?4095:compose.modelId==="flash"||compose.miniMax||compose.cloud?2000:511
     readonly property int size:{
         const genre=compose.genre.trim()
-        const prefix=!drafting&&compose.modelId!=="flash"&&genre&&!combined.toLowerCase().includes(genre.toLowerCase())?genre+", ":""
+        const prefix=!drafting&&compose.modelId!=="flash"&&!compose.miniMax&&genre&&!combined.toLowerCase().includes(genre.toLowerCase())?genre+", ":""
         return Array.from(prefix+combined).length
     }
     function show(kind) {

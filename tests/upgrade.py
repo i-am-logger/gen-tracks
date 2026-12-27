@@ -21,7 +21,7 @@ def check(root, previous, candidate):
         return json.loads(result)
 
     build = subprocess.check_output([previous, "--version"], env=env).decode().strip()
-    assert build.startswith(("gen-tracks 0.1.", "gen-tracks 0.2."))
+    assert build.startswith(("gen-tracks 0.1.", "gen-tracks 0.2.", "gen-tracks 0.3."))
     legacy = build.startswith("gen-tracks 0.1.")
     audio = root / "old take.flac"
     subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi",
@@ -40,7 +40,8 @@ def check(root, previous, candidate):
     # A completed job and a paused, waiting take, without requiring a GPU.
     with sqlite3.connect(home / "library.sqlite3") as db:
         assert bool(db.execute("SELECT name FROM sqlite_master WHERE name='takes'").fetchall()) != legacy
-        assert not db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'cloud_%'").fetchall()
+        cloud = db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'cloud_%'").fetchall()
+        assert bool(cloud) == build.startswith("gen-tracks 0.3.")
         db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('paused','true')")
         for i in (1, 2):
             db.execute("""INSERT INTO jobs(recipe,state,created,number,total,batch,position,playlist,track)
@@ -53,7 +54,10 @@ def check(root, previous, candidate):
 
     upgraded = run(candidate, "show", track)
     assert run(candidate, "cloud", "usage")["models"] == []
-    assert len(run(candidate, "check")["status"]["models"]) == 5
+    models = run(candidate, "check")["status"]["models"]
+    assert {m["id"] for m in models} == {"flash", "turbo", "sft", "xl-sft", "xl-turbo",
+                                        "minimax", "minimax-gguf"}
+    assert not any(m["enabled"] for m in models)
     for key, value in old["meta"].items():
         assert upgraded["meta"][key] == value, key
     for key in ("id", "path", "added", "wave", "sample_rate", "channels", "duration"):

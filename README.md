@@ -2,11 +2,13 @@
 
 # Gen Tracks
 
-[Cloud setup and API usage](docs/cloud.md) · [Development roadmap](ROADMAP.md)
+[Local model setup](docs/local-models.md) · [Cloud setup and API usage](docs/cloud.md) · [Development roadmap](ROADMAP.md)
 
-Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch on your GPU or with a cloud provider, listen to each result and keep the takes you like in playlists. The Qt Quick interface follows the desktop theme and text size. The screenshots show a demonstration library with **Use rounded studio controls** enabled in **Settings → General → Appearance**.
+Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch on your GPU or with a cloud provider, listen to each result and keep the takes you like in playlists. The Qt Quick interface follows the desktop theme and text size. The screenshots use a demonstration library. You can change the accent, density and corners in **Settings → General → Appearance**.
 
 ## Make a track
+
+**First run** — Press **Ctrl + Alt + M** to open **Local models**. Choose a model, review its download size and terms, then select **Download and enable**. Gen Tracks checks your existing files first. You can also [connect a cloud provider](#connect-a-cloud-provider).
 
 1. Launch **Gen Tracks** from **Super + Space**. Press **Ctrl + N** and describe the music. For example, try *Soft electric piano, a loose halftime beat and brushed cymbals. Let the bass enter after a sparse intro.* Choose a title and genre, or leave them open.
 2. Select a model and duration. **Ctrl + M** opens its settings. For local models, uncheck **Remember for this model** to tune only this draft. The sliders icon beside the duration opens the same controls.
@@ -44,17 +46,25 @@ Use recordings you own or have permission to use. Keep the source file available
 
 ### Local models
 
+Open **Settings → Local models** to see what is available on this computer. Choose **Use** to switch the Studio draft. Each switch controls whether a model is available for new jobs. Turning it off keeps the model files, your music and queued work. Local setup runs in the background. You can stop it and resume incomplete downloads.
+
+![Local models showing the MiniMax Music 3 selection, GGUF download and five ACE switches](docs/local-models.png)
+
 | Selection | CLI ID | Default steps | Style reference | Best starting point |
 |---|---|---:|---|---|
+| MiniMax Music 3 | `minimax` | 30 | No | W4A8 text encoder and INT8 diffusion, up to 5 minutes |
+| MiniMax Music 3 GGUF | `minimax-gguf` | 30 | No | Native CUDA runner with adaptive cache precision, up to 5 minutes |
 | ACE Music Flash | `flash` | 16 | No | Sketching from text and previewing during a render |
 | ACE-Step Turbo | `turbo` | 8 | Yes | Quick iterations with or without a recording |
 | ACE-Step XL SFT | `xl-sft` | 50 | Yes | Higher-quality passes with adjustable guidance |
 | ACE-Step XL Turbo | `xl-turbo` | 8 | Yes | Larger checkpoint at a low step count |
 | ACE-Step SFT | `sft` | 50 | Yes | Fine control with the smaller SFT model |
 
-When Flash is selected, the reference dialog offers the installed ACE-Step models. Confirming the reference applies the model you choose. Remove the reference to go back to Flash. With streaming enabled and a requested length of at least 30 seconds, Flash offers a short preview if it produces enough audio before completion.
+MiniMax accepts prompts, instrumentals and lyrics for tracks from 10 to 300 seconds. **Fill requested duration** is on by default for instrumentals. Turn it off to let the model end a take early. A vocal take can finish before its target. See the [local setup guide](docs/local-models.md) for requirements, file sizes and model sources.
 
-The available controls depend on the model. They include steps, sampler, guidance, timestep shift, temperature, top P, top K, meter, language model planning, normalization and Flash streaming. Turbo's guidance is fixed. Requested durations range from 10 to 600 seconds. Rendered durations can vary slightly. Long tracks need more GPU memory and time.
+For a local audio reference, select one of the enabled ACE-Step models in the reference dialog. Remove the reference to return to Flash or MiniMax. With streaming enabled and a requested length of at least 30 seconds, Flash offers a short preview if it produces enough audio before completion.
+
+The available controls depend on the model. They include steps, sampler, guidance, timestep shift, temperature, top P, top K, meter, language model planning, normalization and Flash streaming. Turbo's guidance is fixed. ACE accepts requested durations of 10 to 600 seconds. Rendered durations can vary slightly. Long tracks need more GPU memory and time.
 
 ### Variations and model comparisons
 
@@ -163,6 +173,7 @@ Press **Ctrl + .** or choose **Settings → General → Appearance**. Try a cust
 | Ctrl + Shift + P | Quick actions, playlists, albums and track playback |
 | Ctrl + Shift + L | Time lyrics |
 | Ctrl + J / Ctrl + Shift + J | Enhance prompt / Suggest tags from audio |
+| Ctrl + Alt + M | Local models and downloads |
 | Ctrl + Alt + K / Ctrl + Alt + U | Cloud API keys / API usage |
 | Ctrl + Shift + S | Separate vocals and instruments |
 | Ctrl + Shift + T | Extend or replace a section |
@@ -194,7 +205,7 @@ Playback shortcuts leave text fields alone while you type.
 Use a current Rust toolchain (1.89 or newer), CMake 3.21+, a C++17 compiler, SQLite, Python, D-Bus, Qt 6.8+ with its Multimedia FFmpeg backend and FFmpeg with ffprobe. On Arch the packages are available through pacman. The desktop file picker uses xdg-desktop-portal.
 
 ```sh
-omarchy pkg add base-devel cmake rust sqlite dbus python curl libsecret openssh \
+omarchy pkg add base-devel cmake rust sqlite dbus python curl git libsecret openssh \
     qt6-base qt6-declarative \
     qt6-svg qt6-multimedia qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts
 bin/build
@@ -208,15 +219,22 @@ Run these commands in the project directory. If Rust is already installed via ru
 
 ### Local models and storage
 
-Select the folder containing both model installations in **Settings → Models**. Click the model count at the bottom of the sidebar to open this tab directly. A check beside a local tool means its files are present. Pick only trusted installations because the app uses their local executables and Python environments. The default directory layout is below.
+Choose a folder in **Settings → Local models**. The default is `~/Models`. Gen Tracks can set up one model at a time in `Gen-Tracks/` or use a compatible existing ACE installation. It only creates the chosen model families. Use trusted folders because Gen Tracks runs local programs from them.
+
+The default layout supports the following folders.
 
 ```text
 ~/Models/
-  ACE-Music-V1-Flash/
+  Gen-Tracks/                      managed installations
+    minimax/
+    minimax-gguf/
+    ace-step/                      shared by the four ACE-Step variants
+    ace-flash/
+  ACE-Music-V1-Flash/              optional existing installation
     bin/acemusic
     .venv/bin/python
     models/{lm-int4,dit,decoder}/
-  ACE-Step-1.5/
+  ACE-Step-1.5/                    optional existing installation
     .venv/bin/python
     acestep/inference.py
     checkpoints/
@@ -230,7 +248,7 @@ Select the folder containing both model installations in **Settings → Models**
 ~/.local/share/gen-tracks/         SQLite library, artwork and private working files
 ```
 
-The app uses each installed model independently. **Settings** shows missing files. `check` checks the files and tools without loading checkpoints. It cannot validate available VRAM or all Python packages. Local generation uses a CUDA-capable NVIDIA GPU on this setup. Cloud models work without local checkpoints. The [ACE-Step 1.5](https://github.com/ACE-Music/ACE-Step-1.5) adapter uses int8 weights and CPU offload. The Flash adapter starts a temporary local service on loopback. Rendering sets the Hugging Face and Transformers offline flags. Model installations and weights are separate from this project.
+The [local model guide](docs/local-models.md) covers NVIDIA drivers, build tools, space estimates, reuse and repair. `check` checks the files and tools without loading checkpoints. It cannot validate available VRAM or all Python packages. Local generation uses a CUDA-capable NVIDIA GPU on this setup. Cloud models work without local checkpoints. The [ACE-Step 1.5](https://github.com/ACE-Music/ACE-Step-1.5) adapter uses int8 weights and CPU offload. The Flash adapter starts a temporary local service on loopback. Rendering sets the Hugging Face and Transformers offline flags. Model installations and weights are separate from this project.
 
 The first launch indexes audio in `test_outputs` when present, using the adjacent ACE reports for available prompts, genres, settings and seeds. Use **Settings → General → Rescan audio** after adding more files. Duplicate paths are skipped. The default data directory respects `XDG_DATA_HOME`. Override it with `GEN_TRACKS_HOME` for an independent library. `GEN_TRACKS_MODELS` and `GEN_TRACKS_AUDIO` set defaults until folders are saved in Settings.
 
@@ -287,7 +305,7 @@ Use `generate --enqueue` to submit without waiting. Use `pause` before staging a
 
 ## Development
 
-Rust owns the library, queue, model workers, media processing and CLI. A C++ bridge connects Qt Quick, Qt Multimedia, D-Bus and the desktop file chooser. The bundled Python adapter calls ACE-Step's own inference API. The English, Danish and Arabic interface catalogs live in `src/i18n`. Model errors may include English diagnostics from the local runtime.
+Rust owns the library, queue, model workers, media processing and CLI. A C++ bridge connects Qt Quick, Qt Multimedia, D-Bus and the desktop file chooser. Embedded workers call the selected ACE or MiniMax runtime. The [contributor notes](docs/local-models.md#maintaining-the-catalog) explain the catalog and runtime pins. The English, Danish and Arabic interface catalogs live in `src/i18n`. Model errors may include English diagnostics from the local runtime.
 
 ```sh
 bin/test
@@ -296,12 +314,13 @@ cargo clippy --locked --all-targets -- -D warnings
 /usr/lib/qt6/bin/qmllint --unqualified disable src/*.qml
 ```
 
-The normal tests use temporary libraries, an offscreen window and real local audio decoders. They simulate cloud generation, interrupted downloads, usage receipts, reference uploads and the Hermes adapter. They require no account or provider credits. To verify migration and recovery with a v0.1 or v0.2 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.1 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The desktop check needs a recording at least 31 seconds long and exercises a two-take XL SFT reference batch through the desktop window.
+The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. They require no account or provider credits. To verify migration and recovery with a v0.1, v0.2 or v0.3 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.1 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The desktop check needs a recording at least 31 seconds long and exercises a two-take XL SFT reference batch through the desktop window.
 
 ```sh
 cargo test --locked engine::tests::local_render -- --ignored --nocapture
 python tests/render_studio.py ./build/gen-tracks /path/to/my-own-recording.flac
 python tests/render_compare.py ./build/gen-tracks
+python tests/render_minimax.py ./build/gen-tracks --model minimax-gguf --seconds 10
 python tests/render_changes.py ./build/gen-tracks /path/to/my-own-48khz-stereo.flac
 ```
 

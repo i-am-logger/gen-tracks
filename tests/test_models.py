@@ -1,0 +1,158 @@
+"""Offline checks for managed downloads. No system model paths or GPU are used."""
+import contextlib
+import hashlib
+import io
+import os
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+import wave
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/models"))
+import setup as installer
+from gguf import cache_type, check_audio, frame_budget
+
+
+class Downloads(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.enterContext(contextlib.chdir(directory.name))
+        self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        self.enterContext(patch.dict(os.environ, PATH=directory.name))
+        self.content = b"fixture weights for a local test"
+        self.digest = hashlib.sha256(self.content).hexdigest()
+        self.path = Path("weights/audio.safetensors")
+        self.path.parent.mkdir()
+        self.part = self.path.with_suffix(".safetensors.part")
+        Path("origin").write_bytes(self.content)
+        curl = Path("curl")
+        # Simulate a range-capable origin. Fail if the request permits HTTP.
+        curl.write_text(f"""#!{sys.executable}
+from pathlib import Path
+import sys
+args = sys.argv
+assert args[1] == '-q'
+assert args[args.index('--proto')+1] == '=https'
+assert args[args.index('--proto-redir')+1] == '=https'
+target=Path(args[args.index('-o')+1])
+start=target.stat().st_size if target.exists() else 0
+assert args[args.index('-C')+1] == '-'
+with Path('attempts').open('a') as log:
+    print(start,file=log)
+with target.open('ab') as out:
+    out.write(Path('origin').read_bytes()[start:])
+""")
+        curl.chmod(0o700)
+
+    def fetch(self, cached=None):
+        installer.download("https://example.invalid/fixture", self.path, len(self.content),
+                           self.digest, 0, len(self.content), cached)
+
+    def test_resume_and_reuse(self):
+        self.part.write_bytes(self.content[:7])
+        self.fetch()
+        self.fetch()
+        self.assertEqual(Path("attempts").read_text().splitlines(), ["7"])
+        self.assertEqual(self.path.read_bytes(), self.content)
+        self.assertFalse(self.part.exists())
+
+    def test_corrupt_partial_is_discarded_and_retried(self):
+        self.part.write_bytes(b"bad")
+        self.fetch()
+        self.assertEqual(Path("attempts").read_text().splitlines(), ["3", "0"])
+        self.assertEqual(self.path.read_bytes(), self.content)
+
+    def test_bad_response_cannot_replace_the_destination(self):
+        Path("origin").write_bytes(b"!" * len(self.content))
+        self.path.write_bytes(b"keep the original")
+        with self.assertRaisesRegex(RuntimeError, "SHA-256"):
+            self.fetch()
+        self.assertFalse(self.part.exists())
+        self.assertEqual(self.path.read_bytes(), b"keep the original")
+
+    def test_reuse_is_a_verified_independent_copy(self):
+        self.fetch("origin")
+        self.assertFalse(Path("attempts").exists())
+        self.assertEqual(self.path.read_bytes(), self.content)
+        self.path.write_bytes(b"short")
+        self.assertEqual(Path("origin").read_bytes(), self.content)
+        cached = Path("bad-cache")
+        cached.write_bytes(b"?" * len(self.content))
+        self.fetch(cached)
+        self.assertTrue(Path("attempts").exists())
+        self.assertEqual(self.path.read_bytes(), self.content)
+        self.assertEqual(cached.read_bytes(), b"?" * len(self.content))
+
+    def test_links_and_out_of_tree_paths_are_rejected(self):
+        self.part.symlink_to(Path("origin").resolve())
+        with self.assertRaises(RuntimeError):
+            self.fetch()
+        self.assertEqual(Path("origin").read_bytes(), self.content)
+        for path in (Path("/tmp/unsafe"), Path("../other/asset")):
+            with self.assertRaises(RuntimeError):
+                installer.safe(path)
+
+    def test_hard_link_or_named_pipe_cannot_receive_a_download(self):
+        self.part.hardlink_to("origin")
+        with self.assertRaisesRegex(RuntimeError, "regular download"):
+            self.fetch("origin")
+        self.assertEqual(Path("origin").read_bytes(), self.content)
+        self.part.unlink()
+        os.mkfifo(self.part)
+        with self.assertRaisesRegex(RuntimeError, "regular download"):
+            self.fetch()
+        self.assertFalse(Path("attempts").exists())
+
+    def test_caller_environment_does_not_redirect_setup(self):
+        with patch.dict(os.environ, UV_PROJECT_ENVIRONMENT="/other/project", GIT_WORK_TREE="/other/repo",
+                        VIRTUAL_ENV="/my/venv", GIT_INDEX_FILE="/my/index"):
+            installer.setup_environment(["/extra/toolchain"])
+            for key in ("GIT_INDEX_FILE", "GIT_WORK_TREE", "UV_PROJECT_ENVIRONMENT", "VIRTUAL_ENV"):
+                self.assertNotIn(key, os.environ)
+            self.assertTrue(os.environ["PATH"].endswith(":/extra/toolchain"))
+
+    def test_runtime_checkout_excludes_media(self):
+        for family in installer.SOURCES:
+            for path in ("example.mp3", "assets/sample.wav", "tests/audio.flac",
+                         "src/web/example.ogg", "acemusic/intro.MID", "acestep/test.opus"):
+                self.assertFalse(installer.selected(family, path))
+        self.assertTrue(installer.selected("ace-flash", "src/web/logo.jpg"))
+        self.assertTrue(installer.selected("minimax-gguf", "tests/CMakeLists.txt"))
+
+    def test_fill_covers_every_duration_without_padding(self):
+        for seconds in range(10, 301):
+            self.assertEqual(frame_budget(seconds, False), seconds * 25)
+            frames = frame_budget(seconds, True)
+            windows = [min(200, frames - offset) for offset in range(0, frames-100, 100)]
+            # Pinned native decoder truncates each latent track to whole hops.
+            hops = sum(length * 1764 // 512 for length in windows) - (len(windows)-1) * 344
+            self.assertGreaterEqual(hops * 512, seconds * 44100)
+            self.assertLessEqual(frames, 7500)
+
+    def test_invalid_or_short_audio_cannot_pass_silently(self):
+        path = Path("out.wav")
+        for value in (1, 0):
+            with wave.open(str(path), "wb") as stream:
+                stream.setparams((2, 2, 44100, 0, "NONE", ""))
+                stream.writeframes(bytes([value, 0, value, 0])*44100)
+            if value:
+                self.assertEqual(check_audio(path, 1, True), 1)
+                self.assertEqual(check_audio(path, 2, False), 1)
+                with self.assertRaisesRegex(RuntimeError, "duration"):
+                    check_audio(path, 2, True)
+            else:
+                with self.assertRaisesRegex(RuntimeError, "silence"):
+                    check_audio(path, 1, False)
+
+    def test_gguf_cache_tracks_context_and_available_vram(self):
+        self.assertEqual(cache_type(512, 7700), "16")
+        self.assertEqual(cache_type(3750, 7700), "8")
+        self.assertEqual(cache_type(8000, 7700), "4")
+        self.assertEqual(cache_type(8000, 16000), "16")
+
+
+if __name__ == "__main__":
+    unittest.main()

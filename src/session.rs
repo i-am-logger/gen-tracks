@@ -46,7 +46,7 @@ fn gpu() -> Option<Value> {
     }
     parse_gpu(&String::from_utf8_lossy(&out.stdout))
 }
-fn free(path: &Path) -> Option<u64> {
+pub(crate) fn free(path: &Path) -> Option<u64> {
     let vfs = path.ancestors().find_map(|p| rustix::fs::statvfs(p).ok())?;
     Some(vfs.f_bavail.saturating_mul(vfs.f_frsize))
 }

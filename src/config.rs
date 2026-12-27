@@ -11,6 +11,8 @@ use std::{
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Config {
     pub models: PathBuf,
+    #[serde(skip)]
+    pub disabled: std::collections::BTreeSet<String>,
     pub music: PathBuf,
     #[serde(default = "enabled")]
     pub automatic_backups: bool,
@@ -71,6 +73,7 @@ pub fn installed(name: &str) -> bool {
 impl Config {
     pub fn defaults() -> Result<Self> {
         Ok(Self {
+            disabled: Default::default(),
             automatic_backups: true,
             notifications: false,
             models: env::var_os("GEN_TRACKS_MODELS")
@@ -83,8 +86,8 @@ impl Config {
     }
     pub fn validate(&self) -> Result<()> {
         ensure!(
-            self.models.is_absolute() && self.models.is_dir(),
-            "Choose an existing models directory."
+            self.models.is_absolute() && (!self.models.exists() || self.models.is_dir()),
+            "Choose an absolute models directory."
         );
         ensure!(
             self.music.is_absolute() && (!self.music.exists() || self.music.is_dir()),
@@ -94,17 +97,26 @@ impl Config {
     }
 
     pub fn step(&self) -> PathBuf {
-        self.models.join("ACE-Step-1.5")
+        let existing = self.models.join("ACE-Step-1.5");
+        let managed = self.managed("turbo");
+        if !is_executable(&existing.join(".venv/bin/python"))
+            && managed.join(".runtime-v1").is_file()
+        {
+            managed
+        } else {
+            existing
+        }
     }
     pub fn flash(&self) -> PathBuf {
-        self.models.join("ACE-Music-V1-Flash")
+        self.model_path("flash")
     }
 
     pub fn check(&self, id: &str) -> Result<()> {
-        if let Some(m) = crate::cloud::model(id) {
-            return crate::cloud::check_support(m);
-        }
-        ensure!(MODELS.iter().any(|m| m.0 == id), "Unknown model.");
+        self.require_enabled(id)?;
+        self.available(id)
+    }
+
+    pub(crate) fn check_ace(&self, id: &str, root: &Path) -> Result<()> {
         let require = |p: PathBuf| -> Result<()> {
             ensure!(
                 p.metadata().is_ok_and(|m| m.is_file() && m.len() > 0),
@@ -112,11 +124,6 @@ impl Config {
                 p.display()
             );
             Ok(())
-        };
-        let root = if id == "flash" {
-            self.flash()
-        } else {
-            self.step()
         };
         let python = root.join(".venv/bin/python");
         ensure!(
@@ -126,7 +133,7 @@ impl Config {
         );
         if id == "flash" {
             ensure!(
-                is_executable(&flash_bin(&root)),
+                is_executable(&flash_bin(root)),
                 "ACE Music CLI missing in {}",
                 root.display()
             );
@@ -166,23 +173,12 @@ impl Config {
                 }
             }
         }
-        ensure!(
-            installed("ffmpeg") && installed("ffprobe"),
-            "Install FFmpeg and ffprobe to process audio."
-        );
         Ok(())
     }
     pub fn info(&self) -> Value {
         let models: Vec<Value> = MODELS
             .into_iter()
-            .map(|(id, name)| {
-                let reason = self
-                    .check(id)
-                    .err()
-                    .map(|e| e.to_string())
-                    .unwrap_or_default();
-                json!({"id":id, "name":name, "ready":reason.is_empty(), "reason":reason})
-            })
+            .map(|(id, name)| self.model_info(id, name))
             .collect();
         json!({"models":models, "cloud":crate::cloud::usage::catalog(), "config":self, "ffmpeg":installed("ffmpeg"),"ffprobe":installed("ffprobe"),"canNotify":installed("notify-send"),"stems":crate::stems::info(self),"assistant":crate::assist::info(self)})
     }

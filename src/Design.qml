@@ -63,18 +63,40 @@ QtObject {
     function stem(role){
         return ({"vocals":qsTr("Vocals"),"drums":qsTr("Drums"),"bass":qsTr("Bass"),"other":qsTr("Other"),"accompaniment":qsTr("Backing")})[role]||""
     }
+    function miniMax(id) { return id==="minimax" || id==="minimax-gguf" }
+    function supportsReference(m) { return !!m && (m.reference??(!m.provider&&m.id!=="flash"&&!miniMax(m.id))) }
+    function modelSize(n) {
+        if(n>0&&n<1e7)return qsTr("%1 MB").arg(Number(Math.ceil(n/1e6)).toLocaleString(Qt.locale(),"f",0))
+        return qsTr("%1 GB").arg(Number(n/1e9).toLocaleString(Qt.locale(),"f",2))
+    }
+    function modelDescription(model) {
+        const labels={
+            "minimax":qsTr("Balanced · W4A8 + INT8 · Up to 5 min"),
+            "minimax-gguf":qsTr("Native CUDA · GGUF · Up to 5 min"),
+            "flash":qsTr("Fast drafts · ACE Music V1"),
+            "turbo":qsTr("Quick renders · 8 steps by default"),
+            "xl-sft":qsTr("High quality · 50 steps by default"),
+            "xl-turbo":qsTr("Larger model · 8 steps by default"),
+            "sft":qsTr("Fine control · 50 steps by default")
+        }
+        return labels[model.id]||model.name
+    }
     function model(id) {
-        return ({"flash":"Flash", "turbo":"Turbo", "xl-sft":"XL SFT", "sft":"SFT", "xl-turbo":"XL Turbo",
+        return ({"minimax":"MiniMax 3","minimax-gguf":"M3 GGUF","flash":"Flash", "turbo":"Turbo", "xl-sft":"XL SFT", "sft":"SFT", "xl-turbo":"XL Turbo",
             "ace-cloud":"ACE 1.0","ace-cloud-1.1":"ACE 1.1","ace-hermes":"ACE DJ",
             "lyria-4":"Lyria 4","lyria-3.5":"Lyria 3.5","lyria-clip":"Lyria Clip",
             "elevenlabs":"Eleven 2.5","elevenlabs-v2":"Eleven 2"})[id] || qsTr("Imported")
     }
     function modelIcon(id) {
+        if(id==="minimax")return "audio-waveform"
+        if(id==="minimax-gguf")return "disc-3"
         if(id==="ace-hermes")return "server"
         if(id?.startsWith("ace-cloud")||id?.startsWith("lyria-")||id?.startsWith("elevenlabs"))return "cloud"
         return ({"flash":"zap", "turbo":"gauge", "xl-sft":"gem", "sft":"layers", "xl-turbo":"rabbit"})[id] || "file-audio"
     }
     function modelColor(id) {
+        if(id==="minimax")return active
+        if(id==="minimax-gguf")return green
         if(id === "flash") return orange
         if(id === "xl-sft") return active
         if(id === "turbo") return green

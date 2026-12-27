@@ -49,7 +49,12 @@ impl Library {
         Ok(())
     }
     pub fn config(&self) -> Result<Config> {
-        Ok(self.get("config")?.unwrap_or(Config::defaults()?))
+        let mut cfg = self.get("config")?.unwrap_or(Config::defaults()?);
+        let mut disabled = self.db.prepare("SELECT substr(key,16) FROM settings WHERE key GLOB 'local.disabled.*' AND value='true'")?;
+        cfg.disabled = disabled
+            .query_map([], |r| r.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        Ok(cfg)
     }
     pub fn by_path(&self, path: &Path) -> Result<Option<i64>> {
         Ok(self

@@ -7,6 +7,8 @@ Rectangle {
     id: nav
     color: ui.side
     property int inset: win.rail ? 10 : ui.px(14)
+    readonly property string installPercent:win.installProgress.total?
+        Math.floor(100*win.installProgress.received/win.installProgress.total)+"%":""
     Divider { anchors.right: parent.right; height: parent.height }
     ColumnLayout {
         anchors.fill: parent
@@ -174,13 +176,20 @@ Rectangle {
                 spacing: ui.px(9)
                 Rectangle {
                     implicitHeight: 7; implicitWidth: 7; radius: 4
-                    color: win.modelCount ? ui.green : ui.orange
+                    color: win.installingId?ui.active:win.modelCount ? ui.green : ui.orange
                 }
                 Txt {
                     Layout.fillWidth: true
                     color: ui.muted
                     font.pixelSize: ui.sm
-                    text: qsTr("%Ln local models","",win.modelCount)
+                    text: nav.installPercent ? ui.model(win.installingId)
+                        : win.installingId ? qsTr("Setting up %1").arg(ui.model(win.installingId))
+                        : qsTr("%Ln local models","",win.modelCount)
+                }
+                Txt {
+                    visible:!!win.installProgress.total
+                    font.pixelSize:ui.sm;color:ui.active
+                    text:nav.installPercent
                 }
                 TapHandler { onTapped: settingsDialog.show(1) }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
@@ -200,7 +209,8 @@ Rectangle {
             spacing: 0
             NavRow {
                 objectName: "navSettings"; Layout.fillWidth: true; text: qsTr("Settings"); symbol: "settings"
-                onClicked: settingsDialog.show()
+                badge:win.shortWindow?nav.installPercent:""
+                onClicked: settingsDialog.show(win.installingId?1:0)
             }
             Btn { visible: !win.rail; symbol: "keyboard"; iconSize: 18; ink: ui.muted; hint: qsTr("Keyboard shortcuts"); onClicked: help.open() }
         }
