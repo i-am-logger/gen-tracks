@@ -16,6 +16,8 @@ Modal {
     property var tuning: null
     property var ideas: []
     property string modelId: ""
+    property int destination: 0
+    readonly property var selectedList:win.manualPlaylists.find(p=>p.id===destination)
     property int minutes: 0
     property int cap: 300
     property int fade: 16
@@ -39,7 +41,7 @@ Modal {
         seed:cloud||!seed.text?null:Number(seed.text), settings:cloud?null:tuning, ideas:ideas
     })
     readonly property int length: minutes || plan?.brief?.minutes || 60
-    readonly property bool duplicate: !!plan && win.playlists.some(p=>p.name.toLowerCase()===plan.brief.title.toLowerCase())
+    readonly property bool duplicate: !destination && !!plan && win.playlists.some(p=>p.name.toLowerCase()===plan.brief.title.toLowerCase())
     readonly property string problem: !usable ? qsTr("Choose an available model or set one up in Local models.") :
         issue || (!stale && duplicate ? qsTr("That playlist already exists. Give this set another name.") : "")
     readonly property var parts: plan?.parts || []
@@ -72,7 +74,8 @@ Modal {
         fade=b.crossfade||16
         loading=false
     }
-    function show(saved=null) {
+    function show(saved=null,listId=compose.destination) {
+        destination=listId
         load(saved||draft||Object.assign({},compose.recipe,{settings:compose.overrideOptions}))
         open()
         schedule()
@@ -125,7 +128,7 @@ Modal {
         const submit=()=>{
             if(submitting)return
             submitting=true
-            backend.request({op:"generateSet",brief:data,expected:count,allow_cloud:!!accounts.lookup(data.model)})
+            backend.request({op:"generateSet",brief:data,playlist:destination||null,expected:count,allow_cloud:!!accounts.lookup(data.model)})
         }
         if(cloud)cloudConfirm.show(parts[0].recipe,count,false,submit,false,plan.source_seconds)
         else submit()
@@ -148,7 +151,7 @@ Modal {
     confirmIcon: details?"check":review?"disc-3":win.rtl?"arrow-left":"arrow-right"
     extraText: details?"":review?qsTr("Back"):qsTr("Mix settings")
     extraIcon: details||review?(win.rtl?"arrow-right":"arrow-left"):"sliders-horizontal"
-    canAccept: !submitting&&(details||(!problem&&!stale&&!!plan&&described))
+    canAccept: !submitting&&(details||(!problem&&!stale&&!!plan&&described&&(!destination||!!selectedList)))
     onAccepted: advance()
     onExtra: {
         if(submitting)return
@@ -168,6 +171,15 @@ Modal {
             placeholderText:dialog.plan?.brief?.title||qsTr("Set name · optional")
         }
         Pick {
+            objectName:"setDestination"
+            Layout.preferredWidth:ui.px(174)
+            implicitHeight:ui.px(42);menuWidth:ui.px(264)
+            placeholder:qsTr("Choose playlist")
+            items:[{key:0,label:qsTr("New playlist"),icon:"list-plus"}].concat(win.destinations.slice(1))
+            value:dialog.destination
+            onSelected:key=>dialog.destination=key
+        }
+        Pick {
             objectName:"setModel"
             Layout.preferredWidth:ui.px(218)
             implicitHeight:ui.px(42); menuWidth:ui.px(300)
@@ -184,6 +196,11 @@ Modal {
             implicitHeight:ui.px(42);hint:qsTr("Model settings")
             onClicked:if(dialog.usable)tuningDialog.forSet(dialog.modelId,dialog.tuning);else settingsDialog.show(1)
         }
+    }
+    Txt {
+        visible:!dialog.details&&!!dialog.selectedList
+        Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.muted;font.pixelSize:ui.sm
+        text:qsTr("New tracks go to %1. This mix includes only the new tracks.").arg(dialog.selectedList?.name||"")
     }
     ColumnLayout {
         Layout.fillWidth:true;visible:dialog.form;spacing:ui.px(6)

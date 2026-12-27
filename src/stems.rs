@@ -92,6 +92,7 @@ pub fn prepare(
     let result = local::run(
         lib,
         &lib.config()?.step(),
+        crate::process::memory::Profile::new("htdemucs"),
         include_str!("stems_worker.py"),
         json!({
             "weights":weights,"dir":dir,"gpu":lock.is_some(),"count":count

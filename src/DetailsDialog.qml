@@ -19,9 +19,9 @@ Modal {
     confirmText:qsTr("Apply")
     extraText:qsTr("Reset")
     canAccept:(!bpmField.text || bpmField.acceptableInput)&&(!seedField.text||seedField.acceptableInput)
-    onExtra:{seconds=compose.bounded(120);destination=0;keyName="";bpmField.clear();seedField.clear()}
+    onExtra:{seconds=compose.bounded(120);keyName="";bpmField.clear();seedField.clear()}
     onAccepted:{
-        compose.seconds=seconds;compose.destination=destination
+        compose.seconds=seconds;win.chooseDestination(destination)
         compose.keyName=keyName;compose.bpm=Number(bpmField.text)||0;compose.seed=seedField.text
         close()
     }
@@ -79,12 +79,12 @@ Modal {
             Layout.fillWidth:true
             objectName:"destination"
             value:dialog.destination
-            items:[{key:0,label:qsTr("Library only"),icon:"library"}].concat(win.manualPlaylists.map(p=>({key:p.id,label:p.name,icon:"list-music"})))
+            items:win.destinations
             onSelected:k=>dialog.destination=k
         }
         Btn {
             kind:"outline";symbol:"plus";hint:qsTr("New playlist")
-            onClicked:{nameDialog.playlist(null,null);nameDialog.chooseDestination=true}
+            onClicked:nameDialog.playlist(null,null,id=>dialog.destination=id)
         }
     }
 }

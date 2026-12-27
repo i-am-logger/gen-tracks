@@ -1,21 +1,31 @@
 use anyhow::{Context, Result, bail};
+use rustix::process::{
+    Pid, PidfdFlags, Signal, WaitId, WaitIdOptions, WaitIdStatus, getsid, kill_process_group,
+    pidfd_open, pidfd_send_signal, waitid,
+};
 use std::{
     fs::{self, File},
     io::{Read, Seek, SeekFrom},
     os::unix::process::CommandExt,
     path::Path,
-    process::{Child, Command, Stdio},
+    process::{Child, ChildStdin, ChildStdout, Command, Stdio},
     thread,
     time::{Duration, Instant},
 };
 
 pub struct Worker {
-    pub child: Child,
-    pub root: tempfile::TempDir,
+    child: Child,
+    pub stdin: Option<ChildStdin>,
+    pub stdout: Option<ChildStdout>,
+    root: tempfile::TempDir,
 }
 
 impl Worker {
-    pub fn spawn(mut command: Command, root: tempfile::TempDir) -> Result<Self> {
+    pub fn spawn(
+        mut command: Command,
+        root: tempfile::TempDir,
+        profile: Option<memory::Profile>,
+    ) -> Result<Self> {
         let log = File::create(root.path().join("worker.log"))?;
         command
             .stderr(Stdio::from(log))
@@ -24,28 +34,92 @@ impl Worker {
             .env("MPLCONFIGDIR", root.path().join("matplotlib"))
             .env("PYTHONUNBUFFERED", "1")
             .env("PYTHONDONTWRITEBYTECODE", "1")
-            .env("TOKENIZERS_PARALLELISM", "false")
-            .process_group(0);
-        // The only operation between fork and exec is an async-signal-safe
-        // Linux syscall. Do not leave a GPU process alive on a parent crash.
+            .env("TOKENIZERS_PARALLELISM", "false");
+        // Use only async-signal-safe calls after fork. Close the race where
+        // the controller dies just before prctl sets the parent-death signal.
+        let parent = std::process::id() as libc::pid_t;
         unsafe {
-            command.pre_exec(|| {
+            command.pre_exec(move || {
+                // Flash puts its Python engine in a second process group.
+                // A private session contains both groups and excludes the
+                // desktop, invoking terminal and any shared model service.
+                if libc::setsid() == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
                 if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGTERM) == -1 {
                     return Err(std::io::Error::last_os_error());
+                }
+                if libc::getppid() != parent {
+                    return Err(std::io::Error::from_raw_os_error(libc::ESRCH));
                 }
                 Ok(())
             });
         }
-        let child = command
+        let mut child = command
             .spawn()
             .context("Unable to start the model process.")?;
-        Ok(Self { child, root })
+        let worker = Self {
+            stdin: child.stdin.take(),
+            stdout: child.stdout.take(),
+            child,
+            root,
+        };
+        if let Some(profile) = profile {
+            memory::register(worker.root.path(), worker.child.id(), profile)?;
+        }
+        Ok(worker)
     }
-    pub fn check(&mut self) -> Result<()> {
-        if let Some(status) = self.child.try_wait()? {
-            bail!("Model process exited ({status}). {}", self.reason());
+    // Do not reap the group leader until Drop has stopped any remaining
+    // helpers. Keeping the PID reserved prevents signaling a recycled ID.
+    fn status(&self, flags: WaitIdOptions) -> rustix::io::Result<Option<WaitIdStatus>> {
+        rustix::io::retry_on_intr(|| {
+            waitid(
+                WaitId::Pid(Pid::from_child(&self.child)),
+                WaitIdOptions::EXITED | WaitIdOptions::NOWAIT | flags,
+            )
+        })
+    }
+    pub fn exited(&self) -> rustix::io::Result<Option<WaitIdStatus>> {
+        self.status(WaitIdOptions::NOHANG)
+    }
+    pub fn wait_success(&self) -> Result<bool> {
+        Ok(self
+            .status(WaitIdOptions::empty())?
+            .is_some_and(|s| s.exit_status() == Some(0)))
+    }
+    pub fn check(&self) -> Result<()> {
+        if let Some(status) = self.exited()? {
+            bail!("Model process exited ({status:?}). {}", self.reason());
         }
         Ok(())
+    }
+    fn stop_helpers(&self) {
+        // Only called while the session leader is still ours and unreaped.
+        // Pin each helper by pidfd and recheck membership after opening it.
+        // A PID read from a file or recycled during a scan is never signaled.
+        let session = Pid::from_child(&self.child);
+        let deadline = Instant::now() + Duration::from_secs(3);
+        while let Ok(members) = memory::members(self.child.id()) {
+            let mut pending = false;
+            for id in members {
+                let Some(pid) = Pid::from_raw(id as i32) else {
+                    continue;
+                };
+                if pid == session {
+                    continue;
+                }
+                pending = true;
+                if let Ok(fd) = pidfd_open(pid, PidfdFlags::empty())
+                    && getsid(Some(pid)) == Ok(session)
+                {
+                    let _ = pidfd_send_signal(fd, Signal::KILL);
+                }
+            }
+            if !pending || Instant::now() >= deadline {
+                break;
+            }
+            thread::sleep(Duration::from_millis(50));
+        }
     }
     pub fn reason(&self) -> String {
         let mut messages = vec![];
@@ -80,28 +154,22 @@ fn tail(file: &Path) -> String {
 
 impl Drop for Worker {
     fn drop(&mut self) {
-        if self.child.try_wait().ok().flatten().is_some() {
-            return;
-        }
-        let pid = self.child.id() as i32;
-        // Each model owns a fresh process group. Never signal a shared ACE
-        // service, the invoking terminal, or any other application.
-        unsafe {
-            libc::kill(-pid, libc::SIGINT);
-        }
-        let deadline = Instant::now() + Duration::from_secs(12);
-        loop {
-            if self.child.try_wait().ok().flatten().is_some() {
-                return;
+        let group = Pid::from_child(&self.child);
+        if let Ok(status) = self.exited() {
+            if status.is_none() {
+                let _ = kill_process_group(group, Signal::INT);
+                let deadline = Instant::now() + Duration::from_secs(12);
+                while Instant::now() < deadline && matches!(self.exited(), Ok(None)) {
+                    thread::sleep(Duration::from_millis(80));
+                }
             }
-            if Instant::now() > deadline {
-                break;
-            }
-            thread::sleep(Duration::from_millis(80));
-        }
-        unsafe {
-            libc::kill(-pid, libc::SIGKILL);
+            // The leader may have exited before us, leaving a helper that
+            // ignored SIGINT. Only ever signal our own private process group.
+            let _ = kill_process_group(group, Signal::KILL);
+            self.stop_helpers();
         }
         let _ = self.child.wait();
     }
 }
+
+pub mod memory;

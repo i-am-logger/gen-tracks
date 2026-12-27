@@ -1,0 +1,332 @@
+//! Read-only snapshots for this library's local inference processes. A record
+//! in the existing private work directory lets a second window or the CLI see
+//! a render. It is never used to decide which processes to signal.
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+use std::{fs, io, path::Path};
+
+#[derive(Serialize, Deserialize)]
+pub struct Profile {
+    model: String,
+    language_model: Option<String>,
+    architecture: Option<String>,
+}
+
+impl Profile {
+    pub fn new(model: &str) -> Self {
+        Self {
+            model: model.into(),
+            language_model: None,
+            architecture: None,
+        }
+    }
+    pub fn with_language(mut self, dir: &Path, checkpoint: &str) -> Self {
+        // An existing user installation can differ from our bundled catalog.
+        // Only label architectures reported by its actual checkpoint.
+        let path = dir.join(checkpoint).join("config.json");
+        if path
+            .metadata()
+            .is_ok_and(|m| m.is_file() && m.len() <= 1024 * 1024)
+            && let Ok(data) = fs::read(path)
+            && let Ok(config) = serde_json::from_slice::<Value>(&data)
+            && let Some(kind) = config["model_type"].as_str()
+            && kind.len() <= 64
+            && kind
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+        {
+            self.architecture = Some(kind.to_owned());
+        }
+        self.language_model = (checkpoint != self.model).then(|| checkpoint.to_owned());
+        self
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct Record {
+    pid: u32,
+    started: u64,
+    #[serde(flatten)]
+    profile: Profile,
+}
+
+struct Process {
+    session: u32,
+    started: u64,
+    live: bool,
+}
+
+fn parse_stat(stat: &str) -> Option<Process> {
+    // The command in parentheses can itself contain spaces or parentheses.
+    let mut fields = stat.rsplit_once(')')?.1.split_ascii_whitespace();
+    let live = !matches!(fields.next()?, "Z" | "X");
+    let session = fields.nth(2)?.parse().ok()?; // field 6
+    let started = fields.nth(15)?.parse().ok()?; // field 22
+    Some(Process {
+        session,
+        started,
+        live,
+    })
+}
+
+fn process(pid: u32) -> Option<Process> {
+    let stat = fs::read(format!("/proc/{pid}/stat")).ok()?;
+    parse_stat(&String::from_utf8_lossy(&stat))
+}
+
+pub(super) fn register(dir: &Path, pid: u32, profile: Profile) -> anyhow::Result<()> {
+    let Some(proc) = process(pid) else {
+        return Ok(());
+    };
+    let entry = Record {
+        pid,
+        started: proc.started,
+        profile,
+    };
+    let pending = dir.join("worker.tmp");
+    fs::write(&pending, serde_json::to_vec(&entry)?)?;
+    fs::rename(pending, dir.join("worker.json"))?;
+    Ok(())
+}
+
+pub(super) fn members(session: u32) -> io::Result<Vec<u32>> {
+    let mut pids: Vec<_> = fs::read_dir("/proc")?
+        .flatten()
+        .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
+        .filter(|&pid| process(pid).is_some_and(|p| p.live && p.session == session))
+        .collect();
+    pids.sort_unstable();
+    Ok(pids)
+}
+
+fn kb(data: &str, field: &str) -> Option<u64> {
+    data.lines()
+        .find_map(|line| line.strip_prefix(field))?
+        .split_ascii_whitespace()
+        .next()?
+        .parse::<u64>()
+        .ok()?
+        .checked_mul(1024)
+}
+
+pub fn available() -> Option<u64> {
+    kb(&fs::read_to_string("/proc/meminfo").ok()?, "MemAvailable:")
+}
+
+fn ram(pid: u32) -> Option<u64> {
+    // Proportional set size accounts for shared pages only once across helpers.
+    kb(
+        &fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).ok()?,
+        "Pss:",
+    )
+}
+
+fn vram(data: &str, pid: u32) -> Option<u64> {
+    let mut total = 0_u64;
+    for line in data.lines().filter(|line| !line.is_empty()) {
+        let (owner, mib) = line.split_once(',')?;
+        if owner.trim().parse::<u32>().ok()? == pid {
+            total = total.checked_add(mib.trim().parse::<u64>().ok()?)?;
+        }
+    }
+    total.checked_mul(1024 * 1024)
+}
+
+impl Record {
+    fn current(&self) -> bool {
+        process(self.pid).is_some_and(|p| p.session == self.pid && p.started == self.started)
+    }
+}
+
+#[derive(Serialize)]
+struct Usage {
+    pid: u32,
+    name: String,
+    ram: Option<u64>,
+    vram: Option<u64>,
+}
+
+fn usage(session: u32, pid: u32, gpu: Option<&str>) -> Option<Usage> {
+    // Only expose the executable name. Arguments and environments may
+    // contain private paths, prompts or credentials.
+    let name = fs::read_to_string(format!("/proc/{pid}/comm"))
+        .unwrap_or_default()
+        .trim()
+        .to_owned();
+    let ram = ram(pid);
+    let vram = gpu.and_then(|s| vram(s, pid));
+    // A short-lived helper may be gone by the time the sample is ready.
+    let current = process(pid)?;
+    (current.live && current.session == session).then_some(Usage {
+        pid,
+        name,
+        ram,
+        vram,
+    })
+}
+
+pub fn workers(dir: &Path, gpu_sample: impl FnOnce() -> Option<String>) -> Option<Vec<Value>> {
+    // A missing procfs means monitoring is unavailable, never a claim of zero use.
+    process(std::process::id())?;
+    let mut records = vec![];
+    for entry in fs::read_dir(dir).ok()?.flatten() {
+        let name = entry.file_name();
+        if ![".step-", ".flash-", ".helper-"]
+            .iter()
+            .any(|prefix| name.to_string_lossy().starts_with(prefix))
+            || !entry.file_type().ok()?.is_dir()
+        {
+            continue;
+        }
+        let path = entry.path().join("worker.json");
+        if path
+            .symlink_metadata()
+            .is_ok_and(|m| m.is_file() && m.len() <= 1024)
+            && let Ok(bytes) = fs::read(path)
+            && let Ok(record) = serde_json::from_slice::<Record>(&bytes)
+            && record.current()
+        {
+            records.push(record);
+        }
+    }
+    let gpu = if records.is_empty() {
+        None
+    } else {
+        gpu_sample()
+    };
+    let mut result = vec![];
+    for r in records {
+        let processes: Vec<_> = members(r.pid)
+            .ok()?
+            .into_iter()
+            .filter_map(|pid| usage(r.pid, pid, gpu.as_deref()))
+            .collect();
+        let ram: Option<u64> = processes.iter().map(|p| p.ram).sum();
+        let vram: Option<u64> = processes.iter().map(|p| p.vram).sum();
+        if !processes.is_empty() && r.current() {
+            result.push(
+                json!({"model":r.profile.model,"language_model":r.profile.language_model,
+                "architecture":r.profile.architecture,"pid":r.pid,
+                "processes":processes,"ram":ram,"vram":vram}),
+            );
+        }
+    }
+    Some(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::process::Worker;
+    use anyhow::Result;
+    use std::{
+        io::{BufRead, BufReader},
+        process::{Command, Stdio},
+    };
+
+    fn launch(dir: &Path, code: &str) -> Result<Worker> {
+        let mut cmd = Command::new("python3");
+        cmd.args(["-I", "-u", "-c", code]).stdout(Stdio::piped());
+        let root = tempfile::Builder::new().prefix(".step-").tempdir_in(dir)?;
+        let profile = Profile::new("xl-sft").with_language(dir, "acestep-5Hz-lm-1.7B");
+        Worker::spawn(cmd, root, Some(profile))
+    }
+
+    #[test]
+    fn process_names_and_missing_sensors() {
+        let sample = "562 (encoder ) two) S 21 562 19 0 -1 0 0 0 0 0 0 0 0 0 0 40 10 0 31415 199";
+        let proc = parse_stat(sample).unwrap();
+        assert_eq!((proc.session, proc.started, proc.live), (19, 31415, true));
+        assert!(parse_stat("bad").is_none());
+        assert_eq!(
+            kb("Pss:   43 kB\nPss_Dirty: 11 kB", "Pss:"),
+            Some(43 * 1024)
+        );
+        assert_eq!(vram("567, 19\n568, 1234\n", 567), Some(19 * 1024 * 1024));
+        assert_eq!(vram("568, 1234\n", 567), Some(0));
+        assert_eq!(vram("567, [N/A]", 567), None);
+    }
+
+    #[test]
+    fn scopes_workers_to_this_library_and_rejects_stale_records() -> Result<()> {
+        let a = tempfile::tempdir()?;
+        let b = tempfile::tempdir()?;
+        let code = "import time; time.sleep(60)";
+        let first = launch(a.path(), code)?;
+        let second = launch(b.path(), code)?;
+        let active = workers(a.path(), || None).unwrap();
+        assert_eq!(active.len(), 1);
+        assert_eq!(active[0]["pid"], first.child.id());
+        assert_eq!(active[0]["model"], "xl-sft");
+        assert_eq!(active[0]["language_model"], "acestep-5Hz-lm-1.7B");
+        assert!(active[0]["vram"].is_null());
+        let path = first.root.path().join("worker.json");
+        let mut stale: Record = serde_json::from_slice(&fs::read(&path)?)?;
+        stale.started += 1;
+        fs::write(path, serde_json::to_vec(&stale)?)?;
+        assert!(
+            workers(a.path(), || panic!("no GPU query for stale record"))
+                .unwrap()
+                .is_empty()
+        );
+        drop(first);
+        second.check()?;
+        assert_eq!(workers(b.path(), || None).unwrap().len(), 1);
+        drop(second);
+        assert!(workers(b.path(), || None).unwrap().is_empty());
+        Ok(())
+    }
+
+    #[test]
+    fn releases_stubborn_helpers_even_when_the_leader_has_already_exited() -> Result<()> {
+        for early_exit in [false, true] {
+            let root = tempfile::tempdir()?;
+            let code = format!(
+                r#"
+import os,signal,time
+if os.fork()==0:
+    os.setpgrp()  # Flash's engine leads its own group inside the session.
+    signal.signal(signal.SIGINT,signal.SIG_IGN)
+    print(os.getpid())
+    time.sleep(60)
+elif {}:
+    os._exit(0)
+else:
+    time.sleep(60)
+"#,
+                u8::from(early_exit)
+            );
+            let mut worker = launch(root.path(), &code)?;
+            let mut line = String::new();
+            BufReader::new(worker.stdout.take().unwrap()).read_line(&mut line)?;
+            let helper = line.trim().parse::<u32>()?;
+            let leader = worker.child.id();
+            if early_exit {
+                assert!(worker.wait_success()?);
+                assert!(worker.check().is_err());
+            }
+            assert!(process(helper).is_some_and(|p| p.session == leader && p.live));
+            let active = workers(root.path(), || {
+                Some(format!("{leader}, 10\n{helper}, 20\n1, 80\n"))
+            })
+            .unwrap();
+            assert_eq!(active.len(), 1);
+            assert_eq!(active[0]["pid"], leader);
+            let rows = active[0]["processes"].as_array().unwrap();
+            assert_eq!(rows.len(), if early_exit { 1 } else { 2 });
+            let synth = rows.iter().find(|p| p["pid"] == helper).unwrap();
+            assert_eq!(synth["vram"], 20 * 1024 * 1024);
+            assert!(synth["name"].as_str().unwrap().contains("python"));
+            assert!(active[0]["ram"].as_u64().unwrap() > 0);
+            assert_eq!(
+                active[0]["vram"],
+                (if early_exit { 20 } else { 30 }) * 1024 * 1024
+            );
+            drop(worker);
+            assert!(process(leader).is_none());
+            assert!(!process(helper).is_some_and(|p| p.live));
+            assert!(workers(root.path(), || None).unwrap().is_empty());
+        }
+        Ok(())
+    }
+}

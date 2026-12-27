@@ -1,10 +1,22 @@
 # Create a DJ set
 
-A DJ set gives you **a playlist of individual instrumentals** and **one continuous stereo mix**. The tracks remain available for listening, editing, reuse and export. The mix has its own library entry with cue points.
+A DJ set gives you **a playlist of individual recordings** and **one continuous stereo mix**. You can start with tracks you already have or describe the music you want. Both paths leave the recordings available for listening, editing, reuse and export. The mix has its own library entry with cue points.
+
+## Mix a playlist you already have
+
+1. Create a regular playlist with **Ctrl + Shift + N** or select one in the sidebar. Choose **Create** to generate into it, or add existing tracks with **Ctrl + P**. For a selection from a smart playlist, use **Ctrl + P → New playlist** to save a fixed running order.
+2. Switch to **Playlist order**, clear any filters, then drag the handles to arrange the tracks. The mixer uses this stored order even if you later sort or search the view. It skips archived tracks, Trash and other continuous mixes.
+3. With at least two active recordings, choose **DJ set** or press **Ctrl + Alt + D**. The playlist menu also has **Mix playlist**. Review the recordings and the length. Choose a preferred crossfade between 2 and 32 seconds. Short recordings can use shorter transitions.
+4. Leave **Target length** off to use the available music with overlaps. Turn it on for an exact length between 1 and 240 minutes. The mixer can shorten recordings to fit. If there is too little audio, add tracks or reduce the target. Mixing existing recordings runs locally without a music model or API key.
+5. Choose **Create mix**. The queue saves the track IDs in order. Reordering or adding songs after that point leaves the queued mix unchanged. Keep the recordings available until rendering finishes.
+
+Each mix supports 2–100 recordings, each between 2 seconds and 15 minutes. **Play mix** plays the latest available master. **Mix again** appears if the active track order or membership changes. Older mixes remain under **Media manager → All sources → DJ sets**. Trashing the latest mix reveals the previous one. Removing a playlist leaves its recordings and completed mixes in the library.
 
 ## Plan the music
 
 Open **DJ set** at the top of Studio, or press **Ctrl + Alt + D**. If you already have a Studio prompt, Gen Tracks can start from it. A saved DJ draft takes priority. Use **Clear** to start again, or **Try an example** to fill in a blank form.
+
+From an existing playlist, use **Generate DJ set** in the playlist menu or in **Mix playlist**. The destination menu starts with the active playlist when one is selected. Choose **New playlist** for a separate list. When appending to an existing playlist, the generated mix includes only that new batch so the requested duration stays exact. To combine the new and old tracks, use **Mix playlist** afterward.
 
 Try a single prompt like this one.
 
@@ -70,6 +82,15 @@ Choose **Export DJ set**, select FLAC, WAV or MP3 and pick a new folder. The fol
 Move the whole folder together. You can edit the playlist later. The existing mix and its export continue to use the recordings that were mixed.
 
 ## Command line
+
+Use `gen-tracks playlists --json` to find the playlist ID. Preview the order and duration, then run without `--plan` to make the local mix. The result includes the absolute file path, track IDs and cues.
+
+```sh
+gen-tracks mix-playlist 7 --crossfade 8 --plan --json
+gen-tracks mix-playlist 7 --crossfade 8 --json
+```
+
+Use `--minutes 60` for a fixed hour if the recordings are long enough. Add `--enqueue` to return immediately. For prompt generation, `dj-set` accepts `--playlist 7` to append new recordings to an existing list.
 
 Preview the plan without queuing any music. The default planner runs locally.
 

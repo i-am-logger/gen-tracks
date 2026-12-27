@@ -2,7 +2,7 @@ use crate::{
     config::{Config, step_lm},
     domain::Recipe,
     engine::Report,
-    process::Worker,
+    process::{Worker, memory::Profile},
 };
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -26,24 +26,25 @@ impl Step {
         let script = root.path().join("render.py");
         std::fs::write(&script, include_str!("step_worker.py"))?;
         let project = config.model_path(&recipe.model);
+        let lm = step_lm(&recipe.model);
+        let thinking = recipe.tuning().thinking;
         let mut command = Command::new(project.join(".venv/bin/python"));
         command
             .current_dir(&project)
             .arg("-u")
             .arg(script)
             .arg(&recipe.model)
-            .arg(step_lm(&recipe.model))
-            .arg(if recipe.tuning().thinking {
-                "yes"
-            } else {
-                "no"
-            })
+            .arg(lm)
+            .arg(if thinking { "yes" } else { "no" })
             .env("ACESTEP_GENERATION_TIMEOUT", "3600")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped());
-        let mut worker = Worker::spawn(command, root)?;
+        let mut profile = Profile::new(&recipe.model);
+        if thinking {
+            profile = profile.with_language(&project.join("checkpoints"), lm);
+        }
+        let mut worker = Worker::spawn(command, root, Some(profile))?;
         let pipe = worker
-            .child
             .stdout
             .take()
             .context("Missing ACE-Step progress channel.")?;
@@ -77,7 +78,6 @@ impl Step {
         };
         let input = self
             .worker
-            .child
             .stdin
             .as_mut()
             .context("ACE-Step input unavailable.")?;

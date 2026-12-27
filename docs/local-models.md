@@ -9,6 +9,19 @@ Open **Settings → Local models** with **Ctrl + Alt + M**, or click the model c
 
 Turning a model off hides it from new generations in this library. Installed files, recipes, completed music and queued jobs stay in place. Switch it on again to use it immediately. Local models run on demand. The switches do not preload weights into GPU memory.
 
+## Checking model memory
+
+Open **Queue** with **Ctrl + 3**. Each active model has a row showing the process ID (PID) and memory for its entire group, including helper processes. When ACE-Step runs with language model planning, the checkpoint and its 5Hz model share a process. The row shows both names and their combined memory. **Model memory** displays the language model architecture, such as Qwen3, when the installed checkpoint declares it. Turning off planning still leaves the text encoder in the ACE-Step worker until that session ends.
+
+- **Local models idle** means Gen Tracks found no active model workers for this library. **Refresh resources** takes another reading. The GPU meter above the row also includes other applications.
+- **Pause queue** lets the current take finish, then unloads its model. To stop sooner, cancel the current take after pausing. Canceling alone allows the next waiting job to start.
+- ACE keeps the model in memory for consecutive takes with the same checkpoint and planning setting. An empty or paused queue, cancellation, failure, a model change or a local DJ mix ends that session. MiniMax runs once per take. Local prompt writing, tagging and stem separation run once per request.
+- A window that you close with **Finish and quit** continues its work in the background. Open Gen Tracks again to follow the same queue.
+
+Click the information button beside the model to see each process and its memory use. For a terminal check, run `gen-tracks resources --json`. An empty `workers` array means idle. Each entry includes `model`, optional `language_model`, the leader `pid`, a breakdown by `processes`, and `ram` and `vram` in bytes. Linux proportional set size (PSS) divides shared memory among the processes using it. VRAM comes from NVIDIA compute allocations on GPU 0. The driver may report different totals for shared or unified memory. A missing sensor reads as `null` or a dash. The separate `gpu.used` and `gpu.total` device totals use MiB.
+
+After a render, Linux may keep model files in its disk cache. Use `available` in bytes or the **available** column of `free -h` to see usable RAM. The kernel reclaims file cache when programs need the space. Gen Tracks leaves independent services such as Ollama and shared ACE servers alone.
+
 ## Which model to choose
 
 | CLI ID | Weights for a fresh install | Duration | Use |

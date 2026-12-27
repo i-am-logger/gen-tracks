@@ -1,8 +1,8 @@
-![Gen Tracks studio showing three takes, a reference recording and a playable music library](docs/studio.png)
+![Studio with Copper Harbor selected as the destination for three new tracks](docs/studio.png)
 
 # Gen Tracks
 
-[DJ sets](docs/dj-sets.md) · [Local model setup](docs/local-models.md) · [Cloud setup and API usage](docs/cloud.md) · [Development roadmap](ROADMAP.md)
+[Media manager](docs/media-manager.md) · [DJ sets](docs/dj-sets.md) · [Local model setup](docs/local-models.md) · [Cloud setup and API usage](docs/cloud.md) · [Development roadmap](ROADMAP.md)
 
 Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch on your GPU or with a cloud provider, listen to each result and keep the takes you like in playlists. The Qt Quick interface follows the desktop theme and text size. The screenshots use a demonstration library. You can change the accent, density and corners in **Settings → General → Appearance**.
 
@@ -16,9 +16,23 @@ Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch 
 4. Set **Tracks** to 1–100 and press **Ctrl + Enter**. A batch renders **one take at a time**. Each finished track is ready to play immediately. Local batches can use consecutive seeds or different random seeds. Cloud batches ask for confirmation before the first take.
 5. Click a cover to play, click a waveform to seek, or choose **Track info** from the track menu. **F2** opens its editor. Choose **Reuse prompt** to load a previous take's settings or click the bookmark to keep a named prompt.
 
+## Generate into a playlist
+
+Select a playlist in the sidebar or create one with **Ctrl + Shift + N**. Empty playlists open Studio automatically. On a playlist with tracks, use **Create** or **Ctrl + N** to write a prompt above the recordings. **Hide Studio** gives the full page back to your playlist.
+
+The checkmark in the sidebar and the menu beside the track title show where new tracks will go. Pick a different playlist, **New playlist** or **Library only** there. The destination stays with your draft across navigation, prompt changes and restarts. Each batch keeps the destination you chose when you submitted it. Smart playlists update from their rules and are excluded from the destination menu.
+
+## Manage media
+
+Open **Media manager** with **Ctrl + 8**, or choose **Manage tracks** from a playlist menu. Filter by playlist, source, genre and format. Select **No playlist** to organize loose tracks. Check individual rows, Shift-click a range, or press **Ctrl + A** to select the filtered results.
+
+**F2** opens the single-track editor or the bulk editor. Preview numbered titles, add tags, change credits and undo a group edit in one step. You can also manage playlists, export, archive, restore, check for missing files or reconnect moved recordings. See the [Media manager guide](docs/media-manager.md).
+
 ## Create a DJ set
 
-Press **Ctrl + Alt + D** or click **DJ set**. Try *90 minutes of rolling deep house at 122 BPM. Intro: sparse piano and a quiet pulse. Middle: build to a peak with hand drums and warm bass. Ending: bring back the piano and let the drums fade.* You can also enter the three sections separately.
+To mix existing recordings, open a playlist with at least two active tracks and choose **DJ set**. Check the order, adjust the crossfade, then choose **Create mix**. It runs locally with no generation or API charges. For new music choose **Generate DJ set** there or open **DJ set** in Studio.
+
+Try *90 minutes of rolling deep house at 122 BPM. Start with sparse piano and a quiet pulse. Build to a peak with hand drums and warm bass. Bring back the piano and let the drums fade.* You can also enter the three sections separately.
 
 ![DJ set planner showing a one-hour set, three section notes and a 13-track energy curve](docs/dj-set.png)
 
@@ -92,7 +106,9 @@ Press **Ctrl + 3** for progress, take numbers, seeds and error details. Move a w
 
 The queue shows elapsed times and approximate time remaining. A speed of 2× means two seconds of audio for each second spent rendering. Estimates use the ten most recent successful jobs for each model, including model loading. They appear once each pending model has history. Changes in tuning, clip length and other GPU workloads affect these estimates. Clearing queue history also clears speed estimates.
 
-The resources panel shows free space on the output drive. With NVIDIA’s `nvidia-smi` available it also shows GPU memory, load and temperature on the first device. It refreshes while the queue is in focus and a job is active. Turn on **Notify me when a batch finishes** in Settings for on-device desktop notifications via `notify-send`. Notices include only counts.
+Look for **Local models idle** in **Queue** to confirm this library has released its model processes. During a render the same row shows the model, its process ID and the RAM and VRAM used by the model and all its helpers. Select the information button for a breakdown by process. **Pause queue** lets the current take finish and releases the worker. You can also run `gen-tracks resources --json` in a terminal. See [Checking model memory](docs/local-models.md#checking-model-memory).
+
+The panel also shows available RAM when idle and free space on the output drive. With NVIDIA’s `nvidia-smi` available it shows overall GPU memory, load and temperature on the first device. It refreshes while the queue is in focus and a job is active. Turn on **Notify me when a batch finishes** in Settings for on-device desktop notifications via `notify-send`. Notices include only counts.
 
 When you close the window during a render, **Finish and quit** lets the background process finish active work and any unpaused queue. Keep the computer signed in. Opening Gen Tracks again follows the current render. A killed render is marked interrupted on recovery and can be retried. Waiting jobs persist in SQLite.
 
@@ -177,6 +193,7 @@ Press **Ctrl + .** or choose **Settings → General → Appearance**. Try a cust
 |---|---|
 | Ctrl + 1 / 2 / 3 / 4 / 5 | Studio, all tracks, queue, favorites, saved prompts |
 | Ctrl + 6 / R | Review collection / Rate current track or selection |
+| Ctrl + 8 | Media manager |
 | 1–5 / 0 | Give stars / Clear rating |
 | S / W / A / U | Shortlist, mark winner, archive or return to unreviewed |
 | Ctrl + N / Ctrl + Enter | Focus prompt / Generate |
@@ -186,7 +203,7 @@ Press **Ctrl + .** or choose **Settings → General → Appearance**. Try a cust
 | Ctrl + Shift + L | Time lyrics |
 | Ctrl + J / Ctrl + Shift + J | Enhance prompt / Suggest tags from audio |
 | Ctrl + Alt + M | Local models and downloads |
-| Ctrl + Alt + D | Create a DJ set. Ctrl + Enter reviews the plan, then starts the set. |
+| Ctrl + Alt + D | Mix the open playlist or plan a new DJ set in Studio |
 | Ctrl + Alt + K / Ctrl + Alt + U | Cloud API keys / API usage |
 | Ctrl + Shift + S | Separate vocals and instruments |
 | Ctrl + Shift + T | Extend or replace a section |
@@ -311,6 +328,7 @@ gen-tracks show 1 --json
 gen-tracks edit 1 --title "Night Signals" --genre Synthwave --artwork ./cover.jpg
 gen-tracks export 1 ./night-signals.flac
 gen-tracks export-playlist 1 ./auditions.m3u8
+gen-tracks mix-playlist 1 --crossfade 8 --plan --json
 gen-tracks export-many ./finalists 1 2 --format mp3 --pattern "{number} - {title}"
 ```
 
@@ -327,11 +345,12 @@ cargo clippy --locked --all-targets -- -D warnings
 /usr/lib/qt6/bin/qmllint --unqualified disable src/*.qml
 ```
 
-The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. They require no account or provider credits. To verify migration and recovery with a v0.1 through v0.4 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.4 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The Studio check needs a recording at least 31 seconds long and exercises a two-take XL SFT reference batch through the desktop window. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
+The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. They require no account or provider credits. To verify migration and recovery with a v0.1 through v0.5 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.5 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
 
 ```sh
 cargo test --locked engine::tests::local_render -- --ignored --nocapture
 python tests/render_studio.py ./build/gen-tracks /path/to/my-own-recording.flac
+python tests/worker_memory.py ./build/gen-tracks
 python tests/render_dj_set.py ./build/gen-tracks --minutes 2 --render
 python tests/render_compare.py ./build/gen-tracks
 python tests/render_minimax.py ./build/gen-tracks --model minimax-gguf --seconds 10

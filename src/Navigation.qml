@@ -7,15 +7,20 @@ Rectangle {
     id: nav
     color: ui.side
     property int inset: win.rail ? 10 : ui.px(14)
+    readonly property bool tight:win.height<ui.px(815)
     readonly property string installPercent:win.installProgress.total?
         Math.floor(100*win.installProgress.received/win.installProgress.total)+"%":""
     Divider { anchors.right: parent.right; height: parent.height }
+    component Link:NavRow {
+        // Keep the footer clear of the player and leave room for playlists.
+        implicitHeight:Math.min(ui.px(nav.tight?32:38),Math.floor(nav.height/(nav.tight?18:21)))
+    }
     ColumnLayout {
         anchors.fill: parent
         anchors.leftMargin: nav.inset
         anchors.rightMargin: nav.inset
-        anchors.bottomMargin: win.shortWindow ? 6 : 13
-        spacing: win.shortWindow ? 1 : 3
+        anchors.bottomMargin: nav.tight ? 6 : 13
+        spacing: nav.tight ? 1 : 3
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: win.headerHeight
@@ -45,17 +50,17 @@ Rectangle {
                 Item { Layout.fillWidth: true }
             }
         }
-        NavRow {
+        Link {
             objectName: "navStudio"; Layout.fillWidth: true; text: qsTr("Studio")
             symbol: "audio-lines"; current: win.page==="studio"; onClicked: win.go("studio")
         }
-        NavRow {
+        Link {
             objectName: "navQueue"; Layout.fillWidth: true; text: qsTr("Queue")
             symbol: "layers"; current: win.page==="queue"
             badge: win.pending.length>0 ? String(win.pending.length) : ""
             onClicked: win.go("queue")
         }
-        Item { Layout.preferredHeight: win.shortWindow ? 5 : 16 }
+        Item { Layout.preferredHeight: nav.tight ? 5 : 16 }
         Tagline {
             visible: !win.rail
             Layout.leftMargin: 12
@@ -67,38 +72,42 @@ Rectangle {
             color: ui.faint
         }
         Divider { visible: win.rail; Layout.fillWidth:true; Layout.bottomMargin: 8 }
-        NavRow {
+        Link {
             objectName: "navTracks"; Layout.fillWidth: true; text: qsTr("All tracks"); symbol: "library"
             current: win.page==="all"; badge: String(win.activeTracks.length)
             onClicked: win.go("all")
         }
-        NavRow {
+        Link {
+            objectName: "navMedia"; Layout.fillWidth: true; text: qsTr("Media manager"); symbol: "files"
+            current: win.page==="media"; onClicked: win.go("media")
+        }
+        Link {
             objectName: "navReview"; Layout.fillWidth: true; text: qsTr("Review"); symbol: "star"
             current: win.page==="review"; onClicked: win.go("review")
         }
-        NavRow {
+        Link {
             objectName: "navFavorites"; Layout.fillWidth: true; text: qsTr("Favorites"); symbol: "heart"
             current: win.page==="favorites"
             badge: win.favoriteCount ? String(win.favoriteCount) : ""
             onClicked: win.go("favorites")
         }
-        NavRow {
+        Link {
             objectName: "navAlbums"; Layout.fillWidth: true; text: qsTr("Albums"); symbol: "disc-album"
             current: win.page==="albums"||win.page==="album"; onClicked: win.go("albums")
         }
-        NavRow {
+        Link {
             Layout.fillWidth: true; text: qsTr("Recently played"); symbol: "history"
             current: win.page==="history"; onClicked: win.go("history")
         }
-        NavRow {
+        Link {
             objectName: "navPrompts"; Layout.fillWidth: true; text: qsTr("Saved prompts"); symbol: "bookmark"
             current: win.page==="prompts"; onClicked: win.go("prompts")
         }
-        NavRow {
+        Link {
             Layout.fillWidth: true; text: qsTr("Trash"); symbol: "trash-2"
             current: win.page==="trash"; onClicked: win.go("trash")
         }
-        Divider { Layout.fillWidth: true; Layout.margins: win.shortWindow ? 5 : 11 }
+        Divider { Layout.fillWidth: true; Layout.margins: nav.tight ? 5 : 11 }
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: win.rail ? 0 : 12
@@ -137,6 +146,8 @@ Rectangle {
             Layout.fillHeight: true
             clip: true
             model: win.playlists
+            currentIndex:win.playlists.findIndex(p=>p.id===(win.page==="playlist"?win.playlistId:compose.destination))
+            onCurrentIndexChanged:if(currentIndex>=0)positionViewAtIndex(currentIndex,ListView.Contain)
             spacing: 1
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: ScrollBar {}
@@ -151,6 +162,7 @@ Rectangle {
                 iconColor: [ui.active,ui.pink,ui.green,ui.blue,ui.orange][index%5]
                 text: modelData.name
                 current: win.page==="playlist" && win.playlistId===modelData.id
+                destination: !modelData.rule&&compose.destination===modelData.id
                 onClicked: win.go("playlist",modelData.id)
                 TapHandler {
                     acceptedButtons: Qt.RightButton
@@ -167,7 +179,7 @@ Rectangle {
             }
         }
         RowLayout {
-            visible: !win.shortWindow && !win.rail
+            visible: !nav.tight && !win.rail
             Layout.fillWidth: true
             spacing: 0
             RowLayout {
@@ -209,7 +221,7 @@ Rectangle {
             spacing: 0
             NavRow {
                 objectName: "navSettings"; Layout.fillWidth: true; text: qsTr("Settings"); symbol: "settings"
-                badge:win.shortWindow?nav.installPercent:""
+                badge:nav.tight?nav.installPercent:""
                 onClicked: settingsDialog.show(win.installingId?1:0)
             }
             Btn { visible: !win.rail; symbol: "keyboard"; iconSize: 18; ink: ui.muted; hint: qsTr("Keyboard shortcuts"); onClicked: help.open() }

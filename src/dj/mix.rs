@@ -202,6 +202,7 @@ fn timeline(scans: &[Scan], target: usize, blend: usize, bpm: u16) -> Result<Vec
     let margin = (spare / joins / 8).min(beat);
     let overlap = blend
         .min((spare / joins).saturating_sub(margin).max(min_overlap))
+        .min(target / (scans.len() + 1))
         .min(shortest / 3);
     ensure!(
         overlap >= RATE / 4,
@@ -318,12 +319,8 @@ fn encode(
         .arg(output)
         .stdin(Stdio::piped())
         .stdout(Stdio::null());
-    let mut encoder = Worker::spawn(command, tempfile::tempdir()?)?;
-    let mut writer = encoder
-        .child
-        .stdin
-        .take()
-        .context("No audio encoder input.")?;
+    let mut encoder = Worker::spawn(command, tempfile::tempdir()?, None)?;
+    let mut writer = encoder.stdin.take().context("No audio encoder input.")?;
     let mut tail = vec![];
     let mut buffer = vec![0u8; RATE * FRAME];
     let mut written = 0;
@@ -338,12 +335,8 @@ fn encode(
             ))
             .args(["-ac", "2", "-ar", "48000", "-f", "f32le", "pipe:1"])
             .stdout(Stdio::piped());
-        let mut decoder = Worker::spawn(cmd, tempfile::tempdir()?)?;
-        let mut reader = decoder
-            .child
-            .stdout
-            .take()
-            .context("No audio decoder output.")?;
+        let mut decoder = Worker::spawn(cmd, tempfile::tempdir()?, None)?;
+        let mut reader = decoder.stdout.take().context("No audio decoder output.")?;
         ensure!(
             written == clip.start && tail.len() == clip.overlap * FRAME,
             "Invalid transition."
@@ -367,7 +360,7 @@ fn encode(
         reader.read_exact(&mut tail)?;
         drop(reader);
         ensure!(
-            decoder.child.wait()?.success(),
+            decoder.wait_success()?,
             "Error decoding “{}”. {}",
             track.meta.title,
             decoder.reason()
@@ -376,7 +369,7 @@ fn encode(
     ensure!(written == target, "The mix was interrupted.");
     drop(writer);
     ensure!(
-        encoder.child.wait()?.success(),
+        encoder.wait_success()?,
         "Could not finish the mix. {}",
         encoder.reason()
     );

@@ -4,6 +4,7 @@ use crate::{
     engine::Report,
     library::Library,
     local,
+    process::memory::Profile,
 };
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
@@ -72,6 +73,7 @@ pub fn write(
     let result = local::run(
         lib,
         &root,
+        Profile::new(model).with_language(&root.join("checkpoints"), model),
         WORKER,
         json!({"kind":if draft {"lyrics"}else{"prompt"},"prompt":prompt.trim(),
          "model":model,"lyrics":lyrics,"language":language}),
@@ -287,6 +289,7 @@ pub fn tags(lib: &Library, id: i64, large: bool, report: &mut Report<'_>) -> Res
     let mut result = local::run(
         lib,
         &lib.config()?.model_path("turbo"),
+        Profile::new("turbo").with_language(&root.join("checkpoints"), model),
         WORKER,
         json!({"kind":"tags","clip":clip,"model":model,"lm_root":root.join("checkpoints")}),
         report,

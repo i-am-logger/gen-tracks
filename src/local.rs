@@ -1,6 +1,10 @@
 //! Cancellable, short-lived helpers in the installed local Python runtime.
 //! The model directory, script and result files are always chosen by Rust.
-use crate::{engine::Report, library::Library, process::Worker};
+use crate::{
+    engine::Report,
+    library::Library,
+    process::{Worker, memory::Profile},
+};
 use anyhow::{Context, Result, bail, ensure};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -98,6 +102,7 @@ pub fn gpu_lock(lib: &Library) -> Result<Option<File>> {
 pub fn run(
     lib: &Library,
     project: &std::path::Path,
+    model: Profile,
     code: &str,
     request: Value,
     report: &mut Report<'_>,
@@ -108,9 +113,15 @@ pub fn run(
         "Install the ACE-Step Python runtime and check the Models folder."
     );
     report("loading", 0.01)?;
-    script(&lib.dir, project, &python, code, request, &mut |v| {
-        forward(v, report)
-    })
+    script(
+        &lib.dir,
+        project,
+        &python,
+        Some(model),
+        code,
+        request,
+        &mut |v| forward(v, report),
+    )
 }
 
 pub fn forward(v: &Value, report: &mut Report<'_>) -> Result<()> {
@@ -128,6 +139,7 @@ pub fn script(
     data: &std::path::Path,
     project: &std::path::Path,
     python: &std::path::Path,
+    model: Option<Profile>,
     code: &str,
     request: Value,
     update: &mut dyn FnMut(&Value) -> Result<()>,
@@ -143,9 +155,8 @@ pub fn script(
         .arg(script)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped());
-    let mut worker = Worker::spawn(cmd, root)?;
+    let mut worker = Worker::spawn(cmd, root, model)?;
     let pipe = worker
-        .child
         .stdout
         .take()
         .context("Missing local progress channel.")?;
@@ -161,7 +172,7 @@ pub fn script(
         }
     });
     writeln!(
-        worker.child.stdin.take().context("Missing helper input.")?,
+        worker.stdin.take().context("Missing helper input.")?,
         "{request}"
     )?;
     let started = Instant::now();
@@ -184,8 +195,12 @@ pub fn script(
             }
             Err(RecvTimeoutError::Timeout) => update(&Value::Null)?,
             Err(RecvTimeoutError::Disconnected) => {
-                let status = worker.child.wait()?;
-                if status.success()
+                let Some(status) = worker.exited()? else {
+                    update(&Value::Null)?;
+                    thread::sleep(Duration::from_millis(30));
+                    continue;
+                };
+                if status.exit_status() == Some(0)
                     && let Some(output) = done
                 {
                     return Ok(output);
@@ -211,6 +226,7 @@ signal.pause()
             tmp.path(),
             tmp.path(),
             std::path::Path::new("python3"),
+            None,
             code,
             json!({}),
             &mut |e| {

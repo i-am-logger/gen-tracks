@@ -14,6 +14,7 @@ Modal {
             [qsTr("Compare takes"),"Ctrl  B"],[qsTr("Versions"),"Ctrl  H"],
             [qsTr("Create variation"),"V"],[qsTr("Compare models"),"Ctrl Shift G"],
             [qsTr("Albums"),"Ctrl  7"],[qsTr("Create album"),"Ctrl  Shift  A"],
+            [qsTr("Media manager"),"Ctrl  8"],
             [qsTr("New smart playlist"),"Ctrl  Shift  M"],
             [qsTr("Create DJ set"),"Ctrl  Alt  D"],
             [qsTr("Review"),"Ctrl  6"],[qsTr("Rate & review"),"R"],

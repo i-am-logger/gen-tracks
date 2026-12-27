@@ -7,8 +7,20 @@ Rectangle {
     objectName:"mixBar"
     required property var mix
     required property int listId
-    readonly property var sources:!listId||mix?[]:win.jobs.filter(j=>j.dj_set&&j.playlist===listId)
-    readonly property var master:sources.length?win.jobs.find(j=>j.batch===sources[0].batch&&j.recipe.model==="dj-mix"):null
+    readonly property var master:{
+        if(!listId)return null
+        const batches=new Set(win.jobs.filter(j=>j.dj_set&&j.playlist===listId).map(j=>j.batch))
+        const jobs=win.jobs.filter(j=>batches.has(j.batch)&&j.recipe.model==="dj-mix")
+        const latest=jobs.reduce((last,j)=>!last||j.id>last.id?j:last,null)
+        return jobs.find(j=>["running","queued","canceling"].includes(j.state))||
+            (!mix&&latest?.state!=="complete"?latest:null)
+    }
+    readonly property var sources:master?win.jobs.filter(j=>j.batch===master.batch&&j.recipe.model!=="dj-mix"):[]
+    readonly property bool changed:{
+        if(!mix?.dj||!listId)return false
+        const ids=win.mixTracks(win.playlist)
+        return ids.length!==mix.dj.cues.length||mix.dj.cues.some((c,i)=>ids[i]!==c.track)
+    }
     readonly property var running:master?.state==="running"?master:sources.find(j=>j.state==="running")
     readonly property bool live:!!running&&running.id===backend.progress.id
     readonly property int ready:sources.filter(j=>j.state==="complete").length
@@ -21,9 +33,9 @@ Rectangle {
     color:ui.mix(ui.raised,ui.active,0.055)
     border.color:ui.alpha(ui.active,0.22)
     radius:ui.panel
-    visible:mix?!mix.meta.trashed:!!master&&master.state!=="complete"
+    visible:!!master||(!!mix&&!mix.meta.trashed)
     RowLayout {
-        visible:!bar.mix
+        visible:!!bar.master
         anchors.fill:parent;anchors.margins:ui.px(14);spacing:ui.px(14)
         Glyph {name:"disc-3";tint:bar.blocked?ui.orange:ui.active;edge:ui.px(24)}
         ColumnLayout {
@@ -33,7 +45,7 @@ Rectangle {
                 Txt {
                     objectName:"mixStatus"
                     font.weight:Font.DemiBold
-                    text:qsTr("%1 of %2 tracks ready").arg(bar.ready).arg(bar.sources.length)
+                    text:bar.sources.length?qsTr("%1 of %2 tracks ready").arg(bar.ready).arg(bar.sources.length):qsTr("Continuous mix")
                 }
                 Txt {
                     Layout.fillWidth:true;color:ui.muted;font.pixelSize:ui.sm
@@ -60,7 +72,7 @@ Rectangle {
         }
     }
     RowLayout {
-        visible:!!bar.mix
+        visible:!!bar.mix&&!bar.master
         anchors.fill:parent;anchors.margins:ui.px(12);spacing:ui.px(12)
         Btn {
             objectName:"playMix"
@@ -74,7 +86,7 @@ Rectangle {
             Layout.fillWidth:true;spacing:ui.px(4)
             RowLayout {
                 Layout.fillWidth:true
-                Txt {Layout.fillWidth:true;text:qsTr("Continuous mix");font.weight:Font.DemiBold}
+                Txt {Layout.fillWidth:true;text:bar.changed?qsTr("Playlist changed since mix"):qsTr("Continuous mix");font.weight:Font.DemiBold}
                 Txt {
                     text:(bar.current?ui.time(player.position)+"  /  ":"")+ui.time(bar.mix?.duration)
                     font.pixelSize:ui.sm;color:ui.active;font.weight:Font.DemiBold
@@ -85,6 +97,12 @@ Rectangle {
                 samples:bar.mix?.wave||"";progress:bar.current?player.fraction:0
                 onSeek:at=>player.seekTrack(bar.mix,at,[bar.mix])
             }
+        }
+        Btn {
+            objectName:"remixPlaylist"
+            visible:bar.changed&&win.mixTracks(win.playlist).length>=2
+            symbol:"refresh-cw";text:bar.compact?"":hint;hint:qsTr("Mix again");ink:ui.active
+            onClicked:playlistMix.show(win.playlist)
         }
         Btn {
             objectName:"mixCues"

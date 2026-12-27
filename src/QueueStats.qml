@@ -9,6 +9,7 @@ Rectangle {
     property bool reading:false
     property double clock:Date.now()
     readonly property var gpu:stats.gpu||null
+    readonly property int activeJob:win.running?.id||0
     readonly property var rates:backend.queue.rates||({})
     // A first mix has no measured speed. Still show how long the generator
     // needs for the remaining songs when this set is the entire queue.
@@ -38,22 +39,29 @@ Rectangle {
         backend.request({op:"resources"})
     }
     onVisibleChanged:if(visible){clock=Date.now();sample()}
+    onActiveJobChanged:if(visible)settled.restart()
+    Timer {id:settled;interval:750;onTriggered:card.sample()}
     Timer {
         interval:1000;repeat:true
         running:card.visible&&win.visible&&win.visibility!==Window.Minimized&&!!win.running
         onTriggered:card.clock=Date.now()
     }
     Timer {
-        interval:4500;repeat:true
-        running:card.visible&&win.active&&!!win.running
+        interval:!card.activeJob&&memoryRow.workers.length?1500:4000;repeat:true
+        running:card.visible&&win.active&&(card.activeJob>0||memoryRow.workers.length>0||memoryRow.opened)
         onTriggered:card.sample()
     }
     Connections {
         target:backend
         function onEventReceived(e){
             if(e.event==="resources"){card.stats=e.value||{};card.reading=false}
+            if(card.visible&&(e.event==="localResult"||e.event==="localProgress"&&e.stage==="loading"))settled.restart()
         }
         function onQueueChanged(){if(card.visible)card.clock=Date.now()}
+    }
+    Connections {
+        target:win
+        function onActiveChanged(){if(win.active&&card.visible)card.sample()}
     }
     ColumnLayout {
         id:content
@@ -127,6 +135,12 @@ Rectangle {
                 hint:qsTr("Refresh resources");enabled:!card.reading
                 onClicked:card.sample()
             }
+        }
+        ModelMemory {
+            id:memoryRow
+            Layout.fillWidth:true
+            stats:card.stats;reading:card.reading
+            onRefresh:card.sample()
         }
         RowLayout {
             Layout.fillWidth:true

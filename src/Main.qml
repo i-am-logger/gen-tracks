@@ -39,6 +39,9 @@ ApplicationWindow {
     readonly property int favoriteCount: activeTracks.filter(t=>t.meta.favorite).length
     readonly property var playlists: backend.library.playlists || []
     readonly property var manualPlaylists: playlists.filter(p=>!p.rule)
+    readonly property var destinationList: manualPlaylists.find(p=>p.id===compose.destination)||null
+    readonly property var destinations: [{key:0,label:qsTr("Library only"),icon:"library"}]
+        .concat(manualPlaylists.map(p=>({key:p.id,label:p.name,icon:p.mix?"disc-3":"list-music"})))
     property string albumName: ""
     readonly property var albums: {
         const map=Object.create(null)
@@ -76,14 +79,16 @@ ApplicationWindow {
     readonly property var pending: jobs.filter(j=>j.state==="queued"||j.state==="running"||j.state==="canceling")
     readonly property var running: pending.find(j=>j.state!=="queued") || null
     readonly property bool paused: !!backend.queue.paused
-    readonly property bool isCollection: ["studio","all","favorites","history","trash","playlist","review","album"].includes(page)
+    readonly property bool isCollection: ["studio","all","favorites","history","trash","playlist","review","album","media"].includes(page)
     readonly property var selected: trackMap[selectedId] || player.current
-    readonly property bool inspectorVisible: wide && showPanel && !!selected && page!=="trash"
+    readonly property bool inspectorVisible: wide && showPanel && !!selected && page!=="trash" && page!=="media"
     readonly property string heading: page==="album"?albumName:page==="albums"?qsTr("Albums"):page==="playlist" ? (playlist ? playlist.name : qsTr("Playlist")) :
-        ({"studio":qsTr("Studio"),"queue":qsTr("Queue"),"all":qsTr("All tracks"),"favorites":qsTr("Favorites"),
+        ({"studio":qsTr("Studio"),"queue":qsTr("Queue"),"all":qsTr("All tracks"),"favorites":qsTr("Favorites"),"media":qsTr("Media manager"),
           "review":qsTr("Review"),"history":qsTr("Recently played"),"trash":qsTr("Trash"),"prompts":qsTr("Saved prompts")})[page] || ""
     property string page: "studio"
     property int playlistId: 0
+    readonly property bool manualPage:page==="playlist"&&!!playlist&&!playlist.rule
+    property bool composingHere:false
     property int selectedId: 0
     property var recentPlays: ({})
     readonly property var defaultAppearance: ({accentStyle:"system", density:0, rounded:false, motion:true})
@@ -149,7 +154,34 @@ ApplicationWindow {
         }
     }
     function findTrack(id) { return trackMap[id] || null }
+    function chooseDestination(id) {
+        const list=manualPlaylists.find(p=>p.id===id)
+        compose.destination=list?list.id:0
+        if(manualPage&&playlistId!==compose.destination) {
+            if(list)go("playlist",list.id)
+            else go("studio")
+        }
+    }
+    function createTrack() {
+        if(manualPage) {
+            compose.destination=playlistId
+            composingHere=true
+        } else if(page!=="studio")go("studio")
+        compose.focusPrompt()
+    }
+    function mixTracks(list) {
+        return (list?.members||[]).filter(id=>{
+            const t=trackMap[id]
+            return t&&!t.dj&&!t.meta.trashed&&t.meta.review!=="archive"
+        })
+    }
+    function createSet() {
+        if(manualPage&&mixTracks(playlist).length>=2)playlistMix.show(playlist)
+        else djDialog.show()
+    }
     function go(tab,listId) {
+        const target=tab==="playlist"?manualPlaylists.find(p=>p.id===listId):null
+        const keepEditor=composingHere&&manualPage
         body.forceActiveFocus()
         if(page!==tab || listId!==playlistId) {
             search.text=""
@@ -158,6 +190,9 @@ ApplicationWindow {
         page=tab
         playlistId=listId || 0
         if(page==="playlist") collection.sortMode="position"
+        composingHere=!!target&&(keepEditor||(!target.members.length&&!target.mix&&
+            !jobs.some(j=>j.dj_set&&j.playlist===target.id)))
+        if(target)compose.destination=target.id
     }
     function searchNow() {
         if(!isCollection||page==="studio")go("all")
@@ -165,7 +200,8 @@ ApplicationWindow {
         search.selectAll()
     }
     readonly property var reviewTarget: {
-        if(!isCollection || page==="trash")return null
+        if(!isCollection || collection.bin)return null
+        if(page==="media")return collection.chosen.length?collection.chosen:null
         if(collection.choosing)return collection.chosen.length?collection.chosen:null
         if(!collection.rows.length)return null
         const chosen = collection.ids.includes(selectedId) ? selectedId : collection.rows[0].id
@@ -182,11 +218,11 @@ ApplicationWindow {
     function inspect(track){
         if(!track)return
         selectedId=track.id
-        if(wide && !track.meta.trashed)showPanel=true
+        if(wide && page!=="media" && !track.meta.trashed)showPanel=true
         else infoDialog.open()
     }
     function toggleInspector() {
-        if(wide)showPanel=!showPanel
+        if(wide&&page!=="media")showPanel=!showPanel
         else if(selected) infoDialog.open()
     }
     function ask(title,message,action,fn,danger=true) {
@@ -207,6 +243,8 @@ ApplicationWindow {
     function error(message) {
         compose.submitting=false
         djDialog.submitting=false
+        playlistMix.submitting=false
+        mediaEditor.submitting=false
         errorPopup.message=message
         errorPopup.open()
     }
@@ -216,10 +254,17 @@ ApplicationWindow {
             {key:"export",label:qsTr("Export playlist"),icon:"download"},
             {key:"copies",label:qsTr("Export tracks"),icon:"files",disabled:!p.members.some(n=>win.trackMap[n]&&!win.trackMap[n].meta.trashed&&win.trackMap[n].meta.review!=="archive")},
             {line:true},{key:"delete",label:qsTr("Delete playlist"),icon:"trash-2",danger:true}]
+        if(!p.rule)entries.splice(3,0,
+            {key:"manage",label:qsTr("Manage tracks"),icon:"files"},
+            {key:"mix",label:qsTr("Mix playlist"),icon:"disc-3",disabled:mixTracks(p).length<2},
+            {key:"generate",label:qsTr("Generate DJ set"),icon:"sparkles"})
         if(mix?.dj&&!mix.meta.trashed)entries.unshift({key:"cues",label:qsTr("Cue points"),icon:"disc-3"},
             {key:"bundle",label:qsTr("Export DJ set"),icon:"download"},{line:true})
         options.show(anchor,entries,key=>{
             if(key==="cues")cueDialog.show(mix)
+            if(key==="manage"){win.go("media");collection.media.listId=p.id}
+            if(key==="mix")playlistMix.show(p)
+            if(key==="generate")djDialog.show(null,p.id)
             if(key==="bundle")exportSet.showMix(mix)
             if(key==="rename"){if(p.rule)smartDialog.show(p);else nameDialog.playlist(p,null)}
             if(key==="export")backend.exportFile(p.id,p.name,"m3u8")
@@ -227,8 +272,6 @@ ApplicationWindow {
             if(key==="delete")win.ask(qsTr("Delete playlist?"),qsTr("Remove “%1” from Playlists? All its tracks will stay in your library.").arg(p.name),
                 qsTr("Delete"),()=>{
                     backend.request({op:"deletePlaylist",id:p.id})
-                    if(compose.destination===p.id)compose.destination=0
-                    if(playlistId===p.id)go("all")
                 })
         },ui.px(241),true)
     }
@@ -312,6 +355,12 @@ ApplicationWindow {
     }
     function variation(t) {
         if(!t)return
+        if(t.dj?.brief.model==="playlist"){
+            const list=manualPlaylists.find(p=>p.id===t.dj.playlist)
+            if(list)playlistMix.show(list,t.dj.brief)
+            else win.notice(qsTr("The original playlist no longer exists."))
+            return
+        }
         if(t.dj){djDialog.show(Object.assign({},t.dj.brief,{title:"",seed:null}));return}
         const r=ui.clone(t.recipe)
         r.seed=null
@@ -337,11 +386,9 @@ ApplicationWindow {
         }
         const r=Object.assign({},source,{parent:link?source.parent:null})
         const load=()=>{
-            go("studio")
             compose.restore(r)
             compose.count=1
-            compose.destination=0
-            compose.focusPrompt()
+            createTrack()
         }
         if(compose.changed && JSON.stringify(compose.recipe)!==JSON.stringify(r))
             ask(qsTr("Replace this draft?"),qsTr("The selected prompt and settings will replace your current draft."),qsTr("Replace"),load,false)
@@ -378,6 +425,8 @@ ApplicationWindow {
         function onFailed(message){win.error(message)}
         function onLibraryChanged(){
             win.recentPlays={}
+            if(win.ready&&compose.destination&&!win.destinationList)compose.destination=0
+            if(win.page==="playlist"&&!win.playlist)win.go("all")
             player.refreshOrder()
             if(player.idNow && !win.availableTracks.some(t=>t.id===player.idNow))player.stop()
         }
@@ -446,7 +495,14 @@ ApplicationWindow {
                 break
             case "autoPaused":win.notice(qsTr("Queue paused after two errors."),qsTr("Review"),()=>win.go("queue"));break
             case "setPlan":djDialog.receive(e);break
+            case "playlistMixPlan":playlistMix.receive(e);break
+            case "playlistMixQueued":
+                playlistMix.close()
+                if(win.playlistId!==e.value.playlist)win.go("playlist",e.value.playlist)
+                win.notice(qsTr("DJ set queued"),qsTr("View queue"),()=>win.go("queue"))
+                break
             case "setQueued":
+                if(win.manualPlaylists.some(p=>p.id===e.value.playlist))compose.destination=e.value.playlist
                 djDialog.queued()
                 win.go("queue")
                 win.notice(qsTr("DJ set queued"),qsTr("Playlist"),()=>win.go("playlist",e.value.playlist))
@@ -468,9 +524,16 @@ ApplicationWindow {
             case "copies":win.notice(qsTr("Export complete"),qsTr("Open folder"),()=>backend.openFolder(e.path));break
             case "exported":win.notice(qsTr("Export complete"),qsTr("Show in folder"),()=>backend.showFile(e.path));break
             case "batchEdited":
+                if(mediaEditor.submitting)mediaEditor.close()
                 collection.endSelection()
                 win.selectedId=0
-                win.notice(qsTr("Updated %Ln tracks","",e.ids.length),qsTr("Undo"),()=>backend.request({op:"undo"}))
+                if(e.changed===0)win.notice(qsTr("No changes to save"))
+                else win.notice(qsTr("Updated %Ln tracks","",e.changed??e.ids.length),qsTr("Undo"),()=>backend.request({op:"undo"}))
+                break
+            case "forgotten":
+                collection.endSelection()
+                win.selectedId=0
+                win.notice(qsTr("Removed %Ln tracks from the library","",e.count))
                 break
             case "edited":
                 if(e.fields.trashed!==undefined){
@@ -581,10 +644,10 @@ ApplicationWindow {
                         }
                         Btn {
                             objectName:"newDjSet"
-                            visible:win.page==="studio"
-                            symbol:"disc-3";text:qsTr("DJ set");kind:"outline";implicitHeight:ui.px(38)
+                            visible:win.page==="studio"||win.manualPage
+                            symbol:"disc-3";text:win.rail&&win.manualPage?"":qsTr("DJ set");kind:"outline";implicitHeight:ui.px(38)
                             ink:ui.active;hint:qsTr("Create DJ set")+"  ·  Ctrl+Alt+D"
-                            onClicked:djDialog.show()
+                            onClicked:win.createSet()
                         }
                         Btn {
                             objectName:"import"
@@ -594,16 +657,27 @@ ApplicationWindow {
                         }
                         Btn {
                             objectName:"newTrack"
-                            visible:win.page!=="studio"
-                            text:win.rail?"":qsTr("Create");symbol:"plus";kind:"primary";implicitHeight:ui.px(38)
-                            hint:qsTr("Go to Studio")
-                            onClicked:{win.go("studio");compose.focusPrompt()}
+                            visible:win.page!=="studio"&&win.page!=="media"
+                            text:win.rail?"":win.composingHere?qsTr("Hide Studio"):qsTr("Create")
+                            symbol:win.composingHere?"minus":"plus"
+                            kind:win.composingHere?"outline":"primary";implicitHeight:ui.px(38)
+                            hint:win.composingHere?qsTr("Hide Studio"):win.manualPage?qsTr("Create in %1").arg(win.playlist.name):qsTr("Go to Studio")
+                            onClicked:if(win.composingHere){win.composingHere=false;body.forceActiveFocus()}else win.createTrack()
+                        }
+                        Btn {
+                            objectName:"mediaImportFolder"
+                            visible:win.page==="media"
+                            text:win.rail?"":qsTr("Import folder")
+                            hint:qsTr("Import folder")+"   Ctrl+Shift+O";symbol:"folder-input";kind:"outline"
+                            implicitHeight:ui.px(38)
+                            onClicked:backend.pickFolder("import","")
                         }
                     }
                     Composer {
                         id:compose
                         Layout.fillWidth:true
-                        visible:win.page==="studio"
+                        visible:win.page==="studio"||(win.manualPage&&win.composingHere)
+                        Layout.bottomMargin:win.manualPage?ui.px(12):0
                         onEdited:if(win.ready)draftTimer.restart()
                     }
                     JobStrip {
@@ -643,11 +717,11 @@ ApplicationWindow {
             enabled: !win.modalOpen
             property bool singleFile:false
             onEntered: e=>{singleFile=e.hasUrls && e.urls.length===1;e.accepted=e.hasUrls}
-            readonly property bool canReference: containsDrag && win.page==="studio" && singleFile
+            readonly property bool canReference: containsDrag && compose.visible && singleFile
             readonly property bool asReference: canReference && drag.y <= height*0.44
             onDropped: e=>{
                 if(!e.hasUrls)return
-                if(win.page==="studio" && e.urls.length===1 && e.y<=height*0.44)referenceDialog.dropFile(e.urls[0])
+                if(compose.visible && e.urls.length===1 && e.y<=height*0.44)referenceDialog.dropFile(e.urls[0])
                 else backend.importUrls(e.urls)
                 e.acceptProposedAction()
             }
@@ -668,6 +742,7 @@ ApplicationWindow {
     Options{id:options}
     NameDialog{id:nameDialog}
     TrackEditor{id:editor}
+    MediaEditor{id:mediaEditor}
     ReviewDialog{id:reviewDialog}
     AudioEditDialog{id:audioEditor}
     ChangeDialog{id:changeDialog}
@@ -684,6 +759,7 @@ ApplicationWindow {
     CommandPalette{id:quickPalette}
     ModelBatchDialog{id:modelBatchDialog}
     DjSetDialog{id:djDialog}
+    PlaylistMixDialog{id:playlistMix}
     DjWriter{id:djWriter}
     DjPartDialog{id:djPartDialog}
     CueDialog{id:cueDialog}
@@ -757,13 +833,14 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+4";enabled:!win.modalOpen;onActivated:win.go("favorites")}
     Shortcut {sequence:"Ctrl+5";enabled:!win.modalOpen;onActivated:win.go("prompts")}
     Shortcut {sequence:"Ctrl+7";enabled:!win.modalOpen;onActivated:win.go("albums")}
+    Shortcut {sequence:"Ctrl+8";enabled:!win.modalOpen;onActivated:win.go("media")}
     Shortcut {sequence:"Ctrl+Shift+M";enabled:!win.modalOpen;onActivated:smartDialog.show()}
     Shortcut {sequence:"Ctrl+Shift+A";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:albumDialog.show(win.reviewTarget)}
-    Shortcut {sequence:"Ctrl+Shift+G";enabled:!win.modalOpen&&win.page==="studio";onActivated:compose.generate(true)}
+    Shortcut {sequence:"Ctrl+Shift+G";enabled:!win.modalOpen&&compose.visible;onActivated:compose.generate(true)}
     Shortcut {sequence:"V";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:win.variation(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"F11";enabled:!win.dialogDepth&&!options.visible&&(win.fullView||player.hasSong);onActivated:if(win.fullView)win.leaveStage();else win.showStage()}
     Shortcut {sequence:"Ctrl+Shift+Space";enabled:!win.modalOpen&&player.hasSong;onActivated:miniPlayer.toggle()}
-    Shortcut {sequence:"Ctrl+J";enabled:!win.modalOpen;onActivated:{win.go("studio");assistDialog.show("prompt")}}
+    Shortcut {sequence:"Ctrl+J";enabled:!win.modalOpen;onActivated:{win.createTrack();assistDialog.show("prompt")}}
     Shortcut {sequence:"Ctrl+Shift+J";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:win.suggest(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+Shift+S";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:stemsDialog.show(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+Shift+T";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:changeDialog.show(win.findTrack(win.reviewTarget[0]))}
@@ -786,10 +863,10 @@ ApplicationWindow {
             onActivated:win.mark(win.reviewTarget,{rating:index})
         }
     }
-    Shortcut {sequence:"Ctrl+N";enabled:!win.modalOpen;onActivated:{win.go("studio");compose.focusPrompt()}}
+    Shortcut {sequence:"Ctrl+N";enabled:!win.modalOpen;onActivated:win.createTrack()}
     Shortcut {sequence:"Ctrl+Shift+N";enabled:!win.modalOpen;onActivated:nameDialog.playlist(null,null)}
-    Shortcut {sequence:"Ctrl+Return";enabled:!win.modalOpen&&win.page==="studio";onActivated:compose.generate()}
-    Shortcut {sequence:"Ctrl+Enter";enabled:!win.modalOpen&&win.page==="studio";onActivated:compose.generate()}
+    Shortcut {sequence:"Ctrl+Return";enabled:!win.modalOpen&&compose.visible;onActivated:compose.generate()}
+    Shortcut {sequence:"Ctrl+Enter";enabled:!win.modalOpen&&compose.visible;onActivated:compose.generate()}
     Shortcut {sequence:"Ctrl+O";enabled:!win.modalOpen;onActivated:backend.importFiles()}
     Shortcut {sequence:"Ctrl+Shift+O";enabled:!win.modalOpen;onActivated:backend.pickFolder("import","")}
     Shortcut {sequence:"Ctrl+R";enabled:!win.modalOpen;onActivated:referenceDialog.show(null)}
@@ -799,17 +876,17 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+L";enabled:!win.modalOpen;onActivated:lyricsDialog.show()}
     Shortcut {sequence:"Ctrl+.";enabled:!win.modalOpen;onActivated:appearanceDialog.show()}
     Shortcut {sequence:"Ctrl+Alt+M";enabled:!win.modalOpen;onActivated:settingsDialog.show(1)}
-    Shortcut {sequence:"Ctrl+Alt+D";enabled:!win.modalOpen;onActivated:djDialog.show()}
+    Shortcut {sequence:"Ctrl+Alt+D";enabled:!win.modalOpen;onActivated:win.createSet()}
     Shortcut {sequence:"Ctrl+Return";autoRepeat:false;enabled:djDialog.opened&&win.dialogDepth===1&&!options.visible&&djDialog.canAccept;onActivated:djDialog.advance()}
     Shortcut {sequence:"Ctrl+Enter";autoRepeat:false;enabled:djDialog.opened&&win.dialogDepth===1&&!options.visible&&djDialog.canAccept;onActivated:djDialog.advance()}
     Shortcut {sequence:"Ctrl+Alt+K";enabled:!win.modalOpen;onActivated:settingsDialog.show(3)}
     Shortcut {sequence:"Ctrl+Alt+U";enabled:!win.modalOpen;onActivated:usageDialog.show()}
     Shortcut {sequence:"Ctrl+,";enabled:!win.modalOpen;onActivated:settingsDialog.show()}
     Shortcut {sequence:"Ctrl+I";enabled:!win.modalOpen&&!!win.selected;onActivated:win.inspect(win.selected)}
-    Shortcut {sequence:"Ctrl+Shift+E";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:exportSet.show(collection.choosing?collection.chosen:collection.ids,win.page==="album"||win.page==="playlist"?win.heading:"")}
-    Shortcut {sequence:"Ctrl+E";enabled:!win.modalOpen&&!!win.selected;onActivated:exportDialog.show(win.selected)}
-    Shortcut {sequence:"F2";enabled:!win.modalOpen&&!!win.selected;onActivated:editor.show(win.selected)}
-    Shortcut {sequence:"Ctrl+P";enabled:!win.modalOpen&&!!win.selected&&win.page!=="trash";onActivated:{
+    Shortcut {sequence:"Ctrl+Shift+E";enabled:!win.modalOpen&&!collection.bin&&(!!win.reviewTarget||(win.page==="media"&&collection.ids.length>0));onActivated:exportSet.show(collection.choosing?collection.chosen:collection.ids,win.page==="album"||win.page==="playlist"?win.heading:"")}
+    Shortcut {sequence:"Ctrl+E";enabled:!win.modalOpen&&(win.page==="media"?!!win.reviewTarget:!!win.selected);onActivated:if(win.page==="media")collection.media.exportSelected();else exportDialog.show(win.selected)}
+    Shortcut {sequence:"F2";enabled:!win.modalOpen&&!collection.bin&&(win.page==="media"||collection.choosing?!!win.reviewTarget:!!win.selected);onActivated:if(collection.choosing)collection.editSelected();else editor.show(win.selected)}
+    Shortcut {sequence:"Ctrl+P";enabled:!win.modalOpen&&!collection.bin&&(win.page==="media"?!!win.reviewTarget:!!win.selected);onActivated:{
         if(collection.choosing && collection.chosen.length)addDialog.showMany(collection.chosen)
         else addDialog.show(win.selected)
     }}
@@ -821,7 +898,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+Left";enabled:win.freeKeys;onActivated:player.skip(-1,false)}
     Shortcut {sequence:"Ctrl+Z";enabled:win.freeKeys&&!!backend.library.undo;onActivated:backend.request({op:"undo"})}
     Shortcut {sequence:"Ctrl+Shift+Z";enabled:win.freeKeys&&!!backend.library.redo;onActivated:backend.request({op:"redo"})}
-    Shortcut {sequence:"Ctrl+G";enabled:!win.modalOpen;onActivated:win.gridMode=!win.gridMode}
+    Shortcut {sequence:"Ctrl+G";enabled:!win.modalOpen&&win.page!=="media";onActivated:win.gridMode=!win.gridMode}
     Shortcut {sequence:"F5";enabled:!win.modalOpen;onActivated:backend.request({op:"refresh"})}
     Shortcut {sequence:"F1";enabled:!win.modalOpen;onActivated:help.open()}
     Shortcut {sequence:"Ctrl+?";enabled:!win.modalOpen;onActivated:help.open()}

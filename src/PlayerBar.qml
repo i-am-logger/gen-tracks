@@ -15,7 +15,7 @@ Rectangle {
     property real unmuted: 0.72
     property bool failed: false
     readonly property var sound: loader.item
-    readonly property var current: win.availableTracks.find(t=>t.id===idNow) || (win.isCollection && win.page!=="trash" && collection.rows.length ? collection.rows[0] : win.activeTracks[0]) || null
+    readonly property var current: win.availableTracks.find(t=>t.id===idNow) || (win.isCollection && !collection.bin && collection.rows.length ? collection.rows[0] : win.activeTracks[0]) || null
     readonly property bool playing: !!sound && sound.playing
     readonly property real position: sound && current && sound.trackId===current.id ? sound.position : 0
     readonly property real fraction: current && current.duration>0 ? position/current.duration : 0
@@ -118,7 +118,7 @@ Rectangle {
         order=originalOrder
     }
     function toggleCurrent() {
-        const useCollection=win.isCollection && !idNow && win.page!=="trash" && collection.rows.length
+        const useCollection=win.isCollection && !idNow && !collection.bin && collection.rows.length
         if(useCollection)toggle(collection.rows[0],collection.rows)
         else toggle(current,win.activeTracks)
     }

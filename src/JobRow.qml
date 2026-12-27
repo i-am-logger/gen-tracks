@@ -8,6 +8,7 @@ Rectangle {
     readonly property real elapsed:job.started>0&&((active&&clock>0)||job.finished>0)?
         Math.max(0,((active?clock:job.finished)-job.started)/1000):0
     readonly property var r:job.recipe
+    readonly property var destination:job.playlist?win.playlists.find(p=>p.id===job.playlist):null
     readonly property bool live:job.state==="running" && backend.progress.id===job.id
     readonly property bool active:job.state==="running"||job.state==="canceling"
     readonly property bool waiting:job.state==="queued"
@@ -23,12 +24,13 @@ Rectangle {
     radius:ui.radius
     HoverHandler{id:hover}
     function actions(anchor) {
-        let entries=[{key:"use",label:qsTr("Reuse prompt"),icon:"rotate-ccw"},{key:"copy",label:qsTr("Copy prompt"),icon:"copy"}]
+        let entries=r.prompt?[{key:"use",label:qsTr("Reuse prompt"),icon:"rotate-ccw"},{key:"copy",label:qsTr("Copy prompt"),icon:"copy"}]:[]
         if(waiting&&!mix)entries.unshift({key:"next",label:qsTr("Render next"),icon:"arrow-up-to-line"})
         if(active&&job.state!=="canceling")entries.unshift({key:"stop",label:qsTr("Cancel render"),icon:"square",danger:true})
         if((waiting||active)&&job.total>1)entries.push({key:"batch",label:qsTr("Cancel remaining takes"),icon:"x",danger:true})
         if(failed)entries.push({key:"error",label:qsTr("Error details"),icon:"circle-alert"})
         if(result)entries.push({key:"track",label:qsTr("Track info"),icon:"info"})
+        if(destination&&!result?.dj)entries.push({key:"target",label:destination.name,icon:"list-music"})
         if(result?.dj&&!result.meta.trashed){
             entries.unshift({key:"cues",label:qsTr("Cue points"),icon:"list-music"})
             if(win.playlists.some(p=>p.id===result.dj.playlist))
@@ -36,6 +38,7 @@ Rectangle {
         }
         options.show(anchor,entries,k=>{
             if(k==="use")win.reuse(row.r,false,row.result?.dj)
+            if(k==="target")win.go("playlist",row.destination.id)
             if(k==="cues")cueDialog.show(row.result)
             if(k==="playlist")win.go("playlist",row.result.dj.playlist)
             if(k==="copy"){backend.copy(row.r.prompt);win.notice(qsTr("Copied prompt"))}
@@ -72,7 +75,7 @@ Rectangle {
             Txt {
                 Layout.fillWidth:true
                 font.pixelSize:ui.px(13);color:ui.muted
-                text:[ui.model(row.r.model),row.r.genre,ui.time(row.r.seconds),row.mix?qsTr("Continuous mix"):row.job.dj_set?qsTr("Track %1 of %2").arg(row.job.number).arg(row.job.total-1):row.job.total>1?qsTr("Take %1 of %2").arg(row.job.number).arg(row.job.total):"",
+                text:[row.destination?.name,ui.model(row.r.model),row.r.genre,ui.time(row.r.seconds),row.mix?qsTr("Continuous mix"):row.job.dj_set?qsTr("Track %1 of %2").arg(row.job.number).arg(row.job.total-1):row.job.total>1?qsTr("Take %1 of %2").arg(row.job.number).arg(row.job.total):"",
                     row.r.reference?qsTr("Reference audio"):"", row.r.seed==null?"":qsTr("Seed %1").arg(String(row.r.seed))].filter(Boolean).join("  ·  ")
             }
             Rectangle {

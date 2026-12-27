@@ -17,7 +17,12 @@ pub struct Submission {
 }
 
 impl Library {
-    pub fn enqueue_set(&mut self, plan: &Plan, allow_cloud: bool) -> Result<Submission> {
+    pub fn enqueue_set(
+        &mut self,
+        plan: &Plan,
+        allow_cloud: bool,
+        destination: Option<i64>,
+    ) -> Result<Submission> {
         let brief = &plan.brief;
         self.config()?.require_enabled(&brief.model)?;
         let source = &plan.parts[0].recipe;
@@ -34,9 +39,22 @@ impl Library {
             ..Default::default()
         };
         let tx = self.db.transaction_with_behavior(Immediate)?;
-        tx.execute("INSERT INTO playlists(name) VALUES(?)", [&brief.title])
-            .context("A playlist with this name already exists. Choose another set name.")?;
-        let playlist = tx.last_insert_rowid();
+        let playlist = if let Some(id) = destination {
+            crate::rules::manual(&tx, id)?;
+            ensure!(
+                tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM playlists WHERE id=?)",
+                    [id],
+                    |r| r.get::<_, bool>(0)
+                )?,
+                "That playlist no longer exists. Choose another destination."
+            );
+            id
+        } else {
+            tx.execute("INSERT INTO playlists(name) VALUES(?)", [&brief.title])
+                .context("A playlist with this name already exists. Choose another set name.")?;
+            tx.last_insert_rowid()
+        };
         let position: i64 =
             tx.query_row("SELECT coalesce(max(position),0) FROM jobs", [], |r| {
                 r.get(0)
@@ -102,17 +120,32 @@ impl Library {
     }
 
     pub(super) fn sources(&self, job: &Job) -> Result<(Brief, Option<i64>, Vec<Track>)> {
-        let (raw, playlist): (String, Option<i64>) = self.db.query_row(
-            "SELECT brief,playlist FROM dj_sets WHERE mix_job=? AND batch=?",
+        let (raw, playlist, sources): (String, Option<i64>, Option<String>) = self.db.query_row(
+            "SELECT brief,playlist,sources FROM dj_sets WHERE mix_job=? AND batch=?",
             params![job.id, job.batch],
-            |r| Ok((r.get(0)?, r.get(1)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )?;
-        let mut q = self.db.prepare(
-            "SELECT track FROM jobs WHERE batch=? AND id<>? AND state='complete' ORDER BY number",
-        )?;
-        let mut tracks = vec![];
-        for row in q.query_map(params![job.batch, job.id], |r| r.get::<_, Option<i64>>(0))? {
-            let track = self.track(row?.context("A set track was removed from the library.")?)?;
+        let ids: Vec<i64> = if let Some(ordered) = sources {
+            serde_json::from_str(&ordered)?
+        } else {
+            let mut q = self.db.prepare(
+                "SELECT track FROM jobs WHERE batch=? AND id<>? AND state='complete' ORDER BY number",
+            )?;
+            let mut ids = vec![];
+            for row in q.query_map(params![job.batch, job.id], |r| r.get::<_, Option<i64>>(0))? {
+                ids.push(row?.context("A set track was removed from the library.")?);
+            }
+            ensure!(
+                ids.len() + 1 == job.total as usize,
+                "Retry the missing tracks to finish this set."
+            );
+            ids
+        };
+        let mut tracks = Vec::with_capacity(ids.len());
+        for id in ids {
+            let track = self
+                .track(id)
+                .context("A set track was removed from the library.")?;
             ensure!(
                 !track.meta.trashed,
                 "Restore “{}” from Trash before retrying the mix.",
@@ -120,10 +153,6 @@ impl Library {
             );
             tracks.push(track);
         }
-        ensure!(
-            tracks.len() + 1 == job.total as usize,
-            "Retry the missing tracks to finish this set."
-        );
         Ok((serde_json::from_str(&raw)?, playlist, tracks))
     }
 }
@@ -157,9 +186,39 @@ pub(crate) fn finish(tx: &Connection, id: i64, track: i64) -> Result<bool> {
         return Ok(true);
     }
     if let Some(list) = playlist {
+        // Append to an existing playlist. When a retry (or bridge) arrives
+        // out of order, insert it before the next completed take in this batch.
+        let next: Option<i64> = tx
+            .query_row(
+                "SELECT m.position FROM jobs j JOIN members m ON m.track=j.track
+             WHERE j.batch=? AND m.playlist=? AND j.number>? ORDER BY j.number LIMIT 1",
+                params![batch, list, number],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let position = if let Some(pos) = next {
+            let free:bool = tx.query_row(
+                "SELECT ?2>1 AND NOT EXISTS(SELECT 1 FROM members WHERE playlist=?1 AND position=?2-1)",
+                params![list,pos], |r|r.get(0))?;
+            if free {
+                pos - 1
+            } else {
+                tx.execute(
+                    "UPDATE members SET position=position+1 WHERE playlist=? AND position>=?",
+                    params![list, pos],
+                )?;
+                pos
+            }
+        } else {
+            tx.query_row(
+                "SELECT coalesce(max(position),0)+1 FROM members WHERE playlist=?",
+                [list],
+                |r| r.get(0),
+            )?
+        };
         tx.execute(
             "INSERT INTO members(playlist,track,position) VALUES(?,?,?)",
-            params![list, track, number],
+            params![list, track, position],
         )?;
     }
     // When tiny duration errors can be absorbed by slightly shorter
@@ -258,6 +317,14 @@ impl Gap {
         let batch = self.batch;
         let place = self.count;
         let position: i64 = tx.query_row("SELECT max(position) FROM jobs", [], |r| r.get(0))?;
+        // Reserve space immediately before this batch's outro, including
+        // when the set was appended to a playlist with earlier recordings.
+        tx.execute(
+            "UPDATE members SET position=position+?1 WHERE playlist=?2 AND position>=(
+                SELECT m.position FROM members m JOIN jobs j ON j.track=m.track
+                WHERE m.playlist=?2 AND j.batch=?3 AND j.number=?4)",
+            params![n, self.playlist, batch, place],
+        )?;
         for table in ["jobs", "takes"] {
             tx.execute(
                 &format!(
@@ -267,10 +334,6 @@ impl Gap {
                 params![n, place, batch],
             )?;
         }
-        tx.execute(
-            "UPDATE members SET position=position+? WHERE playlist=? AND position>=?",
-            params![n, self.playlist, place],
-        )?;
         let mut ids = Vec::with_capacity(n as usize);
         let total = self.extra.seconds.min(n * self.brief.track_seconds);
         for i in 0..n {

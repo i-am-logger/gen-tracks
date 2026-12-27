@@ -170,16 +170,16 @@ fn limits_and_cloud_consent_are_checked_before_mutation() -> Result<()> {
             .iter()
             .all(|p| p.recipe.seconds <= 180 && p.recipe.seed.is_none())
     );
-    assert!(lib.enqueue_set(&cloud, false).is_err());
+    assert!(lib.enqueue_set(&cloud, false, None).is_err());
     assert!(lib.jobs()?.is_empty() && lib.playlists()?.is_empty());
-    let q = lib.enqueue_set(&cloud, true)?;
+    let q = lib.enqueue_set(&cloud, true, None)?;
     assert_eq!(
         lib.db
             .query_row("SELECT count(*) FROM cloud_requests", [], |r| r
                 .get::<_, usize>(0))?,
         22
     );
-    assert!(lib.enqueue_set(&cloud, true).is_err());
+    assert!(lib.enqueue_set(&cloud, true, None).is_err());
     assert_eq!(lib.jobs()?.len(), 23);
     // Fake a provider returning very short files. Never create additional
     // billable generation requests, even though the runtime is insufficient.
@@ -205,7 +205,7 @@ fn retries_preserve_order_and_the_mix_survives_history_clear() -> Result<()> {
     let root = tempfile::tempdir()?;
     let mut lib = Library::open(root.path())?;
     let plan = lib.plan_set(example())?;
-    let q = lib.enqueue_set(&plan, false)?;
+    let q = lib.enqueue_set(&plan, false, None)?;
     lib.move_next(q.mix_job)?;
     lib.move_next(q.queued[2])?;
     let job = lib.claim()?.unwrap();
@@ -285,7 +285,7 @@ fn retries_preserve_order_and_the_mix_survives_history_clear() -> Result<()> {
 fn measured_shortfall_inserts_a_local_bridge_before_the_outro() -> Result<()> {
     let root = tempfile::tempdir()?;
     let mut lib = Library::open(root.path())?;
-    let q = lib.enqueue_set(&lib.plan_set(example())?, false)?;
+    let q = lib.enqueue_set(&lib.plan_set(example())?, false, None)?;
     let mut sources = vec![];
     for i in 1..=3 {
         let j = lib.claim()?.unwrap();
@@ -329,7 +329,7 @@ fn measured_mixed_rates_produce_exact_stereo_and_portable_files() -> Result<()> 
         minutes: Some(1),
         ..example()
     })?;
-    let q = lib.enqueue_set(&plan, false)?;
+    let q = lib.enqueue_set(&plan, false, None)?;
     let mut files = vec![];
     for (i, (rate, length)) in [(44100, "23.712"), (48000, "23.309"), (32000, "24.873")]
         .iter()
@@ -410,8 +410,111 @@ fn measured_mixed_rates_produce_exact_stereo_and_portable_files() -> Result<()> 
         3
     );
     assert_eq!(audio::inspect(&dest.join("Mix.flac"))?.duration, 60.);
+    // Reuse those three recordings, even when the user changes the playlist
+    // while the mix is queued. No provider jobs or duplicate members.
+    let action = super::PlaylistMix {
+        playlist: q.playlist,
+        minutes: None,
+        crossfade: 4,
+    };
+    let preview = action.preview(&lib.db)?;
+    assert_eq!(preview.seconds, 63);
+    assert_eq!(
+        preview.tracks,
+        cues.iter().map(|c| c.track).collect::<Vec<_>>()
+    );
+    let replay = action.enqueue(&mut lib, &preview.tracks)?;
+    assert_eq!(replay.queued, [replay.mix_job]);
+    let first = preview.tracks[0];
+    lib.membership(q.playlist, &[first], false)?;
+    assert!(action.enqueue(&mut lib, &preview.tracks).is_err());
+    engine::drain(root.path(), &|_| {})?;
+    let second = lib.job(replay.mix_job)?;
+    ensure!(second.state == "complete", "{}", second.error);
+    let second = lib.track(second.track.unwrap())?;
+    assert_eq!(second.duration, 63.);
+    assert_ne!(second.path, mix.path);
+    assert_eq!(second.dj.as_ref().unwrap().cues[0].track, first);
+    lib.clear_history()?;
+    let lists = lib.playlists()?;
+    assert_eq!(lists.len(), 1);
+    assert_eq!(lists[0].mix, Some(second.id));
+    assert_eq!(lists[0].members, &preview.tracks[1..]);
+    lib.edit(second.id, &serde_json::json!({"trashed":true}))?;
+    assert_eq!(lib.playlists()?[0].mix, Some(mix.id));
+    lib.edit(second.id, &serde_json::json!({"trashed":false}))?;
+    assert_eq!(lib.playlists()?[0].mix, Some(second.id));
+    let exact = super::PlaylistMix {
+        minutes: Some(1),
+        ..action.clone()
+    };
+    assert!(exact.preview(&lib.db).is_err());
+    lib.membership(q.playlist, &[first, mix.id], true)?;
+    assert_eq!(exact.preview(&lib.db)?.seconds, 60);
+    assert_eq!(exact.preview(&lib.db)?.tracks.len(), 3);
+    lib.edit(first, &serde_json::json!({"review":"archive"}))?;
+    assert_eq!(action.preview(&lib.db)?.tracks, &preview.tracks[1..]);
+    lib.edit(preview.tracks[1], &serde_json::json!({"trashed":true}))?;
+    assert!(action.preview(&lib.db).is_err());
     for (path, original) in files {
         assert_eq!(fs::read(path)?, original)
+    }
+    Ok(())
+}
+
+#[test]
+fn generating_into_an_existing_playlist_appends_only_the_batch_sources() -> Result<()> {
+    let root = tempfile::tempdir()?;
+    let mut lib = Library::open(root.path())?;
+    let original = lib
+        .add_track(&Track {
+            path: "existing.flac".into(),
+            duration: 90.,
+            ..Default::default()
+        })?
+        .unwrap();
+    let list = lib.playlist(None, "Existing", &[original])?;
+    let plan = lib.plan_set(example())?;
+    assert!(lib.enqueue_set(&plan, false, Some(list + 1)).is_err());
+    assert!(lib.jobs()?.is_empty());
+    for pass in 1..=2 {
+        let q = lib.enqueue_set(&plan, false, Some(list))?;
+        assert_eq!(q.playlist, list);
+        lib.move_next(q.queued[2])?;
+        let mut ids = vec![0; 3];
+        for _ in 1..=3 {
+            let j = lib.claim()?.unwrap();
+            ids[j.number as usize - 1] = lib.finish_track(
+                j.id,
+                &Track {
+                    path: format!("track-{}.flac", j.id).into(),
+                    duration: 60.,
+                    ..Default::default()
+                },
+            )?;
+        }
+        let master = lib.claim()?.unwrap();
+        assert_eq!(
+            lib.sources(&master)?
+                .2
+                .iter()
+                .map(|t| t.id)
+                .collect::<Vec<_>>(),
+            ids
+        );
+        let mix = lib.finish_track(
+            master.id,
+            &Track {
+                path: format!("mix-{pass}.flac").into(),
+                ..Default::default()
+            },
+        )?;
+        let lists = lib.playlists()?;
+        assert_eq!(lists.len(), 1);
+        assert_eq!(lists[0].members[0], original);
+        assert_eq!(lists[0].members.len(), 1 + 3 * pass);
+        assert!(lists[0].members.ends_with(&ids));
+        assert_eq!(lists[0].mix, Some(mix));
     }
     Ok(())
 }

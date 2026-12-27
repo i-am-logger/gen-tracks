@@ -422,6 +422,7 @@ impl Library {
             &self.dir,
             &project,
             Path::new("python3"),
+            None,
             include_str!("setup.py"),
             request,
             report,

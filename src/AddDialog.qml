@@ -5,7 +5,7 @@ import QtQuick.Layouts
 Modal {
     id:dialog
     objectName:"addDialog"
-    heading:qsTr("Add to playlist")
+    heading:win.page==="media"?qsTr("Manage playlists"):qsTr("Add to playlist")
     property var ids:[]
     property string label:""
     property bool bulk:false
@@ -21,6 +21,11 @@ Modal {
     onExtra:{close();nameDialog.playlist(null,ids)}
     onAccepted:{if(bulk)collection.endSelection();close()}
     Txt {Layout.fillWidth:true;text:dialog.label;color:ui.muted}
+    Txt {
+        visible:win.page==="media"&&win.manualPlaylists.length>0
+        Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:ui.sm;color:ui.soft
+        text:qsTr("Click a playlist to add the selection. Click a checked playlist to remove it. Changes apply immediately.")
+    }
     Repeater {
         model:dialog.visible?win.manualPlaylists:[]
         delegate:NavRow {

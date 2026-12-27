@@ -1,6 +1,6 @@
 # Gen Tracks roadmap
 
-**Version 0.5.0** adds [DJ sets](docs/dj-sets.md) with a playlist of original tracks and a separate continuous mix. Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. The [guide](README.md) covers shortcuts, model requirements and recovery.
+**Version 0.6.0** adds playlist destinations, local mixes of existing recordings and [Media manager](docs/media-manager.md). Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. The [guide](README.md) covers shortcuts, model requirements and recovery.
 
 ## 1 · Sort through a batch
 
@@ -24,6 +24,7 @@
 ## 3 · Run longer sessions
 
 - [x] Unload model processes when the queue is empty or the next checkpoint changes.
+- [x] Show active models, process IDs and per-group RAM and VRAM. Clean up helpers that outlive their parent process.
 - [x] Run unattended batches while signed in, with resumable waiting jobs and recovery after interruption.
 - [x] Notify the desktop when a batch ends.
 - [x] Show elapsed times, per-model speed and estimated completion times.
@@ -75,6 +76,18 @@
 - [x] Measure the recordings, balance levels and crossfade into a separate stereo FLAC with a verified duration.
 - [x] Play the mix, jump to transitions, audition the originals and export audio with a portable playlist, cue sheet and track list.
 
+- [x] Turn an existing playlist into a continuous mix with cue points and optional target duration.
+- [x] Keep older mixes available after an edit, another mix, a queue cleanup or a playlist deletion.
+
+## 9 · Organize the library
+
+- [x] Compose above a playlist and retain its destination when switching prompts or returning to Studio.
+- [x] Create a playlist from the destination picker and keep a separate destination for every queued batch.
+- [x] Find unfiled music and filter by playlist, source, genre, format and file status.
+- [x] Manage single tracks and groups, preview title numbering, merge tags and undo an entire metadata edit.
+- [x] Check for missing or changed files in the background and relink matching files in a chosen folder.
+- [x] Restore or remove several Trash entries without deleting their audio files.
+
 ## Verification
 
 Run `bin/test` before installing a new build. Test fixtures and generated listening samples stay outside Git.
@@ -85,7 +98,7 @@ Run `bin/test` before installing a new build. Test fixtures and generated listen
 | [Cloud providers](docs/cloud.md) and recovery | `bin/test` uses simulated API replies and [Agent DJ fixtures](tests/test_hermes.py). Live generation requires a configured account and can consume credits. |
 | [Local models](docs/local-models.md) | `bin/test` covers setup, interrupted and invalid files, toggle state and the five-minute limit. [MiniMax render check](tests/render_minimax.py) verifies stereo output on a local GPU. |
 | [DJ sets](docs/dj-sets.md) | `bin/test` checks the planner, mixer, queue and export. The [desktop render check](tests/render_dj_set.py) can run an entire set on a local GPU with `--render`. |
-| Upgrade from 0.1 through 0.4 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
+| Upgrade from 0.1 through 0.5 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
 | Sequential generation with a reference | [Desktop render check](tests/render_studio.py) submits two XL SFT takes, verifies their order, settings and playlist, then inspects the FLACs. |
 | Model comparison and variation | [Comparison check](tests/render_compare.py) renders one prompt with three models and creates a linked variation using the first take as reference. |
 | Extension and replacement | [Region check](tests/render_changes.py) compares the original samples outside the edited region. |

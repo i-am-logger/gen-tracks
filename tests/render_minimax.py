@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import subprocess
 import tempfile
+from worker_memory import WorkerProbe
 
 
 def check(args, root):
@@ -24,10 +25,13 @@ def check(args, root):
     playlist = command("playlist", "create", "MiniMax sessions")
     prompt = ("An original instrumental with warm vibraphone, electric piano, brushed kick "
               "drums and soft bass. Build a patient jazz groove with a restrained ending.")
-    jobs = command("generate", prompt, "--model", args.model, "--seconds", args.seconds,
-                   "--seed", 1120, "--title", "Glass Harbor", "--genre", "Jazz",
-                   "--playlist", playlist["id"], "--count", args.count,
-                   "--settings", json.dumps({"steps": args.steps}))
+    probe = WorkerProbe(command, args.model)
+    jobs = probe.run(args.binary.resolve(), env, "generate", prompt,
+                     "--model", args.model, "--seconds", args.seconds,
+                     "--seed", 1120, "--title", "Glass Harbor", "--genre", "Jazz",
+                     "--playlist", playlist["id"], "--count", args.count,
+                     "--settings", json.dumps({"steps": args.steps}))
+    assert len(probe.leaders) == args.count
     assert len(jobs) == args.count
     assert command("playlists")[0]["members"] == [j["track"] for j in jobs]
     last = 0

@@ -541,6 +541,57 @@ private slots:
     }
 
 
+    void mixExistingPlaylist() {
+        QVERIFY(click("playlist0"));
+        QVERIFY(click("search"));
+        type("night");
+        QVERIFY(click("newDjSet"));
+        QTRY_VERIFY(popup("playlistMixDialog"));
+        QTRY_VERIFY(!last("planPlaylistMix").isEmpty());
+        auto request=last("planPlaylistMix");
+        auto mix=request.value("mix").toMap();
+        QCOMPARE(mix.value("playlist").toInt(),7);
+        QCOMPARE(mix.value("crossfade").toInt(),8);
+        QVERIFY(mix.value("minutes").isNull());
+        const QVariantList sources{2,1};
+        auto plan=QVariantMap{{"tracks",sources},{"seconds",116}};
+        backend->receive({{"event","playlistMixPlan"},{"token",request.value("token")},{"plan",plan}});
+        QTRY_VERIFY(item("playlistMixDialogAccept")->isEnabled());
+        QCOMPARE(item("mixLength")->property("text").toString(),"1:56");
+        capture("playlistMix");
+        QVERIFY(click("mixExact"));
+        QTRY_COMPARE(last("planPlaylistMix").value("mix").toMap().value("minutes").toInt(),2);
+        QVERIFY(!item("playlistMixDialogAccept")->isEnabled());
+        QVERIFY(click("mixMinutesMinus"));
+        QTRY_COMPARE(last("planPlaylistMix").value("mix").toMap().value("minutes").toInt(),1);
+        plan["seconds"]=60;
+        backend->receive({{"event","playlistMixPlan"},{"token",last("planPlaylistMix").value("token")},{"plan",plan}});
+        QTRY_VERIFY(item("playlistMixDialogAccept")->isEnabled());
+        QVERIFY(click("playlistMixDialogAccept"));
+        QCOMPARE(last("mixPlaylist").value("expected").toList(),sources);
+        QCOMPARE(last("mixPlaylist").value("mix").toMap().value("minutes").toInt(),1);
+        QVERIFY(last("generateSet").isEmpty());
+        backend->receive({{"event","playlistMixQueued"},{"value",QVariantMap{{"playlist",7},{"batch",22}}}});
+        QTRY_VERIFY(!modal());
+        page("playlist");
+        QVariantMap job{{"id",22},{"batch",22},{"dj_set",true},{"number",1},{"total",1},{"recipe",QVariantMap{{"model","dj-mix"},{"seconds",60},{"title","Morning"}}},
+            {"state","running"},{"stage","mixing"},{"playlist",7},{"progress",0.3},{"error",""}};
+        receive("queue",QVariantMap{{"jobs",QVariantList{job}},{"paused",false}});
+        QTRY_VERIFY(item("mixStatus"));
+        QCOMPARE(item("mixStatus")->property("text").toString(),"Continuous mix");
+        QCOMPARE(item("mixBar")->property("progress").toDouble(),0.3);
+        QTest::keyClick(window,Qt::Key_D,Qt::AltModifier|Qt::ControlModifier);
+        QTRY_VERIFY(popup("playlistMixDialog"));
+        QVERIFY(click("playlistMixDialogExtra"));
+        QTRY_VERIFY(popup("djSetDialog"));
+        QCOMPARE(item("setDestination")->property("value").toInt(),7);
+        capture("playlistGenerateSet");
+        QVERIFY(click("setDestination"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice0"));
+        QTRY_COMPARE(item("setDestination")->property("value").toInt(),0);
+    }
+
     void djPlaylistWhileRendering() {
         tracks["playlists"]=QVariantList{QVariantMap{{"id",7},{"name","Coastline"},{"members",QVariantList{1}}}};
         receive("library",tracks);
@@ -852,6 +903,292 @@ private slots:
         QCOMPARE(last("import").value("paths").toList().first().toString(), sample);
     }
 
+    void playlistGenerationDestination() {
+        auto lists=tracks["playlists"].toList();
+        lists<<QVariantMap{{"id",11},{"name","After Hours"},{"members",QVariantList{3,4,5,6}}}
+             <<QVariantMap{{"id",23},{"name","Top rated"},{"rule",QVariantMap{{"rating",4}}},{"members",QVariantList{2}}};
+        tracks["playlists"]=lists;
+        receive("library",tracks);
+        QVERIFY(click("playlist0"));
+        page("playlist");
+        QVERIFY(item("playlist0")->property("destination").toBool());
+        QVERIFY(click("newTrack"));
+        QVERIFY(click("promptInput"));
+        type("warm keys and brushed drums");
+        QVERIFY(click("countPlus"));
+        QCOMPARE(item("trackDestination")->property("text").toString(),"Morning");
+        capture("playlistStudio");
+        control(Qt::Key_Return);
+        const auto first=last("generate");
+        QCOMPARE(first.value("playlist").toInt(),7);
+        QCOMPARE(first.value("count").toInt(),2);
+        QVERIFY(click("playlist1"));
+        QCOMPARE(window->property("playlistId").toInt(),11);
+        QCOMPARE(item("trackDestination")->property("text").toString(),"After Hours");
+        backend->receive({{"event","enqueued"},{"ids",QVariantList{9,10}}});
+        QVERIFY(click("generate"));
+        QCOMPARE(last("generate").value("playlist").toInt(),11);
+        QCOMPARE(last("generate").value("recipe"),first.value("recipe"));
+        backend->receive({{"event","enqueued"},{"ids",QVariantList{11,12}}});
+        QVERIFY(click("playlist2"));
+        QVERIFY(!item("studio"));
+        QVERIFY(click("navStudio"));
+        QCOMPARE(item("trackDestination")->property("value").toInt(),11);
+        QVERIFY(click("resetDraft"));
+        QTRY_VERIFY(popup("confirm"));
+        QVERIFY(click("confirmAccept"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(item("trackDestination")->property("value").toInt(),11);
+        QVERIFY(click("trackDestination"));
+        QTRY_VERIFY(popup("options"));
+        capture("playlistChoice");
+        QVERIFY(click("choice1"));
+        QTRY_COMPARE(item("trackDestination")->property("value").toInt(),7);
+        QTRY_COMPARE(last("draft").value("value").toMap().value("destination").toInt(),7);
+        const auto saved=last("draft").value("value").toMap();
+        QVERIFY(click("trackDestination"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice0"));
+        QTRY_COMPARE(item("trackDestination")->property("value").toInt(),0);
+        QVERIFY(click("inspire"));
+        QVERIFY(click("generate"));
+        QVERIFY(last("generate").value("playlist").isNull());
+        receive("draft",saved);
+        QCOMPARE(item("trackDestination")->property("text").toString(),"Morning");
+        lists.removeFirst();
+        tracks["playlists"]=lists;
+        receive("library",tracks);
+        QTRY_COMPARE(item("trackDestination")->property("value").toInt(),0);
+    }
+
+    void createPlaylistWhileComposing() {
+        QVERIFY(click("promptInput"));
+        type("cello and a quiet pulse");
+        QVERIFY(click("trackDestination"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice3"));
+        QTRY_VERIFY(popup("nameDialog"));
+        type("nocturnes");
+        QVERIFY(click("nameDialogAccept"));
+        auto lists=tracks["playlists"].toList();
+        lists<<QVariantMap{{"id",12},{"name","nocturnes"},{"members",QVariantList{}}};
+        tracks["playlists"]=lists;
+        receive("library",tracks);
+        backend->receive({{"event","playlistSaved"},{"id",12}});
+        QTRY_VERIFY(!modal());
+        page("studio");
+        QCOMPARE(item("trackDestination")->property("text").toString(),"nocturnes");
+        QVERIFY(click("playlist1"));
+        page("playlist");
+        QVERIFY(item("studio"));
+        QCOMPARE(item("promptInput")->property("text").toString(),"cello and a quiet pulse");
+        capture("playlistEmpty");
+        QVERIFY(click("generate"));
+        QCOMPARE(last("generate").value("playlist").toInt(),12);
+        backend->receive({{"event","enqueued"},{"ids",QVariantList{1}}});
+        QVERIFY(click("trackDestination"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice1"));
+        QTRY_COMPARE(window->property("playlistId").toInt(),7);
+        QVERIFY(item("studio"));
+        QVERIFY(click("newTrack"));
+        QVERIFY(!item("studio"));
+        control(Qt::Key_N);
+        QTRY_VERIFY(item("studio"));
+        QTest::qWait(60); // Let the parent layout place the reopened composer.
+        QVERIFY(click("trackDestination"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice0"));
+        page("studio");
+        QCOMPARE(item("trackDestination")->property("value").toInt(),0);
+    }
+
+    void mediaSelectionAndEdit() {
+        QVERIFY(click("navMedia"));
+        page("media");
+        QTRY_VERIFY(item("mediaRow0"));
+        capture("media");
+        QVERIFY(click("mediaCheck0"));
+        QVERIFY(click("mediaCheck1"));
+        QTRY_COMPARE(item("mediaManager")->property("selected").toList(),QVariantList({1,2}));
+        capture("mediaSelection");
+        QVERIFY(click("mediaEdit"));
+        QTRY_VERIFY(popup("mediaEditor"));
+        QVERIFY(!item("mediaEditorAccept")->isEnabled());
+        QVERIFY(click("bulkTitle"));
+        type("sun ");
+        QVERIFY(click("insertNumber"));
+        type(" ");
+        QVERIFY(click("insertTitle"));
+        QTRY_COMPARE(item("bulkSample0")->property("text").toString(),"sun 01 Night lights");
+        QVERIFY(click("bulkStartPlus"));
+        QTRY_COMPARE(item("bulkSample1")->property("text").toString(),"sun 03 High tide");
+        QVERIFY(click("bulkartist"));
+        type("summer");
+        QVERIFY(click("bulktags"));
+        type("cool");
+        capture("mediaBulk");
+        QVERIFY(click("mediaEditorAccept"));
+        auto edit=last("edit");
+        QCOMPARE(edit.value("ids").toList(),QVariantList({1,2}));
+        const auto changed=edit.value("fields").toMap();
+        QCOMPARE(changed.size(),2);
+        QCOMPARE(changed.value("artist").toString(),"summer");
+        QCOMPARE(changed.value("tags").toString(),"cool");
+        QCOMPARE(edit.value("transform").toMap().value("first").toInt(),2);
+        QCOMPARE(edit.value("transform").toMap().value("append_tags").toBool(),true);
+        backend->receive({{"event","batchEdited"},{"ids",edit.value("ids")},{"fields",changed}});
+        QTRY_VERIFY(!modal());
+        QTRY_VERIFY(item("mediaUndo"));
+        QVERIFY(click("mediaUndo"));
+        QVERIFY(!last("undo").isEmpty());
+        QVERIFY(click("mediaRow1"));
+        QTest::keyClick(window,Qt::Key_F2);
+        QTRY_VERIFY(popup("editor"));
+        QCOMPARE(item("editTitle")->property("text").toString(),"High tide");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("mediaPlay1"));
+        QTRY_VERIFY(playing());
+    }
+
+    void mediaFilterAndRange() {
+        control(Qt::Key_8);
+        page("media");
+        QTRY_VERIFY(item("mediaCheck3"));
+        QVERIFY(click("mediaCheck0"));
+        auto *lastCheck=item("mediaCheck3");
+        QTest::mouseClick(window,Qt::LeftButton,Qt::ShiftModifier,lastCheck->mapToScene(QPointF(12,12)).toPoint());
+        QTRY_COMPARE(item("mediaManager")->property("selected").toList(),QVariantList({1,2,3,4}));
+        QVERIFY(click("mediaPlaylist"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice1")); // Not yet filed in a playlist
+        QTRY_COMPARE(item("mediaManager")->property("selected").toList(),QVariantList({3,4}));
+        control(Qt::Key_A);
+        QTRY_COMPARE(item("mediaManager")->property("selected").toList(),QVariantList({3,4,5,6}));
+        QVERIFY(click("mediaSorttitle"));
+        QTRY_COMPARE(item("mediaManager")->property("selected").toList(),QVariantList({3,5,4,6}));
+        QVERIFY(click("mediaLists"));
+        QTRY_VERIFY(popup("addDialog"));
+        QVERIFY(click("addTo7"));
+        QCOMPARE(last("membership").value("ids").toList(),QVariantList({3,5,4,6}));
+        QVERIFY(click("addDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("clearMediaFilters"));
+        QVERIFY(click("search"));
+        type("morning");
+        QTest::keyClick(window, Qt::Key_Return);
+        QTRY_COMPARE(item("mediaCount")->property("text").toString(),"2 tracks");
+        QVERIFY(click("mediaSelectAll"));
+        QVERIFY(click("mediaTrash"));
+        QTRY_VERIFY(popup("confirm"));
+        QVERIFY(click("confirmAccept"));
+        QCOMPARE(last("edit").value("ids").toList(),QVariantList({1,2}));
+        QVERIFY(last("edit").value("fields").toMap().value("trashed").toBool());
+    }
+
+    void sidebarKeepsPlaylistAndSettingsReachable() {
+        const QList<QSize> sizes{{740,580},{1100,580},{1100,745},{1120,815},
+                                 {1300,860},{1380,900},{1650,1024}};
+        for(const auto &size:sizes){
+            window->resize(size);
+            QTest::qWait(55);
+            auto *settings=item("navSettings");
+            auto *playerBar=item("player");
+            auto *first=item("playlist0");
+            QVERIFY(settings&&playerBar&&first);
+            auto bottom=[](QQuickItem *row){return row->mapToScene(QPointF(0,row->height())).y();};
+            const QString dimensions=QString("%1x%2").arg(size.width()).arg(size.height());
+            QVERIFY2(bottom(settings)<=playerBar->mapToScene(QPointF()).y(),qPrintable(dimensions));
+            QVERIFY2(bottom(first)<=settings->mapToScene(QPointF()).y(),qPrintable(dimensions));
+        }
+    }
+
+    void mediaFromPlaylistAndCompactWindow() {
+        QVERIFY(click("playlist0"));
+        QVERIFY(click("playlistOptions"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice3"));
+        page("media");
+        QTRY_COMPARE(item("mediaPlaylist")->property("value").toInt(),7);
+        QCOMPARE(item("mediaCount")->property("text").toString(),"2 tracks");
+        QVERIFY(click("mediaOpenPlaylist"));
+        page("playlist");
+        QCOMPARE(window->property("playlistId").toInt(),7);
+        window->resize(740,580);
+        QTest::qWait(60);
+        control(Qt::Key_8);
+        page("media");
+        QTRY_VERIFY(item("mediaRow0"));
+        QCOMPARE(item("mediaPlaylist")->property("value").toInt(),0);
+        QVERIFY(click("mediaSelectAll"));
+        capture("mediaCompact");
+        QVERIFY(click("mediaEdit"));
+        QTRY_VERIFY(popup("mediaEditor"));
+        QVERIFY(click("applyalbum"));
+        QVERIFY(click("bulkTagMode"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice1"));
+        QVERIFY(click("applytags"));
+        QVERIFY(click("mediaEditorAccept"));
+        auto edit=last("edit");
+        auto empty=edit.value("fields").toMap();
+        QCOMPARE(empty.size(),2);
+        QVERIFY(empty.contains("album")&&empty.value("album").toString().isEmpty());
+        QVERIFY(empty.contains("tags")&&empty.value("tags").toString().isEmpty());
+        QCOMPARE(edit.value("transform").toMap().value("append_tags").toBool(),false);
+        QCOMPARE(edit.value("ids").toList().size(),6);
+        backend->receive({{"event","batchEdited"},{"ids",edit["ids"]},{"fields",empty},{"changed",0}});
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("navStudio"));
+        QCOMPARE(item("trackDestination")->property("value").toInt(),7);
+    }
+
+    void mediaFilesAndTrash() {
+        auto songs=tracks["tracks"].toList();
+        for(int i=0;i<2;i++){
+            auto song=songs.at(i).toMap();
+            auto meta=song["meta"].toMap();
+            meta["trashed"]=true;
+            song["meta"]=meta;
+            songs[i]=song;
+        }
+        tracks["tracks"]=songs;
+        receive("library",tracks);
+        QVERIFY(click("navMedia"));
+        QTRY_VERIFY(item("mediaRow0"));
+        QVERIFY(click("checkFiles"));
+        QVERIFY(!last("checkMedia").isEmpty());
+        backend->receive({{"event","mediaReport"},{"issues",QVariantMap{{"3","missing"},{"5","changed"}}}});
+        QTRY_VERIFY(item("mediaProblems"));
+        QVERIFY(click("mediaProblems"));
+        QTRY_COMPARE(item("mediaCount")->property("text").toString(),"2 tracks");
+        QVERIFY(click("mediaCheck0"));
+        capture("mediaMissing");
+        QVERIFY(click("mediaRelink"));
+        backend->folderSelected("relink","/example/new folder");
+        QTRY_VERIFY(popup("confirm"));
+        QVERIFY(last("relinkMedia").isEmpty());
+        QVERIFY(click("confirmAccept"));
+        QCOMPARE(last("relinkMedia").value("ids").toList(),QVariantList({3}));
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("clearMediaFilters"));
+        QVERIFY(click("mediaScope"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice2"));
+        QTRY_COMPARE(item("mediaCount")->property("text").toString(),"2 tracks");
+        QVERIFY(click("mediaSelectAll"));
+        QVERIFY(!item("mediaEdit"));
+        QVERIFY(click("mediaRestore"));
+        QCOMPARE(last("edit").value("ids").toList(),QVariantList({1,2}));
+        QVERIFY(!last("edit").value("fields").toMap().value("trashed").toBool());
+        QVERIFY(click("mediaTrash"));
+        QTRY_VERIFY(popup("confirm"));
+        QVERIFY(last("forget").isEmpty());
+        QVERIFY(click("confirmAccept"));
+        QCOMPARE(last("forget").value("ids").toList(),QVariantList({1,2}));
+    }
+
     void playlistAndPrompt() {
         QVERIFY(click("newPlaylist"));
         QTRY_VERIFY(popup("nameDialog"));
@@ -922,8 +1259,18 @@ private slots:
         QTRY_VERIFY(item("job0"));
         QTRY_VERIFY(!last("resources").isEmpty());
         QVariantMap gpu{{"name","Test GPU"},{"used",4096},{"total",8192},{"utilization",68},{"temperature",56}};
-        backend->receive({{"event","resources"},{"value",QVariantMap{{"gpu",gpu},{"free",320LL*1024*1024*1024}}}});
+        QVariantMap sampleStats{{"gpu",gpu},{"free",320LL*1024*1024*1024},{"available",40LL*1024*1024*1024},{"workers",QVariantList{}}};
+        backend->receive({{"event","resources"},{"value",sampleStats}});
         QTRY_COMPARE(item("gpuMemory")->property("text").toString(),"4.0 / 8.0 GiB");
+        QTRY_COMPARE(item("modelStatus")->property("text").toString(),"Local models idle");
+        QCOMPARE(item("ramAvailable")->property("text").toString(),"40.0 GiB RAM available");
+        QVariantMap worker{{"model","flash"},{"pid",48912},{"ram",8LL*1024*1024*1024},{"vram",3584LL*1024*1024}};
+        sampleStats["workers"]=QVariantList{worker};
+        backend->receive({{"event","resources"},{"value",sampleStats}});
+        QTRY_VERIFY(item("workerName0"));
+        QCOMPARE(item("workerName0")->property("text").toString(),"Flash");
+        QCOMPARE(item("workerPid0")->property("text").toString(),"PID 48912");
+        QCOMPARE(item("workerUsage0")->property("text").toString(),"RAM  8.0 GiB     VRAM  3.5 GiB");
         QTRY_VERIFY(item("job0Elapsed"));
         QVERIFY(item("queueStats")->property("remaining").toInt()>345);
         QVERIFY(item("queueStats")->property("remaining").toInt()<372);
@@ -931,6 +1278,41 @@ private slots:
         QTRY_VERIFY(!window->property("monitoring").toBool());
         QCOMPARE(item("job0")->property("fraction").toDouble(), 0.68);
         capture("queue");
+        worker["model"]="xl-sft";
+        worker["language_model"]="acestep-5Hz-lm-1.7B";
+        worker.remove("vram");
+        sampleStats["workers"]=QVariantList{worker};
+        backend->receive({{"event","resources"},{"value",sampleStats}});
+        QTRY_VERIFY(item("workerName0") && item("workerName0")->property("text").toString().contains("5Hz 1.7B"));
+        QVERIFY(item("workerUsage0")->property("text").toString().endsWith("—"));
+        worker["model"]="minimax-gguf";
+        worker.remove("language_model");
+        worker["vram"]=3584LL*1024*1024;
+        worker["processes"]=QVariantList{
+            QVariantMap{{"name","python3"},{"pid",48912},{"ram",16LL*1024*1024},{"vram",0}},
+            QVariantMap{{"name","mm-synth"},{"pid",48956},{"ram",8176LL*1024*1024},{"vram",3584LL*1024*1024}}};
+        sampleStats["workers"]=QVariantList{worker};
+        backend->receive({{"event","resources"},{"value",sampleStats}});
+        QTRY_VERIFY(click("modelMemoryInfo"));
+        QTRY_VERIFY(popup("modelMemory"));
+        QTRY_VERIFY(item("processVram48956"));
+        QCOMPARE(item("processVram48956")->property("text").toString(),"3.5 GiB");
+        QCOMPARE(item("processVram48912")->property("text").toString(),"0 MiB");
+        capture("modelMemory");
+        worker["model"]="flash";
+        worker["language_model"]="lm-int4";
+        worker["architecture"]="qwen3_5";
+        sampleStats["workers"]=QVariantList{worker};
+        backend->receive({{"event","resources"},{"value",sampleStats}});
+        QTRY_VERIFY(item("workerArchitecture0") && item("workerArchitecture0")->property("text").toString()=="Qwen3.5");
+        QCOMPARE(item("workerName0")->property("text").toString(),"Flash  +  LM INT4");
+        sampleStats["workers"]=QVariantList{};
+        backend->receive({{"event","resources"},{"value",sampleStats}});
+        QTRY_COMPARE(item("memorySummary")->property("text").toString(),"Local models idle");
+        QVERIFY(click("modelMemoryAccept"));
+        QTRY_VERIFY_WITH_TIMEOUT(!modal(),1700);
+        QTRY_VERIFY(!item("workerName0"));
+        QTRY_VERIFY(item("modelStatus")->isVisible());
         QVERIFY(click("queuePause"));
         QVERIFY(last("pause").value("paused").toBool());
         QVERIFY(click("job2More"));

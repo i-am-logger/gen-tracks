@@ -20,6 +20,7 @@ mod library;
 mod listen;
 mod local;
 mod lyrics;
+mod media;
 mod models;
 mod process;
 mod rework;
@@ -219,6 +220,17 @@ enum Command {
     ExportPlaylist { id: i64, path: PathBuf },
     /// Create an instrumental playlist and one continuous, fixed-length mix.
     DjSet(Box<dj::Options>),
+    /// Make a local continuous mix of the recordings in playlist order.
+    MixPlaylist {
+        #[command(flatten)]
+        mix: dj::PlaylistMix,
+        /// Preview the exact order and duration without rendering.
+        #[arg(long, conflicts_with = "enqueue")]
+        plan: bool,
+        /// Queue the mix without waiting.
+        #[arg(long)]
+        enqueue: bool,
+    },
     /// Check a short DJ mix. Supply the proposed count to queue the missing audio.
     FinishDjSet {
         /// Queue ID of the mix job.
@@ -287,7 +299,7 @@ enum Command {
         #[arg(long)]
         enqueue: bool,
     },
-    /// Sample available disk and NVIDIA GPU resources.
+    /// Sample this library's local model processes, memory, disk and GPU usage.
     Resources,
     /// Show waiting, active and previous renders.
     Queue,
@@ -619,6 +631,29 @@ fn execute(action: Command) -> Result<Value> {
             json!({"file":path})
         }
         Command::DjSet(opts) => opts.execute(&mut lib)?,
+        Command::MixPlaylist { mix, plan, enqueue } => {
+            let preview = mix.preview(&lib.db)?;
+            if plan {
+                return Ok(json!(preview));
+            }
+            ensure!(
+                enqueue || lib.get::<bool>("paused")? != Some(true),
+                "Queue is paused. Use resume or --enqueue."
+            );
+            let submission = mix.enqueue(&mut lib, &preview.tracks)?;
+            if enqueue {
+                return Ok(json!(submission));
+            }
+            let jobs = wait_batch(&lib, submission.batch)?;
+            let id = jobs
+                .first()
+                .and_then(|job| job.track)
+                .context("Missing mix.")?;
+            let master = lib.track(id)?;
+            json!({"playlist":submission.playlist,"batch":submission.batch,"mix":id,
+                "file":master.path,"duration":master.duration,"tracks":preview.tracks,
+                "cues":master.dj.map(|set|set.cues)})
+        }
         Command::FinishDjSet {
             id,
             tracks,
@@ -739,7 +774,7 @@ fn execute(action: Command) -> Result<Value> {
                 json!(wait_batch(&lib, ids[0])?)
             }
         }
-        Command::Resources => session::resources(&lib.config()?),
+        Command::Resources => session::resources(&lib.dir, &lib.config()?),
         Command::Queue => lib.snapshot()?,
         Command::Pause => {
             lib.set("paused", &true)?;

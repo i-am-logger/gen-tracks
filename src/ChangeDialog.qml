@@ -11,6 +11,7 @@ Modal {
     property string modelId:""
     property var optionsOverride:null
     property int count:1
+    property int destination:0
     property bool extend:true
     property int start:0
     property int stop:0
@@ -47,6 +48,7 @@ Modal {
         win.stopMonitor()
         if(player.playing)player.sound.pause()
         trackId=t.id
+        destination=compose.destination
         count=1;pending=false
         modelId=compatible.find(m=>m.id===t.recipe.model)?.id||compatible[0]?.id||""
         optionsOverride=null
@@ -76,7 +78,8 @@ Modal {
             bpm:m.bpm>=30&&m.bpm<=300?m.bpm:0,key:m.key.length<20?m.key:"",
             settings:Object.assign({},settings,{thinking:false})
         }
-        backend.request({op:"generate",recipe:recipe,count:count,compare:[],playlist:null})
+        win.chooseDestination(destination)
+        backend.request({op:"generate",recipe:recipe,count:count,compare:[],playlist:destination||null})
     }
     confirmText:pending?qsTr("Adding…"):qsTr("Generate")
     confirmIcon:"sparkles"
@@ -215,6 +218,15 @@ Modal {
         Item{Layout.fillWidth:true}
         Tagline{text:qsTr("Tracks")}
         StepBox{objectName:"changeCount";label:qsTr("Tracks");value:dialog.count;onEdited:n=>dialog.count=n}
+    }
+    RowLayout {
+        Layout.fillWidth:true
+        Tagline {text:qsTr("Add finished tracks to")}
+        Pick {
+            objectName:"changeDestination"
+            Layout.fillWidth:true;value:dialog.destination;items:win.destinations
+            onSelected:key=>dialog.destination=key
+        }
     }
     Txt {
         Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:ui.sm

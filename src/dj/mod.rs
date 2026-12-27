@@ -4,6 +4,7 @@ mod cli;
 mod export;
 mod mix;
 mod plan;
+mod playlist;
 mod queue;
 #[cfg(test)]
 mod tests;
@@ -12,6 +13,7 @@ pub use cli::Options;
 pub use export::export;
 pub use mix::render;
 pub use plan::{Brief, Idea, Plan};
+pub use playlist::PlaylistMix;
 pub use queue::Extra;
 pub(crate) use queue::finish;
 pub const MIX: &str = "dj-mix";

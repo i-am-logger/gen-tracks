@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from worker_memory import WorkerProbe
 
 
 def main(binary, audio):
@@ -23,13 +24,14 @@ def main(binary, audio):
                    QT_QUICK_BACKEND="software", QT_FORCE_STDERR_LOGGING="1")
 
         def command(*args):
-            return json.loads(subprocess.check_output([exe, *args, "--json"], env=env))
+            return json.loads(subprocess.check_output([exe, *map(str, args), "--json"], env=env))
 
         check = command("check")
         model = "xl-sft"
         assert next(m for m in check["status"]["models"] if m["id"] == model)["ready"]
         options = check["options"]["tuning"][model]
         options["temperature"] = 0.78
+        command("playlist", "create", "Alternative")
         playlist = command("playlist", "create", "Auditions")
         draft = {"recipe": {"title": "Shoreline",
             "prompt": "An original atmospheric instrumental with soft mallet percussion, airy electric piano, a slow swinging groove and a gentle closing cadence.",
@@ -46,6 +48,7 @@ def main(binary, audio):
         env.update(OMARCHY_LOOK_SCREENSHOT=str(root / "queue.png"),
                    OMARCHY_LOOK_SIZE="1380x900", OMARCHY_LOOK_KEYS="Ctrl+Return Ctrl+3",
                    OMARCHY_LOOK_DELAY_MS="400")
+        probe = WorkerProbe(command, model)
         started = time.monotonic()
         proc = subprocess.Popen([exe, "open"], env=env)
         current = None
@@ -53,18 +56,24 @@ def main(binary, audio):
             try:
                 proc.wait(timeout=2)
             except subprocess.TimeoutExpired:
+                snapshot = probe.sample()
                 jobs = command("queue")["jobs"]
                 states = [(j["id"],j["state"],j["stage"],round(j["progress"],1)) for j in jobs]
                 assert len([j for j in jobs if j["state"] == "running"]) <= 1
                 if states != current:
                     current = states
-                    print(round(time.monotonic()-started, 1), states, flush=True)
+                    print(round(time.monotonic()-started, 1), states, snapshot["workers"], flush=True)
         assert proc.returncode == 0
+        probe.released()
+        assert len(probe.leaders) == 1, "Matching takes should reuse one ACE worker"
         assert (root / "queue.png").stat().st_size > 0
         jobs = sorted(command("queue")["jobs"],key=lambda j:j["id"])
         assert len(jobs) == 2 and all(j["state"] == "complete" for j in jobs), jobs
         assert jobs[1]["started"] >= jobs[0]["finished"] > jobs[0]["started"]
-        assert command("playlists")[0]["members"] == [j["track"] for j in jobs]
+        destinations = {item["name"]: item["members"] for item in command("playlists")}
+        assert destinations["Alternative"] == []
+        assert destinations["Auditions"] == [j["track"] for j in jobs]
+        assert all(j["playlist"] == playlist["id"] for j in jobs)
         for index, job in enumerate(jobs):
             track = command("show", str(job["track"]))
             recipe = track["recipe"]
@@ -78,6 +87,11 @@ def main(binary, audio):
                     "-show_entries", "stream_disposition=attached_pic", "-of", "json", track["path"]])
             assert json.loads(probe)["streams"][0]["disposition"]["attached_pic"] == 1
             print(track["meta"]["title"], track["duration"], recipe["seed"], "PASS")
+        mix = command("mix-playlist", playlist["id"], "--crossfade", 5)
+        assert mix["tracks"] == destinations["Auditions"]
+        assert len(mix["cues"]) == 2 and 48 <= mix["duration"] <= 57
+        assert command("cloud", "usage")["models"] == []
+        print("PASS · Two sequential takes went to the selected playlist and mixed locally.")
 
 
 if __name__ == "__main__":

@@ -7,24 +7,24 @@ Modal {
     property string mode:""
     property int listId:0
     property var trackIds:[]
-    property bool chooseDestination:false
+    property var chooseDestination:null
     heading:mode==="playlist" ? (listId?qsTr("Rename playlist"):qsTr("New playlist")) : mode==="genre"?qsTr("Custom genre"):qsTr("Save prompt")
     confirmText:mode==="genre"?qsTr("Apply"):mode==="playlist"&&!listId?qsTr("Create"):qsTr("Save")
     extraText:mode==="playlist"&&!listId&&!trackIds.length&&!chooseDestination?qsTr("Smart playlist"):""
     extraIcon:"list-filter"
     onExtra:{dialog.close();smartDialog.show()}
     canAccept:!!input.text.trim()
-    function playlist(p,track){
+    function playlist(p,track,choose=null){
         listId=p?p.id:0
         trackIds=Array.isArray(track)?track:(track?[track.id]:[])
-        chooseDestination=false
+        chooseDestination=choose
         mode="playlist"
         input.text=p?p.name:""
         open()
     }
     function saved(id){
         close()
-        if(chooseDestination)detailsDialog.destination=id
+        if(chooseDestination)chooseDestination(id)
         else if(!trackIds.length)win.go("playlist",id)
         else {collection.endSelection();win.notice(qsTr("Added to playlist"))}
     }

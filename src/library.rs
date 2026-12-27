@@ -18,17 +18,37 @@ pub struct Library {
 
 impl Library {
     pub fn open(dir: &Path) -> Result<Self> {
-        let db = Connection::open(dir.join("library.sqlite3"))?;
+        let mut db = Connection::open(dir.join("library.sqlite3"))?;
         db.busy_timeout(Duration::from_secs(8))?;
         db.execute_batch(include_str!("schema.sql"))?;
-        if db.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))? < 1 {
-            db.execute_batch(
-                "BEGIN IMMEDIATE;
-                INSERT OR IGNORE INTO takes(track,batch,number,total)
-                SELECT track,batch,number,total FROM jobs WHERE track IS NOT NULL;
-                PRAGMA user_version=1;
-                COMMIT;",
-            )?;
+        if db.pragma_query_value(None, "user_version", |row| row.get::<_, i64>(0))? < 2 {
+            let tx = db.transaction_with_behavior(Immediate)?;
+            // The GUI and CLI can start together. Check again under the write lock.
+            let version: i64 = tx.pragma_query_value(None, "user_version", |row| row.get(0))?;
+            if version < 1 {
+                tx.execute_batch(
+                    "INSERT OR IGNORE INTO takes(track,batch,number,total)
+                    SELECT track,batch,number,total FROM jobs WHERE track IS NOT NULL;",
+                )?;
+            }
+            if version < 2 {
+                let legacy: bool = tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='dj_sets')",
+                    [], |r|r.get(0))?;
+                if legacy {
+                    tx.execute_batch("ALTER TABLE dj_sets RENAME TO dj_sets_v1;")?;
+                }
+                tx.execute_batch(include_str!("dj/schema.sql"))?;
+                if legacy {
+                    tx.execute_batch(
+                        "INSERT INTO dj_sets(batch,playlist,brief,planned,mix_job,mix)
+                        SELECT batch,playlist,brief,planned,mix_job,mix FROM dj_sets_v1;
+                        DROP TABLE dj_sets_v1;",
+                    )?;
+                }
+                tx.pragma_update(None, "user_version", 2)?;
+            }
+            tx.commit()?;
         }
         Ok(Self {
             dir: dir.to_owned(),
@@ -96,6 +116,15 @@ impl Library {
 
     // One user action, one transaction and one entry in the undo stack.
     pub fn edit_many(&mut self, ids: &[i64], fields: &Value) -> Result<Vec<Change>> {
+        self.edit_tracks(ids, fields, &crate::media::Transform::default())
+    }
+
+    pub fn edit_tracks(
+        &mut self,
+        ids: &[i64],
+        fields: &Value,
+        transform: &crate::media::Transform,
+    ) -> Result<Vec<Change>> {
         ensure!(!ids.is_empty(), "Select at least one track.");
         let tx = self.db.transaction_with_behavior(Immediate)?;
         let mut edits = Vec::with_capacity(ids.len());
@@ -103,7 +132,7 @@ impl Library {
         for &id in ids.iter().filter(|i| seen.insert(**i)) {
             let mut track = get_track(&tx, id)?;
             let before = track.meta.clone();
-            track.meta = track.meta.patch(fields)?;
+            track.meta = transform.patch(&before, fields, edits.len())?;
             crate::lyrics::validate(&track.meta.cues, track.duration)?;
             if !track.meta.artwork.is_empty() && track.meta.artwork != before.artwork {
                 ensure!(
@@ -151,12 +180,17 @@ impl Library {
         tx.commit()?;
         Ok((t.played, t.plays))
     }
-    pub fn forget(&self, id: i64) -> Result<()> {
-        let count = self.db.execute(
-            "DELETE FROM tracks WHERE id=? AND json_extract(document,'$.meta.trashed')=1",
-            [id],
-        )?;
-        ensure!(count == 1, "Only tracks in Trash can be removed.");
+    pub fn forget(&mut self, ids: &[i64]) -> Result<()> {
+        ensure!(!ids.is_empty(), "Select at least one track.");
+        let tx = self.db.transaction_with_behavior(Immediate)?;
+        for id in ids {
+            let count = tx.execute(
+                "DELETE FROM tracks WHERE id=? AND json_extract(document,'$.meta.trashed')=1",
+                [id],
+            )?;
+            ensure!(count == 1, "Only tracks in Trash can be removed.");
+        }
+        tx.commit()?;
         Ok(())
     }
 
@@ -165,8 +199,11 @@ impl Library {
     }
     fn lists_for(&self, tracks: &[Track]) -> Result<Vec<Playlist>> {
         let mut stmt = self.db.prepare(
-            "SELECT p.id,p.name,s.rule,d.mix FROM playlists p
-            LEFT JOIN dj_sets d ON d.playlist=p.id
+            "SELECT p.id,p.name,s.rule,
+             (SELECT d.mix FROM dj_sets d JOIN tracks t ON d.mix=t.id
+              WHERE d.playlist=p.id AND coalesce(json_extract(t.document,'$.meta.trashed'),0)=0
+              ORDER BY d.mix DESC LIMIT 1)
+            FROM playlists p
             LEFT JOIN smart_rules s ON s.playlist=p.id ORDER BY p.name COLLATE NOCASE",
         )?;
         let rows = stmt.query_map([], |r| {
@@ -506,9 +543,9 @@ mod tests {
         let mut lib = Library::open(temp.path())?;
         assert_eq!(lib.playlists()?[0].members, [b, a]);
         assert!(lib.track(a)?.meta.favorite);
-        assert!(lib.forget(a).is_err());
+        assert!(lib.forget(&[a]).is_err());
         lib.edit(a, &json!({"trashed":true}))?;
-        lib.forget(a)?;
+        lib.forget(&[a])?;
         assert_eq!(lib.playlists()?[0].members, [b]);
         assert_eq!(lib.tracks()?.len(), 1);
         Ok(())

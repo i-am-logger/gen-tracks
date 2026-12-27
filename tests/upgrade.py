@@ -1,4 +1,4 @@
-"""Check a v0.1 through v0.4 library in an isolated directory.
+"""Check a v0.1 through v0.5 library in an isolated directory.
 
 python3 tests/upgrade.py /path/to/gen-tracks-v0.1 ./build/gen-tracks
 """
@@ -21,7 +21,7 @@ def check(root, previous, candidate):
         return json.loads(result)
 
     build = subprocess.check_output([previous, "--version"], env=env).decode().strip()
-    assert build.startswith(("gen-tracks 0.1.", "gen-tracks 0.2.", "gen-tracks 0.3.", "gen-tracks 0.4."))
+    assert build.startswith(tuple(f"gen-tracks 0.{i}." for i in range(1, 6)))
     legacy = build.startswith("gen-tracks 0.1.")
     audio = root / "old take.flac"
     subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi",
@@ -41,7 +41,10 @@ def check(root, previous, candidate):
     with sqlite3.connect(home / "library.sqlite3") as db:
         assert bool(db.execute("SELECT name FROM sqlite_master WHERE name='takes'").fetchall()) != legacy
         cloud = db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'cloud_%'").fetchall()
-        assert bool(cloud) == build.startswith(("gen-tracks 0.3.", "gen-tracks 0.4."))
+        assert bool(cloud) == build.startswith(("gen-tracks 0.3.", "gen-tracks 0.4.", "gen-tracks 0.5."))
+        if build.startswith("gen-tracks 0.5."):
+            db.execute("INSERT INTO dj_sets(batch,playlist,brief,planned,mix) VALUES(20,?,'{}',2,?)",
+                       (playlist, second))
         db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('paused','true')")
         for i in (1, 2):
             db.execute("""INSERT INTO jobs(recipe,state,created,number,total,batch,position,playlist,track)
@@ -64,6 +67,13 @@ def check(root, previous, candidate):
         assert upgraded[key] == old[key], key
     assert (upgraded["batch"], upgraded["take"], upgraded["total"]) == (1, 1, 2)
     assert run(candidate, "playlists")[0]["members"] == [second, track]
+    if build.startswith("gen-tracks 0.5."):
+        assert run(candidate, "playlists")[0]["mix"] == second
+    with sqlite3.connect(home / "library.sqlite3") as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert not db.execute("PRAGMA foreign_key_check").fetchall()
+        db.execute("INSERT INTO dj_sets(batch,playlist,brief,planned) VALUES(30,?,'{}',2)",(playlist,))
+        db.rollback()
     queue = run(candidate, "queue")
     assert queue["paused"]
     assert sorted(j["state"] for j in queue["jobs"]) == ["complete", "queued"]

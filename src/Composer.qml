@@ -39,7 +39,7 @@ Rectangle {
         parent:sourceId||null, reference:reference, instrumental:instrumental, lyrics:lyrics, language:language, seed:cloud||seed==="" ? null : Number(seed), settings:modelSettings})
     readonly property var draft: ({recipe:recipe, count:count, destination:destination, overridden:!!overrideOptions})
     readonly property bool changed: !!sourceId || !!reference || !!title || !!prompt || !!lyrics || !!genre || bpm!==0 || !!keyName || !!seed
-    readonly property bool activeDetails: !!keyName || !!seed || !!bpm || destination>0
+    readonly property bool activeDetails: !!keyName || !!seed || !!bpm
     signal edited()
     onDraftChanged: edited()
     implicitHeight: toolsHeight + ui.px(win.shortWindow ? 134 : win.tallWindow ? 198 : 164)
@@ -81,7 +81,6 @@ Rectangle {
         const oldModel=modelId
         restore({model:oldModel})
         count=1
-        destination=0
         focusPrompt()
     }
     function focusPrompt() { promptBox.editor.forceActiveFocus() }
@@ -234,6 +233,22 @@ Rectangle {
                     }
                 }
                 Item { Layout.fillWidth:true }
+                Pick {
+                    objectName:"trackDestination"
+                    value:creator.destination
+                    items:win.destinations.concat([{line:true},{key:"new",label:qsTr("New playlist"),icon:"plus"}])
+                    hint:qsTr("Add finished tracks to")+"  ·  "+text
+                    implicitHeight:ui.px(32);textSize:ui.px(13);pad:ui.px(10)
+                    menuWidth:ui.px(286)
+                    Layout.maximumWidth:Math.min(ui.px(264),creator.width*(creator.sourceId?0.26:0.39))
+                    active:!!creator.destination
+                    iconColor:active?ui.active:ui.soft
+                    fill:active?ui.selected:ui.raised
+                    onSelected:key=>{
+                        if(key==="new")nameDialog.playlist(null,null,id=>win.chooseDestination(id))
+                        else win.chooseDestination(key)
+                    }
+                }
                 Btn {
                     visible:!!creator.sourceId
                     objectName:"unlinkSource"
@@ -247,6 +262,7 @@ Rectangle {
                 }
                 Btn {
                     visible: creator.changed
+                    objectName:"resetDraft"
                     hint: qsTr("Clear draft"); symbol:"rotate-ccw"
                     implicitHeight:ui.px(30)
                     onClicked: win.ask(qsTr("Clear this draft?"),qsTr("This clears the prompt, lyrics and track details."),qsTr("Clear draft"),()=>creator.reset())

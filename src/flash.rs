@@ -2,7 +2,7 @@ use crate::{
     config::{Config, flash_bin},
     domain::Recipe,
     engine::Report,
-    process::Worker,
+    process::{Worker, memory::Profile},
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -68,7 +68,8 @@ impl Flash {
             .env("XDG_CONFIG_HOME", root.path().join("config"))
             .stdin(Stdio::null())
             .stdout(Stdio::from(File::create(root.path().join("service.log"))?));
-        let worker = Worker::spawn(command, root)?;
+        let profile = Profile::new("flash").with_language(&project.join("models"), "lm-int4");
+        let worker = Worker::spawn(command, root, Some(profile))?;
         let http = ureq::Agent::config_builder()
             .proxy(None)
             .max_redirects(0)
@@ -76,7 +77,7 @@ impl Flash {
             .timeout_global(Some(Duration::from_secs(90)))
             .build()
             .into();
-        let mut flash = Self {
+        let flash = Self {
             worker,
             origin,
             http,

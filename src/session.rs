@@ -3,6 +3,7 @@ use crate::{
     config::{self, Config},
     domain::{Job, MODELS},
     library::Library,
+    process::memory,
 };
 use anyhow::Result;
 use serde_json::{Value, json};
@@ -26,7 +27,7 @@ fn parse_gpu(s: &str) -> Option<Value> {
          "utilization":number(fields.get(1)),"total":number(fields.get(2))?,"used":number(fields.get(3))?}),
     )
 }
-fn gpu() -> Option<Value> {
+fn nvidia(query: &str) -> Option<String> {
     if !config::installed("nvidia-smi") {
         return None;
     }
@@ -35,7 +36,7 @@ fn gpu() -> Option<Value> {
             "3",
             "nvidia-smi",
             "--id=0",
-            "--query-gpu=name,memory.used,memory.total,utilization.gpu,temperature.gpu",
+            query,
             "--format=csv,noheader,nounits",
         ])
         .stdin(Stdio::null())
@@ -44,14 +45,18 @@ fn gpu() -> Option<Value> {
     if !out.status.success() {
         return None;
     }
-    parse_gpu(&String::from_utf8_lossy(&out.stdout))
+    String::from_utf8(out.stdout).ok()
 }
 pub(crate) fn free(path: &Path) -> Option<u64> {
     let vfs = path.ancestors().find_map(|p| rustix::fs::statvfs(p).ok())?;
     Some(vfs.f_bavail.saturating_mul(vfs.f_frsize))
 }
-pub fn resources(cfg: &Config) -> Value {
-    json!({"gpu":gpu(),"free":free(&cfg.music)})
+pub fn resources(dir: &Path, cfg: &Config) -> Value {
+    let gpu = nvidia("--query-gpu=name,memory.used,memory.total,utilization.gpu,temperature.gpu")
+        .as_deref()
+        .and_then(parse_gpu);
+    let workers = memory::workers(dir, || nvidia("--query-compute-apps=pid,used_gpu_memory"));
+    json!({"gpu":gpu,"free":free(&cfg.music),"available":memory::available(),"workers":workers})
 }
 
 /// Seconds of requested audio per second of real render time. jobs() orders

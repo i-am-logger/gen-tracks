@@ -9,6 +9,8 @@ ColumnLayout {
     property bool choosing: false
     property var marked: []
     property int rangeAnchor: 0
+    property alias media:manager
+    readonly property bool managing:win.page==="media"
     property int dragFrom: -1
     property int dragTo: -1
     readonly property bool canArrange: inPlaylist && !win.playlist.rule && sortMode==="position" && !hasFilter && !choosing && rows.length>1
@@ -20,6 +22,12 @@ ColumnLayout {
     onRowsChanged:{
         if(!stableRows || rows.length!==stableRows.length || rows.some((t,i)=>t.id!==stableRows[i].id))
             stableRows=rows.slice()
+        if(managing&&marked.length){
+            const visibleIds=new Set(rows.map(t=>t.id))
+            const keep=marked.filter(id=>visibleIds.has(id))
+            if(keep.length!==marked.length)marked=keep
+            if(!keep.length)endSelection()
+        }
     }
     function counts(t){return win.recentPlays[t.id]||t}
     readonly property var chosen: {
@@ -50,12 +58,18 @@ ColumnLayout {
     function editGroup(fields) {
         backend.request({op:"edit",ids:chosen,fields:fields})
     }
+    function editSelected(){
+        if(bin||!chosen.length)return
+        if(chosen.length===1)editor.show(win.findTrack(chosen[0]))
+        else mediaEditor.show(chosen)
+    }
     function groupOptions(anchor){
         const count=chosen.length
         const markFavorite=!chosen.every(id=>win.trackMap[id].meta.favorite)
         let entries=[{key:"genre",label:qsTr("Change genre"),icon:"tag"},
                      {key:"like",label:markFavorite?qsTr("Add to favorites"):qsTr("Remove from favorites"),icon:"heart"}]
         entries.push({key:"review",label:qsTr("Rate & review"),icon:"star"})
+        entries.push({key:"edit",label:qsTr("Edit details"),icon:"pencil"})
         entries.push({key:"album",label:qsTr("Create album"),icon:"disc-album"})
         if(count===2)entries.push({key:"join",label:qsTr("Join"),icon:"merge"})
         entries.push({key:"copies",label:qsTr("Export tracks"),icon:"files"})
@@ -63,6 +77,7 @@ ColumnLayout {
         entries.push({line:true},{key:"trash",label:qsTr("Move to Trash"),icon:"trash-2",danger:true})
         options.show(anchor,entries,key=>{
             if(key==="genre")nameDialog.genre(true)
+            if(key==="edit")editSelected()
             if(key==="like")editGroup({favorite:markFavorite})
             if(key==="album")albumDialog.show(chosen)
             if(key==="review")reviewDialog.show(chosen)
@@ -91,7 +106,7 @@ ColumnLayout {
     property string sortMode:"newest"
     readonly property bool studio: win.page==="studio"
     readonly property bool inPlaylist: win.page==="playlist" && !!win.playlist
-    readonly property bool bin: win.page==="trash"
+    readonly property bool bin: win.page==="trash"||(managing&&manager.scope==="trash")
     readonly property bool compact: width<ui.px(832)
     readonly property bool hasFilter: !!query || !!genreFilter || !!modelFilter
     readonly property var sorts: [{key:"newest",label:qsTr("Newest first")},{key:"oldest",label:qsTr("Oldest first")},
@@ -109,12 +124,12 @@ ColumnLayout {
             const m=t.meta,r=t.recipe
             index[t.id]=[m.title,m.artist,m.album,m.genre,m.tags,m.notes,m.key,m.review,
                 r.prompt,r.lyrics,r.model,models[r.model]||"Imported",m.bpm||"",
-                (m.cues||[]).map(c=>c.text).join(" ")].join(" ").toLowerCase()
+                (m.cues||[]).map(c=>c.text).join(" "),managing?[t.path,t.format,manager.names[t.id]].join(" "):""].join(" ").toLowerCase()
         }
         return index
     }
     readonly property var rows: {
-        let items=shelf.inPlaylist?win.playlist.members.map(i=>win.trackMap[i]).filter(t=>t&&!t.meta.trashed&&t.meta.review!=="archive")
+        let items=managing?manager.filtered:shelf.inPlaylist?win.playlist.members.map(i=>win.trackMap[i]).filter(t=>t&&!t.meta.trashed&&t.meta.review!=="archive")
             :win.page==="album"?(win.albums[win.albumName]||[]).slice()
             :win.page==="review"?win.availableTracks.filter(t=>(t.meta.review||"")===reviewTab)
             :shelf.bin?win.tracks.filter(t=>t.meta.trashed):win.activeTracks.slice()
@@ -129,6 +144,7 @@ ColumnLayout {
                 return words.every(w=>all.includes(w))
             })
         }
+        if(managing)return manager.sorted(items)
         if(win.page==="history" && sortMode==="newest")items.sort((a,b)=>shelf.counts(b).played-shelf.counts(a).played)
         else if(sortMode==="newest" && shelf.inPlaylist)items.sort((a,b)=>b.added-a.added)
         else if(sortMode==="oldest")items.sort((a,b)=>a.added-b.added)
@@ -140,6 +156,7 @@ ColumnLayout {
     }
     function reset(){
         endSelection()
+        if(managing)manager.reset()
         finishDrag(false)
         genreFilter=""
         modelFilter=""
@@ -162,8 +179,13 @@ ColumnLayout {
         Layout.bottomMargin:ui.px(9)
         visible:win.page==="review"
     }
+    MediaManager {
+        id:manager
+        visible:shelf.managing
+        Layout.fillWidth:true;Layout.fillHeight:true
+    }
     RowLayout {
-        visible:shelf.choosing
+        visible:shelf.choosing&&!shelf.managing
         Layout.fillWidth:true
         Layout.preferredHeight:shelf.barHeight
         spacing:ui.px(10)
@@ -205,7 +227,7 @@ ColumnLayout {
         }
     }
     RowLayout {
-        visible:!shelf.choosing
+        visible:!shelf.choosing&&!shelf.managing
         Layout.fillWidth:true
         Layout.preferredHeight:shelf.barHeight
         spacing:ui.px(shelf.compact?6:10)
@@ -318,6 +340,7 @@ ColumnLayout {
         Layout.fillWidth:true
         Layout.fillHeight:true
         clip:true
+        visible:!shelf.managing
         Empty {
             anchors.fill:parent
             visible:!shelf.rows.length
@@ -325,12 +348,13 @@ ColumnLayout {
             heading:win.loadMessage || (shelf.hasFilter?qsTr("No matches"):shelf.mixBatch?qsTr("Your tracks will appear here"):shelf.bin?qsTr("Trash is empty"):
                     win.page==="review"?qsTr("No tracks here yet"):shelf.inPlaylist?qsTr("Your playlist is empty"):win.page==="favorites"?qsTr("No favorites yet"):
                     win.page==="history"?qsTr("No recent plays"):qsTr("Your tracks will appear here"))
-            explanation:shelf.hasFilter?qsTr("Try a different title, genre or tag."):shelf.mixBatch?qsTr("Listen as each track finishes. The continuous mix follows the last track."):shelf.inPlaylist?(win.playlist.rule?qsTr("No tracks match these rules yet."):qsTr("Choose Add to playlist from a track’s menu.")):
+            explanation:shelf.hasFilter?qsTr("Try a different title, genre or tag."):shelf.mixBatch?qsTr("Listen as each track finishes. The continuous mix follows the last track."):shelf.inPlaylist?(win.playlist.rule?qsTr("No tracks match these rules yet."):qsTr("New tracks go to %1").arg(win.playlist.name)):
                     win.page==="review"?qsTr("Open a track and press R to review it."):win.page==="favorites"?qsTr("Click the heart next to a track to save it here."):shelf.bin?qsTr("Removed tracks can be restored here."):
                     win.page==="history"?qsTr("Play any track to start your listening history."):qsTr("Generate a track or drag audio files into this window.")
-            action:shelf.hasFilter?qsTr("Clear filters"):shelf.mixBatch?"":shelf.studio?qsTr("Import audio"):win.page!=="all"?qsTr("All tracks"):qsTr("Go to Studio")
+            action:shelf.hasFilter?qsTr("Clear filters"):shelf.mixBatch?"":win.manualPage?(win.composingHere?"":qsTr("Create")):shelf.studio?qsTr("Import audio"):win.page!=="all"?qsTr("All tracks"):qsTr("Go to Studio")
             onClicked: {
                 if(shelf.hasFilter){shelf.reset();search.text=""}
+                else if(win.manualPage)win.createTrack()
                 else if(shelf.studio)backend.importFiles()
                 else win.go(win.page==="all"?"studio":"all")
             }

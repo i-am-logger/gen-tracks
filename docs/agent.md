@@ -11,10 +11,12 @@ Run `gen-tracks generate "original instrumental prompt" --model turbo --seconds 
 For a DJ set, preview `gen-tracks dj-set "90 minutes of deep house" --model turbo --title "Night Ferry" --intro "Quiet piano" --middle "Peak percussion" --ending "Return to piano" --plan --json`. Report the runtime, model and planned track count. Remove `--plan` to generate the requested instrumental playlist and continuous mix. Use `--minutes` for an explicit duration. Keep the chosen model and seed for reproducibility.
 Use `gen-tracks export-dj-set MIX_TRACK_ID /new/folder --format flac` for the mix, cue sheet, playlist and individual files. For a short set, inspect `gen-tracks finish-dj-set MIX_JOB_ID --json`. Use `--tracks N` to queue the reviewed extras. Additional paid requests require fresh authorization.
 Use `--lyrics FILE` for provided lyrics, `--settings '{"steps":8}'` for overrides and `--playlist ID` for a destination.
+Use `dj-set --playlist ID` to append newly generated recordings to an existing regular playlist. The resulting master covers the new batch. For existing recordings, inspect `gen-tracks mix-playlist ID --crossfade 8 --plan --json` and remove `--plan` to mix locally. Optional `--minutes N` sets a target. This command never generates more music. The result includes the master file, track IDs in cue order and actual duration.
 For a provided reference, select an ACE-Step model and add `--reference FILE`. Optionally add `--reference-start 12` for a 30-second excerpt.
 For ACE-Step section editing, use `--parent ID --extend 10` or `--parent ID --replace 7 13` without a separate reference. Each edit creates a new track.
 Leave source audio in place until all jobs have finished. Generation waits by default. The app prints progress on stderr.
 Use `gen-tracks queue --json` to review jobs. The pause and resume commands affect the entire library queue.
+Use `gen-tracks resources --json` to inspect local workers by model and PID. Worker RAM and VRAM are in bytes. An empty `workers` list means this library is idle. Device totals can include other applications.
 Run `gen-tracks edit ID --title "New title" --genre "Ambient" --artwork IMAGE --json` to change library metadata.
 Use `gen-tracks playlists --json` and `gen-tracks playlist create "Favorites" ID ID --json` to organize tracks.
 Use `gen-tracks assist "idea" --json` for an editable prompt or add `--lyrics` for an original lyric draft.

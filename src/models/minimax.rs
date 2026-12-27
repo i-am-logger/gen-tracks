@@ -91,9 +91,15 @@ pub fn render(
     } else {
         include_str!("minimax.py")
     };
-    local::script(&lib.dir, &root, &python, worker, request, &mut |v| {
-        local::forward(v, report)
-    })
+    local::script(
+        &lib.dir,
+        &root,
+        &python,
+        Some(crate::process::memory::Profile::new(&r.model)),
+        worker,
+        request,
+        &mut |v| local::forward(v, report),
+    )
 }
 
 #[cfg(test)]

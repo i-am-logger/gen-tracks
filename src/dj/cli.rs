@@ -10,6 +10,9 @@ pub struct Options {
     /// Playlist name. Defaults to the opening words of the prompt.
     #[arg(long, default_value = "")]
     title: String,
+    /// Append the new recordings to an existing regular playlist. The mix includes this batch.
+    #[arg(long)]
+    playlist: Option<i64>,
     #[arg(long, default_value = "flash")]
     model: String,
     /// Total mix runtime (1–240). Overrides the prompt. Defaults to 60.
@@ -128,7 +131,7 @@ impl Options {
         cloud::authorize(first, self.allow_cloud, false)?;
         lib.config()?.check(&first.model)?;
         cloud::preflight(&lib.dir, first)?;
-        let queued = lib.enqueue_set(&plan, self.allow_cloud)?;
+        let queued = lib.enqueue_set(&plan, self.allow_cloud, self.playlist)?;
         if self.enqueue {
             return Ok(json!(queued));
         }

@@ -62,12 +62,20 @@ pub enum Action {
         #[serde(flatten)]
         selection: Selection,
         fields: Value,
+        #[serde(default)]
+        transform: crate::media::Transform,
+    },
+    CheckMedia,
+    RelinkMedia {
+        ids: Vec<i64>,
+        folder: PathBuf,
     },
     Played {
         id: i64,
     },
     Forget {
-        id: i64,
+        #[serde(flatten)]
+        selection: Selection,
     },
     Undo,
     Redo,
@@ -127,6 +135,14 @@ pub enum Action {
         brief: Box<crate::dj::Brief>,
         token: u64,
     },
+    PlanPlaylistMix {
+        mix: crate::dj::PlaylistMix,
+        token: u64,
+    },
+    MixPlaylist {
+        mix: crate::dj::PlaylistMix,
+        expected: Vec<i64>,
+    },
     FinishSet {
         id: i64,
         expected: u32,
@@ -135,6 +151,7 @@ pub enum Action {
     },
     GenerateSet {
         brief: Box<crate::dj::Brief>,
+        playlist: Option<i64>,
         expected: usize,
         #[serde(default)]
         allow_cloud: bool,
@@ -292,6 +309,7 @@ struct Desk<'a> {
     ui: &'a Ui,
     gpu: Sender<()>,
     media: Sender<Action>,
+    resources: mpsc::SyncSender<()>,
     measurement: Arc<AtomicU64>,
     local: Arc<AtomicU64>,
     undo: Vec<Vec<Change>>,
@@ -425,10 +443,10 @@ impl Desk<'_> {
                 return Ok(());
             }
             Resources => {
-                return self
-                    .media
-                    .send(a)
-                    .map_err(|_| anyhow::anyhow!("Media worker unavailable."));
+                // Coalesce refreshes. Sampling must remain responsive while
+                // a writing or stem model is busy on the media thread.
+                let _ = self.resources.try_send(());
+                return Ok(());
             }
             Refresh => {
                 self.refresh()?;
@@ -439,11 +457,17 @@ impl Desk<'_> {
                 return self.command(Edit {
                     selection: Selection::Single { id },
                     fields: json!({"cues":cues}),
+                    transform: Default::default(),
                 });
             }
-            Edit { selection, fields } => {
-                let mut c = self.lib.edit_many(selection.ids(), &fields)?;
+            Edit {
+                selection,
+                fields,
+                transform,
+            } => {
+                let mut c = self.lib.edit_tracks(selection.ids(), &fields, &transform)?;
                 c.retain(|change| change.before != change.after);
+                let changed = c.len();
                 if !c.is_empty() {
                     self.undo.push(c);
                     if self.undo.len() > 100 {
@@ -455,9 +479,9 @@ impl Desk<'_> {
                     Selection::Single { id } => {
                         (self.ui)(json!({"event":"edited","id":id,"fields":fields}))
                     }
-                    Selection::Multiple { ids } => {
-                        (self.ui)(json!({"event":"batchEdited","ids":ids,"fields":fields}))
-                    }
+                    Selection::Multiple { ids } => (self.ui)(
+                        json!({"event":"batchEdited","ids":ids,"fields":fields,"changed":changed}),
+                    ),
                 }
             }
             Played { id } => {
@@ -465,11 +489,15 @@ impl Desk<'_> {
                 (self.ui)(json!({"event":"playCount","id":id,"played":played,"plays":plays}));
                 return Ok(());
             }
-            Forget { id } => {
-                self.lib.forget(id)?;
-                self.undo.retain(|batch| batch.iter().all(|c| c.id != id));
-                self.redo.retain(|batch| batch.iter().all(|c| c.id != id));
+            Forget { selection } => {
+                self.lib.forget(selection.ids())?;
+                let ids: std::collections::HashSet<_> = selection.ids().iter().copied().collect();
+                self.undo
+                    .retain(|batch| batch.iter().all(|c| !ids.contains(&c.id)));
+                self.redo
+                    .retain(|batch| batch.iter().all(|c| !ids.contains(&c.id)));
                 self.queue()?;
+                (self.ui)(json!({"event":"forgotten","count":ids.len()}));
             }
             Undo | Redo => {
                 let reverse = matches!(a, Undo);
@@ -558,8 +586,25 @@ impl Desk<'_> {
                 (self.ui)(reply);
                 return Ok(());
             }
+            PlanPlaylistMix { mix, token } => {
+                let reply = match mix.preview(&self.lib.db) {
+                    Ok(plan) => json!({"event":"playlistMixPlan","token":token,"plan":plan}),
+                    Err(e) => {
+                        json!({"event":"playlistMixPlan","token":token,"error":format!("{e:#}")})
+                    }
+                };
+                (self.ui)(reply);
+                return Ok(());
+            }
+            MixPlaylist { mix, expected } => {
+                let queued = mix.enqueue(&mut self.lib, &expected)?;
+                self.start()?;
+                (self.ui)(json!({"event":"playlistMixQueued","value":queued}));
+                return Ok(());
+            }
             GenerateSet {
                 brief,
+                playlist,
                 expected,
                 allow_cloud,
             } => {
@@ -572,7 +617,7 @@ impl Desk<'_> {
                 let first = &plan.parts[0].recipe;
                 crate::cloud::authorize(first, allow_cloud, false)?;
                 crate::cloud::preflight(&self.lib.dir, first)?;
-                let queued = self.lib.enqueue_set(&plan, allow_cloud)?;
+                let queued = self.lib.enqueue_set(&plan, allow_cloud, playlist)?;
                 self.library()?;
                 self.start()?;
                 (self.ui)(json!({"event":"setQueued","value":queued}));
@@ -632,6 +677,8 @@ impl Desk<'_> {
                 return self.queue();
             }
             RouterModels
+            | CheckMedia
+            | RelinkMedia { .. }
             | Cloud { .. }
             | Import { .. }
             | Compare { .. }
@@ -677,7 +724,7 @@ impl Desk<'_> {
                 self.queue()?;
                 self.library()?;
             }
-            Some("imported" | "audioSaved") => self.library()?,
+            Some("imported" | "audioSaved" | "relinked") => self.library()?,
             Some("index") if e["refresh"] == true => self.library()?,
             _ => {}
         }
@@ -696,6 +743,7 @@ fn run(
     let lib = Library::open(&dir)?;
     let (gpu, work) = mpsc::channel();
     let (media, io) = mpsc::channel();
+    let (resources, samples) = mpsc::sync_channel(1);
     let measurement = Arc::new(AtomicU64::new(0));
     let local = Arc::new(AtomicU64::new(0));
     let mut desk = Desk {
@@ -707,6 +755,7 @@ fn run(
         ui,
         gpu,
         media,
+        resources,
         undo: vec![],
         redo: vec![],
         external_result: None,
@@ -740,6 +789,17 @@ fn run(
             }
         }
     });
+    let folder = dir.clone();
+    let tx = sender.clone();
+    let sampler = thread::spawn(move || {
+        while samples.recv().is_ok() {
+            let data = Library::open(&folder)
+                .and_then(|lib| lib.config())
+                .ok()
+                .map(|cfg| crate::session::resources(&folder, &cfg));
+            let _ = tx.send(Message::Update(json!({"event":"resources","value":data})));
+        }
+    });
     let media_thread = thread::spawn(move || {
         if let Err(e) =
             Library::open(&dir).and_then(|lib| crate::backup::automatic(&lib, crate::domain::now()))
@@ -753,14 +813,6 @@ fn run(
             let emit = |e| {
                 let _ = sender.send(Message::Update(e));
             };
-            if matches!(a, Action::Resources) {
-                let data = Library::open(&dir)
-                    .and_then(|lib| lib.config())
-                    .ok()
-                    .map(|cfg| crate::session::resources(&cfg));
-                emit(json!({"event":"resources","value":data}));
-                continue;
-            }
             if let Action::Local { token, task } = a {
                 let current = || local.load(Ordering::Relaxed) == token;
                 let mut report = |stage: &str, fraction: f32| -> Result<()> {
@@ -850,6 +902,7 @@ fn run(
     }
     let _ = gpu_thread.join();
     let _ = media_thread.join();
+    let _ = sampler.join();
     Ok(())
 }
 
@@ -865,6 +918,13 @@ fn do_media(
         )
     };
     match a {
+        Action::CheckMedia => {
+            Ok(json!({"event":"mediaReport","issues":crate::media::check_files(lib)?}))
+        }
+        Action::RelinkMedia { ids, folder } => {
+            crate::media::relink(lib, &ids, &folder)?;
+            Ok(json!({"event":"relinked","count":ids.len()}))
+        }
         Action::RouterModels => Ok(match crate::cloud::router::models() {
             Ok(list) => json!({"event":"routerModels","models":list}),
             Err(e) => json!({"event":"routerModels","error":e.to_string()}),
@@ -1133,6 +1193,27 @@ mod tests {
         send(json!({"op":"redo"}));
         event(&rx, "library")?;
         assert_eq!(lib.track(1)?.meta.rating, 5);
+        send(
+            json!({"op":"edit","ids":[3,1],"fields":{"artist":"DJ","tags":"Neon"},
+             "transform":{"first":4,"pattern":"{number} {title}","append_tags":true}}),
+        );
+        event(&rx, "batchEdited")?;
+        event(&rx, "library")?;
+        assert_eq!(lib.track(3)?.meta.title, "04 Song 3");
+        assert_eq!(lib.track(1)?.meta.title, "05 Song 1");
+        send(json!({"op":"undo"}));
+        event(&rx, "library")?;
+        assert_eq!(lib.track(3)?.meta.title, "Song 3");
+        assert_eq!(lib.track(1)?.meta.artist, "");
+        send(json!({"op":"checkMedia"}));
+        assert_eq!(event(&rx, "mediaReport")?["issues"]["1"], "missing");
+        send(json!({"op":"edit","ids":[3,1],"fields":{"trashed":true}}));
+        event(&rx, "batchEdited")?;
+        event(&rx, "library")?;
+        send(json!({"op":"forget","ids":[3,1]}));
+        assert_eq!(event(&rx, "forgotten")?["count"], 2);
+        event(&rx, "library")?;
+        assert_eq!(lib.tracks()?.len(), 1);
         send(json!({"op":"played","id":2}));
         send(json!({"op":"draft","value":{"count":7,"recipe":{"prompt":"piano"}}}));
         drop(desktop);

@@ -7,6 +7,7 @@ from pathlib import Path
 import sqlite3
 import subprocess
 import sys
+import time
 from tempfile import TemporaryDirectory
 import unittest
 
@@ -43,6 +44,45 @@ class DesktopCommands(unittest.TestCase):
                         "-i", "sine=frequency=320:sample_rate=48000", "-t", str(seconds),
                         "-ac", "2", "-metadata", "genre=Ambient", path], check=True)
         return path
+
+    def test_idle_model_memory_is_independent_of_device_usage(self):
+        # Exercise a machine without an NVIDIA utility or a running model.
+        self.env["PATH"] = str(self.root)
+        stats = self.command("resources")
+        self.assertIsNone(stats["gpu"])
+        self.assertGreater(stats["available"], 0)
+        self.assertEqual(stats["workers"], [])
+
+    def test_mix_an_existing_playlist_locally(self):
+        paths = [self.recording(f"track{i}.flac", seconds=24) for i in range(3)]
+        before = [p.read_bytes() for p in paths]
+        ids = self.command("import", *paths)["ids"][::-1]
+        dest = self.command("playlist", "create", "Afternoon", *ids)["id"]
+        plan = self.command("mix-playlist", dest, "--plan")
+        self.assertEqual(plan["seconds"], 56)
+        self.assertEqual(plan["tracks"], ids)
+        self.assertIn("enough audio", self.command("mix-playlist", dest, "--minutes", 2, fails=True))
+        self.assertIn("crossfade", self.command("mix-playlist", dest, "--crossfade", 33, fails=True))
+        self.assertEqual(self.command("queue")["jobs"], [])
+        first = self.command("mix-playlist", dest, "--minutes", 1)
+        self.assertEqual(first["duration"], 60)
+        self.assertEqual([c["track"] for c in first["cues"]], ids)
+        previous = Path(first["file"]).read_bytes()
+        second = self.command("mix-playlist", dest)
+        self.assertEqual(second["duration"], plan["seconds"])
+        self.assertNotEqual(first["file"], second["file"])
+        self.assertEqual(Path(first["file"]).read_bytes(), previous)
+        self.assertEqual([p.read_bytes() for p in paths], before)
+        self.assertEqual(self.command("cloud", "usage")["models"], [])
+        lists = self.command("playlists")
+        self.assertEqual(len(lists), 1)
+        self.assertEqual(lists[0]["members"], ids)
+        self.assertEqual(lists[0]["mix"], second["mix"])
+        self.command("pause")
+        more = self.command("dj-set", "60 minutes of dub", "--playlist", dest, "--model",
+                            "ace-hermes", "--allow-cloud", "--enqueue")
+        self.assertEqual(more["playlist"], dest)
+        self.assertEqual(self.command("playlists"), lists)
 
     def test_dj_set_preview_and_consent(self):
         prompt = "90 minutes of deep house. Intro: wind. Mid: percussion. Ending: piano."
@@ -596,9 +636,7 @@ class DesktopCommands(unittest.TestCase):
         self.assertTrue(broken["partial"])
         self.assertGreater(broken["downloadBytes"], 0)
 
-    def test_staged_batch_and_reference(self):
-        # Satisfy the file preflight only. The queue is paused throughout.
-        recording = self.recording("snippet.wav", 34)
+    def step_runtime(self):
         root = self.models / "ACE-Step-1.5"
         for path in ("acestep/inference.py", "checkpoints/vae/diffusion_pytorch_model.safetensors",
                      "checkpoints/acestep-5Hz-lm-0.6B/model.safetensors",
@@ -610,6 +648,107 @@ class DesktopCommands(unittest.TestCase):
             sample.write_bytes(b"placeholder")
         python = root / ".venv/bin/python"
         python.parent.mkdir(parents=True)
+        return python
+
+    def test_local_worker_pause_cancel_and_parent_crash(self):
+        # Stand in for the ACE adapter. Keep one take open until the test
+        # allows it to finish, retaining the real controller and render lock.
+        sample = self.recording(seconds=10)
+        self.env["GT_FIXTURE"] = str(sample)
+        gate = sample.with_suffix(".ready")
+        python = self.step_runtime()
+        language = self.models / "ACE-Step-1.5/checkpoints/acestep-5Hz-lm-0.6B"
+        (language / "config.json").write_text('{"model_type":"qwen3"}')
+        python.write_text("""#!/usr/bin/env python3
+import json, os, shutil, sys, time
+from pathlib import Path
+sample = Path(os.environ["GT_FIXTURE"])
+for line in sys.stdin:
+    deadline = time.monotonic() + 15
+    while not sample.with_suffix(".ready").exists():
+        assert time.monotonic() < deadline
+        time.sleep(.025)
+    shutil.copyfile(sample, json.loads(line)["output"])
+    print('GT:{"done":true,"metadata":{}}', flush=True)
+""")
+        python.chmod(0o700)
+        # No NVIDIA hardware is needed. Ignore an installed system sensor.
+        sensor = self.root / "nvidia-smi"
+        sensor.write_text("#!/bin/sh\nexit 1\n")
+        sensor.chmod(0o700)
+        self.env["PATH"] = str(self.root) + os.pathsep + self.env["PATH"]
+
+        def start():
+            owner = subprocess.Popen([APP, "resume", "--json"], env=self.env,
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+            def cleanup():
+                if owner.poll() is None:
+                    owner.kill()
+                owner.communicate(timeout=5)
+
+            self.addCleanup(cleanup)
+            end = time.monotonic() + 8
+            while owner.poll() is None and time.monotonic() < end:
+                rows = self.command("resources")["workers"]
+                if rows:
+                    self.assertEqual(len(rows), 1)
+                    self.assertEqual(rows[0]["model"], "turbo")
+                    self.assertEqual(rows[0]["pid"], rows[0]["processes"][0]["pid"])
+                    return owner, rows[0]
+                time.sleep(.04)
+            self.fail("The controlled worker never became visible")
+
+        def released(pid):
+            path = Path(f"/proc/{pid}/stat")
+            end = time.monotonic() + 5
+            while time.monotonic() < end:
+                try:
+                    if path.read_bytes().rsplit(b")", 1)[1].split()[0] in (b"Z", b"X"):
+                        break
+                except (FileNotFoundError, ProcessLookupError):
+                    break
+                time.sleep(.03)
+            else:
+                self.fail(f"Model process {pid} survived shutdown")
+            self.assertEqual(self.command("resources")["workers"], [])
+
+        create = ["generate", "Quiet night", "--model", "turbo", "--seconds", 10, "--enqueue"]
+        first, second = self.command(*create, "--count", 2)["queued"]
+        owner, worker = start()
+        self.assertEqual(worker["language_model"], "acestep-5Hz-lm-0.6B")
+        self.assertEqual(worker["architecture"], "qwen3")
+        self.command("pause")
+        self.assertTrue(Path(f"/proc/{worker['pid']}").is_dir())
+        gate.touch()
+        out, err = owner.communicate(timeout=10)
+        self.assertEqual(owner.returncode, 0, err)
+        self.assertEqual({j["id"]: j["state"] for j in json.loads(out)["jobs"]},
+                         {first: "complete", second: "queued"})
+        released(worker["pid"])
+
+        gate.unlink()
+        owner, worker = start()
+        self.command("cancel", second)
+        out, err = owner.communicate(timeout=10)
+        self.assertEqual(owner.returncode, 0, err)
+        self.assertIn("canceled", [j["state"] for j in json.loads(out)["jobs"]])
+        released(worker["pid"])
+
+        last = self.command(*create, "--settings", '{"thinking":false}')["queued"][0]
+        owner, worker = start()
+        self.assertIsNone(worker["language_model"])
+        self.assertIsNone(worker["architecture"])
+        owner.kill()
+        owner.communicate(timeout=5)
+        released(worker["pid"])
+        recovered = self.command("resume")["jobs"]
+        self.assertEqual(next(j["state"] for j in recovered if j["id"] == last), "failed")
+
+    def test_staged_batch_and_reference(self):
+        # Satisfy the file preflight only. The queue is paused throughout.
+        recording = self.recording("snippet.wav", 34)
+        python = self.step_runtime()
         python.symlink_to("/usr/bin/false")
         self.command("pause")
         params = ["generate", "Quiet night", "--model", "turbo", "--seconds", 25,

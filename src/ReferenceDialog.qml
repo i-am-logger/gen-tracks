@@ -15,6 +15,7 @@ Modal {
     property bool analyzing:false
     property string pendingPath:""
     property bool restoring:false
+    property bool returnToPrompt:false
     readonly property var compatible:win.models.filter(m=>ui.supportsReference(m)).concat(win.cloudModels.filter(m=>m.reference))
     readonly property var choices:win.activeTracks.filter(t=>!find.text||[t.meta.title,t.meta.genre,t.meta.artist].join(" ").toLowerCase().includes(find.text.toLowerCase()))
     readonly property real length:selectedTrack?selectedTrack.duration:0
@@ -61,7 +62,11 @@ Modal {
         preview.active=true
         if(sound)sound.begin(selectedTrack,fraction)
     }
-    onClosed:{if(sound)sound.stop();preview.active=false}
+    onClosed:{
+        if(sound)sound.stop()
+        preview.active=false
+        if(returnToPrompt){returnToPrompt=false;win.createTrack()}
+    }
     confirmText:qsTr("Use reference")
     canAccept:!!selectedTrack&&!!modelId&&!analyzing&&(modelId!=="lyria-4"||length>=3)
     extraText:compose.reference?qsTr("Remove"):""
@@ -70,9 +75,8 @@ Modal {
         if(!canAccept)return
         compose.reference={path:selectedTrack.path,title:selectedTrack.meta.title,offset:excerpt?offset:null}
         compose.selectModel(modelId)
-        win.go("studio")
+        returnToPrompt=true
         close()
-        compose.focusPrompt()
     }
     Loader {id:preview;active:false;source:"AudioEngine.qml";visible:false}
     Binding {target:dialog.sound;property:"level";value:player.volume;when:!!dialog.sound}

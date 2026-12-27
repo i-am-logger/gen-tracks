@@ -83,6 +83,7 @@ QtObject {
         return labels[model.id]||model.name
     }
     function model(id) {
+        if(id==="playlist")return qsTr("Playlist")
         if(id==="dj-mix")return qsTr("DJ set")
         return ({"minimax":"MiniMax 3","minimax-gguf":"M3 GGUF","flash":"Flash", "turbo":"Turbo", "xl-sft":"XL SFT", "sft":"SFT", "xl-turbo":"XL Turbo",
             "ace-cloud":"ACE 1.0","ace-cloud-1.1":"ACE 1.1","ace-hermes":"ACE DJ",
