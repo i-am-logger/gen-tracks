@@ -25,6 +25,7 @@ Modal {
         add("library",qsTr("All tracks"),"Ctrl 2",()=>win.go("all"))
         add("files",qsTr("Media manager"),"Ctrl 8",()=>win.go("media"),qsTr("Bulk edit, playlists and files"))
         add("layers",qsTr("Queue"),"Ctrl 3",()=>win.go("queue"))
+        add("radio",qsTr("Broadcast"),"Ctrl 9",()=>win.go("broadcast"),"Icecast · YouTube · X")
         add("star",qsTr("Review"),"Ctrl 6",()=>win.go("review"))
         add("heart",qsTr("Favorites"),"Ctrl 4",()=>win.go("favorites"))
         add("disc-album",qsTr("Albums"),"Ctrl 7",()=>win.go("albums"))

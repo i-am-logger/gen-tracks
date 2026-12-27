@@ -1,6 +1,6 @@
 # Gen Tracks roadmap
 
-**Version 0.9.0** redesigns [six mini players](docs/player.md) and adds four animated scenes to the original four in [party mode](docs/player.md#play-a-party-set). Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. The [guide](README.md) covers shortcuts, model requirements and recovery.
+**Version 0.10.0** adds [Broadcast](docs/broadcast.md) for Icecast, YouTube and X. Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. The [guide](README.md) covers shortcuts, model requirements and recovery.
 
 ## 1 · Sort through a batch
 
@@ -97,6 +97,12 @@
 - [x] Check for missing or changed files in the background and relink matching files in a chosen folder.
 - [x] Restore or remove several Trash entries without deleting their audio files.
 
+## 10 · Broadcast
+
+- [x] Stream the main player to Icecast, YouTube or X. Simulcast to any combination of destinations with independent status, retries and stop controls.
+- [x] Preview party effects, radio designs and custom cover art. Choose a screen or draw a region before going live.
+- [x] Keep credentials in memory or the desktop keyring. Review the destinations and source before connecting.
+
 ## Verification
 
 Run `bin/test` before installing a new build. Test fixtures and generated listening samples stay outside Git.
@@ -109,7 +115,8 @@ Run `bin/test` before installing a new build. Test fixtures and generated listen
 | [Local models](docs/local-models.md) | `bin/test` covers setup, interrupted and invalid files, toggle state and the five-minute limit. [MiniMax render check](tests/render_minimax.py) verifies stereo output on a local GPU. |
 | [DJ sets](docs/dj-sets.md) | `bin/test` checks the planner, mixer, queue and export. The [desktop render check](tests/render_dj_set.py) can run an entire set on a local GPU with `--render`. |
 | [Players and party mode](docs/player.md) | The interaction suite checks seeking, EQ, remembered settings, all eight scene shortcuts, live frame changes, queue looping and reduced motion. |
-| Upgrade from 0.1 through 0.8 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
+| [Broadcast](docs/broadcast.md) | `bin/test` runs the player and publisher against [local receivers](tests/test_broadcast.py). Set `GEN_TRACKS_TEST_FULLHD=1` for 1080p. Screen selection requires an isolated Wayland display and portal. |
+| Upgrade from 0.1 through 0.9 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
 | Sequential generation with a reference | [Desktop render check](tests/render_studio.py) submits two XL SFT takes, verifies their order, settings and playlist, then inspects the FLACs. |
 | Model comparison and variation | [Comparison check](tests/render_compare.py) renders one prompt with three models and creates a linked variation using the first take as reference. |
 | Extension and replacement | [Region check](tests/render_changes.py) compares the original samples outside the edited region. |

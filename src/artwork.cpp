@@ -7,6 +7,7 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QQuickImageProvider>
+#include <QRandomGenerator>
 #include <QQmlEngine>
 #include <QSvgRenderer>
 #include <QUrl>
@@ -166,6 +167,110 @@ public:
         return image;
     }
 };
+
+// The radio gallery and the stream share these scalable backgrounds. Only
+// the sleeve, track text and live instruments above them need to move.
+class RadioArt final : public QQuickImageProvider {
+public:
+    RadioArt():QQuickImageProvider(Image) {}
+    QImage requestImage(const QString &id,QSize *size,const QSize &requested) override {
+        const int w=qBound(240,requested.width(),1920);
+        *size=QSize(w,qRound(w*9./16));
+        QImage art(*size,QImage::Format_RGB32);
+        QPainter p(&art);
+        p.setRenderHint(QPainter::Antialiasing);
+        p.scale(w/1280.,w/1280.);
+        QRandomGenerator noise(144);
+        if(id=="sleeve"){
+            p.fillRect(0,0,1280,724,QColor("#f2ebd8"));
+            // Paper stock, a pressed record with four reflecting bands and
+            // a shadow at the open edge of the sleeve.
+            const QPointF center(434,368);
+            QRadialGradient shadow(center+QPointF(2,15),252);
+            shadow.setColorAt(.84,QColor("#990c0711"));
+            shadow.setColorAt(1,Qt::transparent);
+            p.fillRect(0,0,800,724,shadow);
+            p.setPen(Qt::NoPen);
+            QConicalGradient disc(center,8);
+            for(int i=0;i<4;++i){
+                disc.setColorAt(i*.25,QColor("#0e1012"));
+                disc.setColorAt(i*.25+.045,QColor("#18181a"));
+                disc.setColorAt(i*.25+.112,i%2?QColor("#2c3034"):QColor("#50555a"));
+                disc.setColorAt(i*.25+.169,QColor("#1c1b1d"));
+            }
+            disc.setColorAt(1,QColor("#0e1012"));
+            p.setBrush(disc);
+            p.drawEllipse(center,232,232);
+            p.setBrush(Qt::NoBrush);
+            for(int i=0;i<64;++i){
+                const double radius=228-i*2.2;
+                p.setPen(QPen(QColor(0,0,0,noise.bounded(60,155)),i%15==0?2.2:.8));
+                p.drawEllipse(center,radius,radius);
+            }
+            p.setPen(QPen(QColor("#92635742"),1));
+            p.setBrush(QColor("#e75529"));p.drawEllipse(center,78,78);
+            QLinearGradient shade(536,0,587,0);
+            shade.setColorAt(0,QColor("#ad0e0b0b"));shade.setColorAt(1,Qt::transparent);
+            p.fillRect(536,139,51,466,shade);
+            p.fillRect(63,139,478,482,QColor("#38221809"));
+            p.end();
+            for(int y=0;y<art.height();++y){
+                auto *line=reinterpret_cast<QRgb *>(art.scanLine(y));
+                for(int x=0;x<w;++x){
+                    const auto c=line[x];
+                    const int n=noise.bounded(-5,6);
+                    line[x]=qRgb(qBound(0,qRed(c)+n,255),qBound(0,qGreen(c)+n,255),qBound(0,qBlue(c)+n,255));
+                }
+            }
+        }else if(id=="dusk"){
+            QLinearGradient sky(0,0,0,720);
+            sky.setColorAt(0,QColor("#110e35"));sky.setColorAt(.29,QColor("#52327f"));
+            sky.setColorAt(.63,QColor("#ec5f7b"));sky.setColorAt(.82,QColor("#ffb55d"));
+            sky.setColorAt(1,QColor("#0a061a"));
+            p.fillRect(0,0,1280,724,sky);
+            p.setPen(Qt::NoPen);
+            for(int i=0;i<460;++i){
+                p.setBrush(QColor(255,225,206,noise.bounded(60,215)));
+                const auto r=noise.generateDouble()*1.1+.3;
+                p.drawEllipse(QPointF(noise.bounded(1280),noise.bounded(355)),r,r);
+            }
+            QRadialGradient glow(936,372,370);
+            glow.setColorAt(.4,QColor("#9fff954f"));glow.setColorAt(1,Qt::transparent);
+            p.fillRect(0,0,1280,720,glow);
+            QPainterPath sun;
+            sun.addEllipse(QPointF(936,366),206,206);
+            p.save();p.setClipPath(sun);
+            QLinearGradient light(0,160,0,566);
+            light.setColorAt(0,QColor("#fff299"));light.setColorAt(.6,QColor("#ff995c"));
+            light.setColorAt(1,QColor("#fc3676"));
+            p.fillRect(700,150,475,174,light);
+            for(int j=0;j<12;++j)p.fillRect(700,326+22*j,475,20-j,light);
+            p.restore();
+            for(int j=0;j<6;++j){
+                QPainterPath peak;
+                peak.moveTo(0,724);
+                for(int i=0;i<=1280;i+=4){
+                    const double y=446+33*j+49*std::sin(i*.008+j*14)+14*std::cos(i*.031-j)
+                        +6*std::sin(i*.067+j)+noise.bounded(7);
+                    peak.lineTo(i,y);
+                }
+                peak.lineTo(1280,724);peak.closeSubpath();
+                p.fillPath(peak,QColor(87-j*15,30-j*4,108-j*16,162+j*18));
+            }
+            QLinearGradient shade(0,0,940,0);
+            shade.setColorAt(0,QColor("#ed100c2c"));shade.setColorAt(1,Qt::transparent);
+            p.fillRect(0,0,1280,724,shade);
+        }else{
+            QRadialGradient glow(390,376,870);
+            glow.setColorAt(0,QColor("#153531"));glow.setColorAt(1,QColor("#070c0f"));
+            p.fillRect(0,0,1280,724,glow);
+            p.setPen(QColor("#3275b993"));
+            for(int i=0;i<=40;++i)p.drawLine(60+29*i,186,60+29*i,455);
+            for(int i=0;i<9;++i)p.drawLine(60,186+33*i,1220,186+33*i);
+        }
+        return art;
+    }
+};
 }
 static void initCoverResource() {
     static const bool ready = [] { Q_INIT_RESOURCE(studio); return true; }();
@@ -187,4 +292,5 @@ void installArtwork(QQmlEngine &engine) {
     engine.addImageProvider("cover", new Covers);
     engine.addImageProvider("deck", new DeckMaterials);
     engine.addImageProvider("scene", new ScenePreviews);
+    engine.addImageProvider("radio", new RadioArt);
 }

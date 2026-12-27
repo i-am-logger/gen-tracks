@@ -56,6 +56,7 @@ public:
     bool isSequential() const override { return true; }
     qint64 bytesAvailable() const override;
 signals:
+    void programAudio(QByteArray samples);
     void positionChanged();
     void started();
     void ended();

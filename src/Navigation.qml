@@ -13,7 +13,7 @@ Rectangle {
     Divider { anchors.right: parent.right; height: parent.height }
     component Link:NavRow {
         // Keep the footer clear of the player and leave room for playlists.
-        implicitHeight:Math.min(ui.px(nav.tight?32:38),Math.floor(nav.height/(nav.tight?18:21)))
+        implicitHeight:Math.min(ui.px(nav.tight?32:38),Math.floor(nav.height/(nav.tight?19.5:24)))
     }
     ColumnLayout {
         anchors.fill: parent
@@ -59,6 +59,13 @@ Rectangle {
             symbol: "layers"; current: win.page==="queue"
             badge: win.pending.length>0 ? String(win.pending.length) : ""
             onClicked: win.go("queue")
+        }
+        Link {
+            objectName:"navBroadcast"; Layout.fillWidth:true; text:qsTr("Broadcast")
+            symbol:"radio";current:win.page==="broadcast"
+            iconColor:backend.broadcast.active?ui.danger:current?ui.active:ui.muted
+            badge:backend.broadcast.liveCount?qsTr("Live"):backend.broadcast.active?"…":""
+            onClicked:win.go("broadcast")
         }
         Item { Layout.preferredHeight: nav.tight ? 5 : 16 }
         Tagline {

@@ -1,0 +1,38 @@
+#pragma once
+
+#include <QImage>
+#include <QMutex>
+#include <QThread>
+#include <QWaitCondition>
+#include <atomic>
+
+// The sound card and the scene renderer only enqueue. The encoder keeps a
+// single current picture, a bounded PCM buffer, and one clock for every sink.
+class AirEncoder final : public QThread {
+    Q_OBJECT
+public:
+    AirEncoder(int height,int bitrate,int keySeconds,bool radio,QObject *parent=nullptr);
+    ~AirEncoder() override;
+    void pushAudio(const QByteArray &bytes);
+    void pushImage(const QImage &image);
+    void keyFrame() { m_key=true; }
+    void stopVideo() { m_video=false;pushImage({}); }
+    void stopRadio() { m_radio=false; }
+    void finish();
+    void acknowledge() { --m_waiting; }
+signals:
+    void encoded(bool radio,bool key,QByteArray bytes);
+    void problem(QString message);
+    void meter(double left,double right,int drops);
+protected:
+    void run() override;
+private:
+    QMutex m_lock;
+    QWaitCondition m_ready;
+    QImage m_image;
+    QByteArray m_audio;
+    const int m_height,m_bitrate,m_keySeconds;
+    std::atomic_bool m_radio,m_video;
+    std::atomic_bool m_key{true};
+    std::atomic_int m_waiting{0};
+};

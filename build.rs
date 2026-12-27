@@ -48,8 +48,12 @@ fn main() {
         "Qt6Multimedia",
         "Qt6Gui",
         "Qt6Core",
+        "libavcodec",
+        "libavformat",
+        "libavutil",
+        "libswscale",
     ] {
-        pkg_config::probe_library(module).expect("Install the Qt 6 build dependencies");
+        pkg_config::probe_library(module).expect("Install the Qt 6 and FFmpeg build dependencies");
     }
     println!("cargo:rustc-link-lib=stdc++");
 }

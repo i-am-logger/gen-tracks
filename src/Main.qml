@@ -90,9 +90,9 @@ ApplicationWindow {
     readonly property bool paused: !!backend.queue.paused
     readonly property bool isCollection: ["studio","all","favorites","history","trash","playlist","review","album","media"].includes(page)
     readonly property var selected: trackMap[selectedId] || player.current
-    readonly property bool inspectorVisible: wide && showPanel && !!selected && page!=="trash" && page!=="media"
+    readonly property bool inspectorVisible: wide && showPanel && !!selected && page!=="trash" && page!=="media" && page!=="broadcast"
     readonly property string heading: page==="album"?albumName:page==="albums"?qsTr("Albums"):page==="playlist" ? (playlist ? playlist.name : qsTr("Playlist")) :
-        ({"studio":qsTr("Studio"),"queue":qsTr("Queue"),"all":qsTr("All tracks"),"favorites":qsTr("Favorites"),"media":qsTr("Media manager"),
+        ({"studio":qsTr("Studio"),"queue":qsTr("Queue"),"broadcast":qsTr("Broadcast"),"all":qsTr("All tracks"),"favorites":qsTr("Favorites"),"media":qsTr("Media manager"),
           "review":qsTr("Review"),"history":qsTr("Recently played"),"trash":qsTr("Trash"),"prompts":qsTr("Saved prompts")})[page] || ""
     property string page: "studio"
     property int playlistId: 0
@@ -161,6 +161,7 @@ ApplicationWindow {
     readonly property bool meters: (visible&&visibility!==Window.Minimized&&
         ((fullView&&(party?motion:visualizer)&&!dialogDepth)||(equalizerDialog.visible&&motion)))
         ||(miniPlayer.visible&&miniPlayer.visibility!==Window.Minimized&&miniPlayer.meters)
+        ||(motion && (backend.broadcast.video || (page==="broadcast" && visibility!==Window.Minimized && !fullView)))
     readonly property var spectrumSource:player.sound?.playback||null
     onSpectrumSourceChanged:backend.spectrum.observe(spectrumSource)
     onMetersChanged:{
@@ -448,13 +449,17 @@ ApplicationWindow {
     }
     function saveDraft() {
         if(!ready)return
-        backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{djBrief:djDialog.draft,volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer,listening:listening.saved})})
+        backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{djBrief:djDialog.draft,volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer,listening:listening.saved,broadcast:station.saved})})
     }
     onClosing: event=>{
         saveDraft()
         if(allowExit){miniPlayer.hide();return}
         if(dialogDepth>0){event.accepted=false;return}
-        if(installingId || backend.mediaJobs || running || ((pending.length || coverJob) && !paused)){
+        if(backend.broadcast.active){
+            event.accepted=false
+            ask(qsTr("End the broadcast and quit?"),qsTr("All live connections will close. Pending generation jobs will finish in the background."),
+                qsTr("End and quit"),()=>{backend.broadcast.stop();allowExit=true;win.close()})
+        }else if(installingId || backend.mediaJobs || running || ((pending.length || coverJob) && !paused)){
             event.accepted=false
             ask(qsTr("Finish work in the background?"),qsTr("The window will close. Gen Tracks will finish active work and any unpaused queue before quitting."),
                 qsTr("Finish and quit"),()=>{allowExit=true;win.close()},false)
@@ -522,6 +527,7 @@ ApplicationWindow {
             case "draft":
                 compose.loadDraft(e.value)
                 listening.restore(e.value?.listening)
+                station.restore(e.value?.broadcast)
                 if(e.value) {
                     djDialog.draft=e.value.djBrief||null
                     if(e.value.volume!==undefined)player.volume=e.value.volume
@@ -665,13 +671,14 @@ ApplicationWindow {
                         }
                         Btn {
                             objectName:"quickActions";hint:qsTr("Quick actions")+"  ·  Ctrl+Shift+P"
-                            visible:!win.rail
+                            visible:!win.rail&&win.page!=="broadcast"
                             symbol:"command";implicitHeight:ui.px(38)
                             onClicked:quickPalette.open()
                         }
                         Field {
                             id:search
                             objectName:"search"
+                            visible:win.page!=="broadcast"
                             Layout.preferredWidth:Math.min(ui.px(330),Math.max(185,compose.width*0.29))
                             symbol:"search"
                             implicitHeight:ui.px(38)
@@ -712,13 +719,14 @@ ApplicationWindow {
                         }
                         Btn {
                             objectName:"import"
+                            visible:win.page!=="broadcast"
                             symbol:"import";text:win.rail?"":qsTr("Import");kind:"outline";implicitHeight:ui.px(38)
                             hint:qsTr("Import audio files")
                             onClicked:backend.importFiles()
                         }
                         Btn {
                             objectName:"newTrack"
-                            visible:win.page!=="studio"&&win.page!=="media"
+                            visible:win.page!=="studio"&&win.page!=="media"&&win.page!=="broadcast"
                             text:win.rail?"":win.composingHere?qsTr("Hide Studio"):qsTr("Create")
                             symbol:win.composingHere?"minus":"plus"
                             kind:win.composingHere?"outline":"primary";implicitHeight:ui.px(38)
@@ -733,6 +741,7 @@ ApplicationWindow {
                             implicitHeight:ui.px(38)
                             onClicked:backend.pickFolder("import","")
                         }
+                        BroadcastHeader { visible:win.page==="broadcast";desk:station }
                     }
                     Composer {
                         id:compose
@@ -742,7 +751,7 @@ ApplicationWindow {
                         onEdited:if(win.ready)draftTimer.restart()
                     }
                     JobStrip {
-                        visible:(win.pending.length>0||!!win.coverJob) && win.page!=="queue" && (!collection.mixBatch||collection.mixBatch!==first?.batch)
+                        visible:(win.pending.length>0||!!win.coverJob) && win.page!=="queue" && win.page!=="broadcast" && (!collection.mixBatch||collection.mixBatch!==first?.batch)
                         Layout.topMargin:win.page==="studio"?14:0
                         Layout.fillWidth:true
                         Layout.bottomMargin:win.page==="studio"?0:12
@@ -757,6 +766,7 @@ ApplicationWindow {
                     }
                     AlbumsPage {Layout.fillWidth:true;Layout.fillHeight:true;visible:win.page==="albums"}
                     QueuePage { Layout.fillWidth:true;Layout.fillHeight:true;visible:win.page==="queue" }
+                    BroadcastPage { id:station;Layout.fillWidth:true;Layout.fillHeight:true;visible:win.page==="broadcast" }
                     PromptsPage { Layout.fillWidth:true;Layout.fillHeight:true;visible:win.page==="prompts" }
                 }
                 Inspector {
@@ -781,7 +791,7 @@ ApplicationWindow {
             onEntered: e=>{
                 singleFile=e.hasUrls&&e.urls.length===1
                 imageFile=win.isCoverFile(e)
-                e.accepted=e.hasUrls&&(!imageFile||(win.isCollection&&!collection.bin&&collection.rows.length>0))
+                e.accepted=e.hasUrls&&(!imageFile||station.canDrop||(win.isCollection&&!collection.bin&&collection.rows.length>0))
             }
             readonly property var targets:containsDrag&&imageFile?collection.coverTargets(drop,drag.x,drag.y):[]
             readonly property bool canReference: containsDrag && compose.visible && singleFile && !imageFile
@@ -789,6 +799,7 @@ ApplicationWindow {
             onDropped: e=>{
                 if(!e.hasUrls)return
                 if(win.isCoverFile(e)){
+                    if(station.canDrop){station.dropCover(e.urls[0]);e.acceptProposedAction();return}
                     const ids=collection.coverTargets(drop,e.x,e.y)
                     if(!ids.length)return
                     coverDialog.dropFile(ids,e.urls[0])
@@ -823,7 +834,7 @@ ApplicationWindow {
                         Txt {Layout.fillWidth:true;text:qsTr("Drop to preview cover");font.weight:Font.DemiBold}
                         Txt {
                             Layout.fillWidth:true;font.pixelSize:ui.sm;color:ui.active
-                            text:drop.targets.length>1?qsTr("%Ln tracks selected","",drop.targets.length):
+                            text:station.canDrop?qsTr("Broadcast cover"):drop.targets.length>1?qsTr("%Ln tracks selected","",drop.targets.length):
                                 win.trackMap[drop.targets[0]]?.meta.title||qsTr("Select tracks")
                         }
                     }
@@ -928,6 +939,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+5";enabled:!win.modalOpen;onActivated:win.go("prompts")}
     Shortcut {sequence:"Ctrl+7";enabled:!win.modalOpen;onActivated:win.go("albums")}
     Shortcut {sequence:"Ctrl+8";enabled:!win.modalOpen;onActivated:win.go("media")}
+    Shortcut {sequence:"Ctrl+9";enabled:!win.modalOpen;onActivated:win.go("broadcast")}
     Shortcut {sequence:"Ctrl+Shift+M";enabled:!win.modalOpen;onActivated:smartDialog.show()}
     Shortcut {sequence:"Ctrl+Shift+A";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:albumDialog.show(win.reviewTarget)}
     Shortcut {sequence:"Ctrl+Alt+G";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:coverDialog.showSelection(win.reviewTarget)}

@@ -1,4 +1,4 @@
-"""Check a v0.1 through v0.8 library in an isolated directory.
+"""Check a v0.1 through v0.9 library in an isolated directory.
 
 python3 tests/upgrade.py /path/to/gen-tracks-v0.1 ./build/gen-tracks
 """
@@ -21,9 +21,11 @@ def check(root, previous, candidate):
         return json.loads(result)
 
     build = subprocess.check_output([previous, "--version"], env=env).decode().strip()
-    assert build.startswith(tuple(f"gen-tracks 0.{i}." for i in range(1, 9)))
-    legacy = build.startswith("gen-tracks 0.1.")
-    has_dj = build.startswith(tuple(f"gen-tracks 0.{i}." for i in range(5, 9)))
+    assert build.startswith("gen-tracks 0.")
+    minor = int(build.split(".")[1])
+    assert 1 <= minor <= 9
+    legacy = minor == 1
+    has_dj = minor >= 5
     audio = root / "old take.flac"
     subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi",
                     "-i", "anullsrc=r=48000:cl=stereo", "-t", "4", audio], check=True)
@@ -31,7 +33,7 @@ def check(root, previous, candidate):
     track = run(previous, "import", audio)["ids"][0]
     run(previous, "edit", track, "--title", "Sketch", "--genre", "Jazz",
         "--fields", '{"artist":"Mira","bpm":96,"favorite":true,"notes":"Saved in version one"}')
-    if build.startswith(tuple(f"gen-tracks 0.{i}." for i in range(6, 9))):
+    if minor >= 6:
         cover = root / "existing cover.png"
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
                         "color=c=cyan:s=256x180", "-frames:v", "1", "-update", "1", cover], check=True)
@@ -47,7 +49,7 @@ def check(root, previous, candidate):
     with sqlite3.connect(home / "library.sqlite3") as db:
         assert bool(db.execute("SELECT name FROM sqlite_master WHERE name='takes'").fetchall()) != legacy
         cloud = db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'cloud_%'").fetchall()
-        assert bool(cloud) == (has_dj or build.startswith(("gen-tracks 0.3.", "gen-tracks 0.4.")))
+        assert bool(cloud) == (minor >= 3)
         if has_dj:
             db.execute("INSERT INTO dj_sets(batch,playlist,brief,planned,mix) VALUES(20,?,'{}',2,?)",
                        (playlist, second))

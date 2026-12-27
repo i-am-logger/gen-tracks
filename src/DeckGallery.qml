@@ -7,18 +7,20 @@ GridLayout {
     id:gallery
     property string selected:listening.skin
     property bool compact:false
+    property string tilePrefix:compact?"miniSkin":"appearanceSkin"
+    property var desk:null
     signal chosen(string skin)
     columns:compact?3:2
     rowSpacing:ui.px(9)
     columnSpacing:ui.px(9)
     Repeater {
-        model:listening.skins
+        model:gallery.desk?gallery.desk.skins:listening.skins
         delegate:AbstractButton {
             id:tile
             required property var modelData
             required property int index
             readonly property bool current:gallery.selected===modelData.id
-            objectName:(gallery.compact?"miniSkin":"appearanceSkin")+modelData.id
+            objectName:gallery.tilePrefix+modelData.id
             text:modelData.name
             Layout.fillWidth:true;Layout.fillHeight:true
             Layout.preferredWidth:1;Layout.preferredHeight:1
@@ -47,7 +49,9 @@ GridLayout {
                     enabled:false
                     scale:tile.hovered?1.035:1
                     Behavior on scale{NumberAnimation{duration:ui.ms(130)}}
-                    sourceComponent:DeckFace{spec:tile.modelData;preview:true}
+                    sourceComponent:tile.modelData.poster?poster:deck
+                    Component {id:deck;DeckFace{spec:tile.modelData;preview:true}}
+                    Component {id:poster;RadioPoster{desk:gallery.desk;styleId:tile.modelData.id;preview:true}}
                 }
                 RowLayout {
                     Layout.fillWidth:true;spacing:ui.px(7)

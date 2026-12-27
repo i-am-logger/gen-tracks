@@ -21,11 +21,14 @@
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QTemporaryDir>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QtTest>
 
 #include "artwork.h"
 #include "backend.h"
 #include "filepicker.h"
+#include "programfeed.h"
 #include "theme.h"
 #include "translator.h"
 
@@ -205,7 +208,8 @@ private slots:
         translator = std::make_unique<Translator>(temp.filePath("language"));
         QCoreApplication::installTranslator(translator.get());
         theme = std::make_unique<Theme>(temp.path());
-        backend = std::make_unique<Backend>(Hooks{}, &picker);
+        backend = std::make_unique<Backend>(Hooks{}, &picker, nullptr,
+            QCoreApplication::applicationDirPath()+"/gen-tracks");
         engine = std::make_unique<QQmlApplicationEngine>();
         installArtwork(*engine);
         connect(engine.get(), &QQmlEngine::warnings, this, [&](const QList<QQmlError> &errors) {
@@ -2415,6 +2419,339 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(fader->property("value").toInt(),0,600);
         QTest::keyClick(window,Qt::Key_E,Qt::ControlModifier|Qt::AltModifier);
         QTRY_VERIFY(!modal());
+    }
+
+    void broadcastSources() {
+        auto *air=backend->broadcast();
+        auto *feed=air->feed();
+        QVERIFY(!air->active());
+        QVERIFY(!feed->sharing());
+        control(Qt::Key_9);
+        page("broadcast");
+        QTRY_VERIFY(feed->ready() && !air->loading());
+        QCOMPARE(feed->image().size(),QSize(960,540));
+        QVERIFY(!item("broadcastAction")->isEnabled());
+        capture("broadcast");
+        auto eclipse=feed->image();
+        QVERIFY(click("broadcastEffectopal"));
+        QTRY_VERIFY(eclipse!=feed->image());
+        QVERIFY(click("broadcastSourceradio"));
+        QTRY_COMPARE(feed->mode(),"radio");
+        for(const auto &name:QStringList{"sleeve","pulse","dusk"}){
+            auto *choice=item("broadcastSkin"+name);
+            QVERIFY(choice);
+            QVERIFY(QMetaObject::invokeMethod(choice,"click"));
+            QTRY_COMPARE(item("broadcastPage")->property("skin").toString(),name);
+            capture("radio-"+name);
+        }
+        QTRY_VERIFY(item("broadcastSkincassette"));
+        QVERIFY(QMetaObject::invokeMethod(item("broadcastSkincassette"),"click"));
+        QTRY_COMPARE(item("broadcastPage")->property("skin").toString(),"cassette");
+        capture("broadcastRadio");
+        QVERIFY(click("broadcastSourcecover"));
+        QTRY_VERIFY(feed->ready());
+        auto pic=temp.filePath("custom.png");
+        QImage cover(640,400,QImage::Format_RGB32);
+        cover.fill(QColor("#665599"));
+        QVERIFY(cover.save(pic));
+        backend->pickStationCover();
+        emit picker.openSelected({QUrl::fromLocalFile(pic)});
+        QTRY_COMPARE(feed->image().pixelColor(480,270),QColor("#665599"));
+        QVERIFY(click("broadcastTitles"));
+        QTest::qWait(235);
+        int frames=0;
+        auto observed=connect(feed,&ProgramFeed::programFrame,feed,[&]{++frames;});
+        QTest::qWait(310);
+        disconnect(observed);
+        QVERIFY2(frames<3,"Stationary artwork should not be continuously redrawn");
+        QVERIFY(click("broadcastTitles"));
+        QCOMPARE(feed->cover(),QUrl::fromLocalFile(pic));
+        feed->chooseCover(QUrl("https://example.invalid/cover.png"));
+        QCOMPARE(feed->cover(),QUrl::fromLocalFile(pic));
+        QVERIFY(click("broadcastSourcearea"));
+        QVERIFY(!feed->ready());
+        QVERIFY(!feed->sharing());
+        QVERIFY(!feed->setCrop({0,0,.5,.5}));
+        capture("broadcastArea");
+        QVERIFY(click("broadcastSourcescreen"));
+        QVERIFY(!feed->sharing());
+        QVERIFY(click("broadcastSourceparty"));
+        QTRY_VERIFY(feed->ready());
+        QVERIFY(click("broadcastSetupyoutube"));
+        QTRY_VERIFY(popup("broadcastSetup"));
+        QCOMPARE(item("broadcastUrl")->property("text").toString(),"rtmps://a.rtmps.youtube.com:443/live2");
+        item("broadcastUrl")->setProperty("text","rtmps://127.0.0.1:4443/live");
+        QVERIFY(click("broadcastSecret"));
+        type("onlyfortesting");
+        capture("broadcastSetup");
+        QVERIFY(click("broadcastSetupAccept"));
+        QTRY_VERIFY(!modal());
+        auto *yt=air->channels()[1];
+        QTRY_VERIFY(yt->configured() && yt->selected());
+        QVERIFY(!yt->remembered());
+        QVERIFY(click("broadcastAction"));
+        QTRY_VERIFY(popup("broadcastConfirm"));
+        QVERIFY(!air->active());
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("broadcastEnableyoutube"));
+        QVERIFY(!yt->selected());
+        QVERIFY(!item("broadcastAction")->isEnabled());
+        yt->forget();
+        QVERIFY(!yt->configured());
+        if(QGuiApplication::platformName()=="offscreen"){
+            window->resize(760,625);
+            QTRY_VERIFY(item("broadcastJump"));
+            QVERIFY(click("broadcastJump"));
+            QTRY_VERIFY(item("broadcastPage")->property("atTargets").toBool());
+            QVERIFY(click("broadcastJump"));
+            QTRY_VERIFY(!item("broadcastPage")->property("atTargets").toBool());
+        }
+        QVERIFY(click("navStudio"));
+        QTRY_VERIFY(!feed->ready());
+        for(const auto &cmd:commands){
+            auto json=QJsonDocument::fromVariant(cmd).toJson();
+            QVERIFY(!json.contains("onlyfortesting"));
+            QVERIFY(!json.contains("rtmps://"));
+            QVERIFY(!json.contains("custom.png"));
+        }
+        QVERIFY(!air->active());
+    }
+
+    void broadcastCropPrivacy() {
+        // Even a smoothing filter must never read a pixel outside the crop.
+        QImage screen(100,100,QImage::Format_RGB32);
+        screen.fill(Qt::red);
+        QPainter paint(&screen);
+        paint.fillRect(25,25,50,50,Qt::green);
+        paint.end();
+        auto pic=ProgramFeed::fitScreen(screen,{.245,.245,.51,.51},{160,90});
+        QCOMPARE(pic.size(),QSize(160,90));
+        QCOMPARE(pic.pixelColor(0,0),QColor(Qt::black));
+        QCOMPARE(pic.pixelColor(80,45),QColor(Qt::green));
+        for(int y=0;y<90;++y)
+            for(int x=0;x<160;++x)QVERIFY(pic.pixelColor(x,y).red()==0);
+        QVERIFY(ProgramFeed::fitScreen(screen,{0,0,1.1,.5},{160,90}).isNull());
+        QVERIFY(ProgramFeed::fitScreen(screen,{},{160,90}).isNull());
+    }
+
+    void broadcastScreen() {
+        if(!qEnvironmentVariableIsSet("GEN_TRACKS_TEST_CAPTURE") ||
+           !qEnvironmentVariableIsSet("GEN_TRACKS_TEST_ISOLATED") ||
+           QGuiApplication::primaryScreen()->name()!="HEADLESS-1")
+            QSKIP("Only run on a private headless Wayland compositor with its own portal");
+        auto *feed=backend->broadcast()->feed();
+        QVERIFY(click("navBroadcast"));
+        QTRY_VERIFY(feed->ready());
+        QVERIFY(click("broadcastSourcearea"));
+        QVERIFY(click("broadcastShare"));
+        QTRY_VERIFY_WITH_TIMEOUT(feed->hasScreen() || !feed->error().isEmpty(),8000);
+        QVERIFY2(feed->hasScreen(),qPrintable(feed->error()));
+        QTRY_VERIFY(popup("broadcastArea"));
+        QVERIFY(!feed->ready());
+        auto *area=item("areaSelection");
+        QVERIFY(area);
+        auto point=[&](double x,double y){
+            return area->mapToScene(QPointF(area->width()*x,area->height()*y)).toPoint();
+        };
+        QTest::mousePress(window,Qt::LeftButton,{},point(.74,.69));
+        QTest::mouseMove(window,point(.15,.23));
+        QTest::mouseRelease(window,Qt::LeftButton,{},point(.15,.23));
+        QTRY_VERIFY(item("broadcastAreaAccept")->isEnabled());
+        capture("broadcastSelection");
+        QVERIFY(click("broadcastAreaAccept"));
+        QTRY_VERIFY(!modal());
+        QTRY_VERIFY(feed->ready());
+        QVERIFY(qAbs(feed->crop().width()-.59)<.01);
+        QVERIFY(qAbs(feed->crop().height()-.46)<.01);
+        capture("broadcastCropped");
+        QVERIFY(feed->setOnAir(720));
+        QCOMPARE(feed->image().size(),QSize(1280,720));
+        QVERIFY(!feed->setCrop({0,0,1,1}));
+        feed->choose("screen");
+        QCOMPARE(feed->mode(),"area");
+        QSignalSpy lost(feed,&ProgramFeed::lost);
+        QVERIFY(click("broadcastRelease"));
+        QCOMPARE(lost.count(),1);
+        QVERIFY(feed->setOnAir(0));
+        QVERIFY(!feed->sharing());
+        QVERIFY(!feed->ready());
+        QVERIFY(click("broadcastSourcescreen"));
+        QVERIFY(click("broadcastShare"));
+        QTRY_VERIFY_WITH_TIMEOUT(feed->ready(),8000);
+        QVERIFY(!feed->crop().isValid());
+        QVERIFY(click("navStudio"));
+        QTRY_VERIFY(!feed->sharing());
+        QVERIFY(feed->image().isNull());
+    }
+
+    void broadcastReceivers() {
+        if(!qEnvironmentVariableIsSet("GEN_TRACKS_TEST_RECEIVERS"))
+            QSKIP("Run by the private receiver integration test");
+        const auto ports=qEnvironmentVariable("GEN_TRACKS_TEST_RECEIVERS").split(',');
+        QCOMPARE(ports.size(),5);
+        for(const auto &port:ports)QVERIFY(port.toUShort()>0);
+        meterFixture();
+        auto *air=backend->broadcast();
+        auto *feed=air->feed();
+        QVERIFY(click("navBroadcast"));
+        QTRY_VERIFY(feed->ready() && !air->loading());
+        const bool fullHD=qEnvironmentVariableIsSet("GEN_TRACKS_TEST_FULLHD");
+        if(fullHD){
+            QVERIFY(click("broadcastQuality"));
+            QVERIFY(clickOption("1080p  ·  9 Mbps"));
+            QTRY_VERIFY(!modal());
+        }
+        QVERIFY(click("broadcastPlaylist"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Morning"));
+        QTRY_COMPARE(item("player")->property("sourcePlaylist").toInt(),7);
+        QTRY_COMPARE(item("player")->property("idNow").toInt(),2);
+        item("player")->setProperty("repeatMode",2);
+        const auto channels=air->channels();
+        for(int i=0;i<channels.size();++i) {
+            auto *ch=channels[i];
+            const auto url=(i?"rtmp://127.0.0.1:":"http://127.0.0.1:")+ports[i]+(i?"/live":"/test.mp3");
+            ch->configure(url,i?"":"source","test-broadcast-token",false);
+            QTRY_VERIFY(!ch->busy());
+            QVERIFY2(ch->selected()&&ch->configured(),qPrintable(ch->error()));
+        }
+        QVERIFY(click("broadcastAction"));
+        QTRY_VERIFY(popup("broadcastConfirm"));
+        capture("broadcastConfirm");
+        QVERIFY(click("broadcastConfirmAccept"));
+        QTRY_VERIFY(air->active());
+        QTRY_VERIFY(!modal());
+        QTRY_VERIFY(playing());
+        QCOMPARE(item("player")->property("repeatMode").toInt(),1);
+        QVERIFY(click("broadcastRepeat"));
+        QCOMPARE(item("player")->property("repeatMode").toInt(),0);
+        QVERIFY(click("broadcastRepeat"));
+        QCOMPARE(item("player")->property("repeatMode").toInt(),1);
+        QTRY_VERIFY_WITH_TIMEOUT(air->liveCount()==3 || !air->active(),7000);
+        for(auto *c:channels)QVERIFY2(c->state()=="live",qPrintable(c->service()+": "+c->error()));
+        QCOMPARE(feed->image().size(),fullHD?QSize(1920,1080):QSize(1280,720));
+        QTest::qWait(650);
+        capture("broadcastLive");
+        QVERIFY(!window->close());
+        QTRY_VERIFY(popup("confirm"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QCOMPARE(air->liveCount(),3);
+        QVERIFY(click("navStudio"));
+        auto before=feed->image();
+        QTest::qWait(670);
+        QVERIFY(feed->onAir());
+        QVERIFY(feed->ready());
+        if(qEnvironmentVariableIsSet("GEN_TRACKS_TEST_ISOLATED")){
+            QVERIFY(before!=feed->image());
+            QVERIFY(air->left()>0 && air->right()>0);
+        }
+        QVERIFY(click("navBroadcast"));
+        QVERIFY(click("broadcastSourceradio"));
+        QTest::qWait(670);
+        for(auto *c:channels)QVERIFY(c->bytes()>16000);
+        QImage card(400,240,QImage::Format_RGB32);
+        card.fill(QColor("#376492"));
+        const auto file=temp.filePath("on-air.png");
+        QVERIFY(card.save(file));
+        feed->chooseCover(QUrl::fromLocalFile(file));
+        QVERIFY(click("broadcastSourcecover"));
+        QVERIFY(click("broadcastTitles"));
+        QTRY_COMPARE(feed->image().pixelColor(feed->image().rect().center()),QColor("#376492"));
+        QTest::qWait(825);
+        QVERIFY(click("broadcastStopx"));
+        QCOMPARE(air->liveCount(),2);
+        QVERIFY(air->video());
+        auto sent=channels[1]->bytes();
+        QTRY_VERIFY(channels[1]->bytes()>sent);
+        QVERIFY(click("broadcastStopyoutube"));
+        QCOMPARE(air->liveCount(),1);
+        QVERIFY(!air->video());
+        QVERIFY(!feed->onAir());
+        QTRY_VERIFY(item("broadcastAudioOnly"));
+        QVERIFY(feed->image().isNull());
+        capture("broadcastIcecast");
+        sent=channels[0]->bytes();
+        QTRY_VERIFY(channels[0]->bytes()>sent);
+        QVERIFY(click("broadcastAction"));
+        QTRY_VERIFY(!air->active());
+        QVERIFY(playing());
+        QCOMPARE(item("player")->property("repeatMode").toInt(),2);
+        QTest::qWait(250);
+
+        // Start each video service by itself from the same desk, with the
+        // same cover. Reopening the encoder must use that service's own GOP.
+        QVERIFY(click("broadcastEnableicecast"));
+        QVERIFY(!channels[0]->selected());
+        for(int i=1;i<=2;++i){
+            auto *dest=channels[i];
+            const auto url="rtmp://127.0.0.1:"+ports[i+2]+"/live";
+            dest->configure(url,"","test-broadcast-token",false);
+            QTRY_VERIFY(!dest->busy() && dest->selected());
+            QTRY_VERIFY(feed->ready());
+            QVERIFY(click("broadcastAction"));
+            QTRY_VERIFY(popup("broadcastConfirm"));
+            QVERIFY(click("broadcastConfirmAccept"));
+            QTRY_VERIFY_WITH_TIMEOUT(air->liveCount()==1,7000);
+            QCOMPARE(dest->state(),"live");
+            QCOMPARE(channels[0]->state(),"idle");
+            QCOMPARE(channels[3-i]->state(),"idle");
+            QTest::qWait(i==1?2750:3750);
+            QVERIFY(dest->bytes()>16000);
+            QVERIFY(click("broadcastStop"+dest->service()));
+            QTRY_VERIFY(!air->active());
+            QVERIFY(!dest->selected());
+            QVERIFY(playing());
+        }
+        QTest::qWait(250);
+    }
+
+    void broadcastRecovery() {
+        if(!qEnvironmentVariableIsSet("GEN_TRACKS_TEST_RECEIVERS"))
+            QSKIP("Run by the private receiver integration test");
+        auto *air=backend->broadcast();
+        auto *radio=air->channels().front();
+        QTcpServer receiver;
+        QVERIFY(receiver.listen(QHostAddress::LocalHost,0));
+        radio->configure("http://127.0.0.1:"+QString::number(receiver.serverPort())+"/private",
+                         "source","test-only",false);
+        QTRY_VERIFY(radio->configured());
+        int attempts=0;
+        connect(&receiver,&QTcpServer::newConnection,&receiver,[&]{
+            auto *peer=receiver.nextPendingConnection();
+            const int run=++attempts;
+            connect(peer,&QTcpSocket::readyRead,peer,[peer,run]{
+                if(!peer->property("headers").toBool()){
+                    if(!peer->peek(8192).contains("\r\n\r\n"))return;
+                    peer->readAll();
+                    peer->setProperty("headers",true);
+                    if(run==3){
+                        peer->write("HTTP/1.1 401 Unauthorized\r\nContent-Length: 0\r\n\r\n");
+                        peer->disconnectFromHost();
+                    }else peer->write("HTTP/1.1 100 Continue\r\n\r\n");
+                }else{
+                    peer->readAll();
+                    if(run==1)peer->abort();
+                }
+            });
+        });
+        QVERIFY(air->start(0,0,"Radio"));
+        QVERIFY(!air->video());
+        QVERIFY(!air->feed()->ready());
+        QTRY_COMPARE(radio->state(),"reconnecting");
+        QTRY_COMPARE_WITH_TIMEOUT(radio->state(),"live",5000);
+        QCOMPARE(attempts,2);
+        QVERIFY(!radio->error().contains("test-only"));
+        air->stop();
+        QVERIFY(!air->active());
+        QVERIFY(air->start(0,0,"Radio"));
+        QTRY_VERIFY(!air->active());
+        QCOMPARE(radio->state(),"failed");
+        QCOMPARE(attempts,3);
+        QCOMPARE(radio->retries(),0);
+        QVERIFY(!radio->error().isEmpty());
+        QVERIFY(!radio->error().contains("test-only"));
     }
 
     void streamWithEqualizer() {

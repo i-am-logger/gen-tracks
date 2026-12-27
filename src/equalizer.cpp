@@ -281,6 +281,8 @@ qint64 Equalizer::readData(char *data,qint64 size) {
     std::memcpy(data,m_data.constData(),bytes);
     m_data.remove(0,bytes);
     m_filter.process(reinterpret_cast<float *>(data),int(bytes/frameSize));
+    // The broadcast tap is post-EQ and independent of speaker volume.
+    if (receivers(SIGNAL(programAudio(QByteArray)))) emit programAudio(QByteArray(data,bytes));
     m_frames+=bytes/frameSize;
     if (m_visualize) m_spectrum->receive(QAudioBuffer(QByteArray(data,bytes),m_format));
     // An audio backend can call readData while pumping its ring buffer.

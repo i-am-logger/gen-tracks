@@ -26,6 +26,7 @@ public:
     void receive(const QAudioBuffer &buffer);
 signals:
     void changed();
+    void programAudio(QByteArray samples);
 private:
     void subscribe();
     bool m_active=false;

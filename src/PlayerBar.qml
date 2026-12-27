@@ -11,6 +11,15 @@ Rectangle {
     property var originalOrder: []
     property bool shuffle: false
     property int repeatMode: 0
+    property int previousRepeat:0
+    readonly property bool broadcasting:backend.broadcast.active
+    onBroadcastingChanged:{
+        if(broadcasting){
+            previousRepeat=repeatMode
+            repeatMode=station.loop?1:0
+        }else repeatMode=previousRepeat
+    }
+    onRepeatModeChanged:if(broadcasting&&repeatMode!==2)station.loop=repeatMode===1
     property real volume: 0.72
     property real unmuted: 0.72
     property bool failed: false
@@ -29,7 +38,7 @@ Rectangle {
         playing:playing,available:hasSong,duration:current?current.duration:0,
         title:current?current.meta.title:"",artist:current?current.meta.artist:"",
         album:current?current.meta.album:"",genre:current?current.meta.genre:"",
-        repeat:win.party?1:repeatMode,shuffle:shuffle,volume:volume
+        repeat:win.party&&!broadcasting?1:repeatMode,shuffle:shuffle,volume:volume
     })
     onMediaStatusChanged:backend.media.update(mediaStatus)
     onPositionChanged:backend.media.clock(position,false)
@@ -147,7 +156,7 @@ Rectangle {
         let pool=order.filter(i=>live.has(i))
         // A smart playlist can change as a song plays. Stay inside its
         // remaining members even if the current track no longer qualifies.
-        if(win.party && sourcePlaylist && !pool.includes(current.id)){
+        if((win.party || broadcasting) && sourcePlaylist && !pool.includes(current.id)){
             if(pool.length)play(win.findTrack(pool[delta<0?pool.length-1:0]),0)
             return
         }
@@ -158,9 +167,10 @@ Rectangle {
             order=pool
         }
         if(!pool.length)return
-        if(ended && !win.party && repeatMode===2) {play(current,0);return}
+        const partyLoop=win.party&&!broadcasting
+        if(ended && !partyLoop && repeatMode===2) {play(current,0);return}
         let next=pool.indexOf(current.id)+delta
-        if(ended && !win.party && next>=pool.length && repeatMode===0){
+        if(ended && !partyLoop && next>=pool.length && repeatMode===0){
             if(sound){sound.pause(); sound.seek(0)}
             return
         }

@@ -1,0 +1,150 @@
+"""Publish a private test recording to three receivers bound to loopback only."""
+import base64
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess as sp
+import sys
+import tempfile
+from threading import Thread
+
+HOST = "127.0.0.1"
+TOKEN = "test-broadcast-token"
+
+
+def listen():
+    sock = socket.socket()
+    sock.bind((HOST, 0))
+    return sock
+
+
+def icecast(server, directory):
+    with server:
+        server.settimeout(15)
+        conn, _ = server.accept()
+        with conn, conn.makefile("rb") as stream:
+            conn.settimeout(15)
+            headers = []
+            while line := stream.readline(4096):
+                if line == b"\r\n":
+                    break
+                headers.append(line.decode("latin-1").strip())
+            (directory / "headers").write_text("\n".join(headers))
+            conn.sendall(b"HTTP/1.1 100 Continue\r\n\r\n")
+            with (directory / "radio.mp3").open("wb") as file:
+                while packet := stream.read1(65536):
+                    file.write(packet)
+
+
+def icecast_stop(directory, app, env):
+    # A real Icecast mount can wait for a TCP disconnect before finishing
+    # the request. The worker must close without a final HTTP response.
+    with listen() as server:
+        server.listen()
+        server.settimeout(4)
+        url = f"http://{HOST}:{server.getsockname()[1]}/stop"
+        account = dict(service="icecast", endpoint=url, user="source", secret=TOKEN)
+        request = json.dumps(dict(op="publish", account=account)) + "\n"
+        proc = sp.Popen([app, "--broadcast-worker"], stdin=sp.PIPE, stdout=sp.PIPE,
+                        stderr=sp.PIPE, cwd=directory, env=env, text=True)
+        try:
+            proc.stdin.write(request)
+            proc.stdin.flush()
+            conn, _ = server.accept()
+            with conn, conn.makefile("rb") as stream:
+                conn.settimeout(4)
+                while (line := stream.readline(4096)) and line != b"\r\n":
+                    pass
+                conn.sendall(b"HTTP/1.1 100 Continue\r\n\r\n")
+                out, err = proc.communicate(timeout=4)
+                assert proc.returncode == 0 and json.loads(out) == {"state": "ready"}, (out, err)
+                assert TOKEN not in out + err
+                assert stream.read(1) == b""
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            proc.wait()
+
+
+def inspect(path, audio, video=False, gop=0):
+    info = json.loads(sp.check_output(["ffprobe", "-v", "error", "-show_streams",
+                                       "-show_format", "-of", "json", path]))
+    streams = {s["codec_type"]: s for s in info["streams"]}
+    assert set(streams) == ({"video", "audio"} if video else {"audio"}), info
+    assert streams["audio"]["codec_name"] == audio, info
+    assert streams["audio"]["sample_rate"] == "48000", info
+    assert streams["audio"]["channels"] == 2, info
+    if video:
+        picture = streams["video"]
+        assert picture["codec_name"] == "h264", info
+        size = (1920, 1080) if os.getenv("GEN_TRACKS_TEST_FULLHD") else (1280, 720)
+        assert (picture["width"], picture["height"]) == size, info
+        assert picture["pix_fmt"] == "yuv420p", info
+        if gop:
+            flags = sp.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                "-show_entries", "packet=flags", "-of", "csv=p=0", path]).splitlines()
+            keyframes = [i for i, flag in enumerate(flags) if b"K" in flag]
+            assert keyframes[:2] == [0, gop], (path.name, keyframes, len(flags))
+        # The final scene is static #376492 artwork. Decode a real frame to
+        # catch blank render targets and RGB/BGR or color matrix mistakes.
+        rgb = sp.check_output(["ffmpeg", "-v", "error", "-sseof", "-0.4", "-i", path,
+            "-frames:v", "1", "-vf", "crop=4:4,scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
+        assert len(rgb) == 3 and max(abs(a-b) for a,b in zip(rgb, (55, 100, 146))) < 7, rgb
+    duration = float(info["format"]["duration"])
+    assert duration >= 1, info
+    sp.run(["ffmpeg", "-v", "error", "-xerror", "-i", path,
+            "-f", "null", "-"], check=True, timeout=12)
+    if os.getenv("GEN_TRACKS_TEST_ISOLATED"):
+        # studio_tests uses test noise only if the output is the private null device.
+        pcm = sp.check_output(["ffmpeg", "-v", "error", "-i", path, "-vn", "-f", "s16le", "-"])
+        assert any(pcm), "Muted speakers silenced the feed"
+    print(path.name, duration, "seconds", path.stat().st_size, "bytes", flush=True)
+
+
+def run(directory, executable):
+    env = dict(os.environ, GEN_TRACKS_HOME=str(directory / "library"),
+               NO_PROXY=HOST, no_proxy=HOST)
+    icecast_stop(directory, Path(executable).absolute().with_name("gen-tracks"), env)
+    with listen() as radio, listen() as youtube, listen() as x, listen() as solo_y, listen() as solo_x:
+        video = (youtube, x, solo_y, solo_x)
+        ports = [s.getsockname()[1] for s in (radio, *video)]
+        env["GEN_TRACKS_TEST_RECEIVERS"] = ",".join(map(str, ports))
+        radio.listen()
+        source = Thread(target=icecast, args=(radio, directory), daemon=True)
+        source.start()
+        receivers = []
+        try:
+            for i, sock in enumerate(video, 1):
+                sock.close()
+                # Explicit IPv4 loopback. The client is never given any public URL.
+                url = f"rtmp://{HOST}:{ports[i]}/live/{TOKEN}"
+                receivers.append(sp.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y",
+                    "-listen", "1", "-timeout", "35", "-i", url, "-c", "copy",
+                    directory / f"video{i}.flv"], stderr=sp.DEVNULL))
+            sp.run([executable, "-nocrashhandler", "broadcastReceivers", "broadcastRecovery"],
+                   env=env, check=True, timeout=45)
+            for proc in receivers:
+                proc.wait(timeout=6)
+            source.join(6)
+            assert not source.is_alive()
+        finally:
+            for proc in receivers:
+                if proc.poll() is None:
+                    proc.kill()
+                proc.wait()
+    headers = (directory / "headers").read_text().splitlines()
+    auth = base64.b64encode(("source:" + TOKEN).encode()).decode()
+    assert headers[0] == "PUT /test.mp3 HTTP/1.1", headers
+    assert "Content-Type: audio/mpeg" in headers
+    assert "Authorization: Basic " + auth in headers
+    assert "Ice-Name: Gen Tracks Radio" in headers
+    assert not any(h.lower().startswith("transfer-encoding:") for h in headers)
+    inspect(directory / "radio.mp3", "mp3")
+    for i, gop in enumerate((0, 0, 60, 90), 1):
+        inspect(directory / f"video{i}.flv", "aac", video=True, gop=gop)
+
+
+if __name__ == "__main__":
+    with tempfile.TemporaryDirectory() as tmp:
+        run(Path(tmp), sys.argv[1])

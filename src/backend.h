@@ -2,6 +2,7 @@
 #include "mediasession.h"
 #include "equalizer.h"
 #include "spectrum.h"
+#include "broadcast.h"
 #include <QObject>
 #include <QUrl>
 #include <QVariantMap>
@@ -22,18 +23,21 @@ class Backend : public QObject {
     Q_PROPERTY(MediaSession *media READ media CONSTANT)
     Q_PROPERTY(Spectrum *spectrum READ spectrum CONSTANT)
     Q_PROPERTY(Equalizer *equalizer READ equalizer CONSTANT)
+    Q_PROPERTY(Broadcast *broadcast READ broadcast CONSTANT)
     Q_PROPERTY(QVariantMap library READ library NOTIFY libraryChanged)
     Q_PROPERTY(QVariantMap status READ status NOTIFY statusChanged)
     Q_PROPERTY(QVariantMap queue READ queue NOTIFY queueChanged)
     Q_PROPERTY(QVariantMap progress READ progress NOTIFY progressChanged)
     Q_PROPERTY(int mediaJobs READ mediaJobs NOTIFY mediaChanged)
 public:
-    explicit Backend(Hooks hooks = {}, FilePicker *picker = nullptr, QObject *parent = nullptr);
+    explicit Backend(Hooks hooks = {}, FilePicker *picker = nullptr, QObject *parent = nullptr,
+                     const QString &broadcastWorker = {});
     ~Backend() override;
 
     MediaSession *media() { return &m_session; }
     Spectrum *spectrum() { return &m_spectrum; }
     Equalizer *equalizer() { return &m_equalizer; }
+    Broadcast *broadcast() { return &m_broadcast; }
     QVariantMap library() const { return m_library; }
     QVariantMap status() const { return m_status; }
     QVariantMap queue() const { return m_queue; }
@@ -46,6 +50,7 @@ public:
     Q_INVOKABLE void importFiles();
     Q_INVOKABLE void pickReference();
     Q_INVOKABLE void pickArtwork(quint64 token);
+    Q_INVOKABLE void pickStationCover();
     Q_INVOKABLE void artworkUrl(const QUrl &url, quint64 token);
     Q_INVOKABLE void pickLyrics();
     Q_INVOKABLE void referenceUrl(const QUrl &url);
@@ -72,6 +77,7 @@ private:
     MediaSession m_session;
     Spectrum m_spectrum;
     Equalizer m_equalizer{&m_spectrum};
+    Broadcast m_broadcast;
     Hooks m_hooks;
     FilePicker *m_picker;
     QVariantMap m_library, m_status, m_queue, m_progress;

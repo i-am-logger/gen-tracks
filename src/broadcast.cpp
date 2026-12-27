@@ -1,0 +1,399 @@
+#include "broadcast.h"
+#include "airencoder.h"
+#include "equalizer.h"
+#include "programfeed.h"
+#include "spectrum.h"
+
+#include <QCoreApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+
+namespace {
+// Workers never return a URL, key, or server-provided error string.
+QString reason(const QString &code) {
+    using Q=Broadcast;
+    if(code=="address")return Q::tr("Check the server URL, port and path. Keep the key in its own field.");
+    if(code=="user")return Q::tr("Enter your Icecast source username.");
+    if(code=="key")return Q::tr("Enter a valid stream key or source password.");
+    if(code=="station")return Q::tr("Enter a station name on one line.");
+    if(code=="keyring")return Q::tr("Unlock your keyring or turn off saving and enter the key for this session.");
+    if(code=="auth")return Q::tr("The server rejected the credentials.");
+    if(code=="mount")return Q::tr("The Icecast mount is in use.");
+    if(code=="format")return Q::tr("The receiver could not open the stream format.");
+    if(code=="disconnected")return Q::tr("The receiver disconnected.");
+    if(code=="slow")return Q::tr("The connection is too slow for this bitrate.");
+    if(code=="worker")return Q::tr("Could not start the broadcast worker.");
+    return Q::tr("Could not connect. Check your network, server and key.");
+}
+
+void timeout(QProcess *job,int interval) {
+    QTimer::singleShot(interval,job,[job]{
+        if(job->state()!=QProcess::NotRunning)job->kill();
+    });
+}
+
+QJsonObject result(QProcess *proc){
+    return QJsonDocument::fromJson(proc->readAllStandardOutput()).object();
+}
+}
+
+Destination::Destination(QString name,Broadcast *owner)
+    :QObject(owner),m_service(std::move(name)),m_owner(owner) {
+    m_timeout.setSingleShot(true);
+    m_retry.setSingleShot(true);
+    connect(&m_timeout,&QTimer::timeout,this,[this]{failed("disconnected");});
+    connect(&m_retry,&QTimer::timeout,this,&Destination::launch);
+}
+
+void Destination::setSelected(bool value){
+    if(m_selected==value || m_owner->active() || (value&&!configured()))return;
+    m_selected=value;
+    if(!value && m_state=="failed"){
+        m_state="idle";m_error.clear();
+        m_owner->clearError();
+    }
+    emit changed();
+}
+
+void Destination::configure(const QString &address,const QString &user,const QString &secret,bool remember){
+    if(m_busy || m_owner->loading() || m_owner->active())return;
+    const QString token=m_service=="icecast"?secret:secret.trimmed();
+    edit({{"service",m_service},{"endpoint",address.trimmed()},{"user",user.trimmed()},{"secret",token}},remember,false);
+}
+
+void Destination::forget(){
+    if(m_busy || m_owner->loading() || m_owner->active())return;
+    if(!m_stored){
+        m_address.clear();m_user.clear();m_secret.clear();m_error.clear();
+        m_selected=false;m_state="idle";resetStats();
+        emit changed();
+        emit saved(true);
+        return;
+    }
+    edit({{"service",m_service}},false,true);
+}
+
+void Destination::edit(QJsonObject account,bool remember,bool remove) {
+    m_busy=true;
+    m_error.clear();
+    emit changed();
+    auto *proc=m_owner->newWorker(this,{{"op",remove?"forget":"save"},{"remember",remember},{"account",account}});
+    timeout(proc,23000);
+    connect(proc,&QProcess::errorOccurred,this,[this,proc](QProcess::ProcessError what){
+        if(what!=QProcess::FailedToStart)return;
+        proc->deleteLater();
+        m_error=reason("worker");
+        m_busy=false;
+        emit changed();
+    });
+    connect(proc,&QProcess::finished,this,[this,proc,account,remember,remove](int code,QProcess::ExitStatus status){
+        const auto data=result(proc);
+        proc->deleteLater();
+        m_busy=false;
+        if(code || status!=QProcess::NormalExit || !data[remove?"forgotten":"saved"].toBool()){
+            m_error=reason(data["error"].toString("keyring"));
+            emit changed();
+            return;
+        }
+        m_address=account["endpoint"].toString();
+        m_user=account["user"].toString();
+        m_secret=remember?QString():account["secret"].toString();
+        m_stored=!remove && (remember || m_stored);
+        m_selected=!remove;
+        m_state="idle";resetStats();
+        m_owner->clearError();
+        emit changed();
+        emit saved(remove);
+    });
+}
+
+void Destination::resetStats(){
+    m_attempt=0;
+    m_sent=m_total=0;
+}
+
+void Destination::launch() {
+    if(!m_owner->active() || !m_selected || m_process)return;
+    m_retry.stop();
+    m_state="connecting";
+    m_total+=m_sent;
+    m_sent=0;
+    m_needKey=m_service!="icecast";
+    m_ready=false;
+    m_error.clear();
+    const QJsonObject account{{"service",m_service},{"endpoint",m_address},{"user",m_user},{"secret",m_secret}};
+    auto *proc=m_process=m_owner->newWorker(this,{{"op","publish"},{"station",m_owner->m_station},{"account",account}});
+    m_timeout.start(22000);
+    connect(proc,&QProcess::readyReadStandardOutput,this,&Destination::readStatus);
+    connect(proc,&QProcess::finished,this,[this,proc]{
+        if(proc==m_process)readStatus();
+        if(proc==m_process)failed("disconnected");
+    });
+    connect(proc,&QProcess::errorOccurred,this,[this,proc](QProcess::ProcessError err){
+        if(proc==m_process && err==QProcess::FailedToStart)failed("worker");
+    });
+    emit changed();
+}
+
+void Destination::readStatus() {
+    while(m_process && m_process->canReadLine()){
+        auto data=QJsonDocument::fromJson(m_process->readLine()).object();
+        const QString state=data["state"].toString();
+        if(data.contains("error")) {failed(data["error"].toString());return;}
+        if(state=="ready"){
+            m_ready=true;
+            if(m_needKey && m_owner->m_encoder)m_owner->m_encoder->keyFrame();
+            m_timeout.start(10500);
+        }else if(state=="live"){
+            if(m_state!="live")m_connected.start();
+            if(m_connected.elapsed()>15000)m_attempt=0;
+            m_state=state;
+            m_sent=data["bytes"].toInteger();
+            m_timeout.start(10500);
+            emit changed();
+        }
+    }
+}
+
+void Destination::packet(bool key,const QByteArray &bytes){
+    if(!m_process || !m_ready || (m_needKey && !key))return;
+    m_needKey=false;
+    // Cap each pipe separately. Let a slow ingest drop and rejoin on a
+    // fresh keyframe, without buffering a growing delay or blocking peers.
+    if(m_process->bytesToWrite()>(m_service=="icecast"?72000:2400000)) {
+        failed("slow");return;
+    }
+    if(m_process->write(bytes)!=bytes.size())failed("disconnected");
+}
+
+void Destination::discardProcess(bool graceful) {
+    m_timeout.stop();
+    m_retry.stop();
+    m_ready=false;
+    auto *p=m_process;
+    m_process=nullptr;
+    if(!p)return;
+    p->disconnect(this);
+    if(p->state()==QProcess::NotRunning){p->deleteLater();return;}
+    connect(p,&QProcess::finished,p,&QObject::deleteLater);
+    // Never flush an accumulated backlog after the user presses Stop.
+    if(graceful && p->bytesToWrite()==0){
+        p->closeWriteChannel();
+        timeout(p,650);
+    }else p->kill();
+}
+
+void Destination::failed(const QString &code){
+    discardProcess(false);
+    m_error=reason(code);
+    const bool transient=code=="connect" || code=="disconnected" || code=="slow";
+    if(transient && m_attempt<3 && m_owner->active()){
+        const int delays[]={2000,5000,12000};
+        m_state="reconnecting";
+        m_retry.start(delays[m_attempt++]);
+    }else m_state="failed";
+    emit changed();
+    m_owner->finishIfIdle();
+}
+
+void Destination::retry(){
+    if(!m_owner->active() || (m_state!="failed" && m_state!="reconnecting"))return;
+    m_attempt=0;
+    launch();
+}
+
+void Destination::disconnectStream(){
+    if(!m_owner->active() || !m_selected)return;
+    m_selected=false;
+    end(true);
+    m_owner->finishIfIdle();
+}
+
+void Destination::end(bool clear){
+    discardProcess(true);
+    if(clear || m_state!="failed"){
+        m_state="idle";m_error.clear();
+    }
+    emit changed();
+}
+
+Broadcast::Broadcast(Spectrum *spectrum,Equalizer *eq,QObject *parent,const QString &program)
+    :QObject(parent),m_program(program.isEmpty()?QCoreApplication::applicationFilePath():program),
+      m_spectrum(spectrum),m_eq(eq),m_feed(new ProgramFeed(this)){
+    for(const auto &name:{"icecast","youtube","x"}){
+        auto *channel=new Destination(name,this);
+        m_channels<<channel;
+        connect(channel,&Destination::changed,this,&Broadcast::changed);
+    }
+    m_timer.setInterval(500);
+    connect(&m_timer,&QTimer::timeout,this,&Broadcast::tick);
+    connect(m_feed,&ProgramFeed::programFrame,this,[this](const QImage &image){
+        if(video())m_encoder->pushImage(image);
+    });
+    connect(m_feed,&ProgramFeed::lost,this,[this](const QString &message){
+        if(!video())return;
+        // Never substitute another screen or show an uncropped desktop.
+        for(auto *c:m_channels)if(c->service()!="icecast")c->disconnectStream();
+        m_error=message;
+        emit changed();
+        emit failed(message);
+    });
+}
+
+Broadcast::~Broadcast(){
+    if(active())finish(true);
+    for(auto *proc:findChildren<QProcess *>()){
+        proc->disconnect();
+        if(proc->state()!=QProcess::NotRunning){
+            proc->kill();proc->waitForFinished(1000);
+        }
+    }
+}
+
+QProcess *Broadcast::newWorker(QObject *owner,const QJsonObject &request){
+    auto *job=new QProcess(owner);
+    job->setStandardErrorFile(QProcess::nullDevice());
+    job->start(m_program,{"--broadcast-worker"});
+    job->write(QJsonDocument(request).toJson(QJsonDocument::Compact)+"\n");
+    if(request["op"]!="publish")job->closeWriteChannel();
+    return job;
+}
+
+void Broadcast::loadProfiles(){
+    if(m_loaded || m_loading || active())return;
+    m_loading=true;
+    emit changed();
+    auto *proc=newWorker(this,{{"op","profiles"}});
+    timeout(proc,23000);
+    connect(proc,&QProcess::errorOccurred,this,[this,proc](QProcess::ProcessError err){
+        if(err!=QProcess::FailedToStart)return;
+        proc->deleteLater();m_loading=false;m_loaded=true;
+        emit changed();
+    });
+    connect(proc,&QProcess::finished,this,[this,proc]{
+        auto data=result(proc);
+        proc->deleteLater();
+        m_loading=false;m_loaded=true;
+        checkProfiles(data["profiles"].toArray());
+        emit changed();
+    });
+}
+
+void Broadcast::checkProfiles(const QJsonArray &profiles){
+    for(auto value:profiles){
+        auto a=value.toObject();
+        for(auto *c:m_channels)if(a["service"]==c->service() && !c->configured()){
+            c->m_address=a["endpoint"].toString();
+            c->m_user=a["user"].toString();
+            c->m_stored=true;
+            emit c->changed();
+        }
+    }
+}
+
+int Broadcast::liveCount()const{
+    int count=0;
+    for(auto *c:m_channels)if(c->state()=="live")++count;
+    return count;
+}
+
+bool Broadcast::start(int height,int bitrate,const QString &station) {
+    if(active() || m_loading)return false;
+    bool radio=false,video=false,x=false;
+    for(auto *c:m_channels){
+        if(c->busy())return false;
+        if(!c->selected())continue;
+        if(!c->configured())return false;
+        if(c->service()=="icecast")radio=true;
+        else{video=true;x|=c->service()=="x";}
+    }
+    if(!radio && !video)return false;
+    if(video && ((height!=720 && height!=1080) || bitrate<1500 || bitrate>10000 || !m_feed->ready()))return false;
+    m_station=station.trimmed().left(80);
+    m_height=video?height:0;
+    m_drops=0;
+    m_error.clear();
+    if(video && !m_feed->setOnAir(m_height)){
+        m_error=tr("Video preview unavailable. Check the selected source.");
+        emit changed();
+        return false;
+    }
+    // X uses a three-second GOP, also within YouTube's four-second limit.
+    auto *encoder=m_encoder=new AirEncoder(m_height,bitrate,x?3:2,radio,this);
+    connect(m_eq,&Equalizer::programAudio,encoder,&AirEncoder::pushAudio);
+    connect(m_spectrum,&Spectrum::programAudio,encoder,&AirEncoder::pushAudio);
+    connect(encoder,&AirEncoder::encoded,this,[this,encoder](bool radio,bool key,const QByteArray &packet){
+        if(encoder!=m_encoder)return;
+        encoder->acknowledge();
+        for(auto *c:m_channels)if((c->service()=="icecast")==radio)c->packet(key,packet);
+    });
+    connect(encoder,&AirEncoder::meter,this,[this,encoder](double l,double r,int drops){
+        if(encoder!=m_encoder)return;
+        m_left=l;m_right=r;m_drops=drops;emit meter();
+    });
+    connect(encoder,&AirEncoder::problem,this,[this,encoder](const QString &message){
+        if(encoder==m_encoder)failure(message);
+    });
+    if(video)encoder->pushImage(m_feed->image());
+    encoder->start();
+    m_clock.start();m_timer.start();
+    for(auto *c:m_channels){
+        c->resetStats();
+        if(c->selected())c->launch();
+        else c->end(true);
+    }
+    emit changed();
+    emit tick();
+    return true;
+}
+
+void Broadcast::clearError(){
+    if(m_error.isEmpty())return;
+    m_error.clear();
+    emit changed();
+}
+
+void Broadcast::finishIfIdle(){
+    if(!active())return;
+    bool radio=false,video=false,ok=false;
+    for(auto *c:m_channels)if(c->selected()){
+        if(c->service()=="icecast")radio=true;
+        else video=true;
+        if(c->state()!="failed")ok=true;
+    }
+    if(!radio && !video)stop();
+    else if(!ok)failure(tr("All destinations disconnected. Check the connection details and try again."));
+    else if(!video && m_height){
+        m_height=0;
+        m_encoder->stopVideo();
+        m_feed->setOnAir(0);
+        emit changed();
+    }else if(!radio)m_encoder->stopRadio();
+}
+
+void Broadcast::failure(const QString &message){
+    m_error=message;
+    finish(false);
+    emit failed(message);
+}
+
+void Broadcast::stop(){
+    if(active())finish(true);
+}
+
+void Broadcast::finish(bool reset) {
+    auto *encoder=m_encoder;
+    m_encoder=nullptr;
+    m_timer.stop();
+    for(auto *c:m_channels)c->end(reset);
+    if(encoder){
+        disconnect(m_eq,nullptr,encoder,nullptr);
+        disconnect(m_spectrum,nullptr,encoder,nullptr);
+        connect(encoder,&QThread::finished,encoder,&QObject::deleteLater);
+        encoder->finish();
+        if(encoder->isFinished())encoder->deleteLater();
+    }
+    m_feed->setOnAir(0);
+    m_left=m_right=0;
+    emit meter();emit tick();emit changed();
+}

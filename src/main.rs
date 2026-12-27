@@ -3,6 +3,7 @@ mod artwork;
 mod assist;
 mod audio;
 mod backup;
+mod broadcast;
 mod bulk;
 mod cloud;
 mod config;
@@ -912,6 +913,14 @@ fn execute(action: Command) -> Result<Value> {
 }
 
 fn main() {
+    // The desktop launches one isolated publisher per destination. The
+    // command line is deliberately fixed, even when a stream key is in use.
+    if std::env::args_os()
+        .skip(1)
+        .eq([std::ffi::OsStr::new("--broadcast-worker")])
+    {
+        std::process::exit(broadcast::worker());
+    }
     let cli = Cli::try_parse().unwrap_or_else(|e| {
         if !e.use_stderr() {
             e.exit()

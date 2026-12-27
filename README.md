@@ -2,7 +2,7 @@
 
 # Gen Tracks
 
-[Media manager](docs/media-manager.md) · [Cover art](docs/artwork.md) · [Players, EQ and party mode](docs/player.md) · [DJ sets](docs/dj-sets.md) · [Local model setup](docs/local-models.md) · [Cloud setup and API usage](docs/cloud.md) · [Development roadmap](ROADMAP.md)
+[Media manager](docs/media-manager.md) · [Cover art](docs/artwork.md) · [Players, EQ and party mode](docs/player.md) · [DJ sets](docs/dj-sets.md) · [Broadcast](docs/broadcast.md) · [Local model setup](docs/local-models.md) · [Cloud setup and API usage](docs/cloud.md) · [Development roadmap](ROADMAP.md)
 
 Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch on your GPU or with a cloud provider, listen to each result and keep the takes you like in playlists. The Qt Quick interface follows the desktop theme and text size. The screenshots use a demonstration library. You can change the accent, density and corners in **Settings → General → Appearance**.
 
@@ -160,6 +160,12 @@ Press **Ctrl + Shift + S** to preview either vocals with a backing track or voca
 
 The separator uses the Python environment in ACE-Step and the [TorchAudio Hybrid Demucs model](https://docs.pytorch.org/audio/stable/tutorials/hybrid_demucs_tutorial.html). Gen Tracks does not download weights. Put the [official 335 MB checkpoint](https://download.pytorch.org/torchaudio/models/hdemucs_high_trained.pt) at `~/.cache/torch/hub/torchaudio/models/hdemucs_high_trained.pt`, or point `GEN_TRACKS_DEMUCS` to it. The app checks its SHA-256 before loading. The cache also respects `TORCH_HOME` and `XDG_CACHE_HOME`.
 
+## Broadcast a set
+
+Open **Broadcast** in the sidebar or press **Ctrl + 9**. Play your queue, a playlist or a finished DJ mix. Set up Icecast, YouTube, X or any combination, check the preview and confirm **Go live**. Icecast receives audio. YouTube and X share the same video feed. Choose from eight party effects, nine radio themes, an image, a screen or a rectangle you draw on the shared display.
+
+The [broadcast guide](docs/broadcast.md) covers server addresses, stream keys, visibility, screen sharing and upload bandwidth. Speaker mute is local. The broadcast follows the main player and its EQ.
+
 ## Listen and organize
 
 ![Album grid with the track inspector, original prompt and playback controls](docs/library.png)
@@ -215,6 +221,7 @@ Press **Ctrl + .** or choose **Settings → General → Appearance**. Try a cust
 | Ctrl + 1 / 2 / 3 / 4 / 5 | Studio, all tracks, queue, favorites, saved prompts |
 | Ctrl + 6 / R | Review collection / Rate current track or selection |
 | Ctrl + 8 | Media manager |
+| Ctrl + 9 | Broadcast |
 | 1–5 / 0 | Give stars / Clear rating |
 | S / W / A / U | Shortlist, mark winner, archive or return to unreviewed |
 | Ctrl + N / Ctrl + Enter | Focus prompt / Generate |
@@ -260,12 +267,12 @@ Playback shortcuts leave text fields alone while you type.
 
 ## Build and install on Omarchy
 
-Use a current Rust toolchain (1.89 or newer), CMake 3.21+, a C++17 compiler, SQLite, Python, D-Bus, Qt 6.8+ with its Multimedia FFmpeg backend and FFmpeg with ffprobe. On Arch the packages are available through pacman. The desktop file picker uses xdg-desktop-portal.
+Use a current Rust toolchain (1.89 or newer), CMake 3.21+, a C++17 compiler, SQLite, Python, D-Bus, Qt 6.8+ with its Multimedia FFmpeg backend and FFmpeg with ffprobe. On Arch the packages are available through pacman. The build needs Qt's private GUI headers for offscreen rendering and the FFmpeg development libraries for encoding and publishing. Rebuild after a Qt update so the renderer matches the installed Qt version. Use an FFmpeg build with x264, AAC and LAME. The desktop file picker uses xdg-desktop-portal. On Wayland, screen sharing uses PipeWire and a ScreenCast portal such as xdg-desktop-portal-hyprland.
 
 ```sh
 omarchy pkg add base-devel cmake rust sqlite dbus python curl git libsecret openssh \
     qt6-base qt6-declarative \
-    qt6-svg qt6-multimedia qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts
+    qt6-svg qt6-imageformats qt6-multimedia qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts
 bin/build
 bin/test
 cmake --install build --prefix "$HOME/.local"
@@ -375,7 +382,7 @@ cargo clippy --locked --all-targets -- -D warnings
 /usr/lib/qt6/bin/qmllint --unqualified disable src/*.qml
 ```
 
-The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. They require no account or provider credits. To verify migration and recovery with a v0.1 through v0.6 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.6 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
+The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. The [broadcast test](tests/test_broadcast.py) connects real encoders to three local receivers, decodes each signal and checks reconnection after a disconnect. These tests require no account or provider credits. To verify migration and recovery with a v0.1 through v0.9 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.9 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
 
 ```sh
 cargo test --locked engine::tests::local_render -- --ignored --nocapture

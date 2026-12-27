@@ -1,5 +1,6 @@
 #include "backend.h"
 #include "portalfilepicker.h"
+#include "programfeed.h"
 
 #include <QClipboard>
 #include <QDBusConnection>
@@ -23,11 +24,14 @@ static void postEvent(void *context, const unsigned char *bytes, size_t length) 
     QMetaObject::invokeMethod(target, [target, data = std::move(data)] { target->receive(data); }, Qt::QueuedConnection);
 }
 
-Backend::Backend(Hooks hooks, FilePicker *picker, QObject *parent)
-    : QObject(parent), m_hooks(hooks), m_picker(picker ? picker : new PortalFilePicker(this)) {
+Backend::Backend(Hooks hooks, FilePicker *picker, QObject *parent, const QString &broadcastWorker)
+    : QObject(parent), m_broadcast(&m_spectrum,&m_equalizer,nullptr,broadcastWorker),
+      m_hooks(hooks), m_picker(picker ? picker : new PortalFilePicker(this)) {
     connect(m_picker, &FilePicker::failed, this, &Backend::failed);
     connect(m_picker, &FilePicker::openSelected, this, [this](const QList<QUrl> &urls) {
-        if (m_kind == "artwork" && !urls.isEmpty()) {
+        if (m_kind == "station" && !urls.isEmpty()) {
+            m_broadcast.feed()->chooseCover(urls.first());
+        } else if (m_kind == "artwork" && !urls.isEmpty()) {
             artworkUrl(urls.first(), m_artworkToken);
         } else if (m_kind == "lyrics") {
             if (!urls.isEmpty() && urls.first().isLocalFile())
@@ -61,6 +65,7 @@ Backend::Backend(Hooks hooks, FilePicker *picker, QObject *parent)
     });
 }
 Backend::~Backend() {
+    m_broadcast.stop();
     if (m_hooks.stop)
         m_hooks.stop(m_hooks.user);
 }
@@ -108,6 +113,10 @@ void Backend::copy(const QString &text) { QGuiApplication::clipboard()->setText(
 QUrl Backend::localUrl(const QString &path) const { return QUrl::fromLocalFile(path); }
 void Backend::importFiles() { m_kind="audio"; m_picker->openAudio(); }
 void Backend::pickLyrics() { m_kind="lyrics"; m_picker->openLyrics(); }
+void Backend::pickStationCover() {
+    m_kind="station";
+    m_picker->openArtwork();
+}
 void Backend::pickArtwork(quint64 token) {
     m_kind="artwork";
     m_artworkToken=token;
