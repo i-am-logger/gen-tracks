@@ -298,7 +298,11 @@ Rectangle {
             LayoutMirroring.enabled:false
             LayoutMirroring.childrenInherit:true
             spacing:ui.px(12)
-            Txt { text:ui.time(playerBar.position);font.pixelSize:ui.sm;color:ui.muted }
+            PlaybackTime {
+                objectName:"playerElapsed"
+                text:ui.time(playerBar.position);widthSample:totalTime.text
+                font.pixelSize:ui.sm;color:ui.muted
+            }
             Wave {
                 id:timeline
                 objectName:"timeline"
@@ -313,7 +317,11 @@ Rectangle {
                 ToolTip.visible: hoverAt>=0 && seekable
                 ToolTip.text:ui.time(Math.max(0,hoverAt)*(playerBar.current?playerBar.current.duration:0))
             }
-            Txt { text:ui.time(playerBar.current?Math.round(playerBar.current.duration):0);font.pixelSize:ui.sm;color:ui.muted }
+            PlaybackTime {
+                id:totalTime
+                text:ui.time(Math.round(playerBar.current?.duration||0))
+                font.pixelSize:ui.sm;color:ui.muted
+            }
         }
         RowLayout {
             spacing:2

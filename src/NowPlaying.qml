@@ -203,7 +203,7 @@ Rectangle {
             Layout.fillWidth:true;Layout.maximumWidth:ui.px(1390);Layout.alignment:Qt.AlignHCenter
             spacing:ui.px(19)
             LayoutMirroring.enabled:false;LayoutMirroring.childrenInherit:true
-            Txt{color:ui.soft;text:ui.time(player.position)}
+            PlaybackTime{color:ui.soft;text:ui.time(player.position);widthSample:totalTime.text}
             Wave{
                 objectName:"stageWave";Layout.fillWidth:true;implicitHeight:ui.px(stage.small?44:60)
                 samples:stage.track?stage.track.wave:"";progress:player.fraction
@@ -212,7 +212,7 @@ Rectangle {
                 ToolTip.visible:hoverAt>=0
                 ToolTip.text:ui.time(hoverAt*(stage.track?.duration||0))
             }
-            Txt{color:ui.soft;text:ui.time(Math.round(stage.track?.duration||0))}
+            PlaybackTime{id:totalTime;color:ui.soft;text:ui.time(Math.round(stage.track?.duration||0))}
         }
         Item{
             Layout.fillWidth:true;Layout.maximumWidth:ui.px(1390);Layout.alignment:Qt.AlignHCenter

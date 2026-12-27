@@ -282,7 +282,7 @@ Rectangle {
         RowLayout {
             spacing:ui.px(14);Layout.fillWidth:true
             LayoutMirroring.enabled:false;LayoutMirroring.childrenInherit:true
-            Txt{color:stage.copy;font.pixelSize:ui.sm;text:ui.time(player.position)}
+            PlaybackTime{color:stage.copy;font.pixelSize:ui.sm;text:ui.time(player.position);widthSample:totalTime.text}
             Wave{
                 objectName:"partyWave";Layout.fillWidth:true
                 implicitHeight:ui.px(stage.small?29:39)
@@ -290,7 +290,7 @@ Rectangle {
                 samples:stage.track?.wave||"";progress:player.fraction
                 onSeek:at=>player.seekTrack(stage.track,at)
             }
-            Txt{color:stage.copy;font.pixelSize:ui.sm;text:ui.time(Math.round(stage.track?.duration||0))}
+            PlaybackTime{id:totalTime;color:stage.copy;font.pixelSize:ui.sm;text:ui.time(Math.round(stage.track?.duration||0))}
         }
         Item{
             Layout.fillWidth:true;implicitHeight:ui.px(stage.small?50:62)

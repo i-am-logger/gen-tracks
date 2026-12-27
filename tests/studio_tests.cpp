@@ -1041,6 +1041,83 @@ private slots:
         QCOMPARE(last("analyze").value("path").toString(), sample);
     }
 
+    void playbackControlsStayPut() {
+        auto *player=item("player");
+        QVERIFY(player);
+        auto bounds=[](QQuickItem *control) {
+            // Text's boundingRect covers its glyphs, not its layout slot.
+            return control->mapRectToScene(QRectF(QPointF(),control->size()));
+        };
+        QVERIFY(click("track0Play"));
+        QTRY_VERIFY(playing());
+        auto *play=item("play"), *wave=item("timeline"), *clock=item("playerElapsed");
+        QVERIFY(play&&wave&&clock);
+        const auto playRect=bounds(play), waveRect=bounds(wave);
+        const auto start=clock->property("text").toString();
+        QTRY_VERIFY(clock->property("text").toString()!=start);
+        QCOMPARE(bounds(play),playRect);
+        QCOMPARE(bounds(wave),waveRect);
+        QVERIFY(wave->property("progress").toDouble()>0);
+        QVERIFY(click("play"));
+        QTRY_VERIFY(!playing());
+        auto *sound=player->property("sound").value<QObject *>();
+        QVERIFY(sound);
+        // Walk the paused cursor deterministically, including hour-long DJ sets.
+        // No decoder or audio device has to seek past the end of the fixture.
+        const auto pcm=sound->property("pcm");
+        QVERIFY(sound->setProperty("pcm",true));
+        auto check=[&](const QStringList &controls,int duration) {
+            QVERIFY(sound->setProperty("offset",0.));
+            QTest::qWait(80);
+            QMap<QString,QRectF> baseline;
+            const auto clockEdge=clock->boundingRect().right();
+            for(const int second:{0,1,8,11,28,59,60,599,600,3599,3600,3971}){
+                if(second>=duration)break;
+                QVERIFY(sound->setProperty("offset",double(second)));
+                QTest::qWait(30);
+                QCOMPARE(player->property("position").toDouble(),double(second));
+                if(clock->isVisible()){
+                    QVERIFY(!clock->property("truncated").toBool());
+                    QCOMPARE(clock->boundingRect().right(),clockEdge);
+                    if(second==1||second==600||second==3600)
+                        capture(QString("transport-%1-%2").arg(window->width()).arg(second));
+                }
+                for(const auto &name:controls){
+                    auto *control=item(name);
+                    QVERIFY2(control,qPrintable(name));
+                    const auto rect=bounds(control);
+                    if(!second)baseline.insert(name,rect);
+                    if(baseline[name]!=rect)
+                        qInfo()<<"Moved at"<<second<<window->width()<<name<<baseline[name]<<rect;
+                    QCOMPARE(rect,baseline[name]);
+                }
+            }
+        };
+        for(const auto &[width,duration]:{std::pair{1420,62},std::pair{980,650},std::pair{760,5400}}){
+            auto songs=tracks["tracks"].toList();
+            auto first=songs[0].toMap();
+            first["duration"]=duration;
+            songs[0]=first;
+            tracks["tracks"]=songs;
+            receive("library",tracks);
+            window->resize(width,800);
+            check({"previous","play","next","playerElapsed","timeline","playerEq"},duration);
+        }
+        QTest::keyClick(window,Qt::Key_F11);
+        QTRY_VERIFY(item("stageWave"));
+        check({"stagePlay","stageWave"},5400);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(item("player"));
+        QVERIFY(sound->setProperty("offset",0.));
+        QVERIFY(sound->setProperty("pcm",pcm));
+        QTest::keyClick(window,Qt::Key_F10);
+        QTRY_VERIFY(item("partyWave")&&playing());
+        QTest::keyClick(window,Qt::Key_Space);
+        QTRY_VERIFY(!playing());
+        QVERIFY(sound->setProperty("pcm",true));
+        check({"partyPlay","partyWave"},5400);
+    }
+
     void playbackFollowsPlaylistAndSurvivesNavigation() {
         QVERIFY(click("playlist0"));
         page("playlist");
@@ -3472,6 +3549,15 @@ private slots:
     void timeLyricLinesAndReadAFile() {
         QTest::keyClick(window,Qt::Key_L,Qt::ControlModifier|Qt::ShiftModifier);
         QTRY_VERIFY(popup("timingDialog"));
+        auto *dialog=window->findChild<QObject *>("timingDialog");
+        auto *wave=item("timeWave");
+        QVERIFY(dialog&&wave);
+        const auto area=wave->mapRectToScene(wave->boundingRect());
+        for(double at:{11.111,58.888,0.}){
+            QVERIFY(dialog->setProperty("resumeAt",at));
+            QTest::qWait(40);
+            QCOMPARE(wave->mapRectToScene(wave->boundingRect()),area);
+        }
         QVERIFY(click("loadLrc"));
         const QString file=temp.filePath("lyric words.txt");
         emit picker.openSelected({QUrl::fromLocalFile(file)});
@@ -3487,7 +3573,6 @@ private slots:
         QVERIFY2(text.startsWith("[00:00.000]First line\n[00:3"),qPrintable(text));
         QVERIFY(text.endsWith("]Second line"));
         control(Qt::Key_Space);
-        auto *dialog=window->findChild<QObject *>("timingDialog");
         QTRY_VERIFY(dialog->property("playing").toBool());
         capture("timing");
         QVERIFY(click("timingDialogAccept"));

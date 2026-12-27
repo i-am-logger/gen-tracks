@@ -111,7 +111,11 @@ Modal {
             progress:dialog.track?dialog.seconds/dialog.track.duration:0
             onSeek:at=>{if(dialog.sound.trackId)dialog.sound.seek(at);else dialog.resumeAt=at*dialog.track.duration}
         }
-        Txt{color:ui.active;text:dialog.stamp(dialog.seconds*1000).slice(1,-1)}
+        PlaybackTime {
+            color:ui.active
+            text:dialog.stamp(dialog.seconds*1000).slice(1,-1)
+            widthSample:dialog.stamp((dialog.track?.duration||0)*1000).slice(1,-1)
+        }
         VolumeControl{implicitWidth:ui.px(74);value:player.volume;onMoved:player.volume=value}
     }
     Txt{

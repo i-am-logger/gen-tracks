@@ -87,8 +87,10 @@ Rectangle {
             RowLayout {
                 Layout.fillWidth:true
                 Txt {Layout.fillWidth:true;text:bar.changed?qsTr("Playlist changed since mix"):qsTr("Continuous mix");font.weight:Font.DemiBold}
-                Txt {
-                    text:(bar.current?ui.time(player.position)+"  /  ":"")+ui.time(bar.mix?.duration)
+                PlaybackTime {
+                    readonly property string total:ui.time(bar.mix?.duration)
+                    text:bar.current?ui.time(player.position)+"  /  "+total:total
+                    widthSample:bar.current?total+"  /  "+total:total
                     font.pixelSize:ui.sm;color:ui.active;font.weight:Font.DemiBold
                 }
             }

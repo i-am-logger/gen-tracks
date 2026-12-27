@@ -278,7 +278,11 @@ Modal {
                 onClicked:dialog.listen(1)
             }
             Item {Layout.fillWidth:true}
-            Txt {visible:dialog.playing;text:ui.time(dialog.sound?dialog.sound.position:0);color:ui.active}
+            PlaybackTime {
+                visible:dialog.playing;color:ui.active
+                text:ui.time(dialog.sound?.position||0)
+                widthSample:ui.time(dialog.source?.duration||0)
+            }
             VolumeControl {implicitWidth:ui.px(82);value:player.volume;onMoved:player.volume=value}
         }
         Wave{

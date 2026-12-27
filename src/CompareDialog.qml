@@ -266,9 +266,11 @@ Modal {
             kind:"outline";text:qsTr("Switch A/B");symbol:"arrow-left-right"
             enabled:dialog.ready;onClicked:dialog.listen(1-dialog.side)
         }
-        Txt {
+        PlaybackTime {
             Layout.fillWidth:true;horizontalAlignment:Text.AlignHCenter
-            text:ui.time(dialog.cursor)+" / "+ui.time(dialog.length)
+            readonly property string total:ui.time(dialog.length)
+            text:ui.time(dialog.cursor)+" / "+total
+            widthSample:total+" / "+total
             font.weight:Font.DemiBold
         }
         Glyph {name:player.volume>0?"volume-2":"volume-x";tint:ui.muted;edge:ui.px(18)}
