@@ -30,7 +30,7 @@ To remove the app, close Gen Tracks and run `python tools/setup.py --uninstall` 
 
 ## Start making music
 
-The first time you open an empty library, choose a starting point or take the full tour. Press **Ctrl+Shift+F1** to replay it. The images here use a demo library.
+The first time you open an empty library, choose a starting point or take the full tour. Select **Podcast** to set up a writer and voices for a show. Press **Ctrl+Shift+F1** to replay the tour. The images here use a demo library.
 
 ![First-run setup offering local generation, a cloud connection or a music import](docs/welcome.png)
 

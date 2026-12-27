@@ -160,7 +160,7 @@ ColumnLayout {
     function history(){episodeDialog.open()}
     function engines(){engineDialog.open()}
     function sources(){sourceDialog.open()}
-    function writer(){writerDialog.show()}
+    function writer(fromTour=false){writerDialog.show(fromTour)}
     function showOrder(list){
         if(!list||!list.tracks.length)return
         const mixed=interleave(parts,list.tracks)

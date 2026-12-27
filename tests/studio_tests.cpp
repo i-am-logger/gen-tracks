@@ -775,9 +775,11 @@ private slots:
         QTRY_COMPARE(guide->property("step").toInt(),3);
         QVERIFY(click("tourBack"));
         QTRY_COMPARE(guide->property("step").toInt(),2);
-        for(int i=3;i<=6;++i) {
+        // The saved IDs predate the new Podcast chapter in third position.
+        const QList<int> chapters{1,2,7,3,4,5,6};
+        for(int i=3;i<=chapters.size();++i) {
             QVERIFY(click("tourStep"+QString::number(i)));
-            QTRY_COMPARE(last("tour")["step"].toInt(),i);
+            QTRY_COMPARE(last("tour")["step"].toInt(),chapters.at(i-1));
             QVERIFY(item("tourTitle"));
             QVERIFY(!item("tourTitle")->property("truncated").toBool());
         }
@@ -796,7 +798,8 @@ private slots:
         QTRY_COMPARE(window->property("dialogDepth").toInt(),0);
         backend->receive({{"event","draft"},{"tour",4}});
         QTRY_VERIFY(popup("welcomeTour"));
-        QCOMPARE(guide->property("step").toInt(),4);
+        QCOMPARE(guide->property("step").toInt(),5);
+        QCOMPARE(item("tourTitle")->property("text").toString(),"Listen your way");
         QVERIFY(click("skipTour"));
         QTRY_COMPARE(last("tour")["step"].toInt(),0);
         QTRY_COMPARE(window->property("dialogDepth").toInt(),0);
@@ -806,12 +809,114 @@ private slots:
         QTRY_COMPARE(window->property("dialogDepth").toInt(),0);
     }
 
+    void podcastSetupTour() {
+        window->resize(1280,864);
+        const QVariantMap writer{{"id","gemma-4-e4b"},{"name","Gemma 4 E4B"},{"provider","Google"},
+            {"contexts",QVariantList{8192,16384,32768}},{"bytes",5154941280LL},{"ready",true},
+            {"url","https://huggingface.co/google/gemma-4-E4B-it-qat-q4_0-gguf"},{"license","Apache 2.0"}};
+        const QVariantMap voice{{"id","kokoro"},{"name","Kokoro"},{"voices",QStringList{"af_heart","am_michael","bf_emma"}},
+            {"ready",false},{"bytes",353746785}};
+        status["podcast"]=QVariantMap{{"engines",QVariantList{voice}},{"writers",QVariantMap{{"managed",true},{"omarchy",true}}},
+                                       {"localWriters",QVariantList{writer}}};
+        status["models"]=QVariantList{};
+        receive("status",status);
+        receive("library",QVariantMap{{"tracks",QVariantList{}},{"playlists",QVariantList{}},{"presets",QVariantList{}}});
+        const QVariantMap episode{{"topic","A late night radio show"}};
+        backend->receive({{"event","draft"},{"value",QVariantMap{{"volume",0.0}}},{"tour",1},{"podcast",episode}});
+        QTRY_VERIFY(popup("welcomeTour"));
+        capture("welcome");
+        QVERIFY(click("tourStep3"));
+        QTRY_COMPARE(last("tour")["step"].toInt(),7);
+        QCOMPARE(item("tourTitle")->property("text").toString(),"Create a podcast");
+        capture("welcome-podcast");
+        QVERIFY(last("local").isEmpty());
+        QVERIFY(click("tourCard0"));
+        QTRY_VERIFY(popup("podcastWriterDialog"));
+        const auto list=last("local");
+        const auto request=list["task"].toMap()["request"].toMap();
+        QCOMPARE(request["action"].toString(),"textModel");
+        QCOMPARE(request["operation"].toString(),"list");
+        const QVariantMap inkling{{"id","inkling"},{"name","Inkling 2 Mini"},{"state","inactive"}};
+        backend->receive({{"event","localResult"},{"token",list["token"]},{"value",QVariantMap{{"models",QVariantList{inkling}}}}});
+        QTRY_VERIFY(item("writerContext32768"));
+        QVERIFY(click("omarchyTextModel"));
+        QTRY_VERIFY(popup("options"));
+        auto *options=window->findChild<QObject *>("options");
+        const auto choices=options->property("choices").value<QJSValue>();
+        QCOMPARE(choices.property("length").toInt(),2);
+        QCOMPARE(choices.property(0).property("label").toString(),"Gemma 4 E4B");
+        QCOMPARE(choices.property(1).property("label").toString(),"Inkling 2 Mini");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!options->property("visible").toBool());
+        QVERIFY(click("writerContext32768"));
+        QVERIFY(click("podcastWriterDialogAccept"));
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QTRY_COMPARE(last("podcastDraft")["value"].toMap()["writerContext"].toInt(),32768);
+        QCOMPARE(last("podcastDraft")["value"].toMap()["model"].toString(),"gemma-4-e4b");
+        QCOMPARE(last("podcastDraft")["value"].toMap()["topic"],episode["topic"]);
+        QCOMPARE(window->findChild<QObject *>("welcomeTour")->property("contextName").toString(),"32K");
+        QVERIFY(click("tourCard1"));
+        QTRY_VERIFY(popup("speechEngines"));
+        QVERIFY(item("setupVoice0"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(popup("welcomeTour"));
+        window->resize(875,620);
+        capture("welcome-podcast-compact");
+        QVERIFY(click("tourCard2"));
+        QTRY_VERIFY(!modal());
+        page("podcast");
+        QTRY_COMPARE(last("tour")["step"].toInt(),0);
+        QCOMPARE(item("podcastWriter")->property("text").toString(),"Gemma 4 E4B");
+        QCOMPARE(last("local")["token"],list["token"]);
+        QVERIFY(last("installModel").isEmpty());
+        QVERIFY(last("generate").isEmpty());
+    }
+
+    void localizedPodcastTour() {
+        window->resize(970,720);
+        connect(translator.get(), &Translator::changed, engine.get(), &QQmlEngine::retranslate);
+        backend->receive({{"event","draft"},{"tour",7}});
+        QTRY_VERIFY(popup("welcomeTour"));
+        auto *guide=window->findChild<QObject *>("welcomeTour");
+        QCOMPARE(guide->property("step").toInt(),3);
+        QFile language(temp.filePath("language"));
+        for (const QString &code:QStringList{"da","ar","en"}) {
+            QVERIFY(language.open(QIODevice::WriteOnly|QIODevice::Truncate));
+            language.write(code.toLatin1());
+            language.close();
+            QTRY_COMPARE(translator->language(),code);
+            QTRY_VERIFY(item("tourTitle"));
+            QTRY_COMPARE(item("tourTitle")->property("text").toString(),
+                         QCoreApplication::translate("WelcomeTour","Create a podcast"));
+            QVERIFY(!item("tourTitle")->property("truncated").toBool());
+            QCOMPARE(translator->rtl(),code=="ar");
+            capture("welcome-podcast-"+code);
+        }
+        QVERIFY(language.remove());
+        QVERIFY(click("skipTour"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(last("local").isEmpty());
+    }
+
     void helpAndUpdates() {
         QTest::keyClick(window,Qt::Key_F1);
         QTRY_VERIFY(popup("help"));
         auto *results=item("helpResults");
         QVERIFY(results);
         QTRY_VERIFY(results->property("count").toInt()>=18);
+        for (const auto &query : {"podcast tour", "gemma", "neutrino", "kokoro"}) {
+            type(query);
+            QTRY_COMPARE(results->property("count").toInt(),1);
+            auto entries=window->findChild<QObject *>("help")->property("matches").value<QJSValue>();
+            QCOMPARE(entries.property(0).property("binding").toString(),"Ctrl+Shift+F1");
+            QTest::keyClick(window,Qt::Key_Escape);
+        }
+        type("podcast locally");
+        QTRY_COMPARE(results->property("count").toInt(),1);
+        auto articles=window->findChild<QObject *>("help")->property("matches").value<QJSValue>();
+        QCOMPARE(articles.property(0).property("binding").toString(),"Ctrl+0");
+        QTest::keyClick(window,Qt::Key_Escape);
         type("icecast");
         QTRY_COMPARE(results->property("count").toInt(),1);
         QTest::keyClick(window,Qt::Key_Escape);

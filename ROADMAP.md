@@ -135,7 +135,7 @@
 
 ## Setup, help and distribution
 
-- [x] Walk a new user through setup, Studio, library tools, playback, DJ features, broadcasting and preferences. Support skipping, resuming and replaying the tour.
+- [x] Walk a new user through setup, Studio, Podcast, library tools, playback, DJ features, broadcasting and preferences. Link directly to writer and speech setup. Support skipping and replay. Resume a paused tour on the same chapter after updates.
 - [x] Search feature guides and shortcuts offline. Keep the GitHub keyboard reference in sync with the app.
 - [x] Show the developer, website, X link, version and update state in About.
 - [x] Publish signed Linux builds after successful tests on main. Apply a verified update at a quiet launch.

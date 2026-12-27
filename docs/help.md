@@ -4,6 +4,10 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 [Install and uninstall](install.md) · [Studio manual](manual.md) · [Keyboard shortcuts](#keyboard-shortcuts) · [Troubleshooting](troubleshooting.md)
 
+## Setup and tour
+
+**Ctrl+Shift+F1** · Reopen the first-run tour and pick any chapter. In Podcast, choose a script writer such as Neutrino-2, Gemma, Qwen or Llama. Set up voices separately with Kokoro, Qwen3-TTS or Chatterbox Turbo. Opening a chapter starts no downloads.
+
 ## Get started with local models
 
 **Ctrl+Alt+M** · In Settings → Local models, choose a trusted folder and rescan it. Enable an existing model or review the size and terms before downloading. Flash, ACE-Step and MiniMax Music 3 have different hardware needs. You can import and play music without installing any model.
@@ -30,7 +34,7 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Write a podcast locally
 
-**** · Under the brief, open Local models and choose a text model. Review the size before setup. Auto chooses 16K or 32K for the brief, sources and script together. Gen Tracks unloads its writer after each draft, even if you press Stop. Pick voices separately in Voices.
+**Ctrl+0** · Under the brief, open Local models and choose a text model. Review the size before setup. Auto chooses 16K or 32K for the brief, sources and script together. Gen Tracks unloads its writer after each draft, even if you press Stop. Pick voices separately in Voices.
 
 ## Mix a radio show
 

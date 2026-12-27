@@ -113,6 +113,7 @@ ColumnLayout {
                         }
                         HoverHandler {cursorShape:Qt.SizeVerCursor}
                         background:Item {
+                            id:rail
                             y:control.topPadding
                             height:control.availableHeight
                             width:control.width
@@ -124,8 +125,8 @@ ColumnLayout {
                                 model:5
                                 delegate:Rectangle {
                                     required property int index
-                                    width:parent.width-2;x:1;height:1
-                                    y:Math.round(parent.height*index/4)
+                                    width:rail.width-2;x:1;height:1
+                                    y:Math.round(rail.height*index/4)
                                     color:index===2?ui.border:ui.line
                                 }
                             }

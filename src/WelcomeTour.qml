@@ -20,34 +20,43 @@ Popup {
     readonly property bool topmost: opened && win.dialogDepth===1 && !options.visible
     readonly property bool small: width<ui.px(790) || height<ui.px(win.rtl?614:530)
     readonly property int gutter: ui.px(small?19:30)
+    // The last field is the saved chapter ID. Keep existing IDs stable so a
+    // tour paused on Library before Podcast was added still opens on Library.
     readonly property var chapters: [
-        [qsTr("Get started"), "sparkles", "opal"],
-        [qsTr("Studio"), "audio-lines", "terrain"],
-        [qsTr("Library"), "library", "aurora"],
-        [qsTr("Playback"), "headphones", "halo"],
-        [qsTr("DJ & broadcast"), "radio", "warp"],
-        [qsTr("Preferences"), "settings", "eclipse"]
+        [qsTr("Get started"), "sparkles", "opal", 1],
+        [qsTr("Studio"), "audio-lines", "terrain", 2],
+        [qsTr("Podcast"), "mic", "silk", 7],
+        [qsTr("Library"), "library", "aurora", 3],
+        [qsTr("Playback"), "headphones", "halo", 4],
+        [qsTr("DJ & broadcast"), "radio", "warp", 5],
+        [qsTr("Preferences"), "settings", "eclipse", 6]
     ]
+    readonly property int chapterId: chapters[step-1][3]
     readonly property var titles: [
         qsTr("Welcome to Gen Tracks"), qsTr("Start with a prompt"),
-        qsTr("Keep your takes organized"), qsTr("Listen your way"),
+        qsTr("Create a podcast"), qsTr("Keep your takes organized"), qsTr("Listen your way"),
         qsTr("Mix a set or go live"), qsTr("Make it yours")
     ]
     readonly property var intro: [
-        qsTr("Choose a starting point or just take the tour. You can use all three together."),
+        qsTr("Choose a starting point or select Podcast to set up a show."),
         qsTr("Describe the sound, instruments and mood. Save a prompt or reuse the exact settings from a track."),
+        qsTr("Start with a topic or paste your script. Gen Tracks unloads its own writer before music or speech starts."),
         qsTr("Tracks keep their prompts and settings. Use the track menu to compare versions, rate takes or mark a favorite."),
         qsTr("Click a cover to play and the waveform to seek. Press Space to pause or resume."),
-        qsTr("Mix a playlist live or create a show. Ctrl + 0 opens Podcast for one to three hosts, music and station IDs."),
+        qsTr("Mix a playlist live, create a DJ set from a prompt or broadcast a finished show."),
         qsTr("Change these choices anytime in Settings. Replay this tour with Ctrl + Shift + F1.")
     ]
     readonly property bool hasKey: accounts.services.some(s=>accounts.state(s.id).configured)
     readonly property bool sample: !!compose.prompt && compose.prompt===compose.lastIdea
+    readonly property bool writerReady: podcast.project.writer==="managed" &&
+        podcast.localWriters.some(w=>w.id===podcast.project.model && w.ready)
+    readonly property string contextName: podcast.project.writerContext ?
+        (podcast.project.writerContext/1024)+"K" : qsTr("Auto")
     // The cards link to the same dialogs as the studio. Visiting a chapter
     // never starts a download, a payment, playback or a broadcast.
     readonly property var cards: {
         if (!visible) return []
-        switch (step) {
+        switch (chapterId) {
         case 1: return [
             ["layers",qsTr("Generate on this computer"),
              win.installingId?qsTr("Installing %1…").arg(ui.model(win.installingId)):
@@ -74,6 +83,18 @@ Popup {
              ()=>detailsDialog.show()],
             ["layers",qsTr("Generate one take or a batch"),
              qsTr("Select a model and set Tracks to 1–100. Generate renders one at a time. Follow progress in Queue.")]
+        ]
+        case 7: return [
+            ["monitor",writerReady?qsTr("Script writer · %1").arg(podcast.writerName):qsTr("Choose a script writer"),
+             writerReady?qsTr("Context is set to %1. Open writer settings to change the model or the context size.").arg(contextName):
+             qsTr("Try Neutrino-2, Gemma, Qwen or Llama. Check the download size and leave context on Auto (16K or 32K)."),
+             podcast.busy?null:()=>podcast.writer(true),writerReady],
+            ["audio-lines",qsTr("Set up voices"),
+             qsTr("Choose Kokoro, Qwen3-TTS or Chatterbox Turbo for speech. In Voices, preview and assign voices to one to three hosts."),
+             ()=>podcast.engines(),podcast.enginesList.some(e=>e.ready)],
+            ["mic",firstRun?qsTr("Finish and open Podcast"):qsTr("Open Podcast"),
+             qsTr("Check sources, then add songs and station IDs in Show order. Keep the mix and clips. Ctrl + 0 reopens Podcast."),
+             ()=>{tour.finish();win.go("podcast")}]
         ]
         case 3: return [
             ["list-plus",qsTr("New playlist"),
@@ -115,7 +136,7 @@ Popup {
     function show(initial=0) {
         if (visible) return
         firstRun=initial>0
-        step=initial>0 && initial<=chapters.length?initial:1
+        step=Math.max(1,chapters.findIndex(c=>c[3]===initial)+1)
         open()
     }
     function visit(n) {
@@ -123,7 +144,7 @@ Popup {
         step=n
         viewport.contentY=0
         next.forceActiveFocus()
-        if (firstRun) backend.request({op:"tour",step:n})
+        if (firstRun) backend.request({op:"tour",step:chapters[n-1][3]})
     }
     function finish() {
         if (firstRun) backend.request({op:"tour",step:0})
@@ -157,10 +178,15 @@ Popup {
             Image {
                 anchors.left:parent.left;anchors.right:parent.right
                 anchors.top:parent.top;anchors.topMargin:ui.px(35)
-                height:parent.height*0.49
+                anchors.bottom:chapterList.top;anchors.bottomMargin:-ui.px(15)
                 source:"qrc:/scenes/"+tour.chapters[tour.step-1][2]+".jpg"
                 fillMode:Image.PreserveAspectCrop
                 sourceSize.width:900
+                Loader {
+                    anchors.fill:parent
+                    active:tour.visible && tour.chapterId===7
+                    sourceComponent:PodcastArt {centered:true;hosts:3;bright:false;tint:"#ebb6ff"}
+                }
                 Rectangle {
                     anchors.fill:parent
                     gradient:Gradient {
@@ -178,6 +204,7 @@ Popup {
                 scale:Math.min(1,(parent.width-22)/implicitWidth)
             }
             ColumnLayout {
+                id:chapterList
                 anchors.left:parent.left;anchors.right:parent.right;anchors.bottom:parent.bottom
                 anchors.margins:ui.px(tour.small?10:16)
                 spacing:ui.px(3)
@@ -190,7 +217,7 @@ Popup {
                         readonly property bool current:tour.step===index+1
                         objectName:"tourStep"+(index+1)
                         Layout.fillWidth:true
-                        implicitHeight:Math.min(ui.px(41),Math.floor(tour.height*0.075))
+                        implicitHeight:Math.min(ui.px(39),Math.floor(tour.height*0.5/tour.chapters.length))
                         leftPadding:ui.px(13);rightPadding:leftPadding
                         hoverEnabled:true
                         Accessible.name:modelData[0]

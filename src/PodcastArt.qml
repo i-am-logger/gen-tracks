@@ -7,6 +7,8 @@ Canvas {
     property color tint:ui.accent
     property bool bright:ui.light
     property int hosts:1
+    property bool centered:false
+    onCenteredChanged:requestPaint()
     onTintChanged:requestPaint()
     onBrightChanged:requestPaint()
     onHostsChanged:requestPaint()
@@ -18,7 +20,7 @@ Canvas {
         c.reset()
         const h=height,w=width
         const red="#fe9b85",violet="#bb97ff",sky="#72d9e6"
-        const x=w-h*.94,y=h*.48
+        const x=centered?w/2:w-h*.94,y=centered?h*.53:h*.48
         const wash=c.createRadialGradient(x,y,0,x,y,h*2.2)
         wash.addColorStop(0,ui.alpha(tint,bright?.42:.27))
         wash.addColorStop(.5,ui.alpha(violet,bright?.16:.155))
@@ -45,7 +47,8 @@ Canvas {
             c.strokeStyle=line
             c.stroke()
         }
-        c.save();c.translate(x,y);c.scale(h/156,h/156)
+        const size=centered?Math.min(h*.68,w*.56):h
+        c.save();c.translate(x,y);c.scale(size/156,size/156)
         for(let i=0;i<3;i++){
             c.strokeStyle=ui.alpha(i===0?sky:i===1?violet:red,i<hosts?.68:.22)
             c.lineWidth=i<hosts?1.2:.8

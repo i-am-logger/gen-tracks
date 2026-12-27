@@ -8,6 +8,8 @@ Press **Ctrl+0** or choose **Podcast**. You can make an episode from an idea, an
 
 ## Make a first episode
 
+For a guided setup press **Ctrl+Shift+F1** and select **Podcast**. **Choose a script writer** opens the writer picker. **Set up voices** opens the speech engine list. Close either dialog to return to the tour. You can skip both if you already have recordings. Opening this chapter leaves your draft untouched and starts no downloads.
+
 1. Click **Untitled episode** to name it. Select **1**, **2** or **3** hosts.
 2. Choose **Describe a show** for an AI draft or **Use my script** to keep the words you supply. **Start with music or a recording** bypasses writing entirely.
 3. Open **Voices**. Name each host, choose a speech engine and voice, then preview a short line. Install missing engines with **Speech engines**.

@@ -16,7 +16,9 @@
 
 ## Make a track
 
-Start with the six-step setup tour. It opens automatically for new libraries. You can skip it, come back with **Ctrl+Shift+F1**, or import your own music with **Ctrl+O**. To generate on your computer, press **Ctrl + Alt + M** to open **Local models**. Choose a model, review its download size and terms, then select **Download and enable**. Gen Tracks checks your existing files first. You can also [connect a cloud provider](#connect-a-cloud-provider).
+Start with the [seven-step setup tour](install.md#your-first-session). It opens automatically for new libraries. Skip it, come back with **Ctrl+Shift+F1**, or import your own music with **Ctrl+O**. The **Podcast** chapter opens the script writer and speech settings for spoken shows.
+
+To generate music on your computer, press **Ctrl + Alt + M** to open **Local models**. Choose a model, review its download size and terms, then select **Download and enable**. Gen Tracks checks your existing files first. You can also [connect a cloud provider](#connect-a-cloud-provider).
 
 1. Launch **Gen Tracks** from **Super + Space**. Press **Ctrl + N** and describe the music. For example, try *Soft electric piano, a loose halftime beat and brushed cymbals. Let the bass enter after a sparse intro.* Choose a title and genre, or leave them open.
 2. Select a model and duration. **Ctrl + M** opens its settings. For local models, uncheck **Remember for this model** to tune only this draft. The sliders icon beside the duration opens the same controls.

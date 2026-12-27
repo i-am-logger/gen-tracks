@@ -700,7 +700,7 @@ impl Desk<'_> {
                 return Ok(());
             }
             Tour { step } => {
-                ensure!(step <= 6, "Invalid tour step.");
+                ensure!(step <= 7, "Invalid tour step.");
                 return self.lib.set("tour.step", &step);
             }
             Updates { request } => {
@@ -1285,7 +1285,7 @@ mod tests {
         let tmp = tempfile::tempdir()?;
         let lib = Library::open(tmp.path())?;
         lib.set("indexed", &true)?;
-        for (expected, next) in [(1, 4), (4, 0), (0, 0)] {
+        for (expected, next) in [(1, 4), (4, 7), (7, 0), (0, 0)] {
             let (tx, rx) = mpsc::channel();
             let desktop = Controller::new(
                 tmp.path().into(),

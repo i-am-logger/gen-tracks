@@ -33,9 +33,11 @@ Modal{
         const m=/^http:\/\/(?:localhost|127\.0\.0\.1|\[::1\]):(\d{4,5})(?:\/v1)?\/?$/.exec(url.text.trim())
         return !!m&&Number(m[1])>=1024&&Number(m[1])<=65535
     }
-    function show(){
+    function show(fromTour=false){
         writer=desk.project.writer
         choice=desk.project.model
+        if(fromTour&&writer==="omarchy"&&!choice&&desk.localWriters.some(m=>m.ready))
+            writer="managed"
         contextSize=desk.project.writerContext||0
         model.text=choice
         url.text=desk.project.endpoint

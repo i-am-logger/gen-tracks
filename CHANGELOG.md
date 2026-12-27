@@ -13,6 +13,7 @@ Each tested push to `main` gets a unique build number. Multiple builds can share
 - Save a context size with the episode or let Auto choose 16K or 32K. Neutrino also offers 64K on NVIDIA CUDA.
 - Each managed writer exits on completion, cancellation or failure. Gen Tracks releases the render lock after the worker stops so music and speech can use the GPU.
 - Added command-line discovery and installation, updated Help in three languages and documented setup and recovery.
+- Added a [Podcast chapter to the setup tour](docs/install.md#your-first-session). Open the writer and voice settings or jump straight into the editor. Previously saved tours resume on their original chapter.
 
 ## 0.13.0 · 2026-12-27
 

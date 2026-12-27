@@ -38,11 +38,14 @@ The installer downloads the executable, manifest and signature from the [latest 
 
 ![Setup tour with three starting paths](welcome.png)
 
-A new library opens a six-step tour. Pick any step, use the left and right arrows, or skip it. The tour remembers your progress. Existing libraries keep their usual startup screen. Replay with **Ctrl+Shift+F1** or **Settings → General → Setup and tour**.
+A new library opens a seven-step tour. Pick any step, use the left and right arrows, or skip it. The tour remembers which chapter you last visited, including across upgrades. Existing libraries keep their usual startup screen. Replay with **Ctrl+Shift+F1** or **Settings → General → Setup and tour**.
 
 - **Bring your own music** with **Ctrl+O** for files or **Ctrl+Shift+O** for a folder. Imported audio stays in its original location. Keep the folder available when listening.
 - **Generate locally** with **Ctrl+Alt+M**. Check the model directory, hardware requirements, disk space and license first. Enable an existing model or approve a download. See [Local models](local-models.md) for the different runtimes.
 - **Use a cloud service** with **Ctrl+Alt+K**. Open your desktop keyring, save your own key for the provider and test the connection. Review the [account and usage guide](cloud.md) before generating. **Ctrl+Alt+U** opens API usage.
+- **Create a podcast** in the third chapter. Open the [script writer](podcasts.md#local-script-writers), check model sizes and choose a context. Set up speech separately or use recordings you already have. **Finish and open Podcast** takes you to the editor. **Ctrl+0** opens it later.
+
+![Podcast setup in the first-run tour](welcome-podcast.png)
 
 Press **F1** to search the guides offline or **?** for shortcuts. The tour itself never starts a render, purchase or broadcast.
 
