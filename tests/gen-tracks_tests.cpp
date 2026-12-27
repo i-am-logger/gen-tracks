@@ -330,7 +330,7 @@ private slots:
         QTRY_COMPARE(theme.radius(), 8);
     }
 
-    void omarchySkipsTheTitleBarOnlyForTheMiniPlayer() {
+    void omarchyRemovesTheFrameOnlyForTheMiniPlayer() {
         QTemporaryDir dir, hypr;
         QLocalServer events;
         QVERIFY(events.listen(hypr.filePath("events.sock")));
@@ -349,7 +349,13 @@ private slots:
         QVERIFY(script.open(QIODevice::ReadOnly));
         const auto rule = QString::fromUtf8(script.readAll());
         QVERIFY(rule.contains("hl.plugin.hyprbars"));
-        QVERIFY(rule.contains("not gen_tracks_mini_no_bar"));
+        QVERIFY(rule.contains("not gen_tracks_mini_frameless"));
+        QVERIFY(rule.contains("border_size = 0"));
+        QVERIFY(rule.contains("decorate = false"));
+        QVERIFY(rule.contains("rounding = 0"));
+        QVERIFY(rule.contains("no_blur = true"));
+        QVERIFY(rule.contains("no_shadow = true"));
+        QVERIFY(rule.contains("no_glow = true"));
         QVERIFY(rule.contains("[\"hyprbars:no_bar\"] = true"));
         QVERIFY(rule.contains("class = \"^gen-tracks$\""));
         const auto pattern = QRegularExpression("initial_title = \"([^\"]+)\"").match(rule);

@@ -154,17 +154,29 @@ void Theme::refreshMiniPlayer() {
         m_miniAgain = true;
         return;
     }
-    // Omarchy can put a Hyprbar on a frameless Qt window. Keep the exception
-    // in memory, scoped to this app and the mini's original localized title.
-    // The initial title stays fixed across live language changes. Never
-    // interpolate window titles, track names or other input into Lua.
+    // Even frameless Wayland windows can get a compositor border and a
+    // rectangular blur behind the transparent parts of a skin. Hyprbars
+    // is optional and draws its own title bar independently of that border.
+    // Match only the mini's initial title, which survives language changes.
+    // Keep the script constant so no user input can be evaluated as Lua.
     static const auto rule = QStringLiteral(R"lua(
-if hl.plugin and hl.plugin.hyprbars and not gen_tracks_mini_no_bar then
-    gen_tracks_mini_no_bar = hl.window_rule({
-        name = "gen-tracks-mini-no-bar",
+if hl.window_rule and not gen_tracks_mini_frameless then
+    local rule = {
+        name = "gen-tracks-mini-frameless",
         match = { class = "^gen-tracks$", initial_title = "^(Mini player|Miniafspiller|مشغّل مصغّر)$" },
-        ["hyprbars:no_bar"] = true
-    })
+        border_size = 0,
+        decorate = false,
+        rounding = 0,
+        no_blur = true,
+        no_shadow = true
+    }
+    if hl.get_config and hl.get_config("decoration.glow.enabled") ~= nil then
+        rule.no_glow = true
+    end
+    if hl.plugin and hl.plugin.hyprbars then
+        rule["hyprbars:no_bar"] = true
+    end
+    gen_tracks_mini_frameless = hl.window_rule(rule)
 end
 )lua");
     m_miniRule.start(m_hyprctl, {"eval", rule});
