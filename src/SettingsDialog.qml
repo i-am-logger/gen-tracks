@@ -11,9 +11,11 @@ Modal {
     property bool automaticBackups:true
     property bool notifications:false
     property bool backingUp:false
+    property bool launchTour:false
     property string backupPath:""
     property int pane:0
     property string importResult:""
+    readonly property bool instant:pane===1||pane===3||pane===4
     readonly property bool modelPathChanged: modelsRoot.text.trim()!==backend.status.config?.models
     function show(page=0,artwork=false) {
         savedRoot=false
@@ -32,19 +34,26 @@ Modal {
     readonly property bool changed:modelPathChanged || musicRoot.text.trim()!==backend.status.config?.music ||
         automaticBackups!==(backend.status.config?.automatic_backups!==false) || notifications!==!!backend.status.config?.notifications
     function saveOptions(){
-        if(!changed && (pane===3||pane===1)){close();return}
+        if(!changed && instant){close();return}
         savedRoot=pane===1&&modelPathChanged
         backend.request({op:"settings",config:{models:modelsRoot.text.trim(),music:musicRoot.text.trim(),automatic_backups:automaticBackups,notifications:notifications}})
     }
     onPaneChanged:if(pane===1)backend.request({op:"scanModels"})
-    onClosed:cloudPane.clearInputs()
-    confirmText:cloudPane.hasInput?qsTr("Save keys"):(pane===3||pane===1)&&!changed?qsTr("Done"):pane===1&&modelPathChanged?qsTr("Save and rescan"):qsTr("Save")
-    cancelText:(pane===3||pane===1)&&!changed&&!cloudPane.hasInput?"":qsTr("Cancel")
+    onClosed:{
+        cloudPane.clearInputs()
+        if(launchTour){launchTour=false;welcome.show()}
+    }
+    confirmText:cloudPane.hasInput?qsTr("Save keys"):instant&&!changed?qsTr("Done"):pane===1&&modelPathChanged?qsTr("Save and rescan"):qsTr("Save")
+    cancelText:instant&&!changed&&!cloudPane.hasInput?"":qsTr("Cancel")
     canAccept:!cloudPane.saving && (!cloudPane.hasInput||!cloudPane.busy) && !!modelsRoot.text.trim() && !!musicRoot.text.trim()
     onAccepted:{if(cloudPane.hasInput)cloudPane.apply();else saveOptions()}
-    extraText:pane===3?qsTr("API usage"):qsTr("Library data")
-    extraIcon:pane===3?"chart-column":"database"
-    onExtra:{if(pane===3)usageDialog.show();else backend.openFolder(backend.status.storage)}
+    extraText:pane===4?"GitHub":pane===3?qsTr("API usage"):qsTr("Library data")
+    extraIcon:pane===4?"external-link":pane===3?"chart-column":"database"
+    onExtra:{
+        if(pane===4)Qt.openUrlExternally("https://github.com/marcho78/gen-tracks")
+        else if(pane===3)usageDialog.show()
+        else backend.openFolder(backend.status.storage)
+    }
     Connections {
         target:backend
         function onEventReceived(e){
@@ -68,23 +77,24 @@ Modal {
         RowLayout {
             anchors.fill:parent;anchors.margins:ui.px(4);spacing:ui.px(3)
             Repeater {
-                model:[qsTr("General"),qsTr("Local models"),qsTr("Backups"),qsTr("Cloud")]
+                model:[qsTr("General"),qsTr("Local models"),qsTr("Backups"),qsTr("Cloud"),qsTr("About")]
                 delegate:Btn {
                     required property int index
                     required property string modelData
                     objectName:"settingsPane"+index
-                    Layout.fillWidth:true;Layout.preferredWidth:Math.max(ui.px(104),implicitWidth);Layout.fillHeight:true
+                    Layout.fillWidth:true;Layout.preferredWidth:Math.max(ui.px(80),implicitWidth);Layout.fillHeight:true
                     active:dialog.pane===index
                     Accessible.role:Accessible.PageTab
                     Accessible.checked:active
                     text:modelData
                     pad:5
-                    symbol:["settings","layers","database-backup","cloud"][index]
+                    symbol:dialog.width<ui.px(630)?"":["settings","layers","database-backup","cloud","info"][index]
                     onClicked:dialog.pane=index
                 }
             }
         }
     }
+    AboutPanel {visible:dialog.pane===4;Layout.fillWidth:true}
     CloudSettings {
         id:cloudPane
         Layout.fillWidth:true
@@ -105,6 +115,13 @@ Modal {
             Txt {
                 Layout.fillWidth:true;Layout.leftMargin:6;font.pixelSize:ui.sm;color:ui.muted
                 text:qsTr("Accent color, spacing, corners and motion")
+            }
+            Btn {
+                objectName:"replayTour";symbol:"sparkles";text:qsTr("Setup and tour")
+                visible:!welcome.visible&&!help.visible
+                enabled:!dialog.changed&&!cloudPane.hasInput&&!cloudPane.saving
+                hint:enabled?"Ctrl + Shift + F1":qsTr("Save your changes first.")
+                onClicked:{dialog.launchTour=true;dialog.close()}
             }
         }
         Flip {
@@ -135,7 +152,7 @@ Modal {
                 onClicked:{dialog.importResult="";backend.request({op:"discover"})}
             }
             Item{Layout.fillWidth:true}
-            Btn {symbol:"keyboard";hint:qsTr("Keyboard shortcuts");onClicked:help.open()}
+            Btn {symbol:"keyboard";hint:qsTr("Help and shortcuts");visible:!help.visible;onClicked:help.show(true)}
         }
         Txt {
             Layout.fillWidth:true;visible:!!text;wrapMode:Text.Wrap;font.pixelSize:ui.sm;color:ui.active

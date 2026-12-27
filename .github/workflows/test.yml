@@ -1,43 +1,87 @@
-name: Test
+name: Test and release
 
 on:
   pull_request:
   push:
-    branches: [main, master]
+    branches: [main]
 
 permissions:
   contents: read
 
 jobs:
   test:
-    name: Build and test
+    name: Build and test on Arch
     runs-on: ubuntu-latest
-    # Match the Qt, FFmpeg and SQLite packages on Omarchy.
+    timeout-minutes: 40
     container: archlinux:latest
     defaults:
       run:
         shell: bash
     steps:
-      - name: Install git for the checkout
-        run: pacman -Syu --noconfirm --needed git
-
-      - uses: actions/checkout@v4
-
-      - name: Install build and test dependencies
+      - name: Install Git and the Omarchy build and test dependencies
         run: |
-          pacman -S --noconfirm --needed base-devel cmake rust sqlite dbus python curl libsecret openssh \
-            qt6-base qt6-declarative qt6-svg qt6-multimedia qt6-multimedia-ffmpeg \
-            qt6-wayland ffmpeg adwaita-fonts ttf-dejavu
+          pacman -Syu --noconfirm --needed git base-devel cmake rust sqlite dbus python curl libsecret \
+            openssl openssh qt6-base qt6-declarative qt6-svg qt6-multimedia qt6-multimedia-ffmpeg \
+            qt6-wayland qt6-imageformats ffmpeg adwaita-fonts ttf-dejavu libpulse pipewire pipewire-pulse wireplumber
 
-      - name: Set up a user and a locale like a desktop's
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up a non-root desktop user
         run: |
           useradd -m tester
           chown -R tester .
           sed -i 's/^#en_US.UTF-8/en_US.UTF-8/' /etc/locale.gen
           locale-gen
 
-      - name: Build
-        run: su tester -c bin/build
+      - name: Build and test the exact executable to be published
+        run: |
+          runuser -u tester -- env HOME=/home/tester LANG=en_US.UTF-8 \
+            GEN_TRACKS_BUILD="$GITHUB_RUN_NUMBER" RUST_TEST_THREADS=2 \
+            dbus-run-session --config-file="$PWD/tests/session.conf" -- tests/ci-audio bin/test -j1
+          runuser -u tester -- cargo fmt --all -- --check
+          runuser -u tester -- /usr/lib/qt6/bin/qmllint --unqualified disable src/*.qml
 
-      - name: Test
-        run: su tester -c 'LANG=en_US.UTF-8 bin/test'
+      - name: Record the tested build identity and SHA-256
+        if: github.event_name == 'push' && github.repository == 'marcho78/gen-tracks'
+        run: runuser -u tester -- python tools/release.py prepare
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: github.event_name == 'push' && github.repository == 'marcho78/gen-tracks'
+        with:
+          name: tested-omarchy-x86_64
+          path: |
+            dist/gen-tracks-linux-x86_64
+            dist/release.json
+          retention-days: 3
+          overwrite: true
+          if-no-files-found: error
+
+  publish:
+    name: Sign and publish the tested build
+    needs: test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'marcho78/gen-tracks'
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tested-omarchy-x86_64
+          path: dist
+      - name: Sign the manifest with the repository release key
+        env:
+          RELEASE_KEY: ${{ secrets.GEN_TRACKS_RELEASE_KEY }}
+        run: |
+          test -n "$RELEASE_KEY"
+          printf '%s\n' "$RELEASE_KEY" | openssl pkeyutl -sign -rawin -inkey /dev/stdin \
+            -in dist/release.json -out dist/release.sig
+      - name: Verify and publish the private or public GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/release.py publish

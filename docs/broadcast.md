@@ -6,7 +6,7 @@ Open **Broadcast** in the sidebar or press **Ctrl + 9**. Your main player is the
 
 ## Start a show
 
-1. Play a track, queue a [playlist](../README.md#generate-into-a-playlist) or play a [continuous DJ mix](dj-sets.md). Choosing a playlist under **Program audio** starts it immediately. If you have a mix playing already, keep the current queue.
+1. Play a track, queue a [playlist](manual.md#generate-into-a-playlist) or play a [continuous DJ mix](dj-sets.md). Choosing a playlist under **Program audio** starts it immediately. If you have a mix playing already, keep the current queue.
 2. Use **Set up** next to a destination. Save the connection, then use the switches to select one service or any combination. On a narrow window, use **Destinations** in the header to jump to these controls.
 3. For video, choose your picture, check the preview and select the quality. Set the station name before starting.
 4. Click **Go live** to review your selections. Confirm **Go live** to connect and start or resume playback. Check the receiving service's preview, visibility and event controls. A live connection in Gen Tracks means the encoder is sending data. Only the receiving service knows whether viewers can watch.

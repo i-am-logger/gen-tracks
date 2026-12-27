@@ -73,6 +73,24 @@ ApplicationWindow {
     property var installProgress:({})
     property var installIssue:({})
     property bool cancelingInstall:false
+    property var updates:({})
+    property bool checkingUpdates:false
+    property double updateTime:0
+    function updateApp(request) {
+        if(checkingUpdates || !updates.managed)return
+        checkingUpdates=true
+        backend.request({op:"updates",request:request})
+    }
+    // A long studio session can pick up a release, even if the app is kept
+    // open for days. Inactive windows never wake up to query GitHub.
+    readonly property bool refreshUpdates:!!updates.automatic&&!checkingUpdates&&
+        updates.phase!=="ready"&&(updates.phase!=="error"||updates.reason==="network"||updates.reason==="busy")
+    onActiveChanged:if(active&&updateTime&&refreshUpdates&&Date.now()-updateTime>=3600000)updateApp("download")
+    Timer {
+        interval:3600000;repeat:true
+        running:win.active&&win.refreshUpdates
+        onTriggered:win.updateApp("download")
+    }
     function useLocal(id) {
         if(artModels.some(m=>m.id===id))return
         const item=models.find(m=>m.id===id)
@@ -457,7 +475,7 @@ ApplicationWindow {
     onClosing: event=>{
         saveDraft()
         if(allowExit){miniPlayer.hide();return}
-        if(dialogDepth>0){event.accepted=false;return}
+        if(dialogDepth>0 && !(dialogDepth===1 && welcome.visible)){event.accepted=false;return}
         if(backend.broadcast.active){
             event.accepted=false
             ask(qsTr("End the broadcast and quit?"),qsTr("All live connections will close. Pending generation jobs will finish in the background."),
@@ -494,6 +512,14 @@ ApplicationWindow {
         function onEventReceived(e){
             if(e.event==="cloud"){accounts.receive(e);return}
             switch(e.event){
+            case "checkingUpdates":win.checkingUpdates=true;break
+            case "updates":
+                win.updates=e.value
+                win.updateTime=Date.now()
+                if(win.checkingUpdates&&e.value.phase==="ready"&&!win.modalOpen)
+                    win.notice(qsTr("Update ready for the next launch"),qsTr("About"),()=>settingsDialog.show(4))
+                win.checkingUpdates=false
+                break
             case "modelSetup":
                 win.installingId=e.model
                 win.installProgress=e.value
@@ -547,6 +573,7 @@ ApplicationWindow {
                     win.showPanel=e.value.panel!==false
                 }
                 win.ready=true
+                if(e.tour>0)welcome.show(e.tour)
                 break
             case "index":win.loadMessage=qsTr("Indexing audio · %1 / %2").arg(e.done).arg(e.total);break
             case "imported":
@@ -896,6 +923,7 @@ ApplicationWindow {
     DetailsDialog{id:detailsDialog}
     ReferenceDialog{id:referenceDialog}
     TuningDialog{id:tuningDialog}
+    WelcomeTour{id:welcome}
     SettingsDialog{id:settingsDialog}
     ModelInstallDialog{id:modelInstallDialog}
     CloudConfirm{id:cloudConfirm}
@@ -1026,9 +1054,10 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+Shift+Z";enabled:win.freeKeys&&!!backend.library.redo;onActivated:backend.request({op:"redo"})}
     Shortcut {sequence:"Ctrl+G";enabled:!win.modalOpen&&win.page!=="media";onActivated:win.gridMode=!win.gridMode}
     Shortcut {sequence:"F5";enabled:!win.modalOpen;onActivated:backend.request({op:"refresh"})}
-    Shortcut {sequence:"F1";enabled:!win.modalOpen;onActivated:help.open()}
-    Shortcut {sequence:"Ctrl+?";enabled:!win.modalOpen;onActivated:help.open()}
-    Shortcut {sequence:"?";enabled:win.freeKeys;onActivated:help.open()}
+    Shortcut {sequence:"F1";enabled:!win.modalOpen;onActivated:help.show()}
+    Shortcut {sequence:"Ctrl+Shift+F1";enabled:win.ready&&!win.modalOpen;onActivated:welcome.show()}
+    Shortcut {sequence:"Ctrl+?";enabled:!win.modalOpen;onActivated:help.show(true)}
+    Shortcut {sequence:"?";enabled:win.freeKeys;onActivated:help.show(true)}
     Shortcut {sequence:"Ctrl+Q";onActivated:win.close()}
     Shortcut {sequence:"Ctrl+W";onActivated:win.close()}
     Shortcut {sequence:"Escape";enabled:!win.modalOpen;onActivated:{if(search.activeFocus)search.clear();else if(collection.choosing)collection.endSelection();body.forceActiveFocus()}}

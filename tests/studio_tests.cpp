@@ -290,6 +290,128 @@ private slots:
         QVERIFY2(warnings.isEmpty(), qPrintable(warnings.join('\n')));
     }
 
+    void firstRunTour() {
+        QVERIFY(!popup("welcomeTour"));
+        backend->receive({{"event","draft"},{"value",QVariantMap{{"volume",0.0}}},{"tour",1}});
+        QTRY_VERIFY(popup("welcomeTour"));
+        auto *guide=window->findChild<QObject *>("welcomeTour");
+        QVERIFY(guide);
+        QCOMPARE(guide->property("step").toInt(),1);
+        QVERIFY(click("tourCard0"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        auto *settings=window->findChild<QObject *>("settingsDialog");
+        QCOMPARE(settings->property("pane").toInt(),1);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(click("tourCard1"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QCOMPARE(settings->property("pane").toInt(),3);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(last("installModel").isEmpty());
+        QVERIFY(click("tourNext"));
+        QTRY_COMPARE(last("tour")["step"].toInt(),2);
+        QVERIFY(click("tourCard0"));
+        auto *studio=item("studio");
+        QVERIFY(studio);
+        const auto draft=studio->property("prompt").toString();
+        QVERIFY(!draft.isEmpty());
+        QVERIFY(last("generate").isEmpty());
+        QTest::keyClick(window,Qt::Key_Right);
+        QTRY_COMPARE(guide->property("step").toInt(),3);
+        QVERIFY(click("tourBack"));
+        QTRY_COMPARE(guide->property("step").toInt(),2);
+        for(int i=3;i<=6;++i) {
+            QVERIFY(click("tourStep"+QString::number(i)));
+            QTRY_COMPARE(last("tour")["step"].toInt(),i);
+            QVERIFY(item("tourTitle"));
+            QVERIFY(!item("tourTitle")->property("truncated").toBool());
+        }
+        QVERIFY(click("tourNext"));
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),0);
+        QCOMPARE(last("tour")["step"].toInt(),0);
+        QVERIFY(click("navSettings"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(click("replayTour"));
+        QTRY_VERIFY(popup("welcomeTour"));
+        QVERIFY(click("tourStep2"));
+        QVERIFY(!item("tourCard0")->isEnabled());
+        QCOMPARE(studio->property("prompt").toString(),draft);
+        QCOMPARE(last("tour")["step"].toInt(),0);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),0);
+        backend->receive({{"event","draft"},{"tour",4}});
+        QTRY_VERIFY(popup("welcomeTour"));
+        QCOMPARE(guide->property("step").toInt(),4);
+        QVERIFY(click("skipTour"));
+        QTRY_COMPARE(last("tour")["step"].toInt(),0);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),0);
+        QTest::keyClick(window,Qt::Key_F1,Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_VERIFY(popup("welcomeTour"));
+        QVERIFY(click("skipTour"));
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),0);
+    }
+
+    void helpAndUpdates() {
+        QTest::keyClick(window,Qt::Key_F1);
+        QTRY_VERIFY(popup("help"));
+        auto *results=item("helpResults");
+        QVERIFY(results);
+        QTRY_VERIFY(results->property("count").toInt()>=18);
+        type("icecast");
+        QTRY_COMPARE(results->property("count").toInt(),1);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(results->property("count").toInt()>=18);
+        QVERIFY(click("helpKeys"));
+        QTRY_VERIFY(results->property("count").toInt()>=80);
+        type("equalizer");
+        QTRY_COMPARE(results->property("count").toInt(),4);
+        QTest::keyClick(window,Qt::Key_Escape);
+        type("mini seek");
+        QTRY_COMPARE(results->property("count").toInt(),1);
+        QTest::keyClick(window,Qt::Key_Escape);
+        type("party volume");
+        QTRY_COMPARE(results->property("count").toInt(),1);
+        QTest::keyClick(window,Qt::Key_Escape);
+        type("ctrl+left");
+        QTRY_COMPARE(results->property("count").toInt(),4);
+        QTest::keyClick(window,Qt::Key_Down);
+        QTest::keyClick(window,Qt::Key_Down);
+        QTRY_COMPARE(results->property("currentIndex").toInt(),1);
+        QVariantMap state{{"version","0.12.0"},{"build",1},{"phase","current"},{"managed",true},{"automatic",true}};
+        receive("updates",state);
+        QVERIFY(click("helpAbout"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QTRY_VERIFY(item("aboutPanel"));
+        QCOMPARE(item("aboutWebsite")->property("hint").toString(),"https://devsecai.sh");
+        QCOMPARE(item("aboutX")->property("hint").toString(),"https://x.com/devsec_ai");
+        QCOMPARE(item("appVersion")->property("text").toString(),"v0.12.0");
+        capture("about");
+        QVERIFY(click("automaticUpdates"));
+        QTRY_COMPARE(last("updates")["request"].toString(),"disable");
+        state["automatic"]=false;
+        receive("updates",state);
+        QVERIFY(click("checkUpdates"));
+        QTRY_COMPARE(last("updates")["request"].toString(),"check");
+        state["phase"]="available";
+        state["latest"]="v0.12.0-build.2";
+        receive("updates",state);
+        QVERIFY(click("checkUpdates"));
+        QTRY_COMPARE(last("updates")["request"].toString(),"download");
+        state["phase"]="ready";
+        receive("updates",state);
+        QVERIFY(item("updateStatus")->property("text").toString().contains("v0.12.0-build.2"));
+        QVERIFY(click("checkUpdates"));
+        QTRY_COMPARE(last("updates")["request"].toString(),"discard");
+        state["phase"]="error";
+        state["reason"]="invalid";
+        receive("updates",state);
+        QVERIFY(item("updateStatus")->property("text").toString().contains("Verification"));
+        QVERIFY(click("settingsDialogAccept"));
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(popup("help"));
+    }
+
     void generateCover() {
         artworkModels();
         QTest::keyClick(window,Qt::Key_G,Qt::ControlModifier|Qt::AltModifier);
@@ -1914,15 +2036,15 @@ private slots:
         const auto path = temp.filePath("my picture.png");
         emit picker.openSelected({QUrl::fromLocalFile(path)});
         QCOMPARE(last("artwork").value("path").toString(), path);
-        const QString key = "0123456789abcdef";
+        const QString artworkId = "0123456789abcdef";
         const QString root = temp.filePath("Music Library/作品");
         status["storage"] = root;
         receive("status", status);
         QVERIFY(QDir().mkpath(root + "/artwork"));
         QImage test(150,150,QImage::Format_RGB32);
         test.fill(QColor(0,253,204));
-        QVERIFY(test.save(root + "/artwork/" + key + ".jpg"));
-        backend->receive({{"event","artwork"},{"id",key},{"path",path},{"token",last("artwork")["token"]}});
+        QVERIFY(test.save(root + "/artwork/" + artworkId + ".jpg"));
+        backend->receive({{"event","artwork"},{"id",artworkId},{"path",path},{"token",last("artwork")["token"]}});
         QTRY_VERIFY(item("customArt"));
         auto *image = item("customArt");
         const auto painted = [&] {
@@ -1932,7 +2054,7 @@ private slots:
         };
         QTRY_VERIFY(painted());
         QVERIFY(click("editorAccept"));
-        QCOMPARE(last("edit").value("fields").toMap().value("artwork").toString(), key);
+        QCOMPARE(last("edit").value("fields").toMap().value("artwork").toString(), artworkId);
     }
     void rateAndReviewTakes() {
         QVERIFY(click("titleInput"));

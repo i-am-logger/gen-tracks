@@ -128,6 +128,12 @@ pub enum Action {
     Draft {
         value: Value,
     },
+    Tour {
+        step: u8,
+    },
+    Updates {
+        request: crate::updates::Request,
+    },
     Settings {
         config: Config,
     },
@@ -318,6 +324,7 @@ struct Installation {
 
 struct Desk<'a> {
     mailbox: Sender<Message>,
+    updating: bool,
     installation: Option<Installation>,
     lib: Library,
     ui: &'a Ui,
@@ -332,6 +339,18 @@ struct Desk<'a> {
 }
 
 impl Desk<'_> {
+    fn updates(&mut self, request: crate::updates::Request) {
+        if self.updating {
+            return;
+        }
+        self.updating = true;
+        let sender = self.mailbox.clone();
+        (self.ui)(json!({"event":"checkingUpdates"}));
+        thread::spawn(move || {
+            let state = crate::updates::response(request);
+            let _ = sender.send(Message::Update(json!({"event":"updates","value":state})));
+        });
+    }
     fn queue(&self) -> Result<()> {
         (self.ui)(json!({"event":"queue","value":self.lib.snapshot()?}));
         Ok(())
@@ -600,6 +619,14 @@ impl Desk<'_> {
             }
             DeletePreset { id } => self.lib.remove_preset(id)?,
             Draft { value } => return self.lib.set("draft", &value),
+            Tour { step } => {
+                ensure!(step <= 6, "Invalid tour step.");
+                return self.lib.set("tour.step", &step);
+            }
+            Updates { request } => {
+                self.updates(request);
+                return Ok(());
+            }
             Settings { config } => {
                 ensure!(
                     self.installation.is_none() || self.lib.config()?.models == config.models,
@@ -748,6 +775,7 @@ impl Desk<'_> {
     }
     fn update(&mut self, e: Value) -> Result<()> {
         match e["event"].as_str() {
+            Some("updates") => self.updating = false,
             Some("modelSetupFinished") => {
                 self.installation = None;
                 self.status()?;
@@ -781,6 +809,24 @@ impl Desk<'_> {
     }
 }
 
+// A draft can be autosaved during setup. Decide whether this is a new
+// library once, then keep tour progress separate from the music draft.
+fn tour_step(lib: &Library) -> Result<u8> {
+    if let Some(step) = lib.get::<u8>("tour.step")? {
+        return Ok(step);
+    }
+    let returning: bool = lib.db.query_row(
+        "SELECT EXISTS(SELECT 1 FROM settings WHERE key IN ('draft','config'))
+             OR EXISTS(SELECT 1 FROM tracks) OR EXISTS(SELECT 1 FROM jobs)
+             OR EXISTS(SELECT 1 FROM playlists) OR EXISTS(SELECT 1 FROM presets)",
+        [],
+        |row| row.get(0),
+    )?;
+    let step = u8::from(!returning);
+    lib.set("tour.step", &step)?;
+    Ok(step)
+}
+
 fn run(
     dir: PathBuf,
     files: Vec<PathBuf>,
@@ -796,6 +842,7 @@ fn run(
     let local = Arc::new(AtomicU64::new(0));
     let mut desk = Desk {
         mailbox: sender.clone(),
+        updating: false,
         installation: None,
         local: local.clone(),
         measurement: measurement.clone(),
@@ -809,7 +856,15 @@ fn run(
         external_result: (None, None),
     };
     desk.refresh()?;
-    ui(json!({"event":"draft","value":desk.lib.get::<Value>("draft")?.unwrap_or(Value::Null)}));
+    ui(
+        json!({"event":"draft","value":desk.lib.get::<Value>("draft")?.unwrap_or(Value::Null),
+        "tour":tour_step(&desk.lib)?}),
+    );
+    let updates = crate::updates::status();
+    ui(json!({"event":"updates","value":updates}));
+    if updates["automatic"] == true && updates["phase"] == "idle" {
+        desk.updates(crate::updates::Request::Download);
+    }
     let tx = sender.clone();
     let folder = dir.clone();
     let gpu_thread = thread::spawn(move || {
@@ -1131,6 +1186,34 @@ mod tests {
                 return Ok(e);
             }
         }
+    }
+
+    #[test]
+    fn welcome_resumes_independently_of_a_draft_and_skips_upgrades() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let lib = Library::open(tmp.path())?;
+        lib.set("indexed", &true)?;
+        for (expected, next) in [(1, 4), (4, 0), (0, 0)] {
+            let (tx, rx) = mpsc::channel();
+            let desktop = Controller::new(
+                tmp.path().into(),
+                vec![],
+                Box::new(move |e| {
+                    let _ = tx.send(e);
+                }),
+            );
+            assert_eq!(event(&rx, "draft")?["tour"], expected);
+            desktop.send(json!({"op":"draft","value":{"volume":0.5}}).to_string());
+            desktop.send(json!({"op":"tour","step":next}).to_string());
+            drop(desktop);
+            assert_eq!(tour_step(&lib)?, next);
+            assert_eq!(lib.get::<Value>("draft")?.unwrap()["volume"], 0.5);
+        }
+        let old = tempfile::tempdir()?;
+        let previous = Library::open(old.path())?;
+        previous.set("draft", &json!({"volume":0.8}))?;
+        assert_eq!(tour_step(&previous)?, 0);
+        Ok(())
     }
 
     #[test]

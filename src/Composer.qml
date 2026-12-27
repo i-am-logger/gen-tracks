@@ -90,7 +90,7 @@ Rectangle {
             win.ask(qsTr("Replace your prompt?"),qsTr("This will replace the prompt with a new idea. Your other settings stay the same."),qsTr("Replace"),()=>applyIdea(),false)
         } else applyIdea()
     }
-    function applyIdea() {
+    function applyIdea(focus=true) {
         const ideas=[
             [qsTr("Luminous analog synths, a rolling bassline and soft gated drums. Start intimate, then open into a soaring nighttime chorus."),"Synthwave"],
             [qsTr("An upright piano beside an open window, brushed snare, warm double bass and a mellow horn trading short phrases."),"Jazz"],
@@ -104,7 +104,7 @@ Rectangle {
         prompt=idea[0]
         lastIdea=idea[0]
         if(!genre || (cycling && ideas.some(i=>i[1]===genre))) genre=idea[1]
-        focusPrompt()
+        if(focus)focusPrompt()
         promptBox.editor.cursorPosition=prompt.length
     }
     function selectModel(id) {

@@ -1,0 +1,45 @@
+# Troubleshooting Gen Tracks
+
+[User guide](help.md) · [Install and uninstall](install.md) · [Backups](manual.md#library-backups) · [Report a functional bug](../CONTRIBUTING.md)
+
+## I cannot find the app or the tour
+
+Run `command -v gen-tracks`. If the command finds a different copy, use `~/.local/bin/gen-tracks open`. Confirm that `~/.local/bin` is on the desktop PATH and `~/.local/share/applications/gen-tracks.desktop` exists. After installation, reopen the launcher with **Super + Space**. If needed, run `update-desktop-database "$HOME/.local/share/applications"`.
+
+Existing libraries open normally. Press **Ctrl+Shift+F1** or choose **Settings → General → Setup and tour**. Press **F1** for the searchable guide. If a player or dialog owns the keyboard, return to the main window first. Press **Esc** to leave a text field before using single-letter shortcuts.
+
+## A model is missing or a job is stuck
+
+1. Open **Settings → Local models**. Check the chosen directory and rescan it. A valid installation still has to be enabled. The [model guide](local-models.md) explains space, drivers, downloads and repair.
+2. In **Queue**, check for a paused queue, a job awaiting approval or an earlier job still running. A batch always runs one take at a time.
+3. Run `gen-tracks models list --json` to check files and requirements without loading the model. Run `gen-tracks resources --json` to see which workers belong to this library. Closing the mini player does not cancel a render.
+4. Check available disk space, RAM and GPU memory. A successful file scan cannot predict peak VRAM use. Try a shorter take with a supported smaller model. Use the queue’s cancel control before changing runtimes.
+
+## A cloud request failed or usage looks wrong
+
+Open **Settings → Cloud** and check the selected provider, model, keyring and connection. Open **API usage** with **Ctrl+Alt+U**. Some costs are estimates and some providers omit prices. The provider dashboard is the authoritative bill. If the request reached the provider, check its status and any existing download before retrying to avoid another charge. See [recovering an interrupted job](cloud.md#recover-an-interrupted-job).
+
+## A track is silent or missing
+
+- Check the player’s local mute, volume, selected output and the Omarchy audio mixer. Exit solo or stem preview and try another recording. Broadcast audio can continue while local speakers are muted.
+- Select **Media manager → Check files**. Reconnect removable drives or [relink a moved folder](media-manager.md#check-files-and-relink-a-moved-folder). Imported files remain at their original paths.
+- Check that `ffmpeg`, `ffprobe` and the Qt Multimedia FFmpeg backend are installed. Try playing a local recording you own. For a library issue, open a [restored backup in another folder](manual.md#library-backups) before changing the original.
+
+## Broadcast or screen sharing fails
+
+Check the host, destination authorization and stream key privately. Start playback and verify the program preview before going live. For screen capture, confirm PipeWire and your Wayland ScreenCast portal are running and approve the intended screen. Use the area preview to exclude other windows. Stop the broadcast before changing anything private on a shared screen. Read the [broadcast guide](broadcast.md) for destination-specific requirements and reconnection behavior.
+
+## An update cannot be applied
+
+| What you see | What to do |
+| --- | --- |
+| Repository access or login | Run `gh auth status`, then `gh repo view marcho78/gen-tracks`. Sign in to the correct account with `gh auth login --hostname github.com`. A private repository requires read access. |
+| Managed separately | Check `command -v gen-tracks` and `gen-tracks update status`. The automatic updater works with the standard per-user installation. See [Updates](install.md#updates). |
+| Another check is running | Let it finish and close extra Gen Tracks windows. An active session can defer installation. |
+| Verification failed | Keep the current version. Discard the pending files with `gen-tracks update discard` and retry a fresh download. If the error repeats, [contact the maintainer privately](../SECURITY.md). |
+| Missing libraries or incompatible build | Update Omarchy through its update menu, then retry. A [source build](install.md#build-from-source) can use your installed Qt and FFmpeg versions. |
+| The new build starts incorrectly | Try [restoring the previous version](install.md#recover-a-previous-version). Back up your recordings and library first. |
+
+## What to include in a report
+
+Include your app version and build from **Settings → About**, Omarchy version, the affected workflow and a short reproduction using a disposable library. Remove keys, tokens, server addresses, paths, prompts and personal recordings from logs and screenshots. Never attach the database, backups or the full output of a diagnostic command without reviewing it.

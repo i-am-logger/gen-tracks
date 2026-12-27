@@ -21,7 +21,7 @@
 
 static void initAssets() { Q_INIT_RESOURCE(studio); }
 
-extern "C" int gen_tracks_open(int argc, char *argv[], Hooks hooks) {
+extern "C" int gen_tracks_open(int argc, char *argv[], Hooks hooks, const char *version) {
     initAssets();
     // Include the virtual display in the requested screenshot size. Otherwise
     // entering full screen resets the offscreen plugin to its 800x800 default.
@@ -38,7 +38,7 @@ extern "C" int gen_tracks_open(int argc, char *argv[], Hooks hooks) {
     }
     QGuiApplication app(argc, argv);
     app.setApplicationName("gen-tracks");
-    app.setApplicationVersion("0.11.0");
+    app.setApplicationVersion(QString::fromLatin1(version));
 
     // Matches the window to gen-tracks.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers

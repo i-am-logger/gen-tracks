@@ -74,7 +74,7 @@ The installer creates a private directory for each family under `Gen-Tracks/` in
 
 ### Existing files and recovery
 
-- Gen Tracks uses compatible existing `ACE-Step-1.5/` and `ACE-Music-V1-Flash/` installations directly. See the [folder layout](../README.md#local-models-and-storage). It leaves these installations alone when creating a managed runtime.
+- Gen Tracks uses compatible existing `ACE-Step-1.5/` and `ACE-Music-V1-Flash/` installations directly. See the [folder layout](manual.md#local-models-and-storage). It leaves these installations alone when creating a managed runtime.
 - Setup looks for candidate files in the Hugging Face hub cache, existing ACE checkpoint folders, `MiniMax-Music3/`, `MiniMax-Music3-GGUF/` and `ComfyUI/models/` under the model folder. It also recognizes the catalog's GGUF files and ComfyUI's `text_encoders/`, `diffusion_models/` and `vae/` directories directly under the model folder. File names and sizes must match the catalog. A verified cache hit saves bandwidth and gets an independent copy. A different quantization needs its own compatible weights.
 - Stop a transfer with the square button. Reopen the same model to continue. Partial downloads use `.part` files. Setup checks size and SHA-256 before moving a download into place. A failed hash check discards that partial download.
 - **Repair** appears when a managed installation loses a required file or a model file changes after setup. It rechecks the selected weights and replaces damaged files. Ordinary scans check the expected layout, file sizes, timestamps and executables. They skip the expensive full hash pass. A successful scan alone cannot guarantee sufficient VRAM or a working driver.

@@ -57,10 +57,16 @@ extern "C" fn stop(user: *mut c_void) {
 }
 
 unsafe extern "C" {
-    fn gen_tracks_open(argc: c_int, argv: *mut *mut c_char, hooks: Hooks) -> c_int;
+    fn gen_tracks_open(
+        argc: c_int,
+        argv: *mut *mut c_char,
+        hooks: Hooks,
+        version: *const c_char,
+    ) -> c_int;
 }
 
 pub fn open(files: Vec<PathBuf>) -> Result<()> {
+    let _session = crate::updates::launch();
     let mut host = Host {
         dir: config::data_dir()?,
         files,
@@ -74,7 +80,8 @@ pub fn open(files: Vec<PathBuf>) -> Result<()> {
     };
     let mut arg = b"gen-tracks\0".to_vec();
     let mut argv = [arg.as_mut_ptr().cast(), std::ptr::null_mut()];
-    let code = unsafe { gen_tracks_open(1, argv.as_mut_ptr(), hooks) };
+    let version = concat!(env!("CARGO_PKG_VERSION"), "\0");
+    let code = unsafe { gen_tracks_open(1, argv.as_mut_ptr(), hooks, version.as_ptr().cast()) };
     ensure!(code == 0, "The desktop window could not be opened.");
     Ok(())
 }

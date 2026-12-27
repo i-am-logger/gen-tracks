@@ -32,6 +32,7 @@ mod session;
 mod stems;
 mod step;
 mod tuning;
+mod updates;
 
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};
@@ -96,6 +97,11 @@ enum LocalModels {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Manage signed updates for the current user's desktop installation.
+    Update {
+        #[command(subcommand)]
+        action: Option<updates::Request>,
+    },
     /// Manage optional local music and artwork models.
     Models {
         #[command(subcommand)]
@@ -435,6 +441,9 @@ fn wait_batch(lib: &Library, batch: i64) -> Result<Vec<domain::Job>> {
 }
 
 fn execute(action: Command) -> Result<Value> {
+    if let Command::Update { action } = action {
+        return updates::command(action.unwrap_or_default());
+    }
     if let Command::RestoreBackup {
         snapshot,
         destination,
@@ -467,7 +476,10 @@ fn execute(action: Command) -> Result<Value> {
 
     let mut lib = Library::open(&dir)?;
     let result = match action {
-        Command::Open { .. } | Command::RestoreBackup { .. } | Command::Cloud { .. } => {
+        Command::Open { .. }
+        | Command::RestoreBackup { .. }
+        | Command::Cloud { .. }
+        | Command::Update { .. } => {
             unreachable!()
         }
         Command::Backup => json!({"file":backup::manual(&lib)?}),

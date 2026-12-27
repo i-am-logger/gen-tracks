@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+# Give headless CI a disposable audio server with a stereo null output.
+# Run under dbus-run-session so desktop discovery is also isolated.
+set -euo pipefail
+runtime="$(mktemp -d)"
+pids=()
+cleanup() {
+  for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+  wait || true
+  rm -rf -- "$runtime"
+}
+trap cleanup EXIT
+unset PULSE_SERVER PIPEWIRE_REMOTE PIPEWIRE_RUNTIME_DIR DISPLAY WAYLAND_DISPLAY
+export XDG_RUNTIME_DIR="$runtime"
+export XDG_STATE_HOME="$runtime/state" XDG_CONFIG_HOME="$runtime/config"
+export PULSE_SERVER="unix:$runtime/pulse/native"
+pipewire >"$runtime/core.log" 2>&1 &
+pids+=("$!")
+for i in {1..100}; do [[ -S $runtime/pipewire-0 ]] && break; sleep 0.1; done
+wireplumber >"$runtime/session.log" 2>&1 &
+pids+=("$!")
+pipewire-pulse >"$runtime/pulse.log" 2>&1 &
+pids+=("$!")
+for i in {1..100}; do pactl info &>/dev/null && break; sleep 0.1; done
+pactl load-module module-null-sink sink_name=GT_Test channels=2 rate=48000 \
+  'sink_properties=device.description="Isolated Gen Tracks Test"' >/dev/null
+pactl set-default-sink GT_Test
+test "$(pactl get-default-sink)" = GT_Test
+export PULSE_SINK=GT_Test
+"$@"

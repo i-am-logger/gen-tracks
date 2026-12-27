@@ -1,0 +1,2 @@
+# Historical Qt fixture used a sequential hex string as an artwork filename.
+83fc32031d2df65b9797c0182c6121a7224587c6:tests/studio_tests.cpp:generic-api-key:664

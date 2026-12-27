@@ -1,0 +1,34 @@
+name: New capability proposal
+description: Suggest a functional addition for maintainer review before implementation.
+title: "[Proposal] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check [the roadmap](https://github.com/marcho78/gen-tracks/blob/main/ROADMAP.md) first.
+        Focus on a user workflow. Interface design and styling proposals are outside scope.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What is difficult or missing today?
+      description: Describe who needs it and the current workaround.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Desired behavior
+      description: Give an example with an input and a result.
+    validations:
+      required: true
+  - type: textarea
+    id: costs
+    attributes:
+      label: Constraints
+      description: Consider local resources, provider costs, data handling and existing libraries.
+  - type: textarea
+    id: tests
+    attributes:
+      label: How could we verify it works?
+    validations:
+      required: true

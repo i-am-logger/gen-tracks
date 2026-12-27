@@ -29,24 +29,7 @@ Rectangle {
                 anchors.leftMargin: win.rail ? 0 : 8
                 spacing: ui.px(11)
                 Item { Layout.fillWidth: true; visible: win.rail }
-                Row {
-                    LayoutMirroring.enabled: false
-                    rotation: 12
-                    spacing: ui.px(2)
-                    Repeater {
-                        model: [11,23,33,23,11]
-                        delegate: Rectangle {
-                            required property int modelData
-                            required property int index
-                            width: ui.px(5)
-                            height: ui.px(modelData)
-                            y: (ui.px(33)-height)/2
-                            radius: width/2
-                            color: [ui.orange, "#fa9ab3", "#ee98dd", "#bf9cf9",ui.active][index]
-                        }
-                    }
-                }
-                Txt { text: "Gen Tracks"; font.pixelSize: ui.px(21); font.letterSpacing: -0.6; font.weight: Font.Bold; visible: !win.rail }
+                Brand { compact: win.rail }
                 Item { Layout.fillWidth: true }
             }
         }
@@ -225,15 +208,15 @@ Rectangle {
                 onClicked: settingsDialog.show(3)
             }
         }
-        RowLayout {
-            Layout.fillWidth: true
-            spacing: 0
-            NavRow {
-                objectName: "navSettings"; Layout.fillWidth: true; text: qsTr("Settings"); symbol: "settings"
-                badge:nav.tight?nav.installPercent:""
-                onClicked: settingsDialog.show(win.installingId?1:0)
-            }
-            Btn { visible: !win.rail; symbol: "keyboard"; iconSize: 18; ink: ui.muted; hint: qsTr("Keyboard shortcuts"); onClicked: help.open() }
+        Link {
+            objectName:"navHelp";Layout.fillWidth:true
+            text:qsTr("Help");symbol:"info";badge:"F1"
+            onClicked:help.show()
+        }
+        Link {
+            objectName:"navSettings";Layout.fillWidth:true;text:qsTr("Settings");symbol:"settings"
+            badge:nav.tight?nav.installPercent:win.updates.phase==="ready"?"↑":""
+            onClicked:settingsDialog.show(win.installingId?1:win.updates.phase==="ready"?4:0)
         }
     }
 }

@@ -1,0 +1,246 @@
+# Gen Tracks user guide
+
+Press **F1** or choose **Help** in the sidebar to search these guides offline. Press **?** for the keyboard reference. Use **Ctrl+Shift+F1** to reopen first-run setup.
+
+[Install and uninstall](install.md) · [Studio manual](manual.md) · [Keyboard shortcuts](#keyboard-shortcuts) · [Troubleshooting](troubleshooting.md)
+
+## Get started with local models
+
+**Ctrl+Alt+M** · In Settings → Local models, choose a trusted folder and rescan it. Enable an existing model or review the size and terms before downloading. Flash, ACE-Step and MiniMax Music 3 have different hardware needs. You can import and play music without installing any model.
+
+## Connect a cloud service
+
+**Ctrl+Alt+K** · Open Settings → Cloud. Save your ACE Cloud, Google Lyria, ElevenLabs or OpenRouter key to the desktop keyring and test the connection. OpenRouter helps write text. Choose a music provider in Studio for audio. Check API usage for recorded requests and estimates.
+
+## Make a track
+
+**Ctrl+Enter** · In Studio, describe the sound and how it changes. Pick a model, genre and length. Set Tracks to generate up to 100 takes, one at a time. Use Track details for the tempo, key and destination. Review any cloud charges before confirming.
+
+## Write prompts and lyrics
+
+**Ctrl+J** · Use Inspire me for an idea or Enhance to refine your prompt with a local 5Hz model or OpenRouter. Switch to vocals to write or draft lyrics. Bookmark a prompt to reuse it. Track info keeps the recipe for each take.
+
+## Reference audio and variations
+
+**Ctrl+R** · Choose a recording you have permission to use. Pick a compatible model, select a passage and add a prompt. To explore a saved track, select it and press V. Versions links related takes. Review the provider and upload details when using cloud references.
+
+## Manage the queue
+
+**Ctrl+3** · See which take is rendering, pause the queue, retry a failed job or cancel a request. Flash can preview part of a render when streaming is enabled. The resource panel shows memory use and active model workers.
+
+## Playlists and albums
+
+**Ctrl+Shift+N** · Create or select a playlist to send new tracks there. The menu beside the title changes the destination. Smart playlists update by rule. Select tracks and create an album to share credits and artwork.
+
+## Manage files and metadata
+
+**Ctrl+8** · Import files or a folder. Media manager lets you edit titles, genres and tags in bulk, find missing audio and relink it. Trash keeps files on disk. Export a selection to make separate copies.
+
+## Review and compare
+
+**Ctrl+B** · Rate a take, shortlist it, mark a winner or archive it. Select two takes and compare them with A and B. Use audio analysis to check loudness, tempo, key and similar recordings.
+
+## Cover art
+
+**Ctrl+Alt+G** · Press F2 to choose a custom cover or drop an image on the library and review the crop. For generated artwork, enable FLUX or Qwen-Image under Local models, describe the cover and choose Use cover.
+
+## Edit audio and stems
+
+**Ctrl+T** · Trim, split, loop or master a track. Select two tracks to join them. Preview before saving a linked edit. For supported local setups, use Demucs to separate stems or ACE-Step to extend a track or replace a section.
+
+## Time lyrics
+
+**Ctrl+Shift+L** · Load an LRC file or enter one line at a time. Play the track, then press Ctrl+Enter at each line. Save and open the full-screen player to follow the words.
+
+## Playback and the mini player
+
+**Ctrl+Shift+Space** · Click a cover to play, click the waveform to seek, or open the equalizer for listening presets. Float the mini player and use T to cycle skins or 1–6 to select one. Ctrl+Enter returns to Studio.
+
+## Party mode
+
+**F10** · Start a track and open Party mode. Press G for the gallery, 1–8 to choose a scene or A to rotate automatically. Use H to hide the controls and Esc to return.
+
+## Auto DJ
+
+**Ctrl+Shift+D** · Choose a playlist or the current queue, then select a profile such as Festival, House or Lounge. Preview the transition and enable Auto DJ for live mixing. Existing stems can help with transitions. Original files stay intact.
+
+## Create DJ set
+
+**Ctrl+Alt+D** · Describe the opening, middle and ending, choose a target duration and review the plan. You get individual tracks and a continuous mix. To mix existing music, select a playlist with at least two tracks first.
+
+## Broadcast
+
+**Ctrl+9** · Connect Icecast, YouTube or X. Choose one or several destinations. For video, pick a Party mode effect, radio theme, image, screen or region. Review the preview and streaming rights before going live. Stop all connections when finished.
+
+## Backups and recovery
+
+**Ctrl+,** · Settings → Backups creates library and artwork snapshots. Keep a separate backup of your audio. To restore, close Gen Tracks and run gen-tracks restore-backup with a snapshot and a new destination folder.
+
+## Appearance and updates
+
+**Ctrl+,** · Change the accent, spacing and motion under Settings → General. About shows the version and update controls. A verified update takes effect after you close all Gen Tracks windows and launch again.
+
+## Keyboard shortcuts
+
+Start in the main window unless a row names a player or dialog. Select a track to activate its tools. Single-letter shortcuts stay out of the way while you type. The order of the keys in a row matches the actions in that row.
+
+### Navigation
+
+| Action | Shortcut |
+| --- | --- |
+| Quick actions | `Ctrl+Shift+P` |
+| Search tracks | `Ctrl+K` / `Ctrl+F` |
+| Studio | `Ctrl+1` |
+| All tracks | `Ctrl+2` |
+| Queue | `Ctrl+3` |
+| Favorites | `Ctrl+4` |
+| Saved prompts | `Ctrl+5` |
+| Review | `Ctrl+6` |
+| Albums | `Ctrl+7` |
+| Media manager | `Ctrl+8` |
+| Broadcast | `Ctrl+9` |
+| List or grid view | `Ctrl+G` |
+| Reload library | `F5` |
+
+### Studio
+
+| Action | Shortcut |
+| --- | --- |
+| Focus music prompt | `Ctrl+N` |
+| Enhance prompt | `Ctrl+J` |
+| Model settings | `Ctrl+M` |
+| Track details | `Ctrl+D` |
+| Reference audio | `Ctrl+R` |
+| Vocals & lyrics | `Ctrl+L` |
+| Generate | `Ctrl+Enter` |
+| Compare models | `Ctrl+Shift+G` |
+| Create DJ set | `Ctrl+Alt+D` |
+| Advance a DJ plan or generate a cover in its dialog | `Ctrl+Enter` |
+
+### Library
+
+| Action | Shortcut |
+| --- | --- |
+| Import audio files | `Ctrl+O` |
+| Import folder | `Ctrl+Shift+O` |
+| New playlist | `Ctrl+Shift+N` |
+| New smart playlist | `Ctrl+Shift+M` |
+| Add to playlist | `Ctrl+P` |
+| Create album | `Ctrl+Shift+A` |
+| Select all tracks | `Ctrl+A` |
+| Exit selection | `Esc` |
+| Track info | `Ctrl+I` |
+| Edit track | `F2` |
+| Generate cover | `Ctrl+Alt+G` |
+| Suggest tags | `Ctrl+Shift+J` |
+| Export | `Ctrl+E` |
+| Export tracks | `Ctrl+Shift+E` |
+| Undo or redo | `Ctrl+Z` / `Ctrl+Shift+Z` |
+| Trash or remove selected entries in Media manager | `Delete` |
+
+### Review
+
+| Action | Shortcut |
+| --- | --- |
+| Rate & review | `R` |
+| Rate or clear | `1–5` / `0` |
+| Shortlist, winner, archive, unreviewed | `S` / `W` / `A` / `U` |
+| Create variation | `V` |
+| Versions | `Ctrl+H` |
+| Compare takes | `Ctrl+B` |
+| Choose a take in Compare | `A` / `B` |
+| Play or pause in Compare | `Space` |
+| Seek 5 seconds in Compare | `←` / `→` |
+
+### Edit audio
+
+| Action | Shortcut |
+| --- | --- |
+| Edit audio | `Ctrl+T` |
+| Separate stems | `Ctrl+Shift+S` |
+| Extend or replace | `Ctrl+Shift+T` |
+| Audio analysis | `Ctrl+Shift+I` |
+| Time lyrics | `Ctrl+Shift+L` |
+| Play or pause while timing lyrics | `Ctrl+Space` |
+| Stamp the current line | `Ctrl+Enter` |
+
+### Playback
+
+| Action | Shortcut |
+| --- | --- |
+| Play or pause | `Space` |
+| Seek 10 seconds | `←` / `→` |
+| Previous or next | `Ctrl+←` / `Ctrl+→` |
+| Auto DJ | `Ctrl+Shift+D` |
+| Equalizer | `Ctrl+Alt+E` |
+| Reset the focused EQ band | `0` / `Delete` |
+| Full-screen player | `F11` |
+| Mini player | `Ctrl+Shift+Space` |
+| Party mode | `F10` |
+| Leave full screen | `Esc` / `F11` |
+
+### Full-screen player
+
+| Action | Shortcut |
+| --- | --- |
+| Play or pause | `Space` |
+| Seek 10 seconds | `←` / `→` |
+| Previous or next | `Ctrl+←` / `Ctrl+→` |
+| Time lyrics | `Ctrl+Shift+L` |
+| Equalizer | `Ctrl+Alt+E` |
+| Party mode | `F10` |
+| Leave full screen | `Esc` / `F11` |
+
+### Mini player
+
+| Action | Shortcut |
+| --- | --- |
+| Cycle themes or choose one | `T` / `1–6` |
+| Show controls | `M` |
+| Play or pause | `Space` |
+| Seek 10 seconds | `←` / `→` |
+| Previous or next | `Ctrl+←` / `Ctrl+→` |
+| Adjust volume | `↑` / `↓` |
+| Equalizer | `Ctrl+Alt+E` |
+| Party mode | `F10` |
+| Return to Studio | `Ctrl+Enter` |
+| Back to player or hide window | `Esc` |
+| Hide mini player | `Ctrl+W` / `Ctrl+Shift+Space` |
+
+### Party mode
+
+| Action | Shortcut |
+| --- | --- |
+| Open gallery or choose a visual | `G` / `1–8` |
+| Move in the gallery | `←` / `→` / `↑` / `↓` |
+| Choose the highlighted visual | `Enter` |
+| Next visual effect | `V` |
+| Change visual effect every 30 seconds | `A` |
+| Show or hide controls | `H` |
+| Play or pause | `Space` |
+| Seek 10 seconds | `←` / `→` |
+| Previous or next | `Ctrl+←` / `Ctrl+→` |
+| Adjust volume | `↑` / `↓` |
+| Equalizer | `Ctrl+Alt+E` |
+| Close gallery or exit Party mode | `Esc` / `F10` |
+
+### Settings and help
+
+| Action | Shortcut |
+| --- | --- |
+| Settings | `Ctrl+,` |
+| Appearance | `Ctrl+.` |
+| Local models | `Ctrl+Alt+M` |
+| Cloud API keys | `Ctrl+Alt+K` |
+| API usage | `Ctrl+Alt+U` |
+| Setup and tour | `Ctrl+Shift+F1` |
+| Move between tour steps | `←` / `→` |
+| Help | `F1` |
+| Keyboard shortcuts | `?` / `Ctrl+?` |
+| Move focus | `Tab` / `Shift+Tab` |
+| Move through a menu or search results | `↑` / `↓` |
+| Open or leave a submenu | `←` / `→` |
+| Choose a menu item | `Enter` / `Space` |
+| Adjust a number field | `↑` / `↓` |
+| Dismiss dialog or clear search | `Esc` |
+| Quit | `Ctrl+Q` / `Ctrl+W` |

@@ -1,6 +1,6 @@
 # Gen Tracks roadmap
 
-**Version 0.11.0** adds [Auto DJ](docs/auto-dj.md) for live playlist mixing in the player, Party mode and [Broadcast](docs/broadcast.md). Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. The [guide](README.md) covers shortcuts, model requirements and recovery.
+**Version 0.12.0** adds guided setup, offline [Help and shortcuts](docs/help.md) and [signed updates](docs/install.md#updates). Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. See the [studio manual](docs/manual.md) and [changelog](CHANGELOG.md).
 
 ## 1 · Sort through a batch
 
@@ -112,6 +112,14 @@
 - [x] Reuse linked vocals and bass from saved separations. Support regular tracks without a model.
 - [x] Send the same mix to Party mode, the equalizer and the active broadcast destinations.
 
+## Setup, help and distribution
+
+- [x] Walk a new user through setup, Studio, library tools, playback, DJ features, broadcasting and preferences. Support skipping, resuming and replaying the tour.
+- [x] Search feature guides and shortcuts offline. Keep the GitHub keyboard reference in sync with the app.
+- [x] Show the developer, website, X link, version and update state in About.
+- [x] Publish signed Linux builds after successful tests on main. Apply a verified update at a quiet launch.
+- [x] Document installation, removal, troubleshooting and the scope of contributions.
+
 ## Verification
 
 Run `bin/test` before installing a new build. Test fixtures and generated listening samples stay outside Git.
@@ -126,9 +134,11 @@ Run `bin/test` before installing a new build. Test fixtures and generated listen
 | [Players and party mode](docs/player.md) | The interaction suite checks seeking, EQ, remembered settings, all eight scene shortcuts, live frame changes, queue looping and reduced motion. |
 | [Auto DJ](docs/auto-dj.md) | `bin/test` checks the controls and [measures live transitions](tests/test_autodj.py) using synthetic signals, including saved stems, tempo, pitch, loudness and missing files. With the Hybrid Demucs weights and ACE-Step runtime installed, `python3 tests/test_autodj.py ./build/gen-tracks --separate` also separates two test signals on the CPU and mixes the saved parts. |
 | [Broadcast](docs/broadcast.md) | `bin/test` runs the player and publisher against [local receivers](tests/test_broadcast.py). Set `GEN_TRACKS_TEST_FULLHD=1` for 1080p. Screen selection requires an isolated Wayland display and portal. |
-| Upgrade from 0.1 through 0.10 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
+| Onboarding and Help | `bin/test` checks tour progress, existing libraries, feature search, shortcuts and synchronization with [the guide](docs/help.md). |
+| Updates | `bin/test` checks signing, staging, replacement, rollback files, uninstall boundaries and damaged downloads. See [release operations](docs/releases.md). |
+| Upgrade from 0.1 through 0.11 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
 | Sequential generation with a reference | [Desktop render check](tests/render_studio.py) submits two XL SFT takes, verifies their order, settings and playlist, then inspects the FLACs. |
 | Model comparison and variation | [Comparison check](tests/render_compare.py) renders one prompt with three models and creates a linked variation using the first take as reference. |
 | Extension and replacement | [Region check](tests/render_changes.py) compares the original samples outside the edited region. |
 
-The [development guide](README.md#development) lists the commands for GPU checks. Use original source audio you have permission to process.
+The [development guide](docs/manual.md#development) lists the commands for GPU checks. Use original source audio you have permission to process.

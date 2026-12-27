@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security concern privately
+    url: https://github.com/marcho78/gen-tracks/blob/main/SECURITY.md
+    about: Arrange a private channel before sharing details.
+  - name: User guide and keyboard shortcuts
+    url: https://github.com/marcho78/gen-tracks/blob/main/docs/help.md
+    about: Learn a workflow or find the right shortcut.

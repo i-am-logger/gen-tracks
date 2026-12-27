@@ -38,6 +38,8 @@ Modal {
         add("sliders-horizontal",qsTr("Equalizer"),"Ctrl Alt E",()=>equalizerDialog.open())
         add("palette",qsTr("Appearance"),"Ctrl .",()=>appearanceDialog.show(),qsTr("Accent color, spacing, corners and motion"))
         add("settings",qsTr("Settings"),"Ctrl ,",()=>settingsDialog.show())
+        add("info",qsTr("About Gen Tracks"),"",()=>settingsDialog.show(4),qsTr("Automatic updates"))
+        add("sparkles",qsTr("Setup and tour"),"Ctrl Shift F1",()=>welcome.show())
         add("layers",qsTr("Local models"),"Ctrl Alt M",()=>settingsDialog.show(1),"MiniMax Music 3 · ACE Music Flash · ACE-Step")
         add("cloud",qsTr("Cloud API keys"),"Ctrl Alt K",()=>settingsDialog.show(3),"ACE Cloud · Google Lyria · ElevenLabs · OpenRouter · Hermes")
         add("chart-column",qsTr("API usage"),"Ctrl Alt U",()=>usageDialog.show(),qsTr("Requests, audio and costs"))
@@ -53,7 +55,8 @@ Modal {
         add("list-filter",qsTr("New smart playlist"),"Ctrl Shift M",()=>smartDialog.show())
         add("history",qsTr("Recently played"),"",()=>win.go("history"))
         add("trash-2",qsTr("Trash"),"",()=>win.go("trash"))
-        add("keyboard",qsTr("Keyboard shortcuts"),"F1",()=>help.open())
+        add("info",qsTr("Help"),"F1",()=>help.show(),qsTr("Feature guide"))
+        add("keyboard",qsTr("Keyboard shortcuts"),"?",()=>help.show(true))
         if(win.reviewTarget) {
             const ids=win.reviewTarget
             const t=win.trackMap[ids[0]]

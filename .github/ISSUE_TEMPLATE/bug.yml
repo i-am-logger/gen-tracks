@@ -1,0 +1,43 @@
+name: Functional bug
+description: Report a reproducible failure in an existing workflow.
+title: "[Bug] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please keep interface design and styling requests out of this form.
+        For suspected vulnerabilities follow [Security](https://github.com/marcho78/gen-tracks/blob/main/SECURITY.md).
+        Remove personal paths, prompts, keys, stream URLs and account information.
+  - type: input
+    id: version
+    attributes:
+      label: Gen Tracks version and build
+      description: Find these in Settings → About.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Include Omarchy version, installation method and relevant GPU, model or service.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce with test data
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result and impact
+      description: Include any sanitized error and whether the problem affects data or an active session.
+    validations:
+      required: true
