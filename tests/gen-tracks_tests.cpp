@@ -172,6 +172,55 @@ class GenTracksTests : public QObject {
 private slots:
     void initTestCase() { Q_INIT_RESOURCE(studio); QQuickStyle::setStyle("Material"); }
 
+    void everyBandAdjustsOnlyItsRange() {
+        ToneFilter filter;
+        const auto measure=[&](double hz, const ToneFilter::Gains &gains,double gain=0.){
+            constexpr int frames=48000;
+            std::vector<float> samples(frames*2);
+            for (int i=0;i<frames;++i)
+                samples[i*2]=float(.07*std::sin(6.283185307179586*hz*i/48000.));
+            const auto before=samples;
+            filter.configure(gains,gain);
+            filter.reset();
+            filter.process(samples.data(),frames);
+            double in=0.,out=0.;
+            for (int i=frames/2;i<frames;++i) {
+                if (samples[2*i+1]!=0.) return 1.e6;
+                in+=before[2*i]*before[2*i];
+                out+=samples[2*i]*samples[2*i];
+            }
+            return 10.*std::log10(out/in);
+        };
+        QCOMPARE(measure(1000,{}),0.);
+        QVERIFY(std::abs(measure(1000,{},-6)+6)<.01);
+        for (int band=0;band<ToneFilter::bands;++band) {
+            ToneFilter::Gains gains{};
+            gains[band]=(band%2?8:-8);
+            QVERIFY(std::abs(measure(31.25*(1<<band),gains)-gains[band])<.05);
+            QVERIFY(std::abs(measure(band>4?63:8000,gains))<.1);
+        }
+    }
+
+    void liveFilterProtectsPeaksAndBypasses() {
+        ToneFilter filter;
+        ToneFilter::Gains gains{};
+        std::array<float,258> input{};
+        for (int i=0;i<int(input.size());++i) input[i]=float(.95*std::cos(i*.071));
+        for (int n=0;n<80;++n) {
+            gains.fill(n%3?-12:12);
+            filter.configure(gains,12);
+            auto samples=input;
+            filter.process(samples.data(),int(samples.size())/2);
+            for (float x:samples) QVERIFY(std::isfinite(x) && std::abs(x)<=1.);
+        }
+        filter.configure({},0.);
+        for (int i=0;i<12;++i) {
+            auto samples=input;
+            filter.process(samples.data(),int(samples.size())/2);
+            if (i==11) QVERIFY(samples==input);
+        }
+    }
+
     void spectrumTracksDecodedFrequencies() {
         QAudioFormat format;
         format.setChannelCount(2);

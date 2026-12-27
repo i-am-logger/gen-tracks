@@ -7,6 +7,7 @@ Item {
     property color resting: ui.mix(ui.base,ui.ink,0.35)
     property color played: ui.active
     property int pitch: 4
+    property bool rail:false
     property bool seekable: true
     property real hoverAt: mouse.containsMouse ? Math.max(0, Math.min(1,mouse.mouseX/width)) : -1
     signal seek(real at)
@@ -15,6 +16,7 @@ Item {
     LayoutMirroring.enabled: false
     LayoutMirroring.childrenInherit: true
     onSamplesChanged: graph.requestPaint()
+    onRailChanged: graph.requestPaint()
     onProgressChanged: graph.requestPaint()
     onRestingChanged: graph.requestPaint()
     onPlayedChanged: graph.requestPaint()
@@ -25,6 +27,20 @@ Item {
         onPaint: {
             const ctx=getContext("2d")
             ctx.clearRect(0,0,width,height)
+            if(wave.rail){
+                const pos=Math.round(Math.min(1,Math.max(0,wave.progress))*width)
+                const y=Math.round(height/2)
+                ctx.fillStyle=wave.resting
+                ctx.fillRect(0,y-2,width,4)
+                if(wave.hoverAt>0) {
+                    ctx.fillStyle=ui.alpha(wave.played,.4)
+                    ctx.fillRect(0,y-2,width*wave.hoverAt,4)
+                }
+                ctx.fillStyle=wave.played
+                ctx.fillRect(0,y-2,pos,4)
+                ctx.fillRect(Math.min(width-7,Math.max(0,pos-4)),y-6,8,12)
+                return
+            }
             const samples=wave.samples
             const columns=Math.max(1,Math.floor(width/wave.pitch))
             const gap=width/columns

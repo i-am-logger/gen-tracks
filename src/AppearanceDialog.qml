@@ -12,18 +12,21 @@ Modal {
     extraText:qsTr("Reset")
     extraIcon:"rotate-ccw"
     readonly property var sample:win.selected || win.activeTracks[0] || null
+    property string pendingSkin:"studio"
 
     function show(){
         win.previewAppearance=win.savedAppearance
+        pendingSkin=listening.skin
         open()
     }
     function revise(fields){
         win.previewAppearance=Object.assign({},win.appearance,fields)
     }
-    onExtra:win.previewAppearance=win.defaultAppearance
+    onExtra:{win.previewAppearance=win.defaultAppearance;pendingSkin="studio"}
     onClosed:win.previewAppearance=null
     onAccepted:{
         win.savedAppearance=win.appearance
+        listening.skin=pendingSkin
         win.saveDraft()
         close()
     }
@@ -145,5 +148,11 @@ Modal {
         Layout.fillWidth:true;objectName:"reduceMotion"
         text:qsTr("Reduce motion")
         on:!win.motion;onToggledTo:b=>dialog.revise({motion:!b})
+    }
+    Tagline{text:qsTr("Mini player themes")}
+    DeckGallery{
+        Layout.fillWidth:true;Layout.preferredHeight:ui.px(208)
+        selected:dialog.pendingSkin
+        onChosen:key=>dialog.pendingSkin=key
     }
 }

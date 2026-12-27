@@ -34,10 +34,6 @@ Rectangle {
     property bool showWords:true
     readonly property bool hasWords:showWords&&lines.length>0
     readonly property bool shortcuts:win.dialogDepth===0&&!options.visible
-    readonly property var playback:win.visualizer&&win.visible&&win.visibility!==Window.Minimized&&shortcuts?player.sound?.playback||null:null
-    onPlaybackChanged:backend.spectrum.observe(playback)
-    Component.onCompleted:backend.spectrum.observe(playback)
-    Component.onDestruction:backend.spectrum.observe(null)
     onTrackChanged:if(!track&&win.fullView)Qt.callLater(win.leaveStage)
 
     // An inexpensive, downsampled wash of the actual cover colors.
@@ -71,6 +67,15 @@ Rectangle {
             Txt{
                 Layout.fillWidth:true;text:qsTr("Now playing");font.pixelSize:ui.px(17)
                 font.weight:Font.DemiBold
+            }
+            Btn{
+                objectName:"stageParty";symbol:"sparkles";hint:qsTr("Party mode")
+                text:stage.small?"":hint
+                onClicked:win.toggleParty()
+            }
+            Btn{
+                objectName:"stageEq";symbol:"sliders-horizontal";hint:qsTr("Equalizer")
+                active:listening.enabled;onClicked:equalizerDialog.open()
             }
             Btn{
                 objectName:"visualizer";active:win.visualizer;symbol:"chart-no-axes-column"

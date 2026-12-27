@@ -1,6 +1,6 @@
 # Gen Tracks roadmap
 
-**Version 0.7.0** adds [local cover generation and custom artwork](docs/artwork.md) for tracks, albums and selections. Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. The [guide](README.md) covers shortcuts, model requirements and recovery.
+**Version 0.8.0** adds [six mini player themes, live EQ and party mode](docs/player.md). Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. The [guide](README.md) covers shortcuts, model requirements and recovery.
 
 ## 1 · Sort through a batch
 
@@ -53,6 +53,9 @@
 - [x] Draft and organize lyrics by section.
 - [x] Suggest genre and mood tags with a local model.
 - [x] Provide a compact floating player.
+- [x] Switch between six mini player themes during playback and remember the selection.
+- [x] Adjust ten EQ bands and a preamp live, with presets, a saved custom curve and bypass.
+- [x] Loop a playlist or the playing queue in party mode with four audio-reactive effects, optional rotation and a reduced motion setting.
 - [x] Show full-screen artwork, an audio visualizer and timed lyrics.
 - [x] Offer color and density choices with smooth transitions.
 - [x] Follow the Omarchy theme, text size and language. Allow rounded controls independently.

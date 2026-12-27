@@ -1,0 +1,322 @@
+#include "equalizer.h"
+#include "spectrum.h"
+
+#include <QAudioBuffer>
+#include <QAudioDevice>
+#include <QAudioSink>
+#include <QFileInfo>
+#include <QMediaDevices>
+#include <QProcess>
+#include <QSocketNotifier>
+#include <cmath>
+#include <cstring>
+#include <fcntl.h>
+#include <unistd.h>
+
+namespace {
+constexpr int frameSize=2*sizeof(float);
+// Buffer at most half a second before filtering. Only the small sink buffer
+// after the filters adds latency to a fader change.
+constexpr int cacheBytes=ToneFilter::rate*frameSize/2;
+constexpr int startup=ToneFilter::rate*frameSize/8;
+constexpr int interval=48;
+constexpr double limit=0.93;
+
+double dbValue(double value) {
+    return std::isfinite(value)?qBound(-12.,value,12.):0.;
+}
+
+float protect(double sample) {
+    if (!std::isfinite(sample)) return 0;
+    const double mag=std::abs(sample);
+    if (mag<=limit) return float(sample);
+    // Round off peaks gently when a boost would push past digital full scale.
+    return float(std::copysign(limit+(1.-limit)*std::tanh((mag-limit)/(1.-limit)),sample));
+}
+}
+
+void ToneFilter::Band::set(int i, double db) {
+    constexpr double hz[]={31.25,62.5,125,250,500,1000,2000,4000,8000,16000};
+    const double w=6.283185307179586*hz[i]/rate;
+    const double a=std::pow(10.,db/40.);
+    const double alpha=std::sin(w)/(2.*std::sqrt(2.));
+    const double norm=1./(1.+alpha/a);
+    b0=(1.+alpha*a)*norm;
+    b1=a1=-2.*std::cos(w)*norm;
+    b2=(1.-alpha*a)*norm;
+    a2=(1.-alpha/a)*norm;
+}
+
+double ToneFilter::Band::apply(int channel, double x) {
+    auto &h=history[channel];
+    const double y=b0*x+b1*h.x1+b2*h.x2-a1*h.y1-a2*h.y2;
+    h.x2=h.x1;
+    h.x1=x;
+    h.y2=h.y1;
+    h.y1=std::abs(y)<1.e-24?0.:y;
+    return h.y1;
+}
+
+void ToneFilter::configure(const Gains &gains, double preamp) {
+    for (int i=0;i<bands;++i) m_goal[i]=dbValue(gains[i]);
+    m_target=dbValue(preamp);
+    // Retain input/output history across changes and ramp the gain in dB.
+    m_transition=24;
+    m_remaining=0;
+}
+
+void ToneFilter::update() {
+    const double fraction=1./m_transition;
+    m_db+=(m_target-m_db)*fraction;
+    m_scale=std::pow(10.,m_db/20.);
+    m_flat=m_db==0.;
+    for (int i=0;i<bands;++i) {
+        m_gains[i]+=(m_goal[i]-m_gains[i])*fraction;
+        m_bank[i].set(i,m_gains[i]);
+        m_flat=m_flat && m_gains[i]==0.;
+    }
+    if (m_flat) m_bank={};
+    --m_transition;
+}
+
+void ToneFilter::reset() {
+    m_bank={};
+    m_transition=1;
+    update();
+    m_remaining=0;
+}
+
+void ToneFilter::process(float *samples, int frames) {
+    while (frames>0) {
+        if (m_remaining==0) {
+            if (m_transition) update();
+            m_remaining=interval;
+        }
+        if (m_flat && !m_transition) return;
+        const int count=qMin(m_remaining,frames);
+        for (int i=0;i<2*count;++i) {
+            double x=std::isfinite(samples[i])?samples[i]:0.;
+            for (auto &band:m_bank) x=band.apply(i%2,x);
+            samples[i]=protect(x*m_scale);
+        }
+        samples+=count*2;
+        m_remaining-=count;
+        frames-=count;
+    }
+}
+
+Equalizer::Equalizer(Spectrum *spectrum, QObject *parent)
+    :QIODevice(parent), m_spectrum(spectrum) {
+    m_format.setSampleRate(ToneFilter::rate);
+    m_format.setChannelCount(2);
+    m_format.setSampleFormat(QAudioFormat::Float);
+}
+
+Equalizer::~Equalizer() {
+    halt();
+    // The window has closed and its event loop may already be gone. Reap
+    // any just-terminated child before Qt destroys the process object.
+    // Pausing, seeking and changing tracks always release it asynchronously.
+    for (auto *job:findChildren<QProcess *>(QString(),Qt::FindDirectChildrenOnly)) {
+        if (job->state()!=QProcess::NotRunning) {
+            job->kill();
+            job->waitForFinished(500);
+        }
+    }
+}
+
+void Equalizer::configure(const QVariantList &values, double preamp, bool enabled) {
+    ToneFilter::Gains gains{};
+    if (enabled && values.size()==ToneFilter::bands)
+        for (int i=0;i<ToneFilter::bands;++i) gains[i]=values[i].toDouble();
+    m_filter.configure(gains,enabled?preamp:0.);
+}
+
+void Equalizer::setLevel(double volume) {
+    m_volume=qBound(0.,volume,1.);
+    if (m_sink) m_sink->setVolume(m_volume*m_volume);
+}
+
+bool Equalizer::supported() const {
+    const auto device=QMediaDevices::defaultAudioOutput();
+    return !device.isNull() && device.isFormatSupported(m_format);
+}
+
+bool Equalizer::playFile(const QString &path, double seconds) {
+    halt();
+    if (!QFileInfo(path).isFile()) {
+        fail(tr("The audio file is unavailable."));
+        return false;
+    }
+    if (!m_devices) {
+        m_devices=new QMediaDevices(this);
+        connect(m_devices,&QMediaDevices::audioOutputsChanged,this,[this]{
+            if (m_sink && m_devices->audioOutputs().isEmpty())
+                fail(tr("No audio output is available."));
+        });
+    }
+    const auto device=QMediaDevices::defaultAudioOutput();
+    if (device.isNull() || !device.isFormatSupported(m_format)) {
+        fail(tr("The equalizer needs a stereo audio output at 48 kHz. Check your output or turn off the equalizer."));
+        return false;
+    }
+    int files[2];
+    if (::pipe2(files,O_CLOEXEC)!=0) {
+        fail(tr("Could not open an audio stream."));
+        return false;
+    }
+    m_fd=files[0];
+    const int writer=files[1];
+    if (::fcntl(m_fd,F_SETFL,O_NONBLOCK)<0) {
+        ::close(writer);
+        fail(tr("Could not open an audio stream."));
+        return false;
+    }
+    m_start=m_position=std::max(0.,seconds);
+    m_filter.reset();
+    emit positionChanged();
+    open(QIODevice::ReadOnly|QIODevice::Unbuffered);
+    m_sink=new QAudioSink(device,m_format,this);
+    m_sink->setBufferSize(ToneFilter::rate*frameSize/12);
+    setLevel(m_volume);
+    connect(m_sink,&QAudioSink::stateChanged,this,[this](QAudio::State state) {
+        if (!m_sink || sender()!=m_sink) return;
+        if (state==QAudio::StoppedState && m_sink->error()!=QAudio::NoError)
+            fail(tr("The audio output stopped. Check your playback device."));
+        else if (state==QAudio::IdleState) complete();
+    }, Qt::QueuedConnection);
+    m_notifier=new QSocketNotifier(m_fd,QSocketNotifier::Read,this);
+    connect(m_notifier,&QSocketNotifier::activated,this,&Equalizer::fill);
+    auto *job=m_process=new QProcess(this);
+    job->setProcessChannelMode(QProcess::ForwardedOutputChannel);
+    // Use the pipe directly so a stalled sink backpressures the decoder, even
+    // if the Qt event loop is busy. Keep all allocations in the parent.
+    job->setChildProcessModifier([writer,job]{
+        if (::dup2(writer,STDOUT_FILENO)<0) job->failChildProcessModifier("audio pipe",errno);
+    });
+    connect(job,&QProcess::readyReadStandardError,this,[this,job]{
+        m_log=(m_log+job->readAllStandardError()).right(2048);
+    });
+    connect(job,&QProcess::errorOccurred,this,[this,job](QProcess::ProcessError){
+        if (m_process==job) fail(job->errorString());
+    },Qt::QueuedConnection);
+    connect(job,&QProcess::finished,this,[this,job](int code,QProcess::ExitStatus status){
+        if (m_process!=job) return;
+        if (code || status!=QProcess::NormalExit) {
+            fail(m_log.trimmed().isEmpty()?tr("Could not decode this recording."):QString::fromUtf8(m_log.trimmed()));
+            return;
+        }
+        m_decoded=true;
+        fill();
+        complete();
+    });
+    job->start("ffmpeg",{"-nostdin","-hide_banner","-loglevel","error",
+        "-threads","1","-filter_threads","1","-protocol_whitelist","file,pipe",
+        "-ss",QString::number(m_start,'f',6),"-i",QFileInfo(path).absoluteFilePath(),
+        "-vn","-sn","-dn","-map","0:a:0","-ac","2","-ar",QString::number(ToneFilter::rate),
+        "-f","f32le","pipe:1"}, QIODevice::ReadOnly);
+    ::close(writer);
+    return true;
+}
+
+void Equalizer::releasePipe() {
+    if (m_notifier) {
+        m_notifier->setEnabled(false);
+        m_notifier->deleteLater();
+        m_notifier=nullptr;
+    }
+    if (m_fd>=0) ::close(m_fd);
+    m_fd=-1;
+}
+
+void Equalizer::halt() {
+    if (m_sink) {
+        m_sink->disconnect(this);
+        m_sink->reset();
+        m_sink->deleteLater();
+        m_sink=nullptr;
+    }
+    releasePipe();
+    if (m_process) {
+        m_process->disconnect(this);
+        if (m_process->state()==QProcess::NotRunning) m_process->deleteLater();
+        else {
+            connect(m_process,&QProcess::finished,m_process,&QObject::deleteLater);
+            m_process->kill();
+        }
+        m_process=nullptr;
+    }
+    if (isOpen()) close();
+    m_frames=0;
+    m_data.clear();
+    m_log.clear();
+    m_decoded=m_pending=m_running=false;
+}
+
+void Equalizer::fill() {
+    if (m_fd<0) return;
+    char data[16384];
+    while (m_data.size()<cacheBytes) {
+        const auto n=::read(m_fd,data,sizeof(data));
+        if (n>0) m_data.append(data,n);
+        else if (!n) { releasePipe(); break; }
+        else if (errno==EAGAIN) break;
+        else if (errno!=EINTR) { fail(tr("Could not decode this recording.")); return; }
+    }
+    if (m_notifier) m_notifier->setEnabled(m_data.size()<cacheBytes);
+    if (!m_running && (m_data.size()>=startup || (m_fd<0 && bytesAvailable()))) {
+        m_running=true;
+        m_sink->start(this);
+        emit started();
+    } else if (m_running && bytesAvailable()) emit readyRead();
+}
+
+qint64 Equalizer::bytesAvailable() const {
+    return m_data.size()/frameSize*frameSize;
+}
+
+qint64 Equalizer::readData(char *data,qint64 size) {
+    const qint64 bytes=qMin(size,bytesAvailable())/frameSize*frameSize;
+    if (!bytes) return 0;
+    std::memcpy(data,m_data.constData(),bytes);
+    m_data.remove(0,bytes);
+    m_filter.process(reinterpret_cast<float *>(data),int(bytes/frameSize));
+    m_frames+=bytes/frameSize;
+    if (m_visualize) m_spectrum->receive(QAudioBuffer(QByteArray(data,bytes),m_format));
+    // An audio backend can call readData while pumping its ring buffer.
+    // Notify QML after that stack unwinds so a track change is safe.
+    if (!m_pending) {
+        m_pending=true;
+        QMetaObject::invokeMethod(this,&Equalizer::pump,Qt::QueuedConnection);
+    }
+    return bytes;
+}
+
+void Equalizer::pump() {
+    m_pending=false;
+    if (!m_sink || !m_running) return;
+    if (m_notifier && !m_notifier->isEnabled() && m_data.size()<cacheBytes/2)
+        m_notifier->setEnabled(true);
+    const qint64 pending=qMax<qint64>(0,m_sink->bufferSize()-m_sink->bytesFree())/frameSize;
+    const double pos=m_start+double(m_frames-pending)/ToneFilter::rate;
+    if (pos>=m_position+.025) {
+        m_position=pos;
+        emit positionChanged();
+    }
+    complete();
+}
+
+void Equalizer::complete() {
+    if (!m_decoded || m_fd>=0 || bytesAvailable() || !m_sink) return;
+    if (m_running && m_sink->state()!=QAudio::IdleState) return;
+    if (!m_frames) { fail(tr("Could not decode this recording.")); return; }
+    m_position=m_start+double(m_frames)/ToneFilter::rate;
+    halt();
+    emit positionChanged();
+    emit ended();
+}
+
+void Equalizer::fail(const QString &message) {
+    halt();
+    emit failure(message);
+}

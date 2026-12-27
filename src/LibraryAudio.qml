@@ -1,0 +1,124 @@
+import QtQuick
+
+// A single PCM stream handles both bypass and live EQ, so the first
+// adjustment never interrupts playback. Devices without stereo float PCM
+// keep Qt's native decoder for ordinary playback and previews.
+Item {
+    id:audio
+    property real level:.72
+    property int trackId:0
+    property string path:""
+    property real duration:0
+    property bool pcm:false
+    property bool streaming:false
+    property bool countPlay:false
+    property real offset:0
+    readonly property var normal:fallback.item
+    readonly property bool playing:pcm?streaming:!!normal?.playing
+    readonly property real position:pcm?(streaming&&!seekDelay.running?backend.equalizer.position:offset):normal?.position||0
+    readonly property var playback:normal?.playback||null
+    signal played(int id)
+    signal finished()
+    signal errorMessage(string message)
+
+    function start(at) {
+        offset=Math.max(0,Math.min(at,duration-.04))
+        backend.equalizer.setLevel(level)
+        listening.apply()
+        backend.equalizer.playFile(path,offset)
+    }
+    function begin(track,at) {
+        stop()
+        duration=track.duration
+        path=track.path
+        pcm=listening.enabled||backend.equalizer.supported()
+        trackId=track.id
+        if(pcm) {
+            countPlay=true
+            start(at*duration)
+        } else {
+            fallback.active=true
+            if(normal)normal.begin(track,at)
+        }
+    }
+    function seek(at) {
+        if(!pcm){if(normal)normal.seek(at);return}
+        offset=Math.min(.9999,Math.max(0,at))*duration
+        if(streaming||countPlay){
+            if(!seekDelay.running)backend.equalizer.halt()
+            seekDelay.restart()
+        }
+    }
+    function resume() {
+        if(pcm)start(offset>=duration?0:offset)
+        else if(normal)normal.resume()
+    }
+    function pause() {
+        if(!pcm){if(normal)normal.pause();return}
+        offset=position
+        streaming=false
+        seekDelay.stop()
+        backend.equalizer.halt()
+    }
+    function stop() {
+        seekDelay.stop()
+        if(pcm)backend.equalizer.halt()
+        if(normal)normal.stop()
+        fallback.active=false
+        countPlay=false
+        offset=0
+        streaming=false
+        trackId=0
+    }
+
+    // Scrubbing publishes every cursor position but only seeks once the
+    // pointer settles. A skip or pause cancels a queued seek.
+    Timer{id:seekDelay;interval:42;onTriggered:audio.start(audio.offset)}
+    onLevelChanged:if(pcm)backend.equalizer.setLevel(level)
+    Component.onDestruction:if(pcm)backend.equalizer.halt()
+    Loader{id:fallback;source:"AudioEngine.qml";active:false}
+    Binding{target:audio.normal;property:"level";value:audio.level;when:!!audio.normal}
+    Connections {
+        target:audio.normal
+        ignoreUnknownSignals:true
+        function onPlayed(id){audio.played(id)}
+        function onFinished(){audio.finished()}
+        function onErrorMessage(message){audio.errorMessage(message)}
+    }
+    Connections {
+        target:listening
+        function onEnabledChanged() {
+            if(!listening.enabled||audio.pcm||!audio.normal||!audio.trackId)return
+            const resume=audio.normal.playing
+            audio.offset=audio.normal.position
+            audio.countPlay=audio.normal.newTrack
+            audio.normal.stop()
+            fallback.active=false
+            audio.pcm=true
+            if(resume)audio.start(audio.offset)
+        }
+    }
+    Connections {
+        target:backend.equalizer
+        function onStarted() {
+            if(!audio.pcm)return
+            audio.streaming=true
+            if(audio.countPlay){
+                audio.countPlay=false
+                audio.played(audio.trackId)
+            }
+        }
+        function onEnded(){
+            if(!audio.pcm)return
+            audio.offset=audio.duration
+            audio.streaming=false
+            audio.finished()
+        }
+        function onFailure(message){
+            audio.offset=audio.position
+            audio.streaming=false
+            audio.countPlay=false
+            audio.errorMessage(message)
+        }
+    }
+}

@@ -1,9 +1,14 @@
 #include "spectrum.h"
+#include "partyart.h"
 #include <QAudioBuffer>
 #include <QAudioBufferOutput>
 #include <QMediaPlayer>
 #include <cmath>
 #include <complex>
+
+QObject *Spectrum::createScene(QQuickItem *host) {
+    return host?new PartyArt(host,this):nullptr;
+}
 
 void Spectrum::observe(QObject *playback) {
     auto *next=qobject_cast<QMediaPlayer*>(playback);
@@ -14,15 +19,31 @@ void Spectrum::observe(QObject *playback) {
         delete m_output;
         m_output=nullptr;
     }
+    m_player=next;
+    if (next) {
+        m_output=new QAudioBufferOutput(this);
+        next->setAudioBufferOutput(m_output);
+    }
+    subscribe();
+}
+
+void Spectrum::listen(bool active) {
+    if (active==m_active) return;
+    m_active=active;
+    subscribe();
+}
+
+void Spectrum::subscribe() {
+    disconnect(m_connection);
     m_samples.fill(0);
     m_write=m_frames=0;
     m_levels.clear();
+    m_bands.clear();
     emit changed();
-    m_player=next;
-    if (!next) return;
-    m_output=new QAudioBufferOutput(this);
-    connect(m_output,&QAudioBufferOutput::audioBufferReceived,this,&Spectrum::receive);
-    next->setAudioBufferOutput(m_output);
+    if (m_active && m_output)
+        m_connection=connect(m_output,&QAudioBufferOutput::audioBufferReceived,this,[this](const QAudioBuffer &buffer) {
+            if (m_active && sender()==m_output) receive(buffer);
+        });
 }
 
 void Spectrum::receive(const QAudioBuffer &buffer) {
@@ -73,20 +94,25 @@ void Spectrum::receive(const QAudioBuffer &buffer) {
         }
     }
 
-    constexpr int count=40;
-    QVariantList levels;
-    levels.reserve(count);
-    const float limit=qMin(16000.f,format.sampleRate()*.5f);
-    int lo=1;
-    for(int i=1;i<=count;++i){
-        const float hz=40.f*std::pow(limit/40.f,float(i)/count);
-        const int hi=qMin(N/2,qMax(lo+1,qRound(N*hz/format.sampleRate())));
+    // Each group of four visualizer columns spans one octave of the EQ.
+    // Adjacent low columns may share a bin at this FFT resolution.
+    QVariantList levels, bands;
+    levels.reserve(40);
+    bands.reserve(10);
+    float peak=0;
+    for(int i=0;i<40;++i) {
+        const double left=31.25*std::exp2(.25*i-.5)*N/format.sampleRate();
+        const int lo=qMax(1,qRound(left));
+        const int hi=qMin(N/2,qMax(lo+1,qRound(left*std::exp2(.25))));
         float power=0;
         for(int k=lo;k<hi;++k) power=qMax(power,std::norm(bins[k]));
         const float db=10.f*std::log10(qMax(1e-10f,power*16.f/(N*N)));
-        levels.append(qBound(0.f,(db+68.f)/68.f,1.f));
-        lo=hi;
+        const float level=qBound(0.f,(db+68.f)/68.f,1.f);
+        levels.append(level);
+        peak=qMax(peak,level);
+        if (i%4==3) { bands.append(peak); peak=0; }
     }
     m_levels=std::move(levels);
+    m_bands=std::move(bands);
     emit changed();
 }

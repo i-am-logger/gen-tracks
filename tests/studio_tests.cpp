@@ -9,9 +9,12 @@
 #include <QDropEvent>
 #include <QFile>
 #include <QMimeData>
+#include <QAudioDevice>
+#include <QMediaDevices>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcess>
+#include <QPainter>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -105,7 +108,31 @@ class StudioTests : public QObject {
         return false;
     }
     bool modal() const { return window->property("modalOpen").toBool(); }
-    bool playing() { return item("player")->property("playing").toBool(); }
+    bool playing() {
+        // The main controls stay loaded, but are hidden during full-screen playback.
+        auto *bar=window->findChild<QQuickItem *>("player");
+        return bar && bar->property("playing").toBool();
+    }
+    void meterFixture() {
+        // Exercise the full meter range with deterministic test noise in an
+        // isolated audio session. Never play it over the listener's speakers.
+        if (!qEnvironmentVariableIsSet("GEN_TRACKS_TEST_ISOLATED") ||
+            QMediaDevices::defaultAudioOutput().description()!="Isolated Gen Tracks Test") return;
+        const auto probe=temp.filePath("meter.flac");
+        if (!QFile::exists(probe)) {
+            QCOMPARE(QProcess::execute("ffmpeg",{"-nostdin","-loglevel","error","-f","lavfi","-i",
+                "anoisesrc=color=pink:amplitude=0.8:r=48000:seed=805","-ac","2","-t","62",probe}),0);
+        }
+        QVariantList songs;
+        for(const auto &song:tracks["tracks"].toList()) {
+            auto row=song.toMap();
+            row["path"]=probe;
+            row["wave"]=QString("49CQL>LZMZTKJNFaMBbDScMTPLOUYWRZVJjJHCGbFZXUSNUZJoPHKOTVCPBA613").repeated(5);
+            songs<<row;
+        }
+        tracks["tracks"]=songs;
+        receive("library",tracks);
+    }
     void page(const QString &name) { QTRY_COMPARE(window->property("page").toString(), name); }
     void enableCloud() {
         auto model = [](QString id, QString name, QString provider, int lo, int hi, int rate, bool ref=false) {
@@ -1310,8 +1337,9 @@ private slots:
         QVERIFY(click("playlist0"));
         QVERIFY(click("playlistOptions"));
         QTRY_VERIFY(popup("options"));
-        QVERIFY(click("choice3"));
-        page("media");
+        QVERIFY(clickOption("Manage tracks"));
+        QTRY_COMPARE(window->property("page").toString(),"media");
+        QTRY_VERIFY(item("mediaPlaylist") && item("mediaCount"));
         QTRY_COMPARE(item("mediaPlaylist")->property("value").toInt(),7);
         QCOMPARE(item("mediaCount")->property("text").toString(),"2 tracks");
         QVERIFY(click("mediaOpenPlaylist"));
@@ -2339,6 +2367,350 @@ private slots:
         QVERIFY(click("editorAccept"));
         QTRY_COMPARE(last("edit").value("fields").toMap().value("tags").toString(),"warm, slow, gentle, piano");
     }
+    void editListeningCurve() {
+        QVERIFY(click("playerEq"));
+        QTRY_VERIFY(popup("equalizerDialog"));
+        QVERIFY(!item("eqSwitch")->property("on").toBool());
+        QVERIFY(click("eqNext"));
+        QCOMPARE(item("eqPreset")->property("text").toString(),"Bass boost");
+        QVERIFY(item("eqSwitch")->property("on").toBool());
+        QCOMPARE(item("eqBand1")->property("value").toInt(),5);
+        QCOMPARE(item("eqBand0")->property("value").toInt(),-3);
+        QVERIFY(click("eqPreset"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Club"));
+        QTRY_COMPARE(item("eqPreset")->property("text").toString(),"Club");
+        auto *fader=item("eqBand4");
+        QVERIFY(fader);
+        fader->forceActiveFocus();
+        for(int i=0;i<3;i++)QTest::keyClick(window,Qt::Key_Up);
+        QCOMPARE(fader->property("value").toInt(),3);
+        QCOMPARE(item("eqPreset")->property("text").toString(),"Custom");
+        capture("equalizer");
+        QVERIFY(click("eqReset"));
+        QCOMPARE(fader->property("value").toInt(),0);
+        QVERIFY(click("eqPrev"));
+        QCOMPARE(fader->property("value").toInt(),3);
+        QTRY_COMPARE(last("draft")["value"].toMap()["listening"].toMap()["preset"].toString(),"custom");
+        const auto saved=last("draft")["value"].toMap();
+        QVERIFY(click("eqSwitch"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        receive("draft",QVariantMap{{"listening",QVariantMap{{"preset","missing"},{"enabled","yes"},
+            {"custom",QVariantList{77}},{"trim",88}}}});
+        QTest::keyClick(window,Qt::Key_E,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_VERIFY(popup("equalizerDialog"));
+        QCOMPARE(item("eqPreset")->property("text").toString(),"Flat");
+        QVERIFY(!item("eqSwitch")->property("on").toBool());
+        receive("draft",saved);
+        QCOMPARE(item("eqPreset")->property("text").toString(),"Custom");
+        QCOMPARE(item("eqBand4")->property("value").toInt(),3);
+        item("eqBand4")->forceActiveFocus();
+        QTest::keyClick(window,Qt::Key_0);
+        QCOMPARE(item("eqBand4")->property("value").toInt(),0);
+        const QPoint upper=fader->mapToScene(QPointF(fader->width()*.5,fader->height()*.25)).toPoint();
+        QTest::mouseClick(window,Qt::LeftButton,Qt::NoModifier,upper);
+        QVERIFY(fader->property("value").toInt()>0);
+        QTest::mouseDClick(window,Qt::LeftButton,Qt::NoModifier,upper);
+        QTRY_COMPARE_WITH_TIMEOUT(fader->property("value").toInt(),0,600);
+        QTest::keyClick(window,Qt::Key_E,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_VERIFY(!modal());
+    }
+
+    void streamWithEqualizer() {
+        const auto device=QMediaDevices::defaultAudioOutput();
+        const bool isolated=qEnvironmentVariableIsSet("GEN_TRACKS_TEST_ISOLATED") &&
+            device.description()=="Isolated Gen Tracks Test";
+        // Silence on a desktop. A private dummy output can also exercise the
+        // meters and let the output test measure the actual post-filter PCM.
+        if (isolated) {
+            const auto tone=temp.filePath("probe.wav");
+            QCOMPARE(QProcess::execute("ffmpeg", {"-nostdin","-loglevel","error","-f","lavfi",
+                "-i","sine=f=125:sample_rate=44100","-ac","2","-t","62","-y",tone}),0);
+            auto songs=tracks.value("tracks").toList();
+            auto first=songs[0].toMap();
+            first["path"]=tone;
+            songs[0]=first;
+            tracks["tracks"]=songs;
+            receive("library",tracks);
+            item("player")->setProperty("volume",.75);
+        }
+        auto *p=item("player");
+        QVERIFY(click("play"));
+        QTRY_VERIFY(playing());
+        QTRY_VERIFY(p->property("position").toDouble()>.4);
+        QVERIFY(click("playerEq"));
+        QTRY_VERIFY(popup("equalizerDialog"));
+        const int starts=commands.count(last("played"));
+        QVERIFY(click("eqNext"));
+        if (!backend->equalizer()->supported()) {
+            QTRY_VERIFY(popup("error"));
+            return;
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(backend->equalizer()->position()>1.4,3000);
+        QVERIFY(playing());
+        QCOMPARE(commands.count(last("played")),starts);
+        QTest::mouseMove(window,QPoint(12,12));
+        if (isolated) {
+            const auto values=backend->spectrum()->bands();
+            QCOMPARE(values.size(),10);
+            QVERIFY(values[2].toDouble()>.5);
+        }
+        capture("eqLive");
+        QVERIFY(click("eqSwitch"));
+        QTRY_VERIFY_WITH_TIMEOUT(backend->equalizer()->position()>2.45,2500);
+        QVERIFY(click("eqPlay"));
+        QTRY_VERIFY(!playing());
+        const double at=p->property("position").toDouble();
+        QTest::qWait(140);
+        QCOMPARE(p->property("position").toDouble(),at);
+        QVERIFY(click("eqSwitch"));
+        QVERIFY(click("eqPlay"));
+        QTRY_VERIFY_WITH_TIMEOUT(p->property("position").toDouble()>at+.15,1300);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("timeline",.55));
+        QTRY_VERIFY_WITH_TIMEOUT(playing(),1000);
+        QTRY_VERIFY_WITH_TIMEOUT(backend->equalizer()->position()>34.3,1500);
+        QVERIFY(click("timeline",.99));
+        QTRY_COMPARE_WITH_TIMEOUT(p->property("idNow").toInt(),2,2000);
+        QTRY_VERIFY(playing());
+        QVERIFY(click("play"));
+        QTRY_VERIFY(!playing());
+        QVERIFY(!backend->equalizer()->isOpen());
+    }
+
+    void miniPlayerThemes() {
+        meterFixture();
+        auto *mini=window->findChild<QQuickWindow *>("miniPlayer");
+        QVERIFY(mini);
+        QVERIFY(click("play"));
+        QTRY_VERIFY(playing());
+        QVERIFY(click("popPlayer"));
+        QVERIFY(QTest::qWaitForWindowActive(mini));
+        auto find=[&](const QString &name){return findItem(mini->contentItem(),name);};
+        auto tap=[&](const QString &key, double at=.5){
+            auto *target=find(key);
+            QVERIFY2(target,qPrintable(key));
+            QPointF pt=target->boundingRect().center();
+            pt.setX(target->width()*at);
+            QTest::mouseClick(mini,Qt::LeftButton,Qt::NoModifier,target->mapToScene(pt).toPoint());
+            QTest::qWait(50);
+        };
+        auto shot=[&](const QString &name){
+            const auto dir=qEnvironmentVariable("GEN_TRACKS_TEST_SHOTS");
+            if(dir.isEmpty())return;
+            QTest::mouseMove(mini,QPoint(2,2));
+            QTest::qWait(270);
+            QVERIFY(mini->grabWindow().save(dir+"/"+name+".png"));
+        };
+        const auto id=item("player")->property("idNow");
+        tap("miniWave",.36);
+        QTRY_VERIFY(item("player")->property("position").toDouble()>20);
+        const QStringList names{"studio","amp","cassette","orbit","horizon","vinyl"};
+        const auto dir=qEnvironmentVariable("GEN_TRACKS_TEST_SHOTS");
+        QImage sheet;
+        if (!dir.isEmpty()) {
+            sheet=QImage(2*mini->width()+54,3*mini->height()+72,QImage::Format_RGB32);
+            sheet.fill(QColor("#0e0e15"));
+        }
+        for(int i=0;i<names.size();++i) {
+            tap("miniThemes");
+            QTRY_VERIFY(find("miniSkin"+names[i]));
+            if(i==0)shot("themes");
+            tap("miniSkin"+names[i]);
+            QTRY_COMPARE(mini->property("skinKey").toString(),names[i]);
+            QTRY_VERIFY(find("miniTitle"));
+            QCOMPARE(find("miniTitle")->property("text").toString(),"Night lights");
+            QVERIFY(find("miniPlay")&&find("miniNext")&&find("miniWave"));
+            QVERIFY(playing());
+            QCOMPARE(item("player")->property("idNow"),id);
+            shot("theme-"+names[i]);
+            if (!sheet.isNull()) {
+                QPainter pen(&sheet);
+                pen.drawImage(18+(mini->width()+18)*(i%2),18+(mini->height()+18)*(i/2),mini->grabWindow());
+            }
+        }
+        if (!sheet.isNull()) QVERIFY(sheet.save(dir+"/mini-players.png"));
+        QTest::keyClick(mini,Qt::Key_T);
+        QTRY_COMPARE(mini->property("skinKey").toString(),"studio");
+        QTest::keyClick(mini,Qt::Key_2);
+        QTRY_COMPARE(mini->property("skinKey").toString(),"amp");
+        QTRY_COMPARE(last("draft")["value"].toMap()["listening"].toMap()["skin"].toString(),"amp");
+        const auto saved=last("draft")["value"].toMap();
+        QTest::keyClick(mini,Qt::Key_3);
+        QTRY_COMPARE(mini->property("skinKey").toString(),"cassette");
+        receive("draft",saved);
+        QTRY_COMPARE(mini->property("skinKey").toString(),"amp");
+        tap("miniPlay");
+        QTRY_VERIFY(!playing());
+        tap("miniEq");
+        QTRY_VERIFY(find("miniEqNext"));
+        tap("miniEqNext");
+        QTRY_VERIFY(find("miniEqSwitch")->property("on").toBool());
+        shot("miniEq");
+        QTest::keyClick(mini,Qt::Key_Escape);
+        QTRY_VERIFY(find("miniWave"));
+        tap("miniEq");
+        tap("miniEqSwitch");
+        QTest::keyClick(mini,Qt::Key_Escape);
+        QTest::keyClick(mini,Qt::Key_Escape);
+        QTRY_VERIFY(!mini->isVisible());
+        QTRY_VERIFY(backend->spectrum()->levels().isEmpty());
+    }
+
+    void partyModeLoopsOnlyThePlayingQueue() {
+        meterFixture();
+        QVERIFY(click("playlist0"));
+        page("playlist");
+        auto *p=item("player");
+        QVERIFY(p);
+        QVERIFY(click("playerParty"));
+        QTRY_VERIFY(item("partyStage"));
+        QTRY_VERIFY(p->property("playing").toBool());
+        QTRY_COMPARE(p->property("idNow").toInt(),2);
+        QTRY_COMPARE(item("partyUpNext")->property("text").toString(),"Night lights");
+        QTRY_COMPARE_WITH_TIMEOUT(backend->spectrum()->levels().size(),40,2800);
+        QTest::mouseMove(window,QPoint(4,4));
+        auto *stage=item("partyStage");
+        for(const auto &scene:QStringList{"halo","silk","prism","terrain"}) {
+            QTRY_COMPARE(stage->property("effect").toString(),scene);
+            capture("party-"+scene);
+            QTest::keyClick(window,Qt::Key_V);
+        }
+        QCOMPARE(stage->property("effect").toString(),"halo");
+        QVERIFY(click("sceneprism"));
+        QTRY_COMPARE(stage->property("effect").toString(),"prism");
+        QTest::keyClick(window,Qt::Key_H);
+        QTRY_VERIFY(!stage->property("controls").toBool());
+        QTest::keyClick(window,Qt::Key_H);
+        QTRY_VERIFY(stage->property("controls").toBool());
+        QVERIFY(click("partyNext"));
+        QTRY_COMPARE(p->property("idNow").toInt(),1);
+        QCOMPARE(p->property("repeatMode").toInt(),0);
+        QTRY_VERIFY(p->property("playing").toBool());
+        QVERIFY(click("partyWave",.987));
+        QTRY_COMPARE_WITH_TIMEOUT(p->property("idNow").toInt(),2,3200);
+        QTRY_VERIFY(p->property("playing").toBool());
+        QVERIFY(click("partyEq"));
+        QTRY_VERIFY(popup("equalizerDialog"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!popup("equalizerDialog"));
+        QTRY_VERIFY(window->property("dialogDepth").toInt()==0);
+        QVERIFY(item("partyStage"));
+        QTest::keyClick(window,Qt::Key_Space);
+        QTRY_VERIFY(!p->property("playing").toBool());
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!item("partyStage"));
+        QCOMPARE(p->property("repeatMode").toInt(),0);
+        QVERIFY(!playing());
+        QTRY_VERIFY(backend->spectrum()->levels().isEmpty());
+        QTest::keyClick(window,Qt::Key_F11);
+        QTRY_VERIFY(item("nowPlaying"));
+        QVERIFY(click("stageParty"));
+        QTRY_VERIFY(item("partyStage"));
+        QCOMPARE(item("partyStage")->property("effect").toString(),"prism");
+        QTRY_VERIFY(p->property("playing").toBool());
+        QTest::keyClick(window,Qt::Key_F10);
+        QTRY_VERIFY(item("nowPlaying"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!item("nowPlaying"));
+        QVERIFY(playing());
+        QVERIFY(click("popPlayer"));
+        auto *mini=window->findChild<QQuickWindow *>("miniPlayer");
+        QVERIFY(QTest::qWaitForWindowActive(mini));
+        QTest::keyClick(mini,Qt::Key_F10);
+        QTRY_VERIFY(item("partyStage"));
+        QVERIFY(!mini->isVisible());
+        QVERIFY(QTest::qWaitForWindowActive(window));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(mini->isVisible());
+        QVERIFY(playing());
+    }
+    void partyStaysInChangingPlaylist() {
+        auto update=[&](const QVariantList &members) {
+            tracks["playlists"]=QVariantList{QVariantMap{{"id",7},{"name","Fresh takes"},
+                {"rule",QVariantMap{{"rating",4}}},{"members",members}}};
+            receive("library",tracks);
+        };
+        update({2,1});
+        auto *bar=item("player");
+        QVERIFY(bar);
+        QVERIFY(click("playlist0"));
+        QVERIFY(click("playlistOptions"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Party mode"));
+        QTRY_VERIFY(item("partyStage"));
+        QTRY_VERIFY(playing());
+        QCOMPARE(bar->property("idNow").toInt(),2);
+        update({5});
+        QTRY_VERIFY(item("partyUpNext"));
+        QCOMPARE(item("partyUpNext")->property("text").toString(),"First rain");
+        QVERIFY(click("partyNext"));
+        QTRY_COMPARE(bar->property("idNow").toInt(),5);
+        QTRY_VERIFY(playing());
+        update({});
+        QTRY_VERIFY(!item("partyStage"));
+        QVERIFY(!playing());
+        QCOMPARE(bar->property("idNow").toInt(),0);
+    }
+
+    void partyCanRotateWithoutInput() {
+        QTest::keyClick(window,Qt::Key_F10);
+        QTRY_VERIFY(item("partyStage"));
+        QTRY_VERIFY(playing());
+        auto *stage=item("partyStage");
+        auto *timer=stage->findChild<QObject *>("partyRotation");
+        QVERIFY(timer);
+        QCOMPARE(timer->property("interval").toInt(),30000);
+        QVERIFY(!timer->property("running").toBool());
+        QVERIFY(click("partyAuto"));
+        QTRY_VERIFY(timer->property("running").toBool());
+        QTRY_VERIFY(last("draft")["value"].toMap()["listening"].toMap()["autoScenes"].toBool());
+        QTest::keyClick(window,Qt::Key_H);
+        QVERIFY(!stage->property("controls").toBool());
+        QVERIFY(QMetaObject::invokeMethod(timer,"triggered"));
+        QCOMPARE(stage->property("effect").toString(),"silk");
+        QVERIFY(!stage->property("controls").toBool());
+        QTest::keyClick(window,Qt::Key_Space);
+        QTRY_VERIFY(!timer->property("running").toBool());
+        QTest::keyClick(window,Qt::Key_A);
+        QVERIFY(!item("partyAuto")->property("active").toBool());
+        QTest::keyClick(window,Qt::Key_Space);
+        QTRY_VERIFY(playing());
+        QVERIFY(!timer->property("running").toBool());
+        QTest::keyClick(window,Qt::Key_F10);
+        QTRY_VERIFY(!item("partyStage"));
+        QTest::keyClick(window,Qt::Key_F10);
+        QTRY_VERIFY(item("partyStage"));
+        QCOMPARE(item("partyStage")->property("effect").toString(),"silk");
+    }
+
+    void partyStartsPlaylistWithReducedMotion() {
+        receive("draft",QVariantMap{{"volume",0.0},{"motion",false},
+            {"listening",QVariantMap{{"scene","oldscene"},{"skin","unknown"},{"autoScenes",true}}}});
+        QVERIFY(click("play"));
+        QTRY_VERIFY(playing());
+        auto *p=item("player");
+        QCOMPARE(p->property("idNow").toInt(),1);
+        QVERIFY(click("playlist0"));
+        page("playlist");
+        QVERIFY(click("playlistOptions"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Party mode"));
+        QTRY_VERIFY(item("partyStage"));
+        QTRY_COMPARE(p->property("idNow").toInt(),2);
+        QTRY_VERIFY(p->property("playing").toBool());
+        QCOMPARE(p->property("sourcePlaylist").toInt(),7);
+        QVERIFY(!window->property("meters").toBool());
+        QVERIFY(!item("partyStage")->property("live").toBool());
+        QVERIFY(!item("partyAuto"));
+        QVERIFY(backend->spectrum()->levels().isEmpty());
+        QCOMPARE(item("partyStage")->property("effect").toString(),"halo");
+        QTest::keyClick(window,Qt::Key_F10);
+        QTRY_VERIFY(!item("partyStage"));
+        QVERIFY(playing());
+    }
     void compactPlayerSharesPlayback() {
         auto *mini=window->findChild<QQuickWindow *>("miniPlayer");
         QVERIFY(mini&&!mini->isVisible());
@@ -2453,6 +2825,7 @@ private slots:
         control(Qt::Key_Period);
         QTRY_VERIFY(popup("appearanceDialog"));
         QVERIFY(click("swatch-mint"));
+        QVERIFY(click("appearanceSkinorbit"));
         QVERIFY(click("density0"));
         QTRY_VERIFY(item("track0")->height()<oldHeight);
         QTRY_COMPARE(window->property("accentStyle").toString(),"mint");
@@ -2468,6 +2841,7 @@ private slots:
         QVERIFY(click("roundControls"));
         QVERIFY(click("reduceMotion"));
         QVERIFY(click("swatch-sky"));
+        QVERIFY(click("appearanceSkinvinyl"));
         QVERIFY(click("density2"));
         QTRY_VERIFY(item("track0")->height()>oldHeight);
         QVERIFY(click("appearanceDialogAccept"));
@@ -2478,6 +2852,7 @@ private slots:
         const auto saved=last("draft").value("value").toMap();
         QCOMPARE(saved.value("density").toInt(),1);
         QCOMPARE(saved.value("accentStyle").toString(),"sky");
+        QCOMPARE(saved.value("listening").toMap().value("skin").toString(),"vinyl");
         QVERIFY(saved.value("rounded").toBool());
         QVERIFY(saved.contains("motion")&&!saved.value("motion").toBool());
         backend->receive({{"event","draft"},{"value",QVariantMap{{"density",20},{"accentStyle","obsolete"}}}});

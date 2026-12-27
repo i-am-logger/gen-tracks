@@ -2,7 +2,7 @@
 
 # Gen Tracks
 
-[Media manager](docs/media-manager.md) · [Cover art](docs/artwork.md) · [DJ sets](docs/dj-sets.md) · [Local model setup](docs/local-models.md) · [Cloud setup and API usage](docs/cloud.md) · [Development roadmap](ROADMAP.md)
+[Media manager](docs/media-manager.md) · [Cover art](docs/artwork.md) · [Players, EQ and party mode](docs/player.md) · [DJ sets](docs/dj-sets.md) · [Local model setup](docs/local-models.md) · [Cloud setup and API usage](docs/cloud.md) · [Development roadmap](ROADMAP.md)
 
 Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch on your GPU or with a cloud provider, listen to each result and keep the takes you like in playlists. The Qt Quick interface follows the desktop theme and text size. The screenshots use a demonstration library. You can change the accent, density and corners in **Settings → General → Appearance**.
 
@@ -172,16 +172,27 @@ The separator uses the Python environment in ACE-Step and the [TorchAudio Hybrid
 - To create an album, select tracks and press **Ctrl + Shift + A**. Enter a name and optionally apply an artist or cover. Leave those blank to preserve individual credits and artwork. The **Albums** view (**Ctrl + 7**) groups tracks by the exact album name. Changes affect library metadata and future exports.
 - Create playlists with **Ctrl + Shift + N**. Use **Ctrl + P** on a selection to add tracks. Drag the handle in an unfiltered playlist in **Playlist order**, or use **Playlist actions → Move up** and **Move down**. The playlist menu can rename, export or delete it. Deleting a playlist keeps the tracks.
 - Click the heart to save favorites. Shuffle, repeat, skip and seek in the bottom player while browsing or generating. Desktop media keys work through [MPRIS](https://specifications.freedesktop.org/mpris/latest/Player_Interface.html) after library playback starts. Temporary previews stay out of play history.
-- **Ctrl + Shift + Space** opens a compact player. Drag the window by its background. It shares playback, favorites, volume, repeat, shuffle and the queue with the main window. **Escape** hides it and keeps the track playing. The player requests always-on-top placement. The compositor decides how to honor that request.
 - Metadata changes and Trash are library operations. Renaming a track leaves the source filename and its embedded tags intact. Restore a track from Trash or remove its entry permanently while keeping its audio on disk.
 - Press **Ctrl + Shift + E** to export selected tracks, or all visible tracks when nothing is selected. Choose a new folder name and use fields such as `{number} - {artist} - {title}` for filenames. The playlist menu also exports copies in playlist order. Duplicate names get a number. A folder appears only after all tracks export successfully.
 - **Ctrl + E** writes a new FLAC, 320 kbps MP3, 24-bit WAV or JSON recipe. MP3 and FLAC include cover art. WAV supports fewer tags. Files are published atomically to a fresh name. M3U8 playlists refer to local audio paths. JSON recipes may contain your lyrics, prompt, settings and reference path.
+
+### Mini player and equalizer
+
+![Six mini players showing the same track](docs/mini-players.png)
+
+Press **Ctrl + Shift + Space** to open the mini player. Click the palette or press **1–6** to jump between Studio, Amp 98, Cassette, Orbit, Horizon and Vinyl. Press **T** to cycle through them. Both windows share playback and the same queue.
+
+Open **EQ** or press **Ctrl + Alt + E** to adjust the preamp and ten frequency bands as you listen. Try a preset or make a custom curve. The EQ starts off and only affects library playback. Your recordings and exports stay unchanged.
+
+### Party mode
+
+Choose **Party mode** from a playlist menu, or press **F10** to loop the current queue. Press **V** to change the effect, **A** to rotate effects every 30 seconds and **H** to hide the controls. **Esc** leaves party mode while the music keeps playing. See the [player guide](docs/player.md) for the full controls and audio requirements.
 
 ### Full-screen playback
 
 ![Full-screen player showing cover art, live spectrum and transport controls](docs/now-playing.png)
 
-Press **F11** to enter the full-screen player and **Esc** to return. Click the waveform to seek. Toggle the live frequency display with **Visualizer**. It reads decoded samples through [Qt’s audio buffer output](https://doc.qt.io/qt-6/qaudiobufferoutput.html) while the view is visible. There’s no second audio decoder. The lyrics view follows the current line when timings are available. Click a timed line to jump to it. You can also read untimed lyrics from a generation recipe.
+Press **F11** to enter the full-screen player and **Esc** to return. Click the waveform to seek. Toggle the live frequency display with **Visualizer**. The mini player, EQ and full-screen views share a single spectrum analyzer that reads the playback stream. The lyrics view follows the current line when timings are available. Click a timed line to jump to it. You can also read untimed lyrics from a generation recipe.
 
 ### Time lyrics
 
@@ -227,6 +238,10 @@ Press **Ctrl + .** or choose **Settings → General → Appearance**. Try a cust
 | Ctrl + I / F2 / Ctrl + E | Track info / Edit metadata / Export |
 | F11 / Esc | Full-screen player / Return |
 | Ctrl + Shift + Space | Toggle mini player |
+| T or 1–6 in the mini player | Cycle themes or pick one directly |
+| Ctrl + Alt + E | Playback equalizer |
+| F10 | Toggle party mode |
+| V / A / H in party mode | Next visual effect / Auto / Hide controls |
 | Space / ← / → | Play or pause / Seek back or forward 10 seconds |
 | Ctrl + ← / Ctrl + → | Previous / Next |
 | Ctrl + Z / Ctrl + Shift + Z | Undo / Redo library metadata edits |

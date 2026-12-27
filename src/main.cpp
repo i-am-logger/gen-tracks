@@ -35,7 +35,7 @@ extern "C" int gen_tracks_open(int argc, char *argv[], Hooks hooks) {
     }
     QGuiApplication app(argc, argv);
     app.setApplicationName("gen-tracks");
-    app.setApplicationVersion("0.7.0");
+    app.setApplicationVersion("0.8.0");
 
     // Matches the window to gen-tracks.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers
@@ -74,9 +74,16 @@ extern "C" int gen_tracks_open(int argc, char *argv[], Hooks hooks) {
         if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()); window && size.size() == 2)
             window->resize(size[0].toInt(), size[1].toInt());
         const QStringList keys = qEnvironmentVariable("OMARCHY_LOOK_KEYS").split(' ', Qt::SkipEmptyParts);
+        auto activeWindow = [&engine]() -> QQuickWindow * {
+            auto *root = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst());
+            auto *mini = root ? root->findChild<QQuickWindow *>("miniPlayer") : nullptr;
+            return mini && mini->isVisible() ? mini : root;
+        };
         for (int i = 0; i < keys.size(); ++i) {
-            QTimer::singleShot(800 + i * 300, &app, [&engine, key = QKeySequence(keys[i])] {
-                for (QObject *shortcut : engine.rootObjects().constFirst()->findChildren<QObject *>()) {
+            QTimer::singleShot(800 + i * 300, &app, [activeWindow, key = QKeySequence(keys[i])] {
+                auto *view=activeWindow();
+                if (!view) return;
+                for (QObject *shortcut : view->findChildren<QObject *>()) {
                     if (qstrcmp(shortcut->metaObject()->className(), "QQuickShortcut") == 0
                         && shortcut->property("enabled").toBool()
                         && QKeySequence(shortcut->property("sequence").toString()) == key) {
@@ -87,8 +94,8 @@ extern "C" int gen_tracks_open(int argc, char *argv[], Hooks hooks) {
             });
         }
         const int delay = qEnvironmentVariableIsSet("OMARCHY_LOOK_DELAY_MS") ? qEnvironmentVariableIntValue("OMARCHY_LOOK_DELAY_MS") : 1500;
-        QTimer::singleShot(800 + keys.size() * 300 + delay, &app, [&engine, shot] {
-            if (auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().constFirst()))
+        QTimer::singleShot(800 + keys.size() * 300 + delay, &app, [activeWindow, shot] {
+            if (auto *window = activeWindow())
                 window->grabWindow().save(shot);
             QCoreApplication::exit(0);
         });

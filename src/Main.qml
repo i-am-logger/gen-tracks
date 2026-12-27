@@ -20,6 +20,7 @@ ApplicationWindow {
     Material.background: ui.modal
     Material.foreground: ui.ink
     Design { id: ui }
+    Listening {id:listening;onEdited:draftTimer.restart()}
     property int operation:10000
     readonly property bool rtl: translator.rtl
     readonly property bool rail: width < ui.px(1010)
@@ -114,22 +115,57 @@ ApplicationWindow {
     property bool allowExit: false
     property string loadMessage: ""
     property bool fullView:false
+    property bool party:false
+    property bool returnToStage:false
+    property bool returnToMini:false
     property bool visualizer:true
     property int priorVisibility:Window.Windowed
     readonly property bool modalOpen: dialogDepth>0 || options.visible || fullView
-    function showStage() {
-        if(!player.current||fullView)return
+    function showStage(asParty=false,list=null) {
+        if(!player.current||(fullView&&!asParty))return
         stopMonitor()
-        miniPlayer.hide()
-        priorVisibility=visibility
+        returnToStage=fullView
+        if(!fullView){
+            returnToMini=miniPlayer.visible
+            miniPlayer.hide()
+            priorVisibility=visibility===Window.Minimized?Window.Windowed:visibility
+        }
+        party=asParty
         fullView=true
         showFullScreen()
+        requestActivate()
+        if(party&&list&&(player.sourcePlaylist!==list.id||!player.order.includes(player.idNow))) {
+            const songs=list.members.map(id=>trackMap[id]).filter(t=>t&&!t.meta.trashed&&t.meta.review!=="archive")
+            if(songs.length){player.play(songs[0],0,songs);player.sourcePlaylist=list.id}
+        } else if(party&&!player.playing)player.toggleCurrent()
+    }
+    function toggleParty(){
+        if(party&&returnToStage){
+            returnToStage=false
+            party=false
+        } else if(party)leaveStage()
+        else showStage(true)
     }
     function leaveStage(){
         if(!fullView)return
         fullView=false
+        party=false
+        returnToStage=false
         visibility=priorVisibility
         body.forceActiveFocus()
+        if(returnToMini&&player.current)miniPlayer.toggle()
+        returnToMini=false
+    }
+    // All visible meters share a single FFT. Hidden windows don't receive
+    // decoder samples or request frames from the equalizer.
+    readonly property bool meters: (visible&&visibility!==Window.Minimized&&
+        ((fullView&&(party?motion:visualizer)&&!dialogDepth)||(equalizerDialog.visible&&motion)))
+        ||(miniPlayer.visible&&miniPlayer.visibility!==Window.Minimized&&miniPlayer.meters)
+    readonly property var spectrumSource:player.sound?.playback||null
+    onSpectrumSourceChanged:backend.spectrum.observe(spectrumSource)
+    onMetersChanged:{
+        backend.equalizer.visualize(meters)
+        backend.spectrum.listen(meters)
     }
     readonly property bool typing: !!activeFocusItem && (activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit)
     readonly property bool freeKeys: !modalOpen && !typing
@@ -269,10 +305,13 @@ ApplicationWindow {
             {key:"manage",label:qsTr("Manage tracks"),icon:"files"},
             {key:"mix",label:qsTr("Mix playlist"),icon:"disc-3",disabled:mixTracks(p).length<2},
             {key:"generate",label:qsTr("Generate DJ set"),icon:"sparkles"})
+        entries.splice(3,0,{key:"party",label:qsTr("Party mode"),icon:"audio-lines",
+            disabled:!p.members.some(n=>win.trackMap[n]&&!win.trackMap[n].meta.trashed&&win.trackMap[n].meta.review!=="archive")})
         if(mix?.dj&&!mix.meta.trashed)entries.unshift({key:"cues",label:qsTr("Cue points"),icon:"disc-3"},
             {key:"bundle",label:qsTr("Export DJ set"),icon:"download"},{line:true})
         options.show(anchor,entries,key=>{
             if(key==="cues")cueDialog.show(mix)
+            if(key==="party")win.showStage(true,p)
             if(key==="manage"){win.go("media");collection.media.listId=p.id}
             if(key==="mix")playlistMix.show(p)
             if(key==="generate")djDialog.show(null,p.id)
@@ -409,7 +448,7 @@ ApplicationWindow {
     }
     function saveDraft() {
         if(!ready)return
-        backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{djBrief:djDialog.draft,volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer})})
+        backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{djBrief:djDialog.draft,volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer,listening:listening.saved})})
     }
     onClosing: event=>{
         saveDraft()
@@ -482,6 +521,7 @@ ApplicationWindow {
             }
             case "draft":
                 compose.loadDraft(e.value)
+                listening.restore(e.value?.listening)
                 if(e.value) {
                     djDialog.draft=e.value.djBrief||null
                     if(e.value.volume!==undefined)player.volume=e.value.volume
@@ -801,10 +841,11 @@ ApplicationWindow {
     StemsDialog{id:stemsDialog}
     Loader{
         id:stageLoader;anchors.fill:parent;active:win.fullView;focus:active
-        source:"NowPlaying.qml"
+        source:win.party?"PartyStage.qml":"NowPlaying.qml"
         onStatusChanged:if(status===Loader.Error)win.leaveStage()
     }
     MiniPlayer{id:miniPlayer}
+    EqualizerDialog{id:equalizerDialog}
     AssistDialog{id:assistDialog}
     RouterPicker{id:routerPicker}
     AnalysisDialog{id:analysisDialog}
@@ -893,6 +934,8 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+Shift+G";enabled:!win.modalOpen&&compose.visible;onActivated:compose.generate(true)}
     Shortcut {sequence:"V";enabled:win.freeKeys&&!!win.reviewTarget;onActivated:win.variation(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"F11";enabled:!win.dialogDepth&&!options.visible&&(win.fullView||player.hasSong);onActivated:if(win.fullView)win.leaveStage();else win.showStage()}
+    Shortcut {sequence:"F10";enabled:!win.dialogDepth&&!options.visible&&(win.party||player.hasSong);onActivated:win.toggleParty()}
+    Shortcut {sequence:"Ctrl+Alt+E";enabled:!win.dialogDepth&&!options.visible;onActivated:equalizerDialog.open()}
     Shortcut {sequence:"Ctrl+Shift+Space";enabled:!win.modalOpen&&player.hasSong;onActivated:miniPlayer.toggle()}
     Shortcut {sequence:"Ctrl+J";enabled:!win.modalOpen;onActivated:{win.createTrack();assistDialog.show("prompt")}}
     Shortcut {sequence:"Ctrl+Shift+J";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:win.suggest(win.findTrack(win.reviewTarget[0]))}

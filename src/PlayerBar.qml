@@ -29,7 +29,7 @@ Rectangle {
         playing:playing,available:hasSong,duration:current?current.duration:0,
         title:current?current.meta.title:"",artist:current?current.meta.artist:"",
         album:current?current.meta.album:"",genre:current?current.meta.genre:"",
-        repeat:repeatMode,shuffle:shuffle,volume:volume
+        repeat:win.party?1:repeatMode,shuffle:shuffle,volume:volume
     })
     onMediaStatusChanged:backend.media.update(mediaStatus)
     onPositionChanged:backend.media.clock(position,false)
@@ -84,6 +84,11 @@ Rectangle {
         const p=win.playlists.find(pl=>pl.id===sourcePlaylist)
         if(!p){sourcePlaylist=0;return}
         const available=p.members.filter(id=>win.trackMap[id] && !win.trackMap[id].meta.trashed && win.trackMap[id].meta.review!=="archive")
+        if(win.party&&!available.length){
+            stop()
+            win.leaveStage()
+            return
+        }
         originalOrder=available
         if(shuffle){
             const before=new Set(order)
@@ -140,6 +145,12 @@ Rectangle {
         if(!current)return
         const live=new Set(win.availableTracks.map(t=>t.id))
         let pool=order.filter(i=>live.has(i))
+        // A smart playlist can change as a song plays. Stay inside its
+        // remaining members even if the current track no longer qualifies.
+        if(win.party && sourcePlaylist && !pool.includes(current.id)){
+            if(pool.length)play(win.findTrack(pool[delta<0?pool.length-1:0]),0)
+            return
+        }
         if(!pool.length || !pool.includes(current.id)){
             if(win.isCollection && collection.rows.some(t=>t.id===current.id))pool=collection.rows.map(t=>t.id)
             else pool=win.activeTracks.map(t=>t.id)
@@ -147,9 +158,9 @@ Rectangle {
             order=pool
         }
         if(!pool.length)return
-        if(ended && repeatMode===2) {play(current,0);return}
+        if(ended && !win.party && repeatMode===2) {play(current,0);return}
         let next=pool.indexOf(current.id)+delta
-        if(ended && next>=pool.length && repeatMode===0){
+        if(ended && !win.party && next>=pool.length && repeatMode===0){
             if(sound){sound.pause(); sound.seek(0)}
             return
         }
@@ -164,7 +175,7 @@ Rectangle {
     Loader {
         id: loader
         active: false
-        source: "AudioEngine.qml"
+        source: "LibraryAudio.qml"
         onStatusChanged: if(status===Loader.Error)win.error(qsTr("Could not load Qt Multimedia."))
     }
     Binding {target:playerBar.sound;property:"level";value:playerBar.volume;when:!!playerBar.sound}
@@ -292,6 +303,16 @@ Rectangle {
                 value:playerBar.volume
                 onMoved:playerBar.volume=value
             }
+        }
+        Btn {
+            objectName:"playerEq";symbol:"sliders-horizontal"
+            hint:qsTr("Equalizer");active:listening.enabled
+            onClicked:equalizerDialog.open()
+        }
+        Btn {
+            objectName:"playerParty";symbol:"sparkles"
+            hint:qsTr("Party mode");enabled:playerBar.hasSong
+            onClicked:win.toggleParty()
         }
         Btn {
             objectName:"fullScreen";symbol:"maximize-2"
