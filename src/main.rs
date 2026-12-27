@@ -6,6 +6,7 @@ mod autodj;
 mod backup;
 mod broadcast;
 mod bulk;
+mod cleanup;
 mod cloud;
 mod config;
 mod controller;
@@ -25,6 +26,7 @@ mod lyrics;
 mod media;
 mod models;
 mod pictures;
+mod podcast;
 mod process;
 mod rework;
 mod rules;
@@ -250,6 +252,8 @@ enum Command {
     ExportPlaylist { id: i64, path: PathBuf },
     /// Create an instrumental playlist and one continuous, fixed-length mix.
     DjSet(Box<dj::Options>),
+    /// Draft podcasts and assemble speech, station IDs and music locally.
+    Podcast(podcast::cli::Options),
     /// Make a local continuous mix of the recordings in playlist order.
     MixPlaylist {
         #[command(flatten)]
@@ -321,6 +325,9 @@ enum Command {
         reference_start: Option<u32>,
         #[arg(long)]
         seed: Option<u32>,
+        /// Use the exact same seed for each local take instead of incrementing it.
+        #[arg(long, requires = "seed")]
+        same_seed: bool,
         #[arg(long)]
         playlist: Option<i64>,
         /// JSON overrides of the selected model's defaults.
@@ -333,6 +340,11 @@ enum Command {
     Resources,
     /// Show waiting, active and previous renders.
     Queue,
+    /// Clear selected local records. Active jobs and audio files are preserved.
+    Clear {
+        #[arg(required = true, value_enum)]
+        targets: Vec<cleanup::Target>,
+    },
     /// Pause before the next take. The active take can finish.
     Pause,
     /// Resume the queue and run it to completion.
@@ -725,6 +737,7 @@ fn execute(action: Command) -> Result<Value> {
             json!({"file":path})
         }
         Command::DjSet(opts) => opts.execute(&mut lib)?,
+        Command::Podcast(opts) => opts.execute(&lib)?,
         Command::MixPlaylist { mix, plan, enqueue } => {
             let preview = mix.preview(&lib.db)?;
             if plan {
@@ -786,6 +799,7 @@ fn execute(action: Command) -> Result<Value> {
             reference,
             reference_start,
             seed,
+            same_seed,
             playlist,
             settings,
             enqueue,
@@ -840,6 +854,7 @@ fn execute(action: Command) -> Result<Value> {
                 bpm,
                 key,
                 seed,
+                same_seed,
                 language,
                 seconds,
                 reference,
@@ -874,6 +889,7 @@ fn execute(action: Command) -> Result<Value> {
         }
         Command::Resources => session::resources(&lib.dir, &lib.config()?),
         Command::Queue => lib.snapshot()?,
+        Command::Clear { targets } => lib.cleanup(&targets)?,
         Command::Pause => {
             lib.set("paused", &true)?;
             lib.snapshot()?

@@ -20,6 +20,9 @@ use std::{
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Task {
+    Podcast {
+        request: Box<crate::podcast::Task>,
+    },
     Cover {
         request: crate::pictures::Request,
     },
@@ -57,6 +60,9 @@ impl Task {
         preview: &mut Option<crate::edit::Preview>,
     ) -> Result<Value> {
         match self {
+            Self::Podcast { request } => {
+                crate::podcast::execute(lib, request, token, report, preview)
+            }
             Self::Cover { request } => crate::pictures::generate(lib, request, report),
             Self::Router { request } => crate::cloud::router::write(lib, request, report),
             Self::SetWriter {
@@ -148,68 +154,119 @@ pub fn script(
     request: Value,
     update: &mut dyn FnMut(&Value) -> Result<()>,
 ) -> Result<Value> {
-    let root = tempfile::Builder::new()
-        .prefix(".helper-")
-        .tempdir_in(data)?;
-    let script = root.path().join("process.py");
-    std::fs::write(&script, code)?;
-    let mut cmd = Command::new(python);
-    cmd.current_dir(project)
-        .args(["-I", "-B", "-u"])
-        .arg(script)
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped());
-    let mut worker = Worker::spawn(cmd, root, model)?;
-    let pipe = worker
-        .stdout
-        .take()
-        .context("Missing local progress channel.")?;
-    let (tx, rx) = mpsc::channel();
-    thread::spawn(move || {
-        for line in BufReader::new(pipe).lines().map_while(Result::ok) {
-            if let Some(v) = line.strip_prefix("GT:")
-                && let Ok(event) = serde_json::from_str::<Value>(v)
-                && tx.send(event).is_err()
-            {
-                break;
+    Helper::start(data, project, python, model, code)?.finish(request, update)
+}
+
+/// A single job can optionally prepare its runtime before receiving a take.
+pub struct Helper {
+    worker: Worker,
+    rx: mpsc::Receiver<Value>,
+}
+impl Helper {
+    pub fn start(
+        data: &std::path::Path,
+        project: &std::path::Path,
+        python: &std::path::Path,
+        model: Option<Profile>,
+        code: &str,
+    ) -> Result<Self> {
+        let root = tempfile::Builder::new()
+            .prefix(".helper-")
+            .tempdir_in(data)?;
+        let script = root.path().join("process.py");
+        std::fs::write(&script, code)?;
+        let mut cmd = Command::new(python);
+        cmd.current_dir(project)
+            .args(["-I", "-B", "-u"])
+            .arg(script)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped());
+        let mut worker = Worker::spawn(cmd, root, model)?;
+        let pipe = worker
+            .stdout
+            .take()
+            .context("Missing local progress channel.")?;
+        let (tx, rx) = mpsc::channel();
+        thread::spawn(move || {
+            for line in BufReader::new(pipe).lines().map_while(Result::ok) {
+                if let Some(v) = line.strip_prefix("GT:")
+                    && let Ok(event) = serde_json::from_str::<Value>(v)
+                    && tx.send(event).is_err()
+                {
+                    break;
+                }
+            }
+        });
+        Ok(Self { worker, rx })
+    }
+    pub fn check(&self) -> Result<()> {
+        self.worker.check()
+    }
+    pub fn prepare(&mut self, report: &mut Report<'_>) -> Result<()> {
+        let input = self
+            .worker
+            .stdin
+            .as_mut()
+            .context("Missing helper input.")?;
+        writeln!(input, "{}", json!({"prepare":true}))?;
+        input.flush()?;
+        loop {
+            match self.rx.recv_timeout(Duration::from_millis(200)) {
+                Ok(v) if v["ready"] == true => return Ok(()),
+                Ok(v) if v["error"].is_string() => bail!("{}", v["error"]),
+                Ok(v) => forward(&v, report)?,
+                Err(RecvTimeoutError::Timeout) => {
+                    report("", 0.)?;
+                    self.worker.check()?;
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    bail!("MiniMax stopped. {}", self.worker.reason())
+                }
             }
         }
-    });
-    writeln!(
-        worker.stdin.take().context("Missing helper input.")?,
-        "{request}"
-    )?;
-    let started = Instant::now();
-    let mut done = None;
-    loop {
-        ensure!(
-            started.elapsed() < Duration::from_secs(14400),
-            "Local processing timed out."
-        );
-        match rx.recv_timeout(Duration::from_millis(200)) {
-            Ok(v) => {
-                if let Some(error) = v["error"].as_str() {
-                    bail!("{error}")
+    }
+    pub fn finish(
+        self,
+        request: Value,
+        update: &mut dyn FnMut(&Value) -> Result<()>,
+    ) -> Result<Value> {
+        let Self { mut worker, rx } = self;
+        writeln!(
+            worker.stdin.take().context("Missing helper input.")?,
+            "{request}"
+        )?;
+        let started = Instant::now();
+        let mut done = None;
+        loop {
+            ensure!(
+                started.elapsed() < Duration::from_secs(14400),
+                "Local processing timed out."
+            );
+            match rx.recv_timeout(Duration::from_millis(200)) {
+                Ok(v) => {
+                    if let Some(error) = v["error"].as_str() {
+                        bail!("{error}")
+                    }
+                    if v["done"] == true {
+                        done = Some(v["value"].clone());
+                    } else {
+                        update(&v)?;
+                    }
                 }
-                if v["done"] == true {
-                    done = Some(v["value"].clone());
-                } else {
-                    update(&v)?;
+                Err(RecvTimeoutError::Timeout) => update(&Value::Null)?,
+                Err(RecvTimeoutError::Disconnected) => {
+                    let Some(status) = worker.exited()? else {
+                        update(&Value::Null)?;
+                        thread::sleep(Duration::from_millis(30));
+                        continue;
+                    };
+                    if status.exit_status() == Some(0)
+                        && let Some(output) = done
+                    {
+                        return Ok(output);
+                    }
+                    bail!("Local processing stopped. {}", worker.reason())
                 }
-            }
-            Err(RecvTimeoutError::Timeout) => update(&Value::Null)?,
-            Err(RecvTimeoutError::Disconnected) => {
-                let Some(status) = worker.exited()? else {
-                    update(&Value::Null)?;
-                    thread::sleep(Duration::from_millis(30));
-                    continue;
-                };
-                if status.exit_status() == Some(0)
-                    && let Some(output) = done
-                {
-                    return Ok(output);
-                }
-                bail!("Local processing stopped. {}", worker.reason())
             }
         }
     }

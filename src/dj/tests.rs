@@ -3,6 +3,38 @@ use crate::{audio, config::Config, domain::Track, engine, library::Library};
 use anyhow::{Result, ensure};
 use std::{collections::HashSet, fs, process::Command};
 
+#[test]
+fn random_set_keeps_its_random_policy_and_records_every_seed() -> Result<()> {
+    let brief = Brief {
+        seed: None,
+        ..example()
+    };
+    let plan = brief.plan()?;
+    assert!(plan.brief.seed.is_none());
+    let seeds = plan
+        .parts
+        .iter()
+        .map(|p| p.recipe.seed.unwrap())
+        .collect::<HashSet<_>>();
+    assert_eq!(seeds.len(), plan.parts.len());
+    assert!(plan.brief.bridge(4, 40)?.seed.is_some());
+    Ok(())
+}
+
+#[test]
+fn fixed_set_seed_includes_extra_bridges() -> Result<()> {
+    let mut brief = example();
+    brief.same_seed = true;
+    let plan = brief.plan()?;
+    assert!(
+        plan.parts
+            .iter()
+            .all(|p| p.recipe.seed == Some(0x7fff_ffff))
+    );
+    assert_eq!(plan.brief.bridge(4, 40)?.seed, Some(0x7fff_ffff));
+    Ok(())
+}
+
 fn example() -> Brief {
     Brief {
         title: "Current".into(),

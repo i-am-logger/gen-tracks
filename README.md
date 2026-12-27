@@ -1,6 +1,6 @@
 # Gen Tracks
 
-**A music studio and live DJ desk for Omarchy**
+**A music, podcast and radio studio for Omarchy**
 
 Built by [Martin M](https://x.com/devsec_ai) at [DevsecAI](https://devsecai.sh) · [Follow @devsec_ai on X](https://x.com/devsec_ai)
 
@@ -41,6 +41,14 @@ The first time you open an empty library, choose a starting point or take the fu
 
 ![Grid of demo tracks with covers and favorites](docs/library.png)
 
+## Make a podcast or radio show
+
+Press **Ctrl+0** to start with a topic, your own script or a recording. Pick up to three hosts, preview their voices and review each line. Add songs from a playlist and place a station ID over an intro or outro. **Build episode** saves a continuous recording, the individual voice clips, a playlist and a transcript.
+
+![The podcast editor with three hosts and a radio show brief](docs/podcast.png)
+
+The [podcast guide](docs/podcasts.md) includes a sample script, local voice setup, writer choices, research sources and a worked radio example. You can also build a show entirely from existing recordings.
+
 ## Find a feature
 
 | I want to… | Guide |
@@ -58,6 +66,8 @@ The first time you open an empty library, choose a starting point or take the fu
 | Auto DJ with the Festival profile | Broadcast with the cassette radio theme |
 | --- | --- |
 | ![Previewing an eight-second crossfade](docs/auto-dj.png) | ![Choosing a visual before going live](docs/broadcast-radio.png) |
+
+Use **Ctrl+D** to [choose a random or fixed seed](docs/manual.md#seeds-and-saved-prompts) and **Ctrl+5** to search saved prompts by genre and model. In **Queue** (**Ctrl+3**) you can [start and stop models](docs/local-models.md#model-controls), [troubleshoot a failed take](docs/troubleshooting.md#flash-ran-out-of-gpu-memory) or [clear selected records](docs/manual.md#queue).
 
 ## Help inside Gen Tracks
 

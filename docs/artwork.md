@@ -17,7 +17,7 @@ Local PNG, JPEG and WebP files up to 32 MiB are supported. Gen Tracks scales and
 
 1. Start with the prompt suggested from the title, genre and saved music prompt, or replace it with a visual description. **Use track details** restores the suggestion. A previously generated cover brings back its saved prompt.
 2. Select **FLUX.2 klein** or **Qwen-Image**. An unavailable model shows a setup button. Review the download, destination and terms before confirming. Choosing a model in the preview affects this session. The gear opens **Settings → Local models → Artwork models**, where **Make default** changes future sessions.
-3. Leave the seed blank for a fresh take. Press **Ctrl + Enter** or **Generate cover**. The preview shows loading, drawing and saving progress. Stop cancels the active render. Use **Reuse settings** to load the displayed take's model, prompt and seed.
+3. Choose **Random** for a fresh take or **Fixed** to keep the same seed. You can reuse the last seed or enter your own, including zero. Press **Ctrl + Enter** or **Generate cover**. The preview shows loading, drawing and saving progress. Stop cancels the active render. Use **Reuse settings** to load the displayed take's model, prompt and seed.
 4. Use the arrows to compare results, including the original cover. The folder button reveals the file. **Use cover** applies the selected result. In an open editor, save that editor to commit the change. A direct selection can be undone with **Ctrl + Z**.
 
 | Model | CLI ID | Download for weights | Steps | 1024 × 1024 test time |

@@ -34,6 +34,10 @@ ColumnLayout {
             textSize:ui.sm;active:!panel.images;onClicked:panel.artwork=false
         }
         Btn {
+            objectName:"speechModels";symbol:"mic";text:qsTr("Speech engines")
+            textSize:ui.sm;enabled:!panel.pathChanged;onClicked:podcast.engines()
+        }
+        Btn {
             objectName:"artworkModels";symbol:"image";text:qsTr("Artwork models")
             textSize:ui.sm;active:panel.images;visible:win.artModels.length>0
             onClicked:panel.artwork=true
@@ -90,7 +94,9 @@ ColumnLayout {
                     Txt {Layout.fillWidth:true;text:row.modelData.name;font.weight:Font.DemiBold}
                     Txt {
                         Layout.fillWidth:true; font.pixelSize:ui.sm;color:row.working?ui.active:ui.muted
-                        text:row.working?panel.currentStage():ui.modelDescription(row.modelData)
+                        text:row.working?panel.currentStage():win.warm.model===row.key?
+                            (win.warm.state==="ready"?qsTr("Ready for the next take"):qsTr("Starting…")):
+                            win.running?.recipe.model===row.key?ui.stage(win.running.stage):ui.modelDescription(row.modelData)
                     }
                 }
                 Txt {visible:row.art&&row.current; text:qsTr("Default");font.pixelSize:ui.sm;color:ui.active}
@@ -106,6 +112,14 @@ ColumnLayout {
                     visible:row.modelData.ready&&!row.art;objectName:"tune"+row.key
                     symbol:"sliders-horizontal";hint:qsTr("Model settings")
                     onClicked:tuningDialog.show(row.key)
+                }
+                Btn {
+                    objectName:"controls"+row.key
+                    visible:!row.art&&row.active
+                    enabled:!panel.pathChanged
+                    symbol:"activity";active:win.warm.model===row.key||win.running?.recipe.model===row.key
+                    hint:qsTr("Start, stop or restart %1").arg(row.modelData.name)
+                    onClicked:modelControls.show(row.key)
                 }
                 Flip {
                     objectName:"enable"+row.key

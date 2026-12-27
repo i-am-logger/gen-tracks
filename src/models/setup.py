@@ -376,10 +376,51 @@ def artwork_runtime(spec, allowance, weights_needed):
     os.replace(temp.name, marker)
 
 
+def speech_runtime(request):
+    """Use separate environments because the engines require different Transformers."""
+    model = request["id"]
+    probes = {
+        "kokoro": "from kokoro_onnx import Kokoro",
+        "qwen": "from qwen_tts import Qwen3TTSModel",
+        "chatterbox": "from chatterbox.tts_turbo import ChatterboxTurboTTS; import perth; assert callable(perth.PerthImplicitWatermarker)",
+    }
+    files = request["files"]
+    total = sum(item[1] for item in files.values())
+    need = sum(size for name, (_, size, _) in files.items()
+               if not (Path("weights") / name).is_file())
+    if shutil.disk_usage(".").free < need + request["runtimeBytes"]:
+        raise RuntimeError("Make more space in the models folder and try again.")
+    uv = find_uv()
+    marker = safe(Path(".voice-v1"))
+    marker.unlink(missing_ok=True)
+    python = ".venv/bin/python"
+    progress("dependencies", model)
+    if not safe(Path(".venv")).is_dir() or not os.access(python, os.X_OK):
+        run([uv, "--no-config", "venv", "--python", "3.12", ".venv"])
+    args = [uv, "--no-config", "pip", "install", "--python", python, "--no-progress"]
+    os.environ["UV_HTTP_TIMEOUT"] = "400"
+    if model != "kokoro":
+        args += ["--index", "https://download.pytorch.org/whl/cu124",
+                 "--index-strategy", "unsafe-best-match"]
+    run([*args, "-r", "-"], data=request["requirements"].encode())
+    progress("checking", model)
+    run([python, "-I", "-B", "-c", "import soundfile; " + probes[model]], timeout=180)
+    received = 0
+    for name, (url, size, sha) in files.items():
+        download(url, safe(Path("weights") / name), size, sha, received, total)
+        received += size
+    with marker.open("x") as f:
+        f.write(model)
+    progress("checking", model, received=total, total=total)
+
+
 def setup(request):
     os.umask(0o077)
     setup_environment(request["extraBins"])
     family = request["family"]
+    if family == "speech":
+        speech_runtime(request)
+        return
     if family != "artwork" and not run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], timeout=15).strip():
         raise RuntimeError("No NVIDIA GPU detected. Check the driver before installing.")
     model = request["id"]

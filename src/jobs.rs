@@ -143,7 +143,7 @@ impl Library {
         let mut matched = Vec::with_capacity(count as usize);
         for i in 0..count {
             let mut take = recipe.take(i, count)?;
-            while !cloud && !seeds.insert(take.seed) {
+            while !cloud && !recipe.same_seed && !seeds.insert(take.seed) {
                 take = recipe.take(i, count)?;
             }
             matched.push(take);
@@ -362,13 +362,16 @@ impl Library {
         Ok(())
     }
     pub fn clear_history(&self) -> Result<()> {
-        self.db.execute(
+        Self::prune_jobs(&self.db)?;
+        Ok(())
+    }
+    pub(crate) fn prune_jobs(db: &rusqlite::Connection) -> Result<usize> {
+        Ok(db.execute(
             "DELETE FROM jobs WHERE state IN ('failed','canceled','complete')
             AND batch NOT IN (SELECT d.batch FROM dj_sets d JOIN jobs j ON j.batch=d.batch
                               WHERE j.state IN ('queued','running','canceling'))",
             [],
-        )?;
-        Ok(())
+        )?)
     }
 }
 
@@ -376,6 +379,34 @@ impl Library {
 mod tests {
     use super::*;
     use crate::tuning::Tuning;
+    #[test]
+    fn fixed_and_random_seeds_survive_queueing_and_prompt_reuse() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let mut lib = Library::open(folder.path())?;
+        let mut r = Recipe {
+            model: "flash".into(),
+            prompt: "Night at the coast".into(),
+            seconds: 30,
+            seed: Some(0),
+            same_seed: true,
+            ..Default::default()
+        };
+        let jobs = lib.enqueue(r.clone(), 4, None, &[])?;
+        for id in jobs {
+            assert_eq!(lib.job(id)?.recipe.seed, Some(0));
+        }
+        lib.save_preset("Coast", &r)?;
+        let presets = lib.presets()?;
+        assert!(presets[0].recipe.same_seed);
+        r.same_seed = false;
+        r.seed = None;
+        let jobs = lib.enqueue(r, 8, None, &[])?;
+        let mut seen = std::collections::HashSet::new();
+        for id in jobs {
+            assert!(seen.insert(lib.job(id)?.recipe.seed.unwrap()));
+        }
+        Ok(())
+    }
     #[test]
     fn model_comparisons_are_atomic_and_batch_links_survive_clear() -> Result<()> {
         let dir = tempfile::tempdir()?;

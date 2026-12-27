@@ -424,14 +424,16 @@ pub(crate) fn checked_name(name: &str) -> Result<&str> {
     Ok(name)
 }
 const TRACKS: &str = "SELECT t.id,t.document,coalesce(r.rating,0),coalesce(r.decision,''),
-    coalesce(k.batch,0),coalesce(k.number,0),coalesce(k.total,0),l.cues
-    FROM tracks t LEFT JOIN reviews r ON r.track=t.id LEFT JOIN takes k ON k.track=t.id LEFT JOIN timed_lyrics l ON l.track=t.id";
+    coalesce(k.batch,0),coalesce(k.number,0),coalesce(k.total,0),l.cues,coalesce(m.kind,'')
+    FROM tracks t LEFT JOIN reviews r ON r.track=t.id LEFT JOIN takes k ON k.track=t.id LEFT JOIN timed_lyrics l ON l.track=t.id
+    LEFT JOIN media_kinds m ON m.track=t.id";
 
 fn parse_track(row: &rusqlite::Row<'_>) -> Result<Track> {
     let mut t: Track = serde_json::from_str(&row.get::<_, String>(1)?)?;
     t.id = row.get(0)?;
     t.meta.rating = row.get(2)?;
     t.meta.review = row.get(3)?;
+    t.meta.kind = row.get(8)?;
     t.batch = row.get(4)?;
     t.take = row.get(5)?;
     t.total = row.get(6)?;
@@ -461,10 +463,16 @@ fn track_document(t: &Track) -> Result<String> {
     meta.remove("rating");
     meta.remove("review");
     meta.remove("cues");
+    meta.remove("kind");
     Ok(serde_json::to_string(&doc)?)
 }
 
 fn store_extra(db: &Connection, id: i64, m: &Metadata) -> Result<()> {
+    if m.kind.is_empty() {
+        db.execute("DELETE FROM media_kinds WHERE track=?", [id])?;
+    } else {
+        db.execute("INSERT INTO media_kinds(track,kind) VALUES(?,?) ON CONFLICT(track) DO UPDATE SET kind=excluded.kind", params![id,m.kind])?;
+    }
     if m.cues.is_empty() {
         db.execute("DELETE FROM timed_lyrics WHERE track=?", [id])?;
     } else {
@@ -495,7 +503,11 @@ pub fn store_new(db: &Connection, t: &Track) -> Result<Option<i64>> {
         return Ok(None);
     }
     let id = db.last_insert_rowid();
-    if t.meta.rating > 0 || !t.meta.review.is_empty() || !t.meta.cues.is_empty() {
+    if !t.meta.kind.is_empty()
+        || t.meta.rating > 0
+        || !t.meta.review.is_empty()
+        || !t.meta.cues.is_empty()
+    {
         store_extra(db, id, &t.meta)?;
     }
     Ok(Some(id))

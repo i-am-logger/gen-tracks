@@ -38,7 +38,7 @@ Modal {
         title:nameField.text, prompt:idea.text, intro:opening.text, middle:bodyNote.text, ending:finish.text,
         genre:style.text, key:keyName.text, bpm:Number(tempo.text)||0, model:modelId,
         minutes:minutes||null, track_seconds:cap,crossfade:fade,
-        seed:cloud||!seed.text?null:Number(seed.text), settings:cloud?null:tuning, ideas:ideas
+        seed:cloud||!seed.text?null:Number(seed.text), same_seed:!cloud&&seed.fixed, settings:cloud?null:tuning, ideas:ideas
     })
     readonly property int length: minutes || plan?.brief?.minutes || 60
     readonly property bool duplicate: !destination && !!plan && win.playlists.some(p=>p.name.toLowerCase()===plan.brief.title.toLowerCase())
@@ -65,7 +65,7 @@ Modal {
         style.text=b.genre||""
         keyName.text=b.key||""
         tempo.text=b.bpm?String(b.bpm):""
-        seed.text=b.seed!=null?String(b.seed):""
+        seed.reset(b.seed,b.same_seed)
         modelId=b.model&&choices.some(m=>m.key===b.model)?b.model:win.models[0]?.id||""
         tuning=modelId===b.model?b.settings||null:null
         ideas=b.ideas||[]
@@ -151,7 +151,7 @@ Modal {
     confirmIcon: details?"check":review?"disc-3":win.rtl?"arrow-left":"arrow-right"
     extraText: details?"":review?qsTr("Back"):qsTr("Mix settings")
     extraIcon: details||review?(win.rtl?"arrow-right":"arrow-left"):"sliders-horizontal"
-    canAccept: !submitting&&(details||(!problem&&!stale&&!!plan&&described&&(!destination||!!selectedList)))
+    canAccept: !submitting&&(cloud||seed.valid)&&(details||(!problem&&!stale&&!!plan&&described&&(!destination||!!selectedList)))
     onAccepted: advance()
     onExtra: {
         if(submitting)return
@@ -298,11 +298,7 @@ Modal {
             Txt {Layout.fillWidth:true;text:qsTr("Musical key")}
             Field {id:keyName;objectName:"setKey";maximumLength:19;placeholderText:qsTr("Related keys")}
         }
-        RowLayout {
-            Layout.fillWidth:true;visible:!dialog.cloud
-            Txt {Layout.fillWidth:true;text:qsTr("Starting seed")}
-            Field {id:seed;objectName:"setSeed";placeholderText:qsTr("Random");validator:IntValidator{bottom:0;top:2147483647;locale:"C"}}
-        }
+        SeedChoice {id:seed;fieldName:"setSeed";Layout.fillWidth:true;visible:!dialog.cloud}
         Divider {Layout.fillWidth:true}
         RowLayout {
             Layout.fillWidth:true

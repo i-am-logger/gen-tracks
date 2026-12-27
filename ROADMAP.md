@@ -1,6 +1,6 @@
 # Gen Tracks roadmap
 
-**Version 0.12.0** adds guided setup, offline [Help and shortcuts](docs/help.md) and [signed updates](docs/install.md#updates). Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. See the [studio manual](docs/manual.md) and [changelog](CHANGELOG.md).
+**Version 0.13.0** adds [podcasts and radio shows](docs/podcasts.md), [seed choices and prompt search](docs/manual.md#seeds-and-saved-prompts), [model controls](docs/local-models.md#model-controls) and [queue cleanup](docs/manual.md#queue). Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. See the [studio manual](docs/manual.md) and [changelog](CHANGELOG.md).
 
 ## 1 · Sort through a batch
 
@@ -112,6 +112,25 @@
 - [x] Reuse linked vocals and bass from saved separations. Support regular tracks without a model.
 - [x] Send the same mix to Party mode, the equalizer and the active broadcast destinations.
 
+## 12 · Podcasts and radio
+
+- [x] Start with a brief, a supplied script or recorded audio. Support one, two or three named hosts.
+- [x] Write with Omarchy, Ollama, a local endpoint, OpenRouter or the user’s Claude Code, Codex or Gemini tools.
+- [x] Read public articles, feeds, NewsAPI or Tavily results with a source review and citations.
+- [x] Install Kokoro, Qwen3-TTS and Chatterbox Turbo locally. Preview voices and choose CPU rendering.
+- [x] Place station IDs, dialogue and voice recordings after a track or over its intro or outro with automatic music reduction.
+- [x] Keep the continuous master, playlist, individual speech clips, script and timing for every episode.
+- [x] Filter music, speech and shows separately. Correct the media type of one file or a selection.
+
+## 13 · Generation controls and housekeeping
+
+- [x] Choose random, fixed or consecutive seeds for local takes and DJ sets. Preserve zero and the seed mode in saved prompts.
+- [x] Choose random or fixed seeds for cover art and for speech engines with sampling.
+- [x] Search saved prompts and filter by genre and model at the same time.
+- [x] Start, stop and restart local music models. Pause waiting work after a memory failure.
+- [x] Show a readable cause and recovery steps, with technical details available to copy.
+- [x] Clear waiting jobs, covers, playback, error logs, queue history, listening dates and local API usage selectively.
+
 ## Setup, help and distribution
 
 - [x] Walk a new user through setup, Studio, library tools, playback, DJ features, broadcasting and preferences. Support skipping, resuming and replaying the tour.
@@ -136,7 +155,9 @@ Run `bin/test` before installing a new build. Test fixtures and generated listen
 | [Broadcast](docs/broadcast.md) | `bin/test` runs the player and publisher against [local receivers](tests/test_broadcast.py). Set `GEN_TRACKS_TEST_FULLHD=1` for 1080p. Screen selection requires an isolated Wayland display and portal. |
 | Onboarding and Help | `bin/test` checks tour progress, existing libraries, feature search, shortcuts and synchronization with [the guide](docs/help.md). |
 | Updates | `bin/test` checks signing, staging, replacement, rollback files, uninstall boundaries and damaged downloads. See [release operations](docs/releases.md). |
-| Upgrade from 0.1 through 0.11 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
+| [Podcast and radio](docs/podcasts.md) | `bin/test` exercises the show editor, source and writer adapters, script parsing, media filters, cancellation, timing and measured music levels. The [sample project](docs/podcasts.md#command-line) tests local speech on CPU. |
+| [Queue and seeds](docs/manual.md#queue) | `bin/test` checks different seed policies, prompt filters, cleanup boundaries and recovery using an isolated worker that simulates a startup failure. |
+| Upgrade from 0.1 through 0.12 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
 | Sequential generation with a reference | [Desktop render check](tests/render_studio.py) submits two XL SFT takes, verifies their order, settings and playlist, then inspects the FLACs. |
 | Model comparison and variation | [Comparison check](tests/render_compare.py) renders one prompt with three models and creates a linked variation using the first take as reference. |
 | Extension and replacement | [Region check](tests/render_changes.py) compares the original samples outside the edited region. |

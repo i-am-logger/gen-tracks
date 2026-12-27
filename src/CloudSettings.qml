@@ -131,6 +131,23 @@ ColumnLayout {
     }
     Divider{Layout.fillWidth:true;Layout.topMargin:ui.px(3)}
     RowLayout {
+        Layout.fillWidth:true;spacing:ui.px(11)
+        Glyph{name:"mic";edge:ui.px(19);tint:ui.active}
+        ColumnLayout{
+            Layout.fillWidth:true;spacing:3
+            Txt{text:qsTr("Podcast research");font.weight:Font.DemiBold}
+            Txt{
+                Layout.fillWidth:true;color:ui.muted;font.pixelSize:ui.sm;wrapMode:Text.Wrap
+                text:qsTr("Choose NewsAPI or Tavily in Sources to add or remove its key.")
+            }
+        }
+        Btn{
+            objectName:"newsKeys";kind:"outline";symbol:"key-round";text:qsTr("Sources")
+            enabled:!podcast.busy;onClicked:podcast.sources()
+        }
+    }
+    Divider{Layout.fillWidth:true}
+    RowLayout {
         Layout.fillWidth:true
         spacing:ui.px(11)
         Glyph {name:"server";edge:ui.px(19);tint:ui.green}

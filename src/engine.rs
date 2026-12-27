@@ -6,6 +6,7 @@ use crate::{
     library::Library,
     step::Step,
 };
+pub mod runtime;
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 use std::{
@@ -19,7 +20,7 @@ pub type Notify<'a> = dyn Fn(Value) + 'a;
 
 enum Driver {
     Cloud,
-    MiniMax,
+    MiniMax(Option<crate::local::Helper>),
     Flash(Box<Flash>),
     Step(Step),
 }
@@ -68,7 +69,7 @@ fn render(
         let driver = if crate::cloud::model(&r.model).is_some() {
             Driver::Cloud
         } else if crate::models::is_minimax(&r.model) {
-            Driver::MiniMax
+            Driver::MiniMax(None)
         } else if r.model == "flash" {
             Driver::Flash(Box::new(Flash::launch(config, dir, report)?))
         } else {
@@ -79,7 +80,9 @@ fn render(
     report("", 0.0)?;
     let metadata = match &mut session.as_mut().unwrap().driver {
         Driver::Cloud => crate::cloud::generate(lib, job, &output, report)?,
-        Driver::MiniMax => crate::models::minimax::render(lib, config, r, &output, report)?,
+        Driver::MiniMax(ready) => {
+            crate::models::minimax::render(ready.take(), lib, config, r, &output, report)?
+        }
         Driver::Flash(model) => model.render(r, &output, report, preview)?,
         Driver::Step(model) => {
             if let Some((track, window)) = &rework {
@@ -183,22 +186,33 @@ fn run_one(
 // All processes sharing the same library use a single exclusive render lock.
 // Queuing, metadata edits and playback do not wait on that lock.
 pub fn drain(dir: &Path, notify: &Notify<'_>) -> Result<bool> {
-    let lock = fs::File::options()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(dir.join("render.lock"))?;
-    match lock.try_lock() {
-        Ok(()) => {}
-        Err(fs::TryLockError::WouldBlock) => return Ok(false),
-        Err(fs::TryLockError::Error(e)) => return Err(e.into()),
-    }
+    drain_ready(dir, notify, None)
+}
+fn drain_ready(
+    dir: &Path,
+    notify: &Notify<'_>,
+    ready: Option<(Session, fs::File)>,
+) -> Result<bool> {
+    let (mut session, _lock) = if let Some((session, lock)) = ready {
+        (Some(session), lock)
+    } else {
+        let lock = fs::File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(dir.join("render.lock"))?;
+        match lock.try_lock() {
+            Ok(()) => {}
+            Err(fs::TryLockError::WouldBlock) => return Ok(false),
+            Err(fs::TryLockError::Error(e)) => return Err(e.into()),
+        }
+        (None, lock)
+    };
     let mut lib = Library::open(dir)?;
     if lib.recover_jobs()? > 0 {
         notify(json!({"event":"queue"}));
     }
-    let mut session = None;
     let mut failures = 0;
     loop {
         let Some(job) = lib.claim()? else {
@@ -227,10 +241,15 @@ pub fn drain(dir: &Path, notify: &Notify<'_>) -> Result<bool> {
                 )?;
                 if was_running {
                     failures += 1;
-                    if failures >= 2 && lib.jobs()?.iter().any(|j| j.state == "queued") {
+                    let memory = runtime::memory_failure(&format!("{e:#}"));
+                    if (memory || failures >= 2) && lib.jobs()?.iter().any(|j| j.state == "queued")
+                    {
                         lib.set("paused", &true)?;
-                        notify(json!({"event":"autoPaused"}));
+                        notify(json!({"event":"autoPaused","memory":memory}));
                     }
+                    notify(
+                        json!({"event":"jobFailed","job":job.id,"model":job.recipe.model,"memory":memory}),
+                    );
                 }
                 notify(json!({"event":"queue","ended":job.id}));
                 session = None;

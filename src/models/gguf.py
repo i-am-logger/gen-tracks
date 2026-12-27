@@ -113,7 +113,24 @@ if __name__ == "__main__":
     if os.getpgrp() == os.getpid():
         signal.signal(signal.SIGTERM, lambda *_: os.killpg(os.getpid(), signal.SIGINT))
     try:
-        render(json.load(sys.stdin))
+        job = json.loads(sys.stdin.readline())
+        if job.get("prepare"):
+            # mm-synth has no persistent inference API. Prime the file cache,
+            # verify the GPU and hold the worker until the next request.
+            if not os.access("./build-mm/mm-synth", os.X_OK):
+                raise RuntimeError("Missing mm-synth. Repair the GGUF installation.")
+            subprocess.check_output(["nvidia-smi","--id=0","--query-gpu=memory.free",
+                                     "--format=csv,noheader,nounits"], timeout=15)
+            for weight in Path("weights").rglob("*.gguf"):
+                with weight.open("rb") as f:
+                    if f.read(4) != b"GGUF":
+                        raise RuntimeError("Invalid GGUF checkpoint.")
+                    if hasattr(os, "posix_fadvise"):
+                        os.posix_fadvise(f.fileno(), 0, min(weight.stat().st_size, 64 << 20),
+                                         os.POSIX_FADV_WILLNEED)
+            emit(ready=True)
+            job = json.loads(sys.stdin.readline())
+        render(job)
     except Exception as error:
         emit(error="MiniMax Music 3 GGUF · " + str(error)[:640])
         raise

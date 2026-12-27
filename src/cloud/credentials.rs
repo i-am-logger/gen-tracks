@@ -40,7 +40,7 @@ impl Key {
         Ok(key)
     }
 
-    pub(super) fn value(&self) -> Result<&str> {
+    pub(crate) fn value(&self) -> Result<&str> {
         let s = self.0.trim();
         ensure!(
             (8..=512).contains(&s.len()) && s.bytes().all(|c| c.is_ascii_graphic()),
@@ -60,26 +60,33 @@ fn run(dir: &Path, provider: Provider, operation: &str, key: Option<&Key>) -> Re
         provider != Provider::Hermes,
         "Agent DJ uses its own ACE Music login."
     );
+    run_named(dir, provider.id(), provider.name(), operation, key)
+}
+pub(crate) fn run_named(
+    dir: &Path,
+    id: &str,
+    name: &str,
+    operation: &str,
+    key: Option<&Key>,
+) -> Result<Option<Key>> {
+    ensure!(
+        matches!(operation, "lookup" | "store" | "clear"),
+        "Unknown keyring operation."
+    );
     let mut cmd = Command::new("/usr/bin/timeout");
     cmd.args(["--kill-after=2", "20", "/usr/bin/secret-tool", operation]);
     if operation == "store" {
-        cmd.arg(format!("--label=Gen Tracks · {}", provider.name()));
+        cmd.arg(format!("--label=Gen Tracks · {name}"));
     }
-    cmd.args([
-        "application",
-        "gen-tracks",
-        "provider",
-        provider.id(),
-        "instance",
-    ])
-    .arg(dir)
-    .stdin(if key.is_some() {
-        Stdio::piped()
-    } else {
-        Stdio::null()
-    })
-    .stderr(Stdio::piped())
-    .stdout(Stdio::piped());
+    cmd.args(["application", "gen-tracks", "provider", id, "instance"])
+        .arg(dir)
+        .stdin(if key.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
+        .stderr(Stdio::piped())
+        .stdout(Stdio::piped());
     let input = key.map(Key::value).transpose()?;
     let mut proc = cmd.spawn().context(UNAVAILABLE)?;
     if let Some(s) = input {

@@ -13,14 +13,14 @@ Rectangle {
     Divider { anchors.right: parent.right; height: parent.height }
     component Link:NavRow {
         // Keep the footer clear of the player and leave room for playlists.
-        implicitHeight:Math.min(ui.px(nav.tight?32:38),Math.floor(nav.height/(nav.tight?19.5:24)))
+        implicitHeight:Math.min(ui.px(nav.tight?32:38),Math.floor(nav.height/(nav.tight?21:26)))
     }
     ColumnLayout {
         anchors.fill: parent
         anchors.leftMargin: nav.inset
         anchors.rightMargin: nav.inset
         anchors.bottomMargin: nav.tight ? 6 : 13
-        spacing: nav.tight ? 1 : 3
+        spacing: win.height<ui.px(645) ? 0 : nav.tight ? 1 : 2
         Item {
             Layout.fillWidth: true
             Layout.preferredHeight: win.headerHeight
@@ -36,6 +36,12 @@ Rectangle {
         Link {
             objectName: "navStudio"; Layout.fillWidth: true; text: qsTr("Studio")
             symbol: "audio-lines"; current: win.page==="studio"; onClicked: win.go("studio")
+        }
+        Link {
+            objectName:"navPodcast"; Layout.fillWidth:true; text:qsTr("Podcast")
+            symbol:"mic";current:win.page==="podcast"
+            badge:podcast.busy?"…":""
+            onClicked:win.go("podcast")
         }
         Link {
             objectName: "navQueue"; Layout.fillWidth: true; text: qsTr("Queue")
@@ -97,7 +103,7 @@ Rectangle {
             Layout.fillWidth: true; text: qsTr("Trash"); symbol: "trash-2"
             current: win.page==="trash"; onClicked: win.go("trash")
         }
-        Divider { Layout.fillWidth: true; Layout.margins: nav.tight ? 5 : 11 }
+        Divider { Layout.fillWidth: true; Layout.margins: nav.tight ? 4 : 8 }
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: win.rail ? 0 : 12

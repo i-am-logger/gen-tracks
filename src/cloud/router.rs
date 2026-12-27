@@ -11,6 +11,24 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
+// A text attempt is independent of the audio queue. Keep its receipt until
+// the final status and cost are recorded, even if another process clears logs.
+pub fn text_receipts(lib: &Library, clearing: bool) -> Result<std::fs::File> {
+    let file = std::fs::File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(lib.dir.join("text-usage.lock"))?;
+    if clearing {
+        file.try_lock()
+            .context("Wait for the current OpenRouter request to finish before clearing usage.")?;
+    } else {
+        file.lock_shared()?;
+    }
+    Ok(file)
+}
+
 #[derive(Debug, Deserialize)]
 pub struct Writing {
     pub model: String,
@@ -135,6 +153,7 @@ fn execute(
 ) -> Result<Value> {
     r.validate()?;
     report("connecting", 0.05)?;
+    let _guard = text_receipts(lib, false)?;
     lib.set("openrouter.model", &r.model)?;
     // A text operation runs outside the audio queue. A hard interruption
     // leaves a failed attempt, never a permanently running generation.
@@ -174,7 +193,12 @@ fn execute(
         .as_str()
         .unwrap_or("")
         .trim();
-    let ok = !text.is_empty() && !text.contains('\0') && text.chars().count() <= 12000;
+    let limit = if body["max_tokens"].as_u64().unwrap_or_default() > 2000 {
+        60_000
+    } else {
+        12_000
+    };
+    let ok = !text.is_empty() && !text.contains('\0') && text.chars().count() <= limit;
     lib.db.execute(
         "UPDATE cloud_usage SET model=?,state=?,price=?,tokens=?,prompt_tokens=?,completion_tokens=?,received=? WHERE id=?",
         params![
@@ -259,6 +283,31 @@ fn apply_ideas(mut plan: crate::dj::Plan, text: &str) -> Result<crate::dj::Plan>
     );
     plan.brief.ideas = edits.into_iter().map(Some).collect();
     plan.brief.plan()
+}
+
+pub fn podcast(
+    lib: &Library,
+    model: &str,
+    messages: &Value,
+    tokens: u32,
+    consent: bool,
+    report: &mut Report<'_>,
+) -> Result<Value> {
+    let request = Writing {
+        model: model.into(),
+        prompt: "Podcast script".into(),
+        draft: false,
+        language: "".into(),
+        allow_cloud: consent,
+    };
+    request.validate()?;
+    let mut client = Https {
+        provider: Provider::Openrouter,
+        key: Some(credentials::require(&lib.dir, Provider::Openrouter)?),
+        credits: Default::default(),
+    };
+    let body = json!({"model":model,"messages":messages,"modalities":["text"],"stream":false,"max_tokens":tokens});
+    execute(lib, &request, &body, &mut client, report)
 }
 
 pub fn arrange(

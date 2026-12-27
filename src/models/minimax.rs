@@ -68,38 +68,46 @@ fn planning_end(gguf: bool, steps: u16) -> f64 {
     0.06 + 0.85 * planning / (planning + f64::from(steps))
 }
 
+pub fn start(lib: &Library, cfg: &Config, id: &str) -> Result<local::Helper> {
+    let root = cfg.model_path(id);
+    let gguf = id == "minimax-gguf";
+    let python = if gguf {
+        "python3".into()
+    } else {
+        root.join(".venv/bin/python")
+    };
+    let worker = if gguf {
+        include_str!("gguf.py")
+    } else {
+        include_str!("minimax.py")
+    };
+    local::Helper::start(
+        &lib.dir,
+        &root,
+        &python,
+        Some(crate::process::memory::Profile::new(id)),
+        worker,
+    )
+}
 pub fn render(
+    ready: Option<local::Helper>,
     lib: &Library,
     cfg: &Config,
     r: &Recipe,
     output: &Path,
     report: &mut Report<'_>,
 ) -> Result<Value> {
-    let root = cfg.model_path(&r.model);
     let gguf = r.model == "minimax-gguf";
-    let python = if gguf {
-        "python3".into()
-    } else {
-        root.join(".venv/bin/python")
-    };
     let tuning = r.tuning();
     let request = json!({"params":parameters(r)?, "output":output, "normalize":tuning.normalize,
               "fill":r.instrumental&&tuning.fill_duration,
               "planningEnd":planning_end(gguf,tuning.steps)});
-    let worker = if gguf {
-        include_str!("gguf.py")
+    let helper = if let Some(helper) = ready {
+        helper
     } else {
-        include_str!("minimax.py")
+        start(lib, cfg, &r.model)?
     };
-    local::script(
-        &lib.dir,
-        &root,
-        &python,
-        Some(crate::process::memory::Profile::new(&r.model)),
-        worker,
-        request,
-        &mut |v| local::forward(v, report),
-    )
+    helper.finish(request, &mut |v| local::forward(v, report))
 }
 
 #[cfg(test)]

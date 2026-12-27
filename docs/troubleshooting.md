@@ -15,6 +15,21 @@ Existing libraries open normally. Press **Ctrl+Shift+F1** or choose **Settings �
 3. Run `gen-tracks models list --json` to check files and requirements without loading the model. Run `gen-tracks resources --json` to see which workers belong to this library. Closing the mini player does not cancel a render.
 4. Check available disk space, RAM and GPU memory. A successful file scan cannot predict peak VRAM use. Try a shorter take with a supported smaller model. Use the queue’s cancel control before changing runtimes.
 
+## Flash ran out of GPU memory
+
+A startup error can mean that the graphics card has too little **free** memory to load the model. The last allocation mentioned by the driver is only the request that failed. Other applications can occupy most of the card before a take starts.
+
+![A failed take with a short explanation and expandable diagnostics](gpu-error.png)
+
+1. Open **Queue** (**Ctrl+3**) and select the failed take. Gen Tracks pauses waiting takes on the first memory failure. Check current GPU usage in [Model controls](local-models.md#model-controls).
+2. Stop any idle Gen Tracks model you no longer need. Save your work in other GPU applications before closing them yourself. Gen Tracks only manages its own music workers.
+3. Retry the take once memory is available. Resume the queue if it is paused. If the same model still fails at startup, try a smaller model. A shorter duration can help when a take runs out of memory later during generation.
+4. Expand **Technical details** to copy the original error for debugging. Review it for private paths before sharing it. **Queue → Clear queues and logs → Review errors** opens the recent errors again.
+
+## My podcast will not render
+
+Open **Podcast → Speech engines** and check the selected hosts. Try a short preview and enable CPU mode when GPU space is limited. In **Show order**, a voice-over needs a song immediately above it and enough room for the entire line plus its offset. Shorten the text, choose a longer song or move the voice to **After track**. The [podcast guide](podcasts.md) explains writer access, source review and output files.
+
 ## A cloud request failed or usage looks wrong
 
 Open **Settings → Cloud** and check the selected provider, model, keyring and connection. Open **API usage** with **Ctrl+Alt+U**. Some costs are estimates and some providers omit prices. The provider dashboard is the authoritative bill. If the request reached the provider, check its status and any existing download before retrying to avoid another charge. See [recovering an interrupted job](cloud.md#recover-an-interrupted-job).

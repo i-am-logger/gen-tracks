@@ -35,7 +35,7 @@ The **Intro**, **Middle** and **Ending** fields can also guide each part separat
 
 ![Reviewing a one-hour set with track names, musical keys and planned cue times](dj-review.png)
 
-Choose **Review set** or press **Ctrl + Enter**. Open a row to inspect its full prompt. Use its pencil to edit the title or arrangement. The local planner keeps a common musical direction across distinct prompts, with a separate seed per local track. You can review and edit everything offline.
+Choose **Review set** or press **Ctrl + Enter**. Open a row to inspect its full prompt. Use its pencil to edit the title or arrangement. The local planner keeps a common musical direction across distinct prompts, with [random, fixed or consecutive seeds](manual.md#seeds-and-saved-prompts) for local tracks. Fixed mode reuses the number for every track, including extra music that fills a short set. You can review and edit everything offline.
 
 **Suggest ideas** optionally asks an OpenRouter text model for new track titles and arrangements. **Send to OpenRouter** sends one request that may consume credits. **Use ideas** applies the proposed text while keeping the running time and number of tracks. See [what gets sent](cloud.md#use-openrouter-for-text).
 

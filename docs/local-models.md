@@ -11,6 +11,18 @@ Turning a music model off hides it from new generations in this library. Install
 
 Choose **Artwork models** to set up **FLUX.2 klein 4B** (the default, 5.29 GB) or **Qwen-Image** (18.00 GB). Each has its own switch. Both share a Vulkan runtime and run locally. Disabling an artwork model cancels its pending covers. The [cover art guide](artwork.md) explains custom images, automatic generation, the hardware test and where to find full-resolution PNGs.
 
+## Model controls
+
+Open **Queue → Model controls** with **Ctrl+3**, or use a model’s controls in **Settings → Local models**. Choose an installed, enabled music model. The switch controls availability for future work. Use the buttons to manage the worker that uses memory.
+
+![Model controls showing worker status and GPU memory](model-controls.png)
+
+- **Start** prepares the model without generating a track. ACE workers can stay warm for up to two idle minutes. Starting another model releases the first one after confirmation. A normal batch releases its worker when the queue finishes.
+- **Stop** releases the worker. During generation, confirm to cancel the current take and pause the queue. The recipe remains available for retry.
+- **Restart** reloads an idle model. During a take it discards that take’s progress and starts it again with the same settings and seed. Other waiting tracks retain their order.
+
+MiniMax Music 3 prepares its encoder. The GGUF version checks CUDA and prepares the runner. Both load the remaining stages with the take. These controls only manage this library’s music workers. They leave other applications alone. [Podcast](podcasts.md) speech and artwork workers exit after each task. Open the podcast writer selector to manage the Omarchy text service separately.
+
 ## Checking model memory
 
 Open **Queue** with **Ctrl + 3**. Each active model has a row showing the process ID (PID) and memory for its entire group, including helper processes. When ACE-Step runs with language model planning, the checkpoint and its 5Hz model share a process. The row shows both names and their combined memory. **Model memory** displays the language model architecture, such as Qwen3, when the installed checkpoint declares it. Turning off planning still leaves the text encoder in the ACE-Step worker until that session ends.

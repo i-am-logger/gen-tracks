@@ -11,6 +11,8 @@ Rectangle {
     readonly property real desiredHeight: scroll.contentHeight
     readonly property bool hasLyrics: !!r && !!r.lyrics && r.lyrics.trim().toLowerCase()!=="[instrumental]"
     readonly property bool playable: !!meta && !meta.trashed
+    readonly property bool episode:track?.source==="podcast"
+    readonly property bool spoken:track?.source==="voice"
     readonly property int inset: inlinePanel ? ui.px(25) : 0
     color: inlinePanel ? ui.side : "transparent"
     Divider {visible:panel.inlinePanel;height:parent.height}
@@ -149,7 +151,7 @@ Rectangle {
                 RowLayout {
                     visible:panel.playable
                     Layout.fillWidth:true
-                    Btn {objectName:"newVersion";Layout.fillWidth:true;kind:"outline";text:qsTr("Create variation");symbol:"git-branch";onClicked:panel.act("variation")}
+                    Btn {objectName:"newVersion";Layout.fillWidth:true;kind:"outline";text:panel.episode?qsTr("Open episode"):panel.spoken?qsTr("Reuse dialogue"):qsTr("Create variation");symbol:panel.episode||panel.spoken?"mic":"git-branch";onClicked:panel.act("variation")}
                     Btn {objectName:"viewVersions";Layout.fillWidth:true;kind:"outline";text:qsTr("Versions");symbol:"git-fork";onClicked:panel.act("versions")}
                 }
                 RowLayout {
@@ -168,13 +170,13 @@ Rectangle {
                     Layout.fillWidth:true;visible:!!text;color:ui.soft
                     text:panel.r?panel.r.prompt:"";wrapMode:Text.Wrap;lineHeight:1.20
                 }
-                Btn {visible:!!panel.r&&!!panel.r.prompt;Layout.fillWidth:true;kind:"outline";symbol:"rotate-ccw";text:qsTr("Reuse prompt");onClicked:panel.act("reuse")}
+                Btn {visible:!!panel.r&&!!panel.r.prompt&&!panel.episode&&!panel.spoken;Layout.fillWidth:true;kind:"outline";symbol:"rotate-ccw";text:qsTr("Reuse prompt");onClicked:panel.act("reuse")}
                 Txt {visible:!!panel.meta&&!!panel.meta.notes;text:qsTr("Notes");font.weight:Font.DemiBold}
                 Txt {Layout.fillWidth:true;visible:!!text;color:ui.soft;text:panel.meta?panel.meta.notes:"";wrapMode:Text.Wrap}
                 RowLayout {
                     Layout.fillWidth:true;visible:panel.hasLyrics
-                    Txt {Layout.fillWidth:true;text:qsTr("Lyrics");font.weight:Font.DemiBold}
-                    Btn {symbol:"copy";hint:qsTr("Copy lyrics");implicitHeight:26;iconSize:15;onClicked:{backend.copy(panel.r.lyrics);win.notice(qsTr("Copied lyrics"))}}
+                    Txt {Layout.fillWidth:true;text:panel.spoken||panel.episode?qsTr("Transcript"):qsTr("Lyrics");font.weight:Font.DemiBold}
+                    Btn {symbol:"copy";hint:panel.spoken||panel.episode?qsTr("Copy transcript"):qsTr("Copy lyrics");implicitHeight:26;iconSize:15;onClicked:{backend.copy(panel.r.lyrics);win.notice(panel.spoken||panel.episode?qsTr("Transcript copied"):qsTr("Copied lyrics"))}}
                 }
                 Txt {Layout.fillWidth:true;visible:!!text;color:ui.soft;text:panel.hasLyrics?panel.r.lyrics:"";wrapMode:Text.Wrap;lineHeight:1.22}
                 Btn {symbol:"folder-open";text:qsTr("Show in folder");onClicked:if(panel.track)backend.showFile(panel.track.path)}

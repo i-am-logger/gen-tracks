@@ -19,14 +19,24 @@ use std::{
         mpsc::{self, Receiver, Sender},
     },
     thread,
-    time::Duration,
 };
 
 #[derive(Deserialize, Debug)]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum Action {
     Refresh,
+    PodcastDraft {
+        value: Box<crate::podcast::Project>,
+    },
+    Episode {
+        id: i64,
+    },
     ScanModels,
+    RunModel {
+        model: String,
+        operation: engine::runtime::Operation,
+        job: Option<i64>,
+    },
     InstallModel {
         model: String,
     },
@@ -208,6 +218,9 @@ pub enum Action {
         paused: bool,
     },
     ClearHistory,
+    Cleanup {
+        targets: Vec<crate::cleanup::Target>,
+    },
     Import {
         paths: Vec<PathBuf>,
     },
@@ -328,11 +341,15 @@ struct Desk<'a> {
     installation: Option<Installation>,
     lib: Library,
     ui: &'a Ui,
-    gpu: Sender<()>,
+    gpu: Sender<engine::runtime::Request>,
+    epoch: Arc<AtomicU64>,
+    prepared: Option<String>,
     media: Sender<Action>,
     resources: mpsc::SyncSender<()>,
     measurement: Arc<AtomicU64>,
     local: Arc<AtomicU64>,
+    podcast: Arc<AtomicU64>,
+    finish_podcast: bool,
     undo: Vec<Vec<Change>>,
     redo: Vec<Vec<Change>>,
     external_result: (Option<i64>, Option<i64>),
@@ -360,6 +377,7 @@ impl Desk<'_> {
         info["artwork"] = json!(self.lib.artwork_preferences()?);
         info["options"] = self.lib.tunings()?;
         info["writer"] = json!(self.lib.get::<String>("openrouter.model")?);
+        info["podcast"] = crate::podcast::status(&self.lib)?;
         info["storage"] = json!(self.lib.dir);
         info["backupFolder"] = json!(self.lib.dir.join("backups").is_dir());
         (self.ui)(json!({"event":"status","value":info}));
@@ -367,6 +385,7 @@ impl Desk<'_> {
     }
     fn library(&self) -> Result<()> {
         let mut data = self.lib.summary()?;
+        data["episodes"] = crate::podcast::history(&self.lib)?;
         data["undo"] = json!(!self.undo.is_empty());
         data["redo"] = json!(!self.redo.is_empty());
         (self.ui)(json!({"event":"library","value":data}));
@@ -385,8 +404,19 @@ impl Desk<'_> {
         Ok(())
     }
     fn start(&self) -> Result<()> {
-        self.gpu.send(()).context("Generation queue unavailable.")?;
+        self.gpu
+            .send(engine::runtime::Request::Queue)
+            .context("Generation queue unavailable.")?;
         self.queue()
+    }
+    fn release_prepared(&mut self) -> Result<()> {
+        if self.prepared.take().is_some() {
+            self.epoch.fetch_add(1, Ordering::SeqCst);
+            self.gpu
+                .send(engine::runtime::Request::Release)
+                .context("Generation queue unavailable.")?;
+        }
+        Ok(())
     }
     fn resume_pending(&self) -> Result<()> {
         if self
@@ -396,7 +426,9 @@ impl Desk<'_> {
             .any(|job| matches!(job.state.as_str(), "running" | "queued" | "canceling"))
             || !self.lib.cover_queue()?.is_null()
         {
-            self.gpu.send(()).context("Generation queue unavailable.")?;
+            self.gpu
+                .send(engine::runtime::Request::Queue)
+                .context("Generation queue unavailable.")?;
         }
         Ok(())
     }
@@ -434,6 +466,28 @@ impl Desk<'_> {
         use Action::*;
         match a {
             ScanModels => return self.status(),
+            RunModel {
+                model,
+                operation,
+                job,
+            } => {
+                if job.is_none() && operation != engine::runtime::Operation::Start {
+                    ensure!(
+                        self.prepared.as_deref() == Some(&model),
+                        "This model has already stopped. Refresh Model controls."
+                    );
+                }
+                let request =
+                    engine::runtime::control(&mut self.lib, operation, &model, job, &self.epoch)?;
+                if job.is_none() {
+                    self.prepared =
+                        (operation != engine::runtime::Operation::Stop).then_some(model);
+                }
+                self.gpu
+                    .send(request)
+                    .context("Generation queue unavailable.")?;
+                return self.queue();
+            }
             InstallModel { model } => return self.install(model),
             CancelInstall => {
                 if let Some(install) = &self.installation {
@@ -443,6 +497,9 @@ impl Desk<'_> {
             }
             SetModelEnabled { model, enabled } => {
                 self.lib.enable_model(&model, enabled)?;
+                if !enabled && self.prepared.as_deref() == Some(&model) {
+                    self.release_prepared()?;
+                }
                 if crate::models::is_artwork(&model) {
                     self.queue()?;
                 }
@@ -471,9 +528,17 @@ impl Desk<'_> {
                 self.lib.cancel_covers(track)?;
                 return self.queue();
             }
-            Local { token, .. } => {
+            Local { token, ref task } => {
                 ensure!(token != 0, "Invalid task identifier.");
-                self.local.store(token, Ordering::Relaxed);
+                if let crate::local::Task::Podcast { request } = task {
+                    self.finish_podcast = matches!(
+                        request.as_ref(),
+                        crate::podcast::Task::Render { .. } | crate::podcast::Task::Install { .. }
+                    );
+                    self.podcast.store(token, Ordering::Relaxed)
+                } else {
+                    self.local.store(token, Ordering::Relaxed)
+                }
                 return self.background(a);
             }
             CloudUsage { since } => {
@@ -483,6 +548,9 @@ impl Desk<'_> {
                 return Ok(());
             }
             StopLocal { token } => {
+                let _ =
+                    self.podcast
+                        .compare_exchange(token, 0, Ordering::Relaxed, Ordering::Relaxed);
                 let _ = self
                     .local
                     .compare_exchange(token, 0, Ordering::Relaxed, Ordering::Relaxed);
@@ -619,6 +687,16 @@ impl Desk<'_> {
             }
             DeletePreset { id } => self.lib.remove_preset(id)?,
             Draft { value } => return self.lib.set("draft", &value),
+            PodcastDraft { value } => {
+                value.check_limits()?;
+                return self.lib.set("podcast.draft", &value);
+            }
+            Episode { id } => {
+                (self.ui)(
+                    json!({"event":"episode","value":crate::podcast::episode(&self.lib,id)?}),
+                );
+                return Ok(());
+            }
             Tour { step } => {
                 ensure!(step <= 6, "Invalid tour step.");
                 return self.lib.set("tour.step", &step);
@@ -633,6 +711,9 @@ impl Desk<'_> {
                     "Wait for setup to finish or cancel it before changing the models folder."
                 );
                 config.validate()?;
+                if self.lib.config()?.models != config.models {
+                    self.release_prepared()?;
+                }
                 self.lib.set("config", &config)?;
                 self.status()?;
                 (self.ui)(json!({"event":"settingsSaved"}));
@@ -750,6 +831,12 @@ impl Desk<'_> {
                 self.lib.clear_history()?;
                 return self.queue();
             }
+            Cleanup { targets } => {
+                let value = self.lib.cleanup(&targets)?;
+                (self.ui)(json!({"event":"cleaned","value":value}));
+                self.library()?;
+                return self.queue();
+            }
             RouterModels
             | CheckMedia
             | RelinkMedia { .. }
@@ -775,6 +862,12 @@ impl Desk<'_> {
     }
     fn update(&mut self, e: Value) -> Result<()> {
         match e["event"].as_str() {
+            Some("modelState")
+                if e["state"] == "idle"
+                    && e["epoch"].as_u64() == Some(self.epoch.load(Ordering::SeqCst)) =>
+            {
+                self.prepared = None;
+            }
             Some("updates") => self.updating = false,
             Some("modelSetupFinished") => {
                 self.installation = None;
@@ -836,19 +929,25 @@ fn run(
 ) -> Result<()> {
     let lib = Library::open(&dir)?;
     let (gpu, work) = mpsc::channel();
+    let epoch = Arc::new(AtomicU64::new(0));
     let (media, io) = mpsc::channel();
     let (resources, samples) = mpsc::sync_channel(1);
     let measurement = Arc::new(AtomicU64::new(0));
     let local = Arc::new(AtomicU64::new(0));
+    let podcast = Arc::new(AtomicU64::new(0));
     let mut desk = Desk {
         mailbox: sender.clone(),
         updating: false,
         installation: None,
         local: local.clone(),
+        podcast: podcast.clone(),
+        finish_podcast: false,
         measurement: measurement.clone(),
         lib,
         ui,
         gpu,
+        epoch: epoch.clone(),
+        prepared: None,
         media,
         resources,
         undo: vec![],
@@ -858,6 +957,7 @@ fn run(
     desk.refresh()?;
     ui(
         json!({"event":"draft","value":desk.lib.get::<Value>("draft")?.unwrap_or(Value::Null),
+        "podcast":desk.lib.get::<Value>("podcast.draft")?,
         "tour":tour_step(&desk.lib)?}),
     );
     let updates = crate::updates::status();
@@ -871,26 +971,7 @@ fn run(
         let notify = |e| {
             let _ = tx.send(Message::Update(e));
         };
-        while work.recv().is_ok() {
-            let mut following = false;
-            loop {
-                match engine::drain(&folder, &notify) {
-                    Ok(true) => {
-                        notify(json!({"event":if following {"following"} else {"queue"}}));
-                        break;
-                    }
-                    Ok(false) => {
-                        following = true;
-                        notify(json!({"event":"following"}));
-                        thread::sleep(Duration::from_secs(1));
-                    }
-                    Err(e) => {
-                        notify(json!({"event":"error","message":format!("{e:#}")}));
-                        break;
-                    }
-                }
-            }
-        }
+        engine::runtime::serve(&folder, work, &epoch, &notify);
     });
     let folder = dir.clone();
     let tx = sender.clone();
@@ -917,7 +998,12 @@ fn run(
                 let _ = sender.send(Message::Update(e));
             };
             if let Action::Local { token, task } = a {
-                let current = || local.load(Ordering::Relaxed) == token;
+                let owner = if matches!(task, crate::local::Task::Podcast { .. }) {
+                    &podcast
+                } else {
+                    &local
+                };
+                let current = || owner.load(Ordering::Relaxed) == token;
                 let mut report = |stage: &str, fraction: f32| -> Result<()> {
                     ensure!(current(), "Canceled");
                     if !stage.is_empty() {
@@ -994,8 +1080,12 @@ fn run(
             ui(json!({"event":"error","message":format!("{e:#}")}));
         }
     }
+    desk.epoch.fetch_add(1, Ordering::SeqCst);
     desk.measurement.store(0, Ordering::Relaxed);
     desk.local.store(0, Ordering::Relaxed);
+    if !desk.finish_podcast {
+        desk.podcast.store(0, Ordering::Relaxed);
+    }
     // The desktop offers "Finish and quit" for active work, including
     // setup. Only an explicit cancel should interrupt an approved download.
     let installation = desk.installation.take();
@@ -1180,7 +1270,7 @@ mod tests {
 
     fn event(rx: &Receiver<Value>, name: &str) -> Result<Value> {
         loop {
-            let e = rx.recv_timeout(Duration::from_secs(4))?;
+            let e = rx.recv_timeout(std::time::Duration::from_secs(4))?;
             ensure!(e["event"] != "error", "{}", e["message"]);
             if e["event"] == name {
                 return Ok(e);

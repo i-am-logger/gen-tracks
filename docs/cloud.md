@@ -66,6 +66,12 @@ For a DJ set, **Review set → Suggest ideas** lets you choose a text model. **S
 
 ![Enhance prompt with OpenRouter selected and example rates from the simulated catalog](openrouter.png)
 
+## Research a podcast
+
+**Settings → Cloud → Sources** opens the same source settings as **Podcast → Sources**. Add NewsAPI or Tavily credentials there, or supply public article and feed links. Gen Tracks asks before a network lookup or a draft through an outside writer. OpenRouter podcast drafts use its existing key and usage meter. Check the relevant account for news requests and CLI subscription limits. See [research and writer options](podcasts.md) for what each service receives.
+
+**Queue → Clear queues and logs → API usage logs** clears local finished requests and cost totals. Provider balances and charges stay the same.
+
 ## Understand the meter
 
 Open **API usage** with **Ctrl + Alt + U**, from **Queue**, or from **Settings → Cloud**. Filter by provider and choose today, the last 7 days, the last 30 days or all time. The desktop uses local calendar days. The example below uses simulated requests and prices.

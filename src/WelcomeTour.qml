@@ -38,7 +38,7 @@ Popup {
         qsTr("Describe the sound, instruments and mood. Save a prompt or reuse the exact settings from a track."),
         qsTr("Tracks keep their prompts and settings. Use the track menu to compare versions, rate takes or mark a favorite."),
         qsTr("Click a cover to play and the waveform to seek. Press Space to pause or resume."),
-        qsTr("Play a queue live, make a continuous recording or stream to an audience."),
+        qsTr("Mix a playlist live or create a show. Ctrl + 0 opens Podcast for one to three hosts, music and station IDs."),
         qsTr("Change these choices anytime in Settings. Replay this tour with Ctrl + Shift + F1.")
     ]
     readonly property bool hasKey: accounts.services.some(s=>accounts.state(s.id).configured)

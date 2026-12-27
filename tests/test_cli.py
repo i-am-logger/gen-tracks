@@ -84,8 +84,39 @@ class DesktopCommands(unittest.TestCase):
         self.assertEqual(more["playlist"], dest)
         self.assertEqual(self.command("playlists"), lists)
 
+    def test_podcast_drafts_and_media_classification(self):
+        plan = self.root / "episode.json"
+        data = {"title": "Opening", "hosts": [{"name": "Alex"}, {"name": "Sam"}],
+                "content": "Alex: One.\nSam: [ID] This is our station.", "writer": "codex"}
+        plan.write_text(json.dumps(data))
+        result = self.command("podcast", "script", plan)
+        self.assertEqual([s["host"] for s in result["segments"]], [1, 2])
+        self.assertEqual(result["segments"][1]["kind"], "station")
+        self.assertIn("Confirm", self.command("podcast", "write", plan, fails=True))
+        self.assertIn("Confirm", self.command("podcast", "sources", plan, fails=True))
+        self.assertEqual(self.command("podcast", "list"), [])
+        self.assertFalse(any(e["ready"] for e in self.command("podcast", "voices")["engines"]))
+        data["endpoint"] = "http://localhost:8000?key=private"
+        plan.write_text(json.dumps(data))
+        self.assertIn("local HTTP", self.command("podcast", "script", plan, fails=True))
+        ids = self.command("import", self.recording("bed.flac", 4), self.recording("speech.flac", 1))["ids"]
+        ids.sort(key=lambda track: self.command("show",track)["duration"], reverse=True)
+        self.command("edit", ids[1], "--fields", '{"kind":"speech"}')
+        self.assertEqual(self.command("show", ids[1])["meta"]["kind"], "speech")
+        data.pop("endpoint")
+        data["segments"] = [{"kind": "music", "track": ids[0]},
+                            {"kind": "recording", "track": ids[1], "placement": "outro"}]
+        plan.write_text(json.dumps(data))
+        episode = self.command("podcast", "render", plan)
+        self.assertEqual(self.command("podcast", "list")[0]["id"], episode["master"])
+        self.assertEqual(self.command("show", episode["master"])["meta"]["kind"], "show")
+        self.assertEqual(self.command("podcast", "show", episode["master"])["timeline"][1]["start"], 3)
+        self.assertTrue(Path(episode["path"]).is_file())
+
     def test_dj_set_preview_and_consent(self):
         prompt = "90 minutes of deep house. Intro: wind. Mid: percussion. Ending: piano."
+        fixed = self.command("dj-set", prompt, "--model", "flash", "--plan", "--seed", 0, "--same-seed")
+        self.assertTrue(all(p["recipe"]["seed"] == 0 for p in fixed["parts"]))
         for model in ("flash", "turbo", "sft", "xl-turbo", "xl-sft", "minimax", "minimax-gguf"):
             plan = self.command("dj-set", prompt, "--model", model, "--plan", "--seed", 10)
             self.assertEqual(plan["seconds"], 5400)

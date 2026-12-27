@@ -187,6 +187,13 @@ Rectangle {
         next=(next+pool.length)%pool.length
         play(win.findTrack(pool[next]),0)
     }
+    function clearUpcoming() {
+        if(autoDj.active||broadcasting||win.party)return
+        sourcePlaylist=0
+        repeatMode=0
+        originalOrder=idNow?[idNow]:[]
+        order=originalOrder
+    }
     function stop() {
         autoDj.disable(false)
         if(sound)sound.stop()

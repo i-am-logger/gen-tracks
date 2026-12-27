@@ -121,6 +121,14 @@ pub fn inspect(path: &Path) -> Result<Track> {
     let key = get("initialkey");
     let cover = cover_for(&genre, &title);
     let meta = Metadata {
+        kind: match genre.trim().to_lowercase().as_str() {
+            "spoken word" | "speech" | "voice-over" | "audiobook" | "station id" | "radio id" => {
+                "speech"
+            }
+            "podcast" | "radio show" => "show",
+            _ => "",
+        }
+        .into(),
         title: title.chars().take(240).collect(),
         genre: genre.chars().take(80).collect(),
         bpm,

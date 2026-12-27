@@ -9,6 +9,12 @@ ColumnLayout {
     spacing:0
     property string scope:"active"
     property string source:""
+    property string mediaKind:""
+    readonly property var kinds:[
+        {key:"music",label:qsTr("Music"),icon:"music"},
+        {key:"speech",label:qsTr("Speech"),icon:"mic"},
+        {key:"show",label:qsTr("Shows"),icon:"radio"}
+    ]
     property int listId:0
     property bool issuesOnly:false
     property bool checkedFiles:false
@@ -44,6 +50,7 @@ ColumnLayout {
             if(listId>0&&!members?.has(t.id))return false
             if(issuesOnly&&!issues[t.id])return false
             if(format&&format!==t.format)return false
+            if(mediaKind&&mediaKind!==(t.meta.kind||"music"))return false
             if(source==="import")return t.source==="import"||t.source==="discovered"
             if(source==="edit")return t.source==="edit"||t.source==="stem"
             return !source||t.source===source
@@ -65,6 +72,7 @@ ColumnLayout {
     function reset(){
         scope="active"
         source=""
+        mediaKind=""
         listId=0
         format=""
         issuesOnly=false
@@ -132,6 +140,7 @@ ColumnLayout {
         const ids=selected.slice()
         const allLiked=ids.every(id=>win.findTrack(id)?.meta.favorite)
         const items=[
+            {key:"mark",label:qsTr("Set media type"),icon:"audio-lines",items:kinds},
             {key:"review",label:qsTr("Rate & review"),icon:"star"},
             {key:"favorite",label:allLiked?qsTr("Remove from favorites"):qsTr("Add to favorites"),icon:"heart"},
             {key:"album",label:qsTr("Create album"),icon:"disc-album"}]
@@ -140,6 +149,7 @@ ColumnLayout {
         if(ids.length>1)items.push({key:"compare",label:qsTr("Compare takes"),icon:"columns-2"})
         if(missing.length)items.unshift({key:"relink",label:qsTr("Relink missing files"),icon:"folder-input"})
         options.show(anchor,items,k=>{
+            if(kinds.some(s=>s.key===k))collection.editGroup({kind:k})
             if(k==="review")reviewDialog.show(ids)
             if(k==="favorite")collection.editGroup({favorite:!allLiked})
             if(k==="album")albumDialog.show(ids)
@@ -192,7 +202,7 @@ ColumnLayout {
         Layout.bottomMargin:ui.px(12)
         component Filter:Pick {
             Layout.maximumWidth:ui.px(manager.small?121:manager.compact?142:197)
-            Layout.minimumWidth:ui.px(70)
+            Layout.minimumWidth:ui.px(60)
             implicitHeight:ui.px(35);textSize:ui.px(13);menuWidth:ui.px(241)
             pad:ui.px(manager.small?8:11)
         }
@@ -201,6 +211,12 @@ ColumnLayout {
             value:manager.scope
             items:[{key:"active",label:qsTr("Active"),icon:"library"},{key:"archive",label:qsTr("Archived"),icon:"archive"},{key:"trash",label:qsTr("Trash"),icon:"trash-2"}]
             onSelected:k=>{collection.endSelection();manager.scope=k}
+        }
+        Filter {
+            objectName:"mediaKind"
+            value:manager.mediaKind;active:!!value
+            items:[{key:"",label:qsTr("All types")}].concat(manager.kinds)
+            onSelected:k=>{collection.endSelection();manager.mediaKind=k}
         }
         Filter {
             objectName:"mediaPlaylist"
@@ -212,7 +228,8 @@ ColumnLayout {
             objectName:"mediaSource"
             value:manager.source;active:!!value
             items:[{key:"",label:qsTr("All sources")},{key:"generated",label:qsTr("Generated")},
-                {key:"import",label:qsTr("Imported")},{key:"edit",label:qsTr("Edits & stems")},{key:"mix",label:qsTr("DJ sets")}]
+                {key:"import",label:qsTr("Imported")},{key:"edit",label:qsTr("Edits & stems")},{key:"mix",label:qsTr("DJ sets")},
+                {key:"voice",label:qsTr("Synthesized voices")},{key:"podcast",label:qsTr("Podcast studio")}]
             onSelected:k=>manager.source=k
         }
         Filter {
@@ -229,7 +246,7 @@ ColumnLayout {
         }
         Btn {
             objectName:"clearMediaFilters";symbol:"x";hint:qsTr("Clear filters")
-            visible:!!manager.listId||!!manager.source||!!collection.genreFilter||!!manager.format||manager.issuesOnly||!!search.text
+            visible:!!manager.mediaKind||!!manager.listId||!!manager.source||!!collection.genreFilter||!!manager.format||manager.issuesOnly||!!search.text
             onClicked:{collection.reset();search.clear()}
         }
         Item{Layout.fillWidth:true}

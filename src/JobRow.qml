@@ -43,7 +43,7 @@ Rectangle {
             if(k==="playlist")win.go("playlist",row.result.dj.playlist)
             if(k==="copy"){backend.copy(row.r.prompt);win.notice(qsTr("Copied prompt"))}
             if(k==="next")backend.request({op:"next",id:row.job.id})
-            if(k==="error")win.error(row.job.error)
+            if(k==="error")errorPopup.show(row.job.error,row.r.model,row.job.id)
             if(k==="track")win.inspect(row.result)
             if(k==="stop")row.stop()
             if(k==="batch")win.ask(qsTr("Cancel remaining takes?"),qsTr("The current render can finish. Waiting takes in this batch will be canceled."),
@@ -87,8 +87,10 @@ Rectangle {
                 visible:row.failed
                 Layout.fillWidth:true
                 maximumLineCount:2;wrapMode:Text.Wrap
-                font.pixelSize:ui.sm;color:ui.danger;text:row.job.error
-                TapHandler {onTapped:win.error(row.job.error)}
+                objectName:row.objectName+"Problem"
+                property var problem:ui.failure(row.job.error,row.r.model)
+                font.pixelSize:ui.sm;color:ui.danger;text:(problem.code?problem.heading:problem.help)+"  ·  "+qsTr("Details")
+                TapHandler {onTapped:errorPopup.show(row.job.error,row.r.model,row.job.id)}
                 HoverHandler {cursorShape:Qt.PointingHandCursor}
             }
         }

@@ -30,6 +30,8 @@ pub struct Brief {
     pub track_seconds: u32,
     pub crossfade: u32,
     pub seed: Option<u32>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub same_seed: bool,
     pub settings: Option<Tuning>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ideas: Vec<Option<Idea>>,
@@ -51,6 +53,7 @@ impl Default for Brief {
             crossfade: 16,
             bpm: 0,
             seed: None,
+            same_seed: false,
             settings: None,
             ideas: Vec::new(),
         }
@@ -510,7 +513,12 @@ impl Brief {
             key,
             seconds,
             prompt,
-            seed: self.seed.map(|s| (s + index) & 0x7fff_ffff),
+            seed: if self.same_seed {
+                self.seed
+            } else {
+                self.seed.map(|s| (s + index) & 0x7fff_ffff)
+            },
+            same_seed: self.same_seed,
             settings: self.settings.clone(),
             ..Default::default()
         };
@@ -630,9 +638,18 @@ impl Brief {
         );
         let mut parts = Vec::with_capacity(count as usize);
         let mut start = 0;
+        let mut seeds = std::collections::BTreeSet::new();
         for i in 0..count {
             let duration = total / count + u32::from(i < total % count);
-            parts.push(self.part(i, count, duration, start)?);
+            let mut part = self.part(i, count, duration, start)?;
+            if cloud_model.is_none() && self.seed.is_none() {
+                let mut value = random_seed()?;
+                while !seeds.insert(value) {
+                    value = random_seed()?
+                }
+                part.recipe.seed = Some(value);
+            }
+            parts.push(part);
             start += duration - fade;
         }
         Ok(Plan {
@@ -648,7 +665,13 @@ impl Brief {
         base.ideas.clear();
         let mut r = base.part(number / 2, number, seconds, 0)?.recipe;
         r.title = format!("{} · Bridge {number:02}", self.title);
-        r.seed = self.seed.map(|s| (s + number) & 0x7fff_ffff);
+        r.seed = if self.seed.is_none() && cloud::model(&self.model).is_none() {
+            Some(random_seed()?)
+        } else if self.same_seed {
+            self.seed
+        } else {
+            self.seed.map(|s| (s + number) & 0x7fff_ffff)
+        };
         r.key = if self.key.is_empty() {
             KEYS[(((number - 1) / 2) as usize) % KEYS.len()].into()
         } else {
@@ -660,13 +683,8 @@ impl Brief {
 
 impl Library {
     pub fn plan_set(&self, mut brief: Brief) -> Result<Plan> {
-        if cloud::model(&brief.model).is_none() {
-            if brief.settings.is_none() {
-                brief.settings = Some(self.saved_tuning(&brief.model)?)
-            }
-            if brief.seed.is_none() {
-                brief.seed = Some(random_seed()?)
-            }
+        if cloud::model(&brief.model).is_none() && brief.settings.is_none() {
+            brief.settings = Some(self.saved_tuning(&brief.model)?)
         }
         brief.plan()
     }

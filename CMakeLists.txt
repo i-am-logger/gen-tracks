@@ -73,6 +73,7 @@ add_test(NAME broadcast COMMAND ${CMAKE_COMMAND} -E env
 set_tests_properties(broadcast PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 add_test(NAME commands COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_cli.py" "${CMAKE_BINARY_DIR}/gen-tracks")
 add_test(NAME model_setup COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_models.py")
+add_test(NAME podcast_adapters COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_SOURCE_DIR}/tests/test_podcast.py")
 add_test(NAME hermes COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_hermes.py")
 add_executable(portal_tests tests/portal_tests.cpp)
 target_link_libraries(portal_tests PRIVATE qt_shell Qt6::Test)

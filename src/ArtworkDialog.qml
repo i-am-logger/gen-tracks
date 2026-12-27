@@ -237,12 +237,22 @@ Modal {
             }
             RowLayout {
                 Layout.fillWidth:true;spacing:ui.px(8)
-                Tagline {text:qsTr("Seed")}
+                Pick {
+                    objectName:"coverSeedMode";enabled:!dialog.busy
+                    value:seed.text?"fixed":"random"
+                    items:[{key:"random",label:qsTr("Random"),icon:"shuffle"},{key:"fixed",label:qsTr("Fixed"),icon:"lock-keyhole"}]
+                    textSize:ui.sm;pad:ui.px(7);hint:qsTr("Seed")
+                    onSelected:k=>{
+                        if(k==="random")seed.clear()
+                        else if(!seed.text)seed.text=String(dialog.receipt?.seed??Math.floor(Math.random()*4294967296))
+                    }
+                }
                 Field {
                     id:seed;objectName:"coverSeed"
                     Layout.fillWidth:true;implicitHeight:ui.px(36)
                     enabled:!dialog.busy;placeholderText:qsTr("Random")
                     maximumLength:10;validator:RegularExpressionValidator{regularExpression:/[0-9]{0,10}/}
+                    Accessible.name:qsTr("Seed")
                 }
                 Btn {
                     objectName:"coverReuse";visible:!!dialog.receipt;enabled:!dialog.busy

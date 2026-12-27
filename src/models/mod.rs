@@ -452,7 +452,7 @@ fn private_dir(path: &Path) -> Result<()> {
         .with_context(|| format!("Cannot create {}", path.display()))
 }
 
-fn claim_directory(root: &Path) -> Result<File> {
+pub(crate) fn claim_directory(root: &Path) -> Result<File> {
     let base = root.parent().context("Missing models directory")?;
     private_dir(base)?;
     let lock = File::options()

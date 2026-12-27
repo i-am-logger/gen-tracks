@@ -7,11 +7,17 @@ Open **Media manager** in the sidebar or press **Ctrl + 8**. For one playlist, o
 ## Find and select
 
 - Use **Import** or **Import folder** to index local audio in place. Dropping files or folders into the window also works.
-- Switch between **Active**, **Archived** and **Trash**. Narrow the list by playlist, source, genre or format. **No playlist** shows tracks without regular playlist membership. A continuous mix is a separate recording linked to its source playlist.
+- Switch between **Active**, **Archived** and **Trash**. Narrow the list by playlist, media type, source, genre or format. **No playlist** shows tracks without regular playlist membership. A continuous mix is a separate recording linked to its source playlist.
 - Search with **Ctrl + K**. Try a filename, folder name, playlist, tag, title, artist, lyric or phrase from a prompt.
 - Click a column heading to sort and click again to reverse the order. The sort menu includes columns that are hidden in a narrow window.
 - Click a row for one recording. Use checkboxes or Ctrl-click for several. Shift-click extends a range. **Ctrl + A** selects all matching rows. **Escape** clears the selection. Narrowing a filter drops hidden rows from the selection.
 - Hover over a cover to play the track. The table shows the total duration and recorded size of the results. A selection changes the count and the available actions.
+
+## Separate speech from music
+
+Choose **Music** for songs, **Speech** for dialogue, voice recordings and station IDs, or **Shows** for complete episodes. These filters work alongside genre, playlist and search. Existing library tracks start as music. [Podcast](podcasts.md) marks its generated clips and finished shows automatically.
+
+Select one or more recordings and choose **More options → Set media type** to correct the classification. **Undo** reverses the change. The genre and source recording stay intact. Mixed playlists play in the ordinary player. Auto DJ and music-only playlist mixes skip speech and completed shows. Choose the finished show itself for continuous playback with precise voice-over timing.
 
 ## Edit one or many
 

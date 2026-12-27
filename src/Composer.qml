@@ -11,6 +11,7 @@ Rectangle {
     property int bpm: 0
     property string keyName: ""
     property string seed: ""
+    property bool sameSeed:false
     property string lyrics: ""
     property bool instrumental: true
     property string language: "en"
@@ -36,7 +37,7 @@ Rectangle {
     function bounded(n){return Math.max(minimum,Math.min(maximum,n))}
     readonly property var modelSettings: cloud?null:overrideOptions || (backend.status.options ? backend.status.options.tuning[modelId] : null)
     readonly property var recipe: ({model:modelId, title:title, prompt:prompt,genre:genre,seconds:seconds, key:keyName, bpm:bpm,
-        parent:sourceId||null, reference:reference, instrumental:instrumental, lyrics:lyrics, language:language, seed:cloud||seed==="" ? null : Number(seed), settings:modelSettings})
+        parent:sourceId||null, reference:reference, instrumental:instrumental, lyrics:lyrics, language:language, seed:cloud||seed==="" ? null : Number(seed), same_seed:!cloud&&seed!==""&&sameSeed, settings:modelSettings})
     readonly property var draft: ({recipe:recipe, count:count, destination:destination, overridden:!!overrideOptions})
     readonly property bool changed: !!sourceId || !!reference || !!title || !!prompt || !!lyrics || !!genre || bpm!==0 || !!keyName || !!seed
     readonly property bool activeDetails: !!keyName || !!seed || !!bpm
@@ -63,6 +64,7 @@ Rectangle {
         bpm=r.bpm||0
         keyName=r.key||""
         seed=r.seed===null||r.seed===undefined ? "" : String(r.seed)
+        sameSeed=!!r.same_seed&&seed!==""
         overrideOptions=cloud?null:r.settings || null
         if(cloud)seed=""
     }

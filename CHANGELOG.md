@@ -4,6 +4,27 @@
 
 Each tested push to `main` gets a unique build number. Multiple builds can share a version. The entries before 0.12.0 describe local development milestones.
 
+## 0.13.0 · 2026-12-27
+
+### Podcasts and radio shows
+
+- Open [Podcast](docs/podcasts.md) with **Ctrl+0**. Start with an idea, a script or existing recordings. Set up one to three hosts and preview local Kokoro, Qwen3-TTS and Chatterbox Turbo voices.
+- Choose an Omarchy model, Ollama, a local endpoint, OpenRouter, Claude Code, Codex, Gemini CLI or Antigravity for drafting. Review articles, feeds, NewsAPI or Tavily sources and citations before recording.
+- Arrange dialogue, music and station IDs. Place speech after a song or over the intro or outro. Adjust the pause and music level under the voices.
+- Save a continuous FLAC, individual speech clips, playlist, transcript and editable project. Filter [Media manager](docs/media-manager.md) by Music, Speech or Shows. Change the media type of one or several files.
+
+### Studio and queue
+
+- [Seed choices](docs/manual.md#seeds-and-saved-prompts) include Random, Fixed and Sequence for local music and DJ sets. Artwork, Qwen and Chatterbox also offer random or fixed seeds. Saved prompts remember the choice.
+- Search saved prompts with **Ctrl+F**. Combine keywords with genre and model filters.
+- Start, stop or restart a local music model from [Model controls](docs/local-models.md#model-controls). A memory failure pauses waiting tracks immediately. Failed jobs show a short explanation, recovery actions and expandable diagnostics.
+- [Clear selected queues and logs](docs/manual.md#queue), including pending covers, playback, error details, listening dates and finished local API usage. Clearing error logs preserves retry links.
+- Updated the setup tour, English, Arabic and Danish help, CLI and keyboard guide.
+
+### Verification
+
+Tested all three speech engines on CPU, a local Ollama writer and a public RSS feed. Account-based writers, paid research services and Flash startup failure scenarios used isolated test doubles. The automated mix checks measure voice placement, volume reduction and recovery.
+
 ## 0.12.0 · 2026-12-27
 
 ### Getting started

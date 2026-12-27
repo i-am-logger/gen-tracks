@@ -13,16 +13,16 @@ Modal {
         destination=compose.destination
         keyName=compose.keyName
         bpmField.text=compose.bpm?String(compose.bpm):""
-        seedField.text=compose.seed
+        seedField.reset(compose.seed,compose.sameSeed)
         open()
     }
     confirmText:qsTr("Apply")
     extraText:qsTr("Reset")
-    canAccept:(!bpmField.text || bpmField.acceptableInput)&&(!seedField.text||seedField.acceptableInput)
-    onExtra:{seconds=compose.bounded(120);keyName="";bpmField.clear();seedField.clear()}
+    canAccept:(!bpmField.text || bpmField.acceptableInput)&&seedField.valid
+    onExtra:{seconds=compose.bounded(120);keyName="";bpmField.clear();seedField.reset()}
     onAccepted:{
         compose.seconds=seconds;win.chooseDestination(destination)
-        compose.keyName=keyName;compose.bpm=Number(bpmField.text)||0;compose.seed=seedField.text
+        compose.keyName=keyName;compose.bpm=Number(bpmField.text)||0;compose.seed=seedField.text;compose.sameSeed=seedField.fixed
         close()
     }
     RowLayout {
@@ -60,15 +60,14 @@ Modal {
             onSelected:k=>dialog.keyName=k
         }
     }
-    RowLayout {
-        Layout.fillWidth:true
-        visible:!compose.cloud
-        Txt {Layout.fillWidth:true;text:qsTr("Starting seed")}
-        Field {id:seedField;objectName:"seedField";placeholderText:qsTr("Random");maximumLength:10;validator:IntValidator{bottom:0;top:2147483647;locale:"C"}}
+    SeedChoice {
+        id:seedField;fieldName:"seedField"
+        Layout.fillWidth:true;visible:!compose.cloud
     }
     Txt {
+        visible:compose.miniMax||compose.cloud
         text:compose.miniMax&&compose.instrumental&&compose.modelSettings?.fill_duration?qsTr("MiniMax will fill the selected duration, up to 5 minutes."):
-            compose.miniMax?qsTr("MiniMax may finish early. Set a limit between 10 seconds and 5 minutes."):compose.cloud?qsTr("The provider interprets tempo and key as suggestions. Actual duration may vary."):qsTr("Leave the seed blank for random takes. A fixed seed increases by one for each track.")
+            compose.miniMax?qsTr("MiniMax may finish early. Set a limit between 10 seconds and 5 minutes."):compose.cloud?qsTr("The provider interprets tempo and key as suggestions. Actual duration may vary."):""
         Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:ui.sm;color:ui.muted
     }
     Divider{Layout.fillWidth:true}

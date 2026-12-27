@@ -5,6 +5,7 @@
 | What would you like to do? | Start here |
 | --- | --- |
 | Make music | [First track](#make-a-track) · [Prompt tools](#write-a-prompt-or-draft-lyrics) · [Reference](#guide-a-new-track-with-a-recording) · [Queue](#queue) |
+| Create a podcast or radio show | [Script, hosts and voices](podcasts.md) · [Episode files](podcasts.md#find-the-finished-show) |
 | Set up a model | [Local](local-models.md) · [Cloud and API usage](cloud.md) · [Artwork](artwork.md) |
 | Organize recordings | [Playlists](#generate-into-a-playlist) · [Media manager](media-manager.md) · [Review and compare](#review-takes) |
 | Edit | [Audio](#edit-audio) · [Extension and replacement](#extend-or-regenerate-a-section) · [Stems](#separate-vocals-and-instruments) · [Time lyrics](#time-lyrics) |
@@ -20,8 +21,30 @@ Start with the six-step setup tour. It opens automatically for new libraries. Yo
 1. Launch **Gen Tracks** from **Super + Space**. Press **Ctrl + N** and describe the music. For example, try *Soft electric piano, a loose halftime beat and brushed cymbals. Let the bass enter after a sparse intro.* Choose a title and genre, or leave them open.
 2. Select a model and duration. **Ctrl + M** opens its settings. For local models, uncheck **Remember for this model** to tune only this draft. The sliders icon beside the duration opens the same controls.
 3. Use **Ctrl + D** for tempo, key, target duration, a destination playlist and a starting seed for local models. For vocals, use **Ctrl + L** to enter lyrics and select a language.
-4. Set **Tracks** to 1–100 and press **Ctrl + Enter**. A batch renders **one take at a time**. Each finished track is ready to play immediately. Local batches can use consecutive seeds or different random seeds. Cloud batches ask for confirmation before the first take.
+4. Set **Tracks** to 1–100 and press **Ctrl + Enter**. A batch renders **one take at a time**. Each finished track is ready to play immediately. For local batches choose [random, fixed or consecutive seeds](#seeds-and-saved-prompts). Cloud batches ask for confirmation before the first take.
 5. Click a cover to play, click a waveform to seek, or choose **Track info** from the track menu. **F2** opens its editor. Choose **Reuse prompt** to load a previous take's settings or click the bookmark to keep a named prompt.
+
+## Seeds and saved prompts
+
+In Studio, choose **Track details** (**Ctrl+D**). The local music models and the DJ set planner offer three choices.
+
+| Seed | When to use it | Three takes |
+| --- | --- | --- |
+| **Random** | Explore different versions. Each take gets a fresh seed. | Three different numbers |
+| **Fixed** | Reuse the same seed while you change one setting or refine your prompt. | 42, 42, 42 |
+| **Sequence** | Start at a known number and advance one step per take. | 42, 43, 44 |
+
+![Track details showing a fixed seed of zero](fixed-seed.png)
+
+Type a whole number from `0` to `2147483647`, or roll the dice to choose one. Zero works as a fixed seed. A fixed seed can produce very similar takes. Hardware, model and runtime changes can affect reproducibility. The comparison tool matches take numbers across models. Cloud music models have their own sampling controls and do not show this field.
+
+For three local takes starting from the same seed, run `gen-tracks generate "Dreamy analog pads" --model turbo --count 3 --seed 0 --same-seed`. Omit `--same-seed` for a sequence. Omit both seed options for random takes. Existing saved prompts with a numeric starting seed keep their sequence behavior.
+
+Choose the bookmark in Studio to save your prompt and settings. In **Saved prompts** (**Ctrl+5**) press **Ctrl+F** or **Ctrl+K**. Search words match the saved name, title, prompt, lyrics, genre and model. Combine them with the **genre** and **model** filters. **Use prompt** loads the saved recipe, including the seed choice. The clear button resets all three filters.
+
+![Saved prompts narrowed by search and genre](filtered-prompts.png)
+
+Use **Random** or **Fixed** separately for [cover artwork](artwork.md) and for [Qwen or Chatterbox voices](podcasts.md). Kokoro does not use a sampling seed.
 
 ## Choose or generate cover art
 
@@ -123,7 +146,13 @@ Press **Ctrl + H** to browse a track’s source, variations, batch mates and ref
 
 ### Queue
 
-Press **Ctrl + 3** for progress, take numbers, seeds and error details. Move a waiting take to the front, pause after the current take, cancel individual takes, or retry with the same recipe. Queued takes keep the model settings they had when submitted. Two consecutive failures pause remaining work for review.
+Press **Ctrl + 3** for progress, take numbers, seeds and error details. Move a waiting take to the front, pause after the current take, cancel individual takes, or retry with the same recipe. Queued takes keep the model settings they had when submitted. A memory failure pauses waiting work immediately. Other repeated failures pause the queue after two consecutive errors. Open a failed row for recovery steps and expandable technical details. [Model controls](local-models.md#model-controls) let you release an idle worker or restart an active take with the same settings.
+
+Open **Clear queues and logs** to review errors and choose exactly what to remove. Clearing **Error logs** keeps failed jobs available for retry. Clearing **Queue history** also removes retry links. Active DJ sets retain the job records they need. Canceling waiting tracks or covers leaves work already rendering alone.
+
+![Selective cleanup of queues and local history](queue-cleanup.png)
+
+Clearing **Playback queue** keeps the current track and stops at its end. End Auto DJ, Party mode or a broadcast first. **Recently played** clears dates and keeps play counts. Clearing **API usage logs** resets finished local totals, with no effect on provider billing. Recordings, playlists, prompts and stored credentials remain in place. From the terminal, `gen-tracks clear errors listening` clears just those two histories. Run `gen-tracks clear --help` for other choices.
 
 The queue shows elapsed times and approximate time remaining. A speed of 2× means two seconds of audio for each second spent rendering. Estimates use the ten most recent successful jobs for each model, including model loading. They appear once each pending model has history. Changes in tuning, clip length and other GPU workloads affect these estimates. Clearing queue history also clears speed estimates.
 
@@ -338,7 +367,7 @@ cargo clippy --locked --all-targets -- -D warnings
 /usr/lib/qt6/bin/qmllint --unqualified disable src/*.qml
 ```
 
-The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. The [Auto DJ test](../tests/test_autodj.py) checks audio levels, pitch, transitions, saved parts and recovery with synthetic signals. The [broadcast test](../tests/test_broadcast.py) connects real encoders to three local receivers, decodes each signal and checks reconnection after a disconnect. These tests require no account or provider credits. To verify migration and recovery with a v0.1 through v0.11 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.11 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
+The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. The [Auto DJ test](../tests/test_autodj.py) checks audio levels, pitch, transitions, saved parts and recovery with synthetic signals. The [broadcast test](../tests/test_broadcast.py) connects real encoders to three local receivers, decodes each signal and checks reconnection after a disconnect. These tests require no account or provider credits. To verify migration and recovery with a v0.1 through v0.12 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.12 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
 
 ```sh
 cargo test --locked engine::tests::local_render -- --ignored --nocapture

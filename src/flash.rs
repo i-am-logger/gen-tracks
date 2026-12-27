@@ -49,6 +49,9 @@ fn parameters(r: &Recipe) -> Value {
 }
 
 impl Flash {
+    pub fn check(&self) -> Result<()> {
+        self.worker.check()
+    }
     pub fn launch(config: &Config, dir: &Path, report: &mut Report<'_>) -> Result<Self> {
         let root = tempfile::Builder::new().prefix(".flash-").tempdir_in(dir)?;
         let project = config.flash();

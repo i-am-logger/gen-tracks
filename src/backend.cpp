@@ -103,7 +103,8 @@ void Backend::receive(const QVariantMap &data) {
 }
 void Backend::request(const QVariantMap &action) {
     // Never expose a key to action observers, tests or ordinary UI state.
-    if (action.value("op").toString() != "cloud" || !action.contains("key"))
+    if (!(action.value("op").toString() == "cloud" && action.contains("key"))
+        && !action.value("task").toMap().value("request").toMap().contains("key"))
         emit sent(action);
     if (m_hooks.send) {
         const QByteArray data = QJsonDocument::fromVariant(action).toJson(QJsonDocument::Compact);

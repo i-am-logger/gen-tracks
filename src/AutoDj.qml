@@ -88,7 +88,7 @@ Item {
         delete map[mode]
         edits=map
     }
-    function song(t) {return !!t&&!t.meta.trashed&&t.meta.review!=="archive"&&!t.dj&&!t.stem}
+    function song(t) {return !!t&&!t.meta.kind&&!t.meta.trashed&&t.meta.review!=="archive"&&!t.dj&&!t.stem}
     function pool(id) {
         const list=id?win.playlists.find(p=>p.id===id):null
         if(id&&!list)return []

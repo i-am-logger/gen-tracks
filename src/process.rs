@@ -13,6 +13,24 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub fn memory_failure(text: &str) -> bool {
+    let lower = text.to_ascii_lowercase();
+    [
+        "outofmemoryerror",
+        "cuda out of memory",
+        "cuda error: out of memory",
+        "cuda_error_out_of_memory",
+        "cudamalloc failed",
+        "not enough free vram",
+        "insufficient vram",
+        "free at least 3 gib of gpu memory",
+        "cublas_status_alloc_failed",
+        "cuda allocation failed",
+    ]
+    .iter()
+    .any(|s| lower.contains(s))
+}
+
 pub struct Worker {
     child: Child,
     pub stdin: Option<ChildStdin>,
@@ -146,20 +164,47 @@ impl Worker {
     }
     pub fn reason(&self) -> String {
         let mut messages = vec![];
+        let mut fallback = None;
         for name in [
             "worker.log",
             "outputs/logs/audio.log",
             "outputs/logs/lm.log",
         ] {
             let tail = tail(&self.root.path().join(name));
-            let relevant = tail.lines().rev().find(|line| {
-                ["Error", "exception", "Failed", "not found", "out of memory"]
+            let lines = || tail.lines().rev().map(str::trim).filter(|s| !s.is_empty());
+            let failure = lines().find(|s| memory_failure(s)).or_else(|| {
+                lines().find(|s| {
+                    let lower = s.to_ascii_lowercase();
+                    [
+                        "error",
+                        "exception",
+                        "failed",
+                        "not found",
+                        "out of memory",
+                        "no space left",
+                        "permission denied",
+                    ]
                     .iter()
-                    .any(|t| line.contains(t))
+                    .any(|t| lower.contains(t))
+                })
             });
-            if let Some(line) = relevant.or_else(|| tail.lines().last()) {
-                messages.push(line.chars().take(350).collect::<String>());
+            if let Some(line) = failure {
+                let clipped = line.chars().take(700).collect::<String>();
+                if !messages.contains(&clipped) {
+                    if memory_failure(line) {
+                        messages.insert(0, clipped);
+                    } else {
+                        messages.push(clipped);
+                    }
+                }
+            } else if fallback.is_none() {
+                fallback = lines()
+                    .next()
+                    .map(|s| s.chars().take(350).collect::<String>());
             }
+        }
+        if messages.is_empty() {
+            return fallback.unwrap_or_default();
         }
         messages.join(" • ")
     }

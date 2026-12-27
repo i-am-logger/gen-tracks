@@ -42,6 +42,8 @@ pub struct Recipe {
     pub bpm: u16,
     pub key: String,
     pub seed: Option<u32>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub same_seed: bool,
     pub reference: Option<Reference>,
     /// A creative relationship, independent of the optional audio input.
     pub parent: Option<i64>,
@@ -64,6 +66,7 @@ impl Default for Recipe {
             bpm: 0,
             key: String::new(),
             seed: None,
+            same_seed: false,
             reference: None,
             parent: None,
             change: None,
@@ -183,6 +186,10 @@ impl Recipe {
             "Tempo must be between 30 and 300 BPM."
         );
         ensure!(
+            !self.same_seed || self.seed.is_some(),
+            "Choose a number for a fixed seed."
+        );
+        ensure!(
             self.seed.is_none_or(|n| n <= 0x7fff_ffff),
             "Seed must be between 0 and 2147483647."
         );
@@ -259,6 +266,7 @@ impl Recipe {
             return Ok(recipe);
         }
         recipe.seed = Some(match self.seed {
+            Some(s) if self.same_seed => s,
             Some(s) => (s + offset) & 0x7fff_ffff,
             None => random_seed()?,
         });
@@ -269,6 +277,8 @@ impl Recipe {
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Metadata {
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kind: String,
     pub title: String,
     pub genre: String,
     pub artist: String,
@@ -294,6 +304,13 @@ impl Metadata {
             current[key] = field.clone();
         }
         let mut next: Self = serde_json::from_value(current)?;
+        ensure!(
+            matches!(next.kind.as_str(), "" | "music" | "speech" | "show"),
+            "Choose music, speech or a finished show."
+        );
+        if next.kind == "music" {
+            next.kind.clear();
+        }
         next.title = next.title.trim().to_string();
         next.genre = next.genre.trim().to_string();
         ensure!(!next.title.is_empty(), "A track needs a title.");

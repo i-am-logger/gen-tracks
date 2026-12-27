@@ -61,6 +61,25 @@ impl Step {
         });
         Ok(Self { worker, lines })
     }
+    pub fn check(&self) -> Result<()> {
+        self.worker.check()
+    }
+    pub fn ready(&self, report: &mut Report<'_>) -> Result<()> {
+        loop {
+            match self.lines.recv_timeout(Duration::from_millis(200)) {
+                Ok(msg) if msg["ready"] == true => return Ok(()),
+                Ok(msg) if msg["error"].is_string() => bail!("ACE-Step: {}", msg["error"]),
+                Ok(msg) => crate::local::forward(&msg, report)?,
+                Err(RecvTimeoutError::Timeout) => {
+                    report("", 0.)?;
+                    self.worker.check()?;
+                }
+                Err(RecvTimeoutError::Disconnected) => {
+                    bail!("ACE-Step stopped. {}", self.worker.reason())
+                }
+            }
+        }
+    }
     pub fn render(
         &mut self,
         r: &Recipe,
@@ -92,6 +111,9 @@ impl Step {
         loop {
             match self.lines.recv_timeout(Duration::from_millis(300)) {
                 Ok(msg) => {
+                    if msg["ready"] == true {
+                        continue;
+                    }
                     if let Some(error) = msg["error"].as_str() {
                         bail!("ACE-Step: {error}")
                     }

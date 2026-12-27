@@ -65,6 +65,10 @@ ApplicationWindow {
     readonly property var artPrefs: backend.status.artwork || ({model:"flux",automatic:false})
     readonly property var defaultArt: artModels.find(m=>m.id===artPrefs.model)
     readonly property var coverJob: backend.queue.cover || null
+    readonly property bool coverRendering:!!coverJob&&coverJob.stage!=="queued"
+    property var warm:({model:"",state:"idle"})
+    property int warmLeft:0
+    Timer {interval:1000;repeat:true;running:win.warmLeft>0;onTriggered:win.warmLeft--}
     function configureArt(id,automatic) {
         backend.request({op:"coverPreferences",preferences:{model:id,automatic:automatic}})
     }
@@ -109,9 +113,10 @@ ApplicationWindow {
     readonly property bool paused: !!backend.queue.paused
     readonly property bool isCollection: ["studio","all","favorites","history","trash","playlist","review","album","media"].includes(page)
     readonly property var selected: trackMap[selectedId] || player.current
-    readonly property bool inspectorVisible: wide && showPanel && !!selected && page!=="trash" && page!=="media" && page!=="broadcast"
+    readonly property bool workspacePage:page==="podcast"||page==="broadcast"
+    readonly property bool inspectorVisible: wide && showPanel && !!selected && page!=="trash" && page!=="media" && !workspacePage
     readonly property string heading: page==="album"?albumName:page==="albums"?qsTr("Albums"):page==="playlist" ? (playlist ? playlist.name : qsTr("Playlist")) :
-        ({"studio":qsTr("Studio"),"queue":qsTr("Queue"),"broadcast":qsTr("Broadcast"),"all":qsTr("All tracks"),"favorites":qsTr("Favorites"),"media":qsTr("Media manager"),
+        ({"studio":qsTr("Studio"),"podcast":qsTr("Podcast"),"queue":qsTr("Queue"),"broadcast":qsTr("Broadcast"),"all":qsTr("All tracks"),"favorites":qsTr("Favorites"),"media":qsTr("Media manager"),
           "review":qsTr("Review"),"history":qsTr("Recently played"),"trash":qsTr("Trash"),"prompts":qsTr("Saved prompts")})[page] || ""
     property string page: "studio"
     property int playlistId: 0
@@ -239,7 +244,7 @@ ApplicationWindow {
     function mixTracks(list) {
         return (list?.members||[]).filter(id=>{
             const t=trackMap[id]
-            return t&&!t.dj&&!t.meta.trashed&&t.meta.review!=="archive"
+            return t&&!t.dj&&!t.meta.kind&&!t.meta.trashed&&t.meta.review!=="archive"
         })
     }
     function createSet() {
@@ -262,7 +267,7 @@ ApplicationWindow {
         if(target)compose.destination=target.id
     }
     function searchNow() {
-        if(!isCollection||page==="studio")go("all")
+        if((!isCollection&&page!=="prompts")||page==="studio")go("all")
         search.forceActiveFocus()
         search.selectAll()
     }
@@ -307,13 +312,14 @@ ApplicationWindow {
         toast.open()
         toastTimer.restart()
     }
-    function error(message) {
+    property var errors:[]
+    function error(message,model="",id=0) {
         compose.submitting=false
         djDialog.submitting=false
         playlistMix.submitting=false
         mediaEditor.submitting=false
-        errorPopup.message=message
-        errorPopup.open()
+        errors=[{message:message,model:model,time:Date.now()}].concat(errors.slice(0,39))
+        errorPopup.show(message,model,id)
     }
     function playlistMenu(anchor,p) {
         const mix=p.mix?win.findTrack(p.mix):null
@@ -372,10 +378,10 @@ ApplicationWindow {
             if(win.availableTracks.length>1)rows.push({key:"compare",label:qsTr("Compare takes"),icon:"columns-2"})
             rows.push({key:"ref",label:qsTr("Use as reference"),icon:"audio-waveform"})
             const versions=[
-                {key:"variation",label:qsTr("Create variation"),icon:"git-branch"},
+                {key:"variation",label:t.source==="podcast"?qsTr("Open episode"):t.source==="voice"?qsTr("Reuse dialogue"):qsTr("Create variation"),icon:"git-branch"},
                 {key:"versions",label:qsTr("Versions"),icon:"git-fork"}
             ]
-            if(t.recipe.prompt)versions.push({key:"reuse",label:qsTr("Reuse prompt"),icon:"rotate-ccw"})
+            if(t.recipe.prompt&&t.source!=="podcast"&&t.source!=="voice")versions.push({key:"reuse",label:qsTr("Reuse prompt"),icon:"rotate-ccw"})
             if(t.recipe.reference)versions.push({key:"original",label:qsTr("Compare with reference"),icon:"arrow-left-right"})
             rows.push({label:qsTr("Versions & prompts"),icon:"git-branch",items:versions},
                 {label:qsTr("Audio tools"),icon:"sliders-horizontal",items:[
@@ -389,6 +395,7 @@ ApplicationWindow {
                 {line:true},{key:"export",label:qsTr("Export"),icon:"download"},
                 {key:"file",label:qsTr("Show in folder"),icon:"folder-open"},
                 {key:"trash",label:qsTr("Move to Trash"),icon:"trash-2",danger:true})
+            rows.push({key:"podcast",label:t.source==="podcast"?qsTr("Open episode"):qsTr("Add to show"),icon:"mic",disabled:podcast.busy})
         }
         options.show(anchor,rows,k=>win.handleTrack(t,k),ui.px(268),true)
     }
@@ -398,6 +405,7 @@ ApplicationWindow {
         case "cues":cueDialog.show(t);break
         case "bundle":exportSet.showMix(t);break
         case "edit": editor.show(t); break
+        case "podcast": podcast.fromLibrary(t);break
         case "cover": coverDialog.show(t); break
         case "playlist": addDialog.show(t); break
         case "remove": backend.request({op:"membership",list:playlistId,id:t.id,present:false});break
@@ -429,6 +437,10 @@ ApplicationWindow {
     }
     function variation(t) {
         if(!t)return
+        if(t.source==="podcast"||t.source==="voice"){
+            podcast.fromLibrary(t,t.source==="voice")
+            return
+        }
         if(t.dj?.brief.model==="playlist"){
             const list=manualPlaylists.find(p=>p.id===t.dj.playlist)
             if(list)playlistMix.show(list,t.dj.brief)
@@ -473,13 +485,22 @@ ApplicationWindow {
         backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{djBrief:djDialog.draft,volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer,listening:listening.saved,broadcast:station.saved,autoDj:autoDj.saved})})
     }
     onClosing: event=>{
+        podcast.save()
         saveDraft()
         if(allowExit){miniPlayer.hide();return}
         if(dialogDepth>0 && !(dialogDepth===1 && welcome.visible)){event.accepted=false;return}
-        if(backend.broadcast.active){
+        const writing=podcast.action==="write"||podcast.action==="script"
+        if(backend.broadcast.active||writing){
             event.accepted=false
-            ask(qsTr("End the broadcast and quit?"),qsTr("All live connections will close. Pending generation jobs will finish in the background."),
-                qsTr("End and quit"),()=>{backend.broadcast.stop();allowExit=true;win.close()})
+            const details=[]
+            if(backend.broadcast.active)details.push(qsTr("All live connections will close. Pending generation jobs will finish in the background."))
+            if(writing)details.push(qsTr("Your saved draft stays on this device. The unfinished script will be lost."))
+            ask(backend.broadcast.active?qsTr("End the broadcast and quit?"):qsTr("Stop writing and quit?"),details.join("\n\n"),
+                qsTr("End and quit"),()=>{
+                    if(backend.broadcast.active)backend.broadcast.stop()
+                    if(writing)podcast.cancel()
+                    allowExit=true;win.close()
+                })
         }else if(installingId || backend.mediaJobs || running || ((pending.length || coverJob) && !paused)){
             event.accepted=false
             ask(qsTr("Finish work in the background?"),qsTr("The window will close. Gen Tracks will finish active work and any unpaused queue before quitting."),
@@ -512,6 +533,22 @@ ApplicationWindow {
         function onEventReceived(e){
             if(e.event==="cloud"){accounts.receive(e);return}
             switch(e.event){
+            case "modelState":
+                win.warm=e
+                win.warmLeft=e.seconds||0
+                backend.request({op:"resources"})
+                break
+            case "jobFailed":{
+                const id=e.job
+                const model=e.model
+                if(!win.modalOpen)win.notice(e.memory?qsTr("%1 ran out of GPU memory").arg(ui.model(model)):qsTr("Render failed"),qsTr("Details"),()=>{
+                    const job=win.jobs.find(t=>t.id===id)
+                    if(job)errorPopup.show(job.error,model,id)
+                    else win.go("queue")
+                })
+                break
+            }
+            case "modelFailure":win.error(e.message,e.model);break
             case "checkingUpdates":win.checkingUpdates=true;break
             case "updates":
                 win.updates=e.value
@@ -555,6 +592,7 @@ ApplicationWindow {
                 break
             }
             case "draft":
+                if(e.podcast)podcast.restore(e.podcast)
                 compose.loadDraft(e.value)
                 listening.restore(e.value?.listening)
                 station.restore(e.value?.broadcast)
@@ -590,7 +628,13 @@ ApplicationWindow {
                     player.play(t,0,t?.dj?[t]:win.activeTracks)
                 })
                 break
-            case "autoPaused":win.notice(qsTr("Queue paused after two errors."),qsTr("Review"),()=>win.go("queue"));break
+            case "cleaned":
+                if(e.value.listening!==undefined)win.recentPlays={}
+                if(e.value.errors!==undefined)win.errors=[]
+                if(usageDialog.opened)usageDialog.refresh()
+                win.notice(qsTr("Selected items cleared"))
+                break
+            case "autoPaused":win.notice(e.memory?qsTr("Queue paused to free GPU memory."):qsTr("Queue paused after two errors."),qsTr("Review"),()=>win.go("queue"));break
             case "setPlan":djDialog.receive(e);break
             case "playlistMixPlan":playlistMix.receive(e);break
             case "playlistMixQueued":
@@ -703,21 +747,21 @@ ApplicationWindow {
                         }
                         Btn {
                             objectName:"quickActions";hint:qsTr("Quick actions")+"  ·  Ctrl+Shift+P"
-                            visible:!win.rail&&win.page!=="broadcast"
+                            visible:!win.rail&&!win.workspacePage
                             symbol:"command";implicitHeight:ui.px(38)
                             onClicked:quickPalette.open()
                         }
                         Field {
                             id:search
                             objectName:"search"
-                            visible:win.page!=="broadcast"
+                            visible:!win.workspacePage
                             Layout.preferredWidth:Math.min(ui.px(330),Math.max(185,compose.width*0.29))
                             symbol:"search"
                             implicitHeight:ui.px(38)
-                            placeholderText:qsTr("Search tracks")
+                            placeholderText:win.page==="prompts"?qsTr("Search saved prompts"):qsTr("Search tracks")
                             trailing:text?ui.px(65):activeFocus||width<ui.px(222)?12:62
                             onTextEdited:{
-                                if(text && !win.isCollection) {win.page="all"; collection.reset()}
+                                if(text && !win.isCollection && win.page!=="prompts") {win.page="all"; collection.reset()}
                             }
                             onAccepted:body.forceActiveFocus()
                             Keys.onEscapePressed:{text="";body.forceActiveFocus()}
@@ -731,7 +775,7 @@ ApplicationWindow {
                                 anchors.verticalCenter:parent.verticalCenter
                                 visible:!!search.text
                                 Btn {
-                                    objectName:"saveSearch";symbol:"list-filter";iconSize:ui.px(15)
+                                    objectName:"saveSearch";visible:win.page!=="prompts";symbol:"list-filter";iconSize:ui.px(15)
                                     implicitHeight:ui.px(29);hint:qsTr("Save as smart playlist")+"  ·  Ctrl+Shift+M"
                                     onClicked:smartDialog.show()
                                 }
@@ -761,14 +805,14 @@ ApplicationWindow {
                         }
                         Btn {
                             objectName:"import"
-                            visible:win.page!=="broadcast"
+                            visible:!win.workspacePage
                             symbol:"import";text:win.rail?"":qsTr("Import");kind:"outline";implicitHeight:ui.px(38)
                             hint:qsTr("Import audio files")
                             onClicked:backend.importFiles()
                         }
                         Btn {
                             objectName:"newTrack"
-                            visible:win.page!=="studio"&&win.page!=="media"&&win.page!=="broadcast"
+                            visible:win.page!=="studio"&&win.page!=="media"&&!win.workspacePage
                             text:win.rail?"":win.composingHere?qsTr("Hide Studio"):qsTr("Create")
                             symbol:win.composingHere?"minus":"plus"
                             kind:win.composingHere?"outline":"primary";implicitHeight:ui.px(38)
@@ -784,6 +828,26 @@ ApplicationWindow {
                             onClicked:backend.pickFolder("import","")
                         }
                         BroadcastHeader { visible:win.page==="broadcast";desk:station }
+                        RowLayout {
+                            visible:win.page==="podcast"
+                            spacing:ui.px(9)
+                            Btn {
+                                objectName:"podcastHistory";symbol:"history";kind:"outline"
+                                hint:qsTr("Episodes");text:win.rail?"":hint;implicitHeight:ui.px(38)
+                                onClicked:podcast.history()
+                            }
+                            Btn {
+                                objectName:"podcastEngines";symbol:"audio-lines";kind:"outline"
+                                hint:qsTr("Speech engines");text:win.rail?"":hint;implicitHeight:ui.px(38)
+                                onClicked:podcast.engines()
+                            }
+                            Btn {
+                                objectName:"podcastNew";symbol:"plus";kind:"outline"
+                                text:qsTr("New episode");implicitHeight:ui.px(38)
+                                enabled:!podcast.busy
+                                onClicked:podcast.reset()
+                            }
+                        }
                     }
                     Composer {
                         id:compose
@@ -793,7 +857,7 @@ ApplicationWindow {
                         onEdited:if(win.ready)draftTimer.restart()
                     }
                     JobStrip {
-                        visible:(win.pending.length>0||!!win.coverJob) && win.page!=="queue" && win.page!=="broadcast" && (!collection.mixBatch||collection.mixBatch!==first?.batch)
+                        visible:(win.pending.length>0||!!win.coverJob) && win.page!=="queue" && !win.workspacePage && (!collection.mixBatch||collection.mixBatch!==first?.batch)
                         Layout.topMargin:win.page==="studio"?14:0
                         Layout.fillWidth:true
                         Layout.bottomMargin:win.page==="studio"?0:12
@@ -809,7 +873,8 @@ ApplicationWindow {
                     AlbumsPage {Layout.fillWidth:true;Layout.fillHeight:true;visible:win.page==="albums"}
                     QueuePage { Layout.fillWidth:true;Layout.fillHeight:true;visible:win.page==="queue" }
                     BroadcastPage { id:station;Layout.fillWidth:true;Layout.fillHeight:true;visible:win.page==="broadcast" }
-                    PromptsPage { Layout.fillWidth:true;Layout.fillHeight:true;visible:win.page==="prompts" }
+                    PodcastPage { id:podcast;Layout.fillWidth:true;Layout.fillHeight:true;visible:win.page==="podcast" }
+                    PromptsPage { query:search.text;Layout.fillWidth:true;Layout.fillHeight:true;visible:win.page==="prompts" }
                 }
                 Inspector {
                     visible:win.inspectorVisible
@@ -928,6 +993,8 @@ ApplicationWindow {
     ModelInstallDialog{id:modelInstallDialog}
     CloudConfirm{id:cloudConfirm}
     CloudUsage{id:usageDialog}
+    CleanupDialog{id:cleanupDialog}
+    ModelControls{id:modelControls}
     AppearanceDialog{id:appearanceDialog}
     Shortcuts{id:help}
     Modal {
@@ -942,15 +1009,7 @@ ApplicationWindow {
         Txt {Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.soft;text:confirm.message}
         onAccepted:{close(); if(run)run()}
     }
-    Modal {
-        id:errorPopup;objectName:"error"
-        property string message:""
-        heading:qsTr("Something went wrong")
-        confirmText:qsTr("Close");cancelText:"";extraText:qsTr("Copy details")
-        onExtra:backend.copy(message)
-        onAccepted:close()
-        Txt {Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.soft;text:errorPopup.message}
-    }
+    FailureDialog{id:errorPopup}
     Popup {
         id:toast
         property string message:""
@@ -984,6 +1043,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+7";enabled:!win.modalOpen;onActivated:win.go("albums")}
     Shortcut {sequence:"Ctrl+8";enabled:!win.modalOpen;onActivated:win.go("media")}
     Shortcut {sequence:"Ctrl+9";enabled:!win.modalOpen;onActivated:win.go("broadcast")}
+    Shortcut {sequence:"Ctrl+0";enabled:!win.modalOpen;onActivated:win.go("podcast")}
     Shortcut {sequence:"Ctrl+Shift+M";enabled:!win.modalOpen;onActivated:smartDialog.show()}
     Shortcut {sequence:"Ctrl+Shift+A";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:albumDialog.show(win.reviewTarget)}
     Shortcut {sequence:"Ctrl+Alt+G";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:coverDialog.showSelection(win.reviewTarget)}

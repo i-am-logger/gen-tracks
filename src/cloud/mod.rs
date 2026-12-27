@@ -1,6 +1,6 @@
 //! Cloud models share the local, single-consumer queue. Credentials and HTTP
 //! responses are short lived. Only public model IDs and recovery IDs persist.
-mod credentials;
+pub(crate) mod credentials;
 mod hermes;
 mod http;
 mod render;

@@ -16,6 +16,22 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 **Ctrl+Enter** · In Studio, describe the sound and how it changes. Pick a model, genre and length. Set Tracks to generate up to 100 takes, one at a time. Use Track details for the tempo, key and destination. Review any cloud charges before confirming.
 
+## Repeat or vary a seed
+
+**Ctrl+1** · Open Track details in Studio or Mix settings in a DJ set. Random picks a fresh number for each take. Fixed reuses one number, including zero. Sequence counts up from the first seed. Only local music models offer these controls.
+
+## Find a saved prompt
+
+**Ctrl+5** · Open Saved prompts. Press Ctrl+F to search names, titles, prompts and lyrics, then narrow the results by genre or model. Use prompt restores its settings and seed choice.
+
+## Produce a podcast
+
+**Ctrl+0** · Describe your show or paste one speaker per line. Choose one to three hosts in Voices, preview their voices and edit the dialogue in Show order. Sources accepts public articles, feeds or a news API. Review the script and citations before you build the episode.
+
+## Mix a radio show
+
+**Ctrl+0** · Add a playlist to the script or insert songs, recordings and station IDs in Show order. Place a voice directly after a song and select After track, Over intro or Over outro. Mix settings controls the music level under speech. Episodes opens the finished audio and playlist.
+
 ## Write prompts and lyrics
 
 **Ctrl+J** · Use Inspire me for an idea or Enhance to refine your prompt with a local 5Hz model or OpenRouter. Switch to vocals to write or draft lyrics. Bookmark a prompt to reuse it. Track info keeps the recipe for each take.
@@ -27,6 +43,10 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 ## Manage the queue
 
 **Ctrl+3** · See which take is rendering, pause the queue, retry a failed job or cancel a request. Flash can preview part of a render when streaming is enabled. The resource panel shows memory use and active model workers.
+
+## Recover from a failed render
+
+**Ctrl+3** · Open the failed take for recovery steps and technical details. Use Model controls in Queue to start, stop or restart a local music model. After a GPU memory failure, free memory before retrying. Clear lets you review errors and remove selected queues or history.
 
 ## Playlists and albums
 
@@ -99,6 +119,7 @@ Start in the main window unless a row names a player or dialog. Select a track t
 | Albums | `Ctrl+7` |
 | Media manager | `Ctrl+8` |
 | Broadcast | `Ctrl+9` |
+| Podcast | `Ctrl+0` |
 | List or grid view | `Ctrl+G` |
 | Reload library | `F5` |
 

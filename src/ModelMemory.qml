@@ -93,6 +93,10 @@ RowLayout {
         onExtra:monitor.refresh()
         onOpened:monitor.refresh()
         onAccepted:close()
+        Btn {
+            objectName:"memoryControls";symbol:"activity";text:qsTr("Model controls");kind:"outline"
+            onClicked:{details.close();modelControls.show()}
+        }
         RowLayout {
             Layout.fillWidth:true
             Glyph{

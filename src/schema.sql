@@ -9,6 +9,18 @@ CREATE TABLE IF NOT EXISTS tracks (
     added INTEGER NOT NULL, document TEXT NOT NULL CHECK(json_valid(document))
 );
 CREATE INDEX IF NOT EXISTS tracks_by_date ON tracks(added DESC);
+-- Classification is independent of genre and survives renaming or relinking.
+-- Keep the original track JSON readable by pre-podcast builds.
+CREATE TABLE IF NOT EXISTS media_kinds (
+    track INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(kind IN ('speech','show'))
+);
+CREATE TABLE IF NOT EXISTS episodes (
+    master INTEGER PRIMARY KEY REFERENCES tracks ON DELETE CASCADE,
+    playlist INTEGER REFERENCES playlists ON DELETE SET NULL,
+    project TEXT NOT NULL CHECK(json_valid(project)),
+    timeline TEXT NOT NULL CHECK(json_valid(timeline))
+);
 -- Optional artwork runs after audio. A completed song is never retried or
 -- charged again because its picture was interrupted.
 CREATE TABLE IF NOT EXISTS cover_queue (

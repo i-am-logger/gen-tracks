@@ -65,6 +65,27 @@ QtObject {
         return ({"vocals":qsTr("Vocals"),"drums":qsTr("Drums"),"bass":qsTr("Bass"),"other":qsTr("Other"),"accompaniment":qsTr("Backing")})[role]||""
     }
     function miniMax(id) { return id==="minimax" || id==="minimax-gguf" }
+    function failure(message,id=""){
+        const raw=String(message||"").trim()
+        const name=id?model(id):qsTr("The model")
+        if(/outofmemoryerror|cuda.*out of memory|cuda_error_out_of_memory|cudamalloc failed|not enough free vram|insufficient vram|free at least .*gpu memory|cublas_status_alloc_failed|cuda allocation failed/i.test(raw))
+            return {code:"GPU_MEMORY",heading:qsTr("%1 ran out of GPU memory").arg(name),help:qsTr("Close other GPU-heavy apps or stop an idle model in Model controls. Once memory is free, retry the track. Gen Tracks will start a fresh worker automatically.")}
+        if(/no space left|not enough disk|insufficient disk|more space in the models/i.test(raw))
+            return {code:"STORAGE_FULL",heading:qsTr("There is not enough disk space"),help:qsTr("Free up space or choose another music or models folder in Settings, then try again.")}
+        if(/cuda driver|no nvidia|nvidia driver|cuda is not available|requires an nvidia|requires a cuda/i.test(raw))
+            return {code:"GPU_UNAVAILABLE",heading:qsTr("The GPU is unavailable"),help:qsTr("Check that the NVIDIA driver is running and that the GPU is available to Gen Tracks. Restart the model after fixing the driver.")}
+        if(/no module named|missing checkpoint|missing or empty file|model index|invalid gguf|could not find.*safetensors/i.test(raw))
+            return {code:"MODEL_FILES",heading:qsTr("Some model files are missing"),help:qsTr("Check the models folder in Settings. Open Local models and run Set up or Repair for the affected model.")}
+        if(/warmup failed|model worker exited|model stopped|failed to load|model startup timed out|did not become ready/i.test(raw))
+            return {code:"MODEL_START",heading:qsTr("%1 could not start").arg(name),help:qsTr("Check free GPU memory, then restart the model. If it fails again, check the installation under Local models.")}
+        if(/model is rendering|render is using the gpu|local render is running|using the local renderer/i.test(raw))
+            return {code:"MODEL_BUSY",heading:qsTr("The renderer is busy"),help:qsTr("Wait for the current render, or use Model controls to stop a prepared model before trying again.")}
+        if(/permission denied|read-only file system/i.test(raw))
+            return {code:"FOLDER_ACCESS",heading:qsTr("Gen Tracks cannot access this folder"),help:qsTr("Check the folder permissions or choose a writable location in Settings.")}
+        if(/traceback \(|runtimeerror:|exception:|panic at|enginecore pid/i.test(raw)||raw.length>440)
+            return {code:"PROCESS_ERROR",heading:qsTr("Processing stopped"),help:qsTr("Check the technical details for the underlying error. You can copy them to a bug report after removing private information.")}
+        return {code:"",heading:qsTr("Something went wrong"),help:raw||qsTr("Error details were cleared. You can still retry this job.")}
+    }
     function supportsReference(m) { return !!m && (m.reference??(!m.provider&&m.id!=="flash"&&!miniMax(m.id))) }
     function modelSize(n) {
         if(n>0&&n<1e7)return qsTr("%1 MB").arg(Number(Math.ceil(n/1e6)).toLocaleString(Qt.locale(),"f",0))
@@ -85,6 +106,10 @@ QtObject {
         return labels[model.id]||model.name
     }
     function model(id) {
+        if(id==="kokoro")return "Kokoro"
+        if(id==="qwen")return "Qwen3-TTS"
+        if(id==="chatterbox")return "Chatterbox Turbo"
+        if(id==="podcast")return qsTr("Podcast")
         if(id==="flux")return "FLUX.2 klein 4B"
         if(id==="qwen-image")return "Qwen-Image Q4"
         if(id==="Qwen3-4B"||id==="Qwen2.5-VL-7B")return id
@@ -96,6 +121,8 @@ QtObject {
             "elevenlabs":"Eleven 2.5","elevenlabs-v2":"Eleven 2"})[id] || qsTr("Imported")
     }
     function modelIcon(id) {
+        if(id==="podcast")return "radio"
+        if(id==="kokoro"||id==="chatterbox"||id==="qwen")return "mic"
         if(id==="flux"||id==="qwen-image")return "image"
         if(id==="dj-mix")return "disc-3"
         if(id==="minimax")return "audio-waveform"
@@ -105,6 +132,9 @@ QtObject {
         return ({"flash":"zap", "turbo":"gauge", "xl-sft":"gem", "sft":"layers", "xl-turbo":"rabbit"})[id] || "file-audio"
     }
     function modelColor(id) {
+        if(id==="podcast"||id==="kokoro")return active
+        if(id==="chatterbox")return blue
+        if(id==="qwen")return orange
         if(id==="flux")return pink
         if(id==="qwen-image")return blue
         if(id==="dj-mix")return active

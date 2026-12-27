@@ -46,6 +46,16 @@ def render(job):
     def path(relative):
         return str(Path("weights", relative).resolve())
 
+    prepared = job.get("prepare")
+    if prepared:
+        # Keep only the encoder until the user submits a take. The other
+        # checkpoints share GPU memory with it and load in turn.
+        with torch.inference_mode():
+            clip = comfy.sd.load_clip(
+                [path("text_encoders/minimax_music3_text_encoder_pruned_w4a8.safetensors")],
+                clip_type=comfy.sd.CLIPType.MINIMAX, disable_dynamic=True)
+        emit(ready=True)
+        job = json.loads(sys.stdin.readline())
     split = job["planningEnd"]
     stage, base, span = "planning", 0.06, split - 0.06
     previous = 0
@@ -63,9 +73,10 @@ def render(job):
     comfy.utils.set_progress_bar_global_hook(progress)
     with torch.inference_mode():
         emit(stage="language", progress=0.03)
-        clip = comfy.sd.load_clip(
-            [path("text_encoders/minimax_music3_text_encoder_pruned_w4a8.safetensors")],
-            clip_type=comfy.sd.CLIPType.MINIMAX, disable_dynamic=True)
+        if not prepared:
+            clip = comfy.sd.load_clip(
+                [path("text_encoders/minimax_music3_text_encoder_pruned_w4a8.safetensors")],
+                clip_type=comfy.sd.CLIPType.MINIMAX, disable_dynamic=True)
         emit(stage="planning", progress=base)
         limit = p["duration"]
         if job["fill"]:
@@ -125,7 +136,7 @@ if __name__ == "__main__":
         render(None)
     else:
         try:
-            render(json.load(sys.stdin))
+            render(json.loads(sys.stdin.readline()))
         except Exception as error:
             message = str(error)
             if "out of memory" in message.lower():

@@ -19,6 +19,13 @@ ColumnLayout {
                 queueScreen.cover?qsTr("Cover art"):qsTr("No pending tracks")
         }
         Btn {
+            objectName:"queueControls";symbol:"activity"
+            active:!!win.warm.model
+            hint:qsTr("Model controls")
+            text:queueScreen.width>ui.px(785)?(win.warm.model?ui.model(win.warm.model):hint):""
+            onClicked:modelControls.show()
+        }
+        Btn {
             objectName:"queueUsage"
             symbol:"chart-column";hint:qsTr("API usage")
             text:queueScreen.width>ui.px(645)?qsTr("API usage"):""
@@ -33,17 +40,10 @@ ColumnLayout {
             onClicked:backend.request({op:"pause",paused:!win.paused})
         }
         Btn {
-            visible:win.jobs.length>0
-            symbol:"ellipsis";hint:qsTr("Queue options")
-            onClicked:options.show(this,[
-                {key:"cancel",label:qsTr("Cancel waiting tracks"),icon:"x",disabled:!win.jobs.some(j=>j.state==="queued")},
-                {key:"clear",label:qsTr("Clear history"),icon:"trash-2",disabled:win.jobs.length===win.pending.length}
-            ],k=>{
-                if(k==="clear")win.ask(qsTr("Clear queue history?"),qsTr("Completed, canceled and failed jobs will be removed. Saved tracks will stay in the library."),
-                    qsTr("Clear history"),()=>backend.request({op:"clearHistory"}))
-                if(k==="cancel")win.ask(qsTr("Cancel all waiting tracks?"),qsTr("The current render will keep running."),
-                    qsTr("Cancel tracks"),()=>backend.request({op:"cancelWaiting"}))
-            },ui.px(254),true)
+            objectName:"queueCleanup"
+            symbol:"trash-2";hint:qsTr("Clear queues and logs")
+            text:queueScreen.width>ui.px(650)?qsTr("Clear…"):""
+            onClicked:cleanupDialog.show()
         }
     }
     Rectangle {

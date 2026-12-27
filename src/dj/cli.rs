@@ -40,6 +40,9 @@ pub struct Options {
     crossfade: u32,
     #[arg(long)]
     seed: Option<u32>,
+    /// Reuse the provided seed for every local track, including any bridges.
+    #[arg(long, requires = "seed")]
+    same_seed: bool,
     /// JSON overrides for saved local model settings.
     #[arg(long)]
     settings: Option<String>,
@@ -112,6 +115,7 @@ impl Options {
             track_seconds: self.track_seconds,
             crossfade: self.crossfade,
             seed: self.seed,
+            same_seed: self.same_seed,
             ideas,
             settings,
         })?;

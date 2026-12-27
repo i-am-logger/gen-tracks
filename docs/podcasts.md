@@ -1,0 +1,141 @@
+# Podcasts and radio shows
+
+[Gen Tracks](../README.md) · [Studio manual](manual.md) · [Media manager](media-manager.md) · [Broadcast](broadcast.md)
+
+Press **Ctrl+0** or choose **Podcast**. You can make an episode from an idea, an exact script or recordings already in the library. A show stays in draft until you choose **Build episode**. The finished recording opens in the regular player.
+
+![A three-host radio brief in the Gen Tracks podcast editor](podcast.png)
+
+## Make a first episode
+
+1. Click **Untitled episode** to name it. Select **1**, **2** or **3** hosts.
+2. Choose **Describe a show** for an AI draft or **Use my script** to keep the words you supply. **Start with music or a recording** bypasses writing entirely.
+3. Open **Voices**. Name each host, choose a speech engine and voice, then preview a short line. Install missing engines with **Speech engines**.
+4. In **Script**, choose a playlist if you want songs spaced between turns. Choose **Draft script** or **Use script**. Review the results in **Show order**.
+5. Play individual parts, change speakers, edit the text and move or duplicate parts. Check facts and pronunciations before rendering. Choose **Build episode**. During a build you can browse the rest of the app. **Stop** cancels the build before the final save.
+6. Choose **Play episode** to listen, the folder button to find the files, or **Open playlist** for the individual clips and songs. The **Episodes** button at the top also opens older shows. **Edit copy** lets you revise a show without overwriting the first recording.
+
+The current draft saves locally. Choose **New episode** to start over. It keeps your voice and writer choices. Making a new script replaces the current show order after confirmation, including music you inserted by hand. A second build creates a new recording and playlist.
+
+## Start with a script
+
+Paste one turn per line. Use the host names shown under **Voices**, or use the numbers illustrated below. Unlabeled lines rotate through the hosts. Use `ID:` for a station ID by the first host, or put `[ID]` after a speaker label. The labels and ID marker are silent.
+
+```text
+Host 1: Welcome to the night shift. What sound tells you the city is waking up?
+Host 2: The roller door at the bakery across the street.
+Host 3: [ID] This is Night Window Radio.
+```
+
+**Use script** skips the writer and online research. You can also insert a single station ID in **Show order** and build it on its own for use in later programs.
+
+## Start with an idea
+
+Try a brief such as *Make a two-host radio show about the sounds a city makes before sunrise. Open with a station ID. Have Alex introduce three stories and Sam ask a short question after each one.* Add optional notes in the second field. Talk time is a **target for the writer** between 1 and 30 minutes. Music, the actual words and speaking speeds determine the final duration.
+
+Click the writer name below the brief to switch providers.
+
+| Writer | What to set up |
+| --- | --- |
+| Omarchy local | Choose an installed text model. Use Start, Stop or Restart here. For a draft, Gen Tracks starts the selected service if needed and requests release when finished. A service already running stays running. |
+| Ollama | Use an installed local text model and a running server. The default is `http://127.0.0.1:11434`. The request releases a model loaded just for the draft. Cloud-backed Ollama models are rejected. |
+| Local endpoint | Run an OpenAI-compatible HTTP server on this computer, for example `http://127.0.0.1:8080/v1`. Enter a model ID or let the server list its first model. Gen Tracks does not manage the server process. |
+| Claude Code, Codex, Gemini CLI or Antigravity | Install and sign in to the corresponding desktop CLI. Gen Tracks submits a text request through that client. Availability, account limits and usage depend on its sign-in and plan. Choose the client default or enter its model ID. |
+| OpenRouter | Save a key under **Settings → Cloud**, then choose a text model. Reported tokens and costs appear in [API usage](cloud.md). |
+
+Review the confirmation before sending a brief to an external writer. The request includes your topic, notes, names and selected source excerpts. Audio remains local. A signed-in client may keep its own history. Check that it is configured for the account you intend to use.
+
+## Research a topic
+
+Open **Sources** before drafting.
+
+- **Links and feeds** accepts up to eight public HTTPS article, RSS or Atom addresses, one per line. Try a feed from the [NASA RSS directory](https://www.nasa.gov/rss-feeds/). Choose public links without credentials or private access tokens.
+- **NewsAPI** and **Tavily** use the topic or separate search terms with optional publication domains such as `nasa.gov`. Save the provider key here or open **Settings → Cloud → Sources**. Keys go into the desktop keyring. Lookups may consume provider credits. Check the provider dashboard for those charges.
+- **Find articles** fetches up to eight results for review. Expand a summary, open the original or exclude irrelevant stories. Choose **Use selected** to keep those excerpts for the draft. Alternatively, apply the search settings and let **Draft script** fetch the results during drafting.
+- The writer supplies numbered references. Edit a line to check or change its source numbers. They appear in the transcript and stay silent in speech. A citation shows which excerpt the writer chose. Read the original before relying on a claim. Replacing sources clears existing citation assignments after confirmation.
+
+The reader uses short excerpts. Private network addresses, nonstandard ports and login pages are unsuitable. For inaccessible articles, add your own notes.
+
+## Choose the voices
+
+![Three speakers, each using a different local speech engine](podcast-voices.png)
+
+The installer checks the configured models directory first. It downloads the missing files and creates an isolated Python environment under `Gen-Tracks/speech/<engine>` there. The size in the dialog includes a separate allowance for dependencies. Use a trusted location with enough space. Check each model's terms before publishing output.
+
+| Engine | Voice choices | Model files | Notes |
+| --- | ---: | ---: | --- |
+| [Kokoro](https://github.com/thewh1teagle/kokoro-onnx) | 29 | 354 MB | Runs on CPU. Choose an appropriate language or accent. |
+| [Qwen3-TTS CustomVoice 0.6B](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-CustomVoice) | 9 | 2.50 GB | Multilingual voices. Preview names and specialist terms. |
+| [Chatterbox Turbo](https://huggingface.co/ResembleAI/chatterbox-turbo) | 3 | 2.99 GB | English. Ember and Harbor also need Kokoro for synthetic voice samples. |
+
+Each host can use a different engine and a speed from **0.75× to 1.35×**. Choose **CPU only** to avoid GPU use for speech. Engines run in sequence and exit after their lines. For Qwen and Chatterbox, **Show order → Mix settings → Voice seed** offers Random per line or one Fixed value. Changing the model, version or hardware can change the result. Kokoro has no sampling seed in this editor.
+
+## Add music and voice-overs
+
+![A station ID set to play over the end of a library track](podcast-order.png)
+
+Use **Music** for a library track or playlist, **Dialogue** or **Station ID** for generated speech, and **Recording** for an existing voice-over. You can import a file directly from the picker. The track menu in the library also has **Add to show**. Use only material you have permission to include and broadcast.
+
+Place a voice part immediately below a song and edit it to choose the timing.
+
+| Placement | Result |
+| --- | --- |
+| After track | Play the whole song, then the voice. |
+| Over intro | Start the voice a chosen number of seconds into the song. |
+| Over outro | End the voice a chosen number of seconds before the song ends. |
+
+An overlay uses one voice part per song. **Mix settings** controls how far the music drops during speech, from 4 to 32 dB, and the gap between consecutive speech parts, from 0 to 3 seconds. The song keeps its full duration. A voice that cannot fit stops the build with its part number. Shorten the line, reduce the offset or choose **After track**. An episode can contain up to 400 parts and three hours of final audio.
+
+## Find the finished show
+
+The default location is `~/Music/Gen Tracks/Podcasts/<episode title> · <timestamp>/`. Changing the music folder changes this location. The folder contains the following files.
+
+| File | Contents |
+| --- | --- |
+| `<episode title>.flac` | Continuous 48 kHz stereo master, including the fades and voice-overs. |
+| `Speech/*.flac` | Individual generated dialogue and IDs at 24 kHz mono. Existing recordings remain in their original locations. |
+| `transcript.txt` | Start times, dialogue, recording titles and sources. |
+| `episode.json` | Brief, script, voice settings, source excerpts and references to local track IDs. |
+| `timeline.json` | Exact positions, lengths, tracks and available seed values. |
+
+The ordinary playlist contains each distinct source once. Repeated clips and overlapping cues are preserved in the master and timeline. For a broadcast, play the **master**. Keep a separate backup of your audio, including the original music and imported recordings. Review transcripts, briefs and source URLs before sharing project files.
+
+In **Media manager** press **Ctrl+8** and choose **Music**, **Speech** or **Shows**. Select one or several items and use **More options → Set media type** to correct a classification independently of genre.
+
+## Command line
+
+Save the following example as `show.json`.
+
+```json
+{
+  "title": "Night Window",
+  "hosts": [
+    {"name": "Alex", "engine": "kokoro", "voice": "af_heart"},
+    {"name": "Sam", "engine": "kokoro", "voice": "am_michael"}
+  ],
+  "content": "Alex: Welcome to the show.\nSam: [ID] This is Night Window Radio.",
+  "cpu": true
+}
+```
+
+```sh
+gen-tracks podcast voices --json
+gen-tracks podcast install kokoro
+gen-tracks podcast script show.json --json > reviewed.json
+gen-tracks podcast render reviewed.json --json
+gen-tracks podcast list --json
+```
+
+Review `reviewed.json` before rendering. With a topic instead of a verbatim script, set `writer` to `omarchy`, `ollama`, `local`, `codex`, `claude`, `gemini`, `agy` or `openrouter` and run `gen-tracks podcast write show.json --json`. Run `gen-tracks podcast models --json` for Omarchy text models. Online lookups and external writers require `--allow-network`. For a source review, set `lookup` to `links`, `newsapi` or `tavily`, supply the `links` or `search` field, then run `gen-tracks podcast sources show.json --allow-network --json`. Its returned project uses the reviewed sources. Save it under a new filename.
+
+For existing recordings, replace `content` with a `segments` array. Substitute library IDs from `gen-tracks list --json` for the sample numbers below.
+
+```json
+[
+  {"kind": "music", "track": 21},
+  {"kind": "station", "host": 1, "text": "This is Night Window Radio.", "placement": "outro", "offsetMs": 500},
+  {"kind": "recording", "track": 14, "placement": "after"}
+]
+```
+
+This arrangement also works with only existing music and speech recordings. No voice setup is needed if the project has no synthesized lines.

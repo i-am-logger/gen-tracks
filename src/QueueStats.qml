@@ -55,7 +55,7 @@ Rectangle {
         target:backend
         function onEventReceived(e){
             if(e.event==="resources"){card.stats=e.value||{};card.reading=false}
-            if(card.visible&&(e.event==="localResult"||e.event==="localProgress"&&e.stage==="loading"))settled.restart()
+            if(card.visible&&(e.event==="modelState"||e.event==="localResult"||e.event==="localProgress"&&e.stage==="loading"))settled.restart()
         }
         function onQueueChanged(){if(card.visible)card.clock=Date.now()}
     }

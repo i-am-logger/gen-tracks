@@ -52,6 +52,7 @@ impl PlaylistMix {
              FROM members m JOIN tracks t ON m.track=t.id LEFT JOIN reviews r ON r.track=t.id
              WHERE m.playlist=? AND coalesce(json_extract(t.document,'$.meta.trashed'),0)=0
              AND coalesce(r.decision,'')<>'archive' AND json_extract(t.document,'$.dj') IS NULL
+             AND NOT EXISTS (SELECT 1 FROM media_kinds k WHERE k.track=t.id)
              ORDER BY m.position, m.track LIMIT 101")?;
         let mut tracks = Vec::new();
         let mut total = 0.;

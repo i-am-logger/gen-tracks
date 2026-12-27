@@ -184,6 +184,7 @@ def main():
     model, lm_path, thinking = sys.argv[1:]
     dit, lm = initialize(model, lm_path, thinking == "yes")
     import torch
+    event(ready=True)
     for line in sys.stdin:
         metadata = render(dit, lm, json.loads(line))
         gc.collect()
