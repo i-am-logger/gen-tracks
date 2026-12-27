@@ -7,6 +7,7 @@ mod bulk;
 mod cloud;
 mod config;
 mod controller;
+mod dj;
 mod domain;
 mod edit;
 mod engine;
@@ -189,6 +190,14 @@ enum Command {
     },
     /// Export a tagged FLAC, WAV or MP3 copy, LRC lyrics, or a JSON recipe.
     Export { id: i64, path: PathBuf },
+    /// Export a DJ mix, its original tracks, M3U8, tracklist and CUE file.
+    ExportDjSet {
+        /// Library ID of the continuous mix.
+        id: i64,
+        destination: PathBuf,
+        #[arg(long, default_value = "flac")]
+        format: String,
+    },
     /// List playlists in track order.
     Playlists,
     /// Create, rename or populate a playlist in the library.
@@ -208,6 +217,18 @@ enum Command {
     },
     /// Export a playlist as M3U8.
     ExportPlaylist { id: i64, path: PathBuf },
+    /// Create an instrumental playlist and one continuous, fixed-length mix.
+    DjSet(Box<dj::Options>),
+    /// Check a short DJ mix. Supply the proposed count to queue the missing audio.
+    FinishDjSet {
+        /// Queue ID of the mix job.
+        id: i64,
+        #[arg(long)]
+        tracks: Option<u32>,
+        /// Authorize only these additional cloud tracks and possible charges.
+        #[arg(long)]
+        allow_cloud: bool,
+    },
     /// Queue a sequential batch and wait for completion unless --enqueue is set.
     Generate {
         prompt: String,
@@ -347,6 +368,34 @@ enum PlaylistAction {
 #[derive(Subcommand)]
 enum Skill {
     Install,
+}
+
+fn wait_batch(lib: &Library, batch: i64) -> Result<Vec<domain::Job>> {
+    loop {
+        engine::drain(&lib.dir, &|event| eprintln!("{event}"))?;
+        let jobs = lib.batch_jobs(batch)?;
+        ensure!(!jobs.is_empty(), "The batch has been cleared.");
+        if jobs
+            .iter()
+            .all(|j| matches!(j.state.as_str(), "failed" | "canceled" | "complete"))
+        {
+            for job in &jobs {
+                ensure!(
+                    job.state == "complete",
+                    "Job {} {}. {}",
+                    job.id,
+                    job.state,
+                    job.error
+                );
+            }
+            return Ok(jobs);
+        }
+        ensure!(
+            lib.get::<bool>("paused")? != Some(true),
+            "Queue paused. Open Gen Tracks to review."
+        );
+        std::thread::sleep(Duration::from_millis(500));
+    }
 }
 
 fn execute(action: Command) -> Result<Value> {
@@ -517,6 +566,13 @@ fn execute(action: Command) -> Result<Value> {
             json!(lib.edit(id, &data)?.after)
         }
         Command::Export { id, path } => json!({"file":audio::export(&lib.track(id)?,&path,&dir)?}),
+        Command::ExportDjSet {
+            id,
+            destination,
+            format,
+        } => {
+            json!({"folder":dj::export(&lib,id,&destination,&format,|_,_|{})?})
+        }
         Command::Playlists => json!(lib.playlists()?),
         Command::Playlist { action } => {
             use PlaylistAction::*;
@@ -561,6 +617,25 @@ fn execute(action: Command) -> Result<Value> {
         Command::ExportPlaylist { id, path } => {
             controller::export_playlist(&lib, id, &path)?;
             json!({"file":path})
+        }
+        Command::DjSet(opts) => opts.execute(&mut lib)?,
+        Command::FinishDjSet {
+            id,
+            tracks,
+            allow_cloud,
+        } => {
+            let job = lib.job(id)?;
+            ensure!(
+                job.state == "failed" && job.stage == "shortSet",
+                "Choose a mix that needs more audio."
+            );
+            match tracks {
+                Some(n) => json!({"queued":lib.finish_set(id,n,allow_cloud)?,"mix_job":id}),
+                None => json!(
+                    lib.missing_audio(id)?
+                        .context("This set cannot take additional tracks.")?
+                ),
+            }
         }
         Command::Generate {
             prompt,
@@ -661,33 +736,7 @@ fn execute(action: Command) -> Result<Value> {
             if enqueue {
                 json!({"queued":ids})
             } else {
-                loop {
-                    engine::drain(&dir, &|event| eprintln!("{event}"))?;
-                    let jobs = ids
-                        .iter()
-                        .map(|&id| lib.job(id))
-                        .collect::<Result<Vec<_>>>()?;
-                    if jobs
-                        .iter()
-                        .all(|j| matches!(j.state.as_str(), "failed" | "canceled" | "complete"))
-                    {
-                        for job in &jobs {
-                            ensure!(
-                                job.state == "complete",
-                                "Job {} {}. {}",
-                                job.id,
-                                job.state,
-                                job.error
-                            );
-                        }
-                        break json!(jobs);
-                    }
-                    ensure!(
-                        lib.get::<bool>("paused")? != Some(true),
-                        "Queue paused. Open Gen Tracks to review."
-                    );
-                    std::thread::sleep(Duration::from_millis(500));
-                }
+                json!(wait_batch(&lib, ids[0])?)
             }
         }
         Command::Resources => session::resources(&lib.config()?),

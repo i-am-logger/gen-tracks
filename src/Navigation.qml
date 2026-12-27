@@ -147,7 +147,7 @@ Rectangle {
                 required property int index
                 width: lists.width
                 small: true
-                symbol: modelData.rule?"list-filter":"list-music"
+                symbol: modelData.mix?"disc-3":modelData.rule?"list-filter":"list-music"
                 iconColor: [ui.active,ui.pink,ui.green,ui.blue,ui.orange][index%5]
                 text: modelData.name
                 current: win.page==="playlist" && win.playlistId===modelData.id

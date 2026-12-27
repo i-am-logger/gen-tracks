@@ -7,7 +7,8 @@ use rusqlite::{OptionalExtension, Row, TransactionBehavior::Immediate, params};
 use serde_json::{Value, json};
 
 const SELECT: &str = "SELECT id,recipe,state,created,started,finished,error,track,stage,progress,number,total,batch,playlist,
-    state IN ('failed','canceled') AND EXISTS(SELECT 1 FROM cloud_requests WHERE job=jobs.id AND json_array_length(remote)>0)
+    state IN ('failed','canceled') AND EXISTS(SELECT 1 FROM cloud_requests WHERE job=jobs.id AND json_array_length(remote)>0),
+    EXISTS(SELECT 1 FROM dj_sets d WHERE d.batch=jobs.batch)
     FROM jobs";
 
 fn parse(row: &Row<'_>) -> rusqlite::Result<Job> {
@@ -31,6 +32,8 @@ fn parse(row: &Row<'_>) -> rusqlite::Result<Job> {
         batch: row.get(12)?,
         playlist: row.get(13)?,
         can_recover: row.get(14)?,
+        dj_set: row.get(15)?,
+        extra: None,
     })
 }
 
@@ -198,8 +201,22 @@ impl Library {
             .query_map([], parse)?
             .collect::<rusqlite::Result<Vec<_>>>()?)
     }
+    pub fn batch_jobs(&self, batch: i64) -> Result<Vec<Job>> {
+        let mut stmt = self
+            .db
+            .prepare(&format!("{SELECT} WHERE batch=? ORDER BY number"))?;
+        Ok(stmt
+            .query_map([batch], parse)?
+            .collect::<rusqlite::Result<Vec<_>>>()?)
+    }
     pub fn snapshot(&self) -> Result<Value> {
-        let jobs = self.jobs()?;
+        let mut jobs = self.jobs()?;
+        for job in jobs
+            .iter_mut()
+            .filter(|j| j.state == "failed" && j.stage == "shortSet")
+        {
+            job.extra = self.missing_audio(job.id)?;
+        }
         Ok(
             json!({"jobs":jobs,"rates":crate::session::rates(&jobs),"paused":self.get::<bool>("paused")?.unwrap_or(false)}),
         )
@@ -211,9 +228,21 @@ impl Library {
     }
     pub fn claim(&mut self) -> Result<Option<Job>> {
         let tx = self.db.transaction_with_behavior(Immediate)?;
+        // A missing input blocks its master, even if the queue was reordered.
+        // This is a dependency, not another failed render for auto-pause.
+        tx.execute(
+            "UPDATE jobs SET state='failed',stage='needsTracks',finished=?,
+            error='Retry the failed or canceled tracks. The DJ mix will resume automatically.'
+            WHERE state='queued' AND id IN (SELECT mix_job FROM dj_sets d
+                WHERE EXISTS(SELECT 1 FROM jobs j WHERE j.batch=d.batch AND j.id<>d.mix_job
+                             AND j.state IN ('failed','canceled')))",
+            [now()],
+        )?;
         let id: Option<i64> = tx
             .query_row(
                 "SELECT id FROM jobs WHERE state='queued'
+                AND NOT EXISTS (SELECT 1 FROM dj_sets d JOIN jobs part ON part.batch=d.batch
+                    WHERE d.mix_job=jobs.id AND part.id<>d.mix_job AND part.state<>'complete')
                 AND NOT EXISTS (SELECT 1 FROM settings WHERE key='paused' AND value='true')
                 AND NOT EXISTS (SELECT 1 FROM jobs WHERE state IN ('running','canceling'))
                 ORDER BY position,id LIMIT 1",
@@ -223,7 +252,8 @@ impl Library {
             .optional()?;
         if let Some(id) = id {
             tx.execute(
-                "UPDATE jobs SET state='running',started=?,stage='loading' WHERE id=?",
+                "UPDATE jobs SET state='running',started=?,
+                    stage=CASE WHEN id IN (SELECT mix_job FROM dj_sets) THEN 'levels' ELSE 'loading' END WHERE id=?",
                 params![now(), id],
             )?;
         }
@@ -245,11 +275,18 @@ impl Library {
         Ok(self.db.execute("UPDATE jobs SET state='canceled',finished=?1 WHERE state='queued' AND (?2 IS NULL OR batch=?2)",params![now(),batch])?)
     }
     pub fn retry(&self, id: i64, recover_only: bool) -> Result<()> {
-        self.config()?
-            .require_enabled(&self.job(id)?.recipe.model)?;
+        let job = self.job(id)?;
+        if job.recipe.model != crate::dj::MIX {
+            self.config()?.require_enabled(&job.recipe.model)?;
+        }
+        ensure!(
+            job.stage != "needsTracks",
+            "Retry the failed or canceled tracks first."
+        );
+        let tx = self.db.unchecked_transaction()?;
         // Recheck in the same UPDATE. A stale recovery dialog must never
         // authorize a new submission if another window cleared the saved ID.
-        let n = self.db.execute(
+        let n = tx.execute(
             "UPDATE jobs SET state='queued',stage='',progress=0,error='',started=0,finished=0,
              position=(SELECT max(position)+1 FROM jobs) WHERE id=?1 AND state IN ('failed','canceled')
              AND (NOT ?2 OR EXISTS(SELECT 1 FROM cloud_requests WHERE job=?1 AND json_array_length(remote)>0))",
@@ -262,6 +299,11 @@ impl Library {
             );
         }
         ensure!(n == 1, "Only failed or canceled jobs can be retried.");
+        tx.execute("UPDATE jobs SET state='queued',stage='',error='',finished=0,
+                    position=(SELECT max(position)+1 FROM jobs) WHERE batch=?1 AND stage='needsTracks'
+                    AND NOT EXISTS(SELECT 1 FROM jobs j WHERE j.batch=?1 AND j.id<>jobs.id
+                                   AND j.state IN ('failed','canceled'))",[job.batch])?;
+        tx.commit()?;
         Ok(())
     }
     pub fn move_next(&self, id: i64) -> Result<()> {
@@ -293,9 +335,11 @@ impl Library {
             params![track_id, now(), id],
         )?;
         ensure!(n == 1, "Unknown generation.");
-        tx.execute("INSERT INTO members(playlist,track,position)
+        if !crate::dj::finish(&tx, id, track_id)? {
+            tx.execute("INSERT INTO members(playlist,track,position)
             SELECT playlist,?2,coalesce((SELECT max(position)+1 FROM members WHERE playlist=jobs.playlist),1)
             FROM jobs WHERE id=?1 AND playlist IS NOT NULL", params![id,track_id])?;
+        }
         tx.commit()?;
         Ok(track_id)
     }
@@ -307,7 +351,9 @@ impl Library {
     }
     pub fn clear_history(&self) -> Result<()> {
         self.db.execute(
-            "DELETE FROM jobs WHERE state IN ('failed','canceled','complete')",
+            "DELETE FROM jobs WHERE state IN ('failed','canceled','complete')
+            AND batch NOT IN (SELECT d.batch FROM dj_sets d JOIN jobs j ON j.batch=d.batch
+                              WHERE j.state IN ('queued','running','canceling'))",
             [],
         )?;
         Ok(())

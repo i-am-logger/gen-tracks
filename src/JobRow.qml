@@ -15,7 +15,8 @@ Rectangle {
     readonly property bool failed:job.state==="failed"
     readonly property var result:job.track ? win.findTrack(job.track) : null
     readonly property real fraction:live?backend.progress.progress:job.progress
-    readonly property string stateText:job.state==="running"?ui.stage(live?backend.progress.stage:job.stage):ui.stage(job.state)
+    readonly property bool mix:r.model==="dj-mix"
+    readonly property string stateText:job.state==="running"?ui.stage(live?backend.progress.stage:job.stage):ui.stage(job.extra||job.stage==="needsTracks"?job.stage:job.state)
     readonly property color mark:done?ui.green:failed?ui.danger:active?ui.active:ui.muted
     height:ui.px(failed?124:active?108:81)
     color:active?ui.selected:hover.hovered?ui.hover:"transparent"
@@ -23,13 +24,20 @@ Rectangle {
     HoverHandler{id:hover}
     function actions(anchor) {
         let entries=[{key:"use",label:qsTr("Reuse prompt"),icon:"rotate-ccw"},{key:"copy",label:qsTr("Copy prompt"),icon:"copy"}]
-        if(waiting)entries.unshift({key:"next",label:qsTr("Render next"),icon:"arrow-up-to-line"})
+        if(waiting&&!mix)entries.unshift({key:"next",label:qsTr("Render next"),icon:"arrow-up-to-line"})
         if(active&&job.state!=="canceling")entries.unshift({key:"stop",label:qsTr("Cancel render"),icon:"square",danger:true})
         if((waiting||active)&&job.total>1)entries.push({key:"batch",label:qsTr("Cancel remaining takes"),icon:"x",danger:true})
         if(failed)entries.push({key:"error",label:qsTr("Error details"),icon:"circle-alert"})
         if(result)entries.push({key:"track",label:qsTr("Track info"),icon:"info"})
+        if(result?.dj&&!result.meta.trashed){
+            entries.unshift({key:"cues",label:qsTr("Cue points"),icon:"list-music"})
+            if(win.playlists.some(p=>p.id===result.dj.playlist))
+                entries.unshift({key:"playlist",label:qsTr("Playlist"),icon:"list-music"})
+        }
         options.show(anchor,entries,k=>{
-            if(k==="use")win.reuse(row.r)
+            if(k==="use")win.reuse(row.r,false,row.result?.dj)
+            if(k==="cues")cueDialog.show(row.result)
+            if(k==="playlist")win.go("playlist",row.result.dj.playlist)
             if(k==="copy"){backend.copy(row.r.prompt);win.notice(qsTr("Copied prompt"))}
             if(k==="next")backend.request({op:"next",id:row.job.id})
             if(k==="error")win.error(row.job.error)
@@ -64,7 +72,7 @@ Rectangle {
             Txt {
                 Layout.fillWidth:true
                 font.pixelSize:ui.px(13);color:ui.muted
-                text:[ui.model(row.r.model),row.r.genre,ui.time(row.r.seconds),row.job.total>1?qsTr("Take %1 of %2").arg(row.job.number).arg(row.job.total):"",
+                text:[ui.model(row.r.model),row.r.genre,ui.time(row.r.seconds),row.mix?qsTr("Continuous mix"):row.job.dj_set?qsTr("Track %1 of %2").arg(row.job.number).arg(row.job.total-1):row.job.total>1?qsTr("Take %1 of %2").arg(row.job.number).arg(row.job.total):"",
                     row.r.reference?qsTr("Reference audio"):"", row.r.seed==null?"":qsTr("Seed %1").arg(String(row.r.seed))].filter(Boolean).join("  ·  ")
             }
             Rectangle {
@@ -104,7 +112,20 @@ Rectangle {
                 onClicked:row.stop()
             }
             Btn {
-                visible:row.failed||row.job.state==="canceled"
+                visible:!!row.job.extra
+                objectName:row.objectName+"Fill"
+                symbol:"list-plus";kind:"outline"
+                text:qsTr("Finish set")
+                onClicked:{
+                    const id=row.job.id,extra=row.job.extra
+                    const cloud=!!accounts.lookup(extra.model)
+                    const submit=()=>backend.request({op:"finishSet",id:id,expected:extra.count,allow_cloud:cloud})
+                    if(cloud)cloudConfirm.show({model:extra.model},extra.count,false,submit,false,extra.seconds)
+                    else win.ask(qsTr("Finish set"),qsTr("Add %Ln tracks to fill the remaining time?","",extra.count),qsTr("Create"),submit,false)
+                }
+            }
+            Btn {
+                visible:(row.failed||row.job.state==="canceled")&&row.job.stage!=="needsTracks"&&!row.job.extra
                 objectName:row.objectName+"Retry"
                 hint:row.job.can_recover?qsTr("Retrieve result"):qsTr("Retry")
                 symbol:row.job.can_recover?"cloud-check":"rotate-cw"
@@ -119,9 +140,10 @@ Rectangle {
             }
             Btn {
                 visible:row.done
+                objectName:row.objectName+"Play"
                 enabled:!!row.result&&!row.result.meta.trashed
-                hint:qsTr("Play");symbol:player.playing&&player.idNow===row.job.track?"pause":"play";solid:true
-                onClicked:player.toggle(row.result,win.activeTracks)
+                hint:row.mix?qsTr("Play mix"):qsTr("Play");symbol:player.playing&&player.idNow===row.job.track?"pause":"play";solid:true
+                onClicked:player.toggle(row.result,row.mix?[row.result]:win.activeTracks)
             }
             Btn {objectName:row.objectName+"More";symbol:"ellipsis";hint:qsTr("More options");onClicked:row.actions(this)}
         }

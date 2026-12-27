@@ -1,6 +1,6 @@
 # Gen Tracks roadmap
 
-**Version 0.4.0** adds MiniMax Music 3 and local model management to the studio, library, player and cloud workflows. Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. The [guide](README.md) covers shortcuts, model requirements and recovery.
+**Version 0.5.0** adds [DJ sets](docs/dj-sets.md) with a playlist of original tracks and a separate continuous mix. Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. The [guide](README.md) covers shortcuts, model requirements and recovery.
 
 ## 1 · Sort through a batch
 
@@ -67,6 +67,14 @@
 - [x] Discover existing ACE installations and cached model files. Check prerequisites and show download size and disk space before setup.
 - [x] Configure a separate runtime, verify model checksums, resume transfers and repair damaged installations.
 
+## 8 · DJ sets
+
+- [x] Plan a set from a description, a target runtime and optional intro, middle and ending notes.
+- [x] Preview the energy curve, running order and individual prompts. Edit titles and arrangements or request suggestions from OpenRouter.
+- [x] Render one track at a time, preserve playlist order through retries and ask before generating extra cloud tracks.
+- [x] Measure the recordings, balance levels and crossfade into a separate stereo FLAC with a verified duration.
+- [x] Play the mix, jump to transitions, audition the originals and export audio with a portable playlist, cue sheet and track list.
+
 ## Verification
 
 Run `bin/test` before installing a new build. Test fixtures and generated listening samples stay outside Git.
@@ -76,7 +84,8 @@ Run `bin/test` before installing a new build. Test fixtures and generated listen
 | Library, review, editing and recovery | `bin/test` runs isolated desktop, interaction, Rust, command-line and file-picker suites. |
 | [Cloud providers](docs/cloud.md) and recovery | `bin/test` uses simulated API replies and [Agent DJ fixtures](tests/test_hermes.py). Live generation requires a configured account and can consume credits. |
 | [Local models](docs/local-models.md) | `bin/test` covers setup, interrupted and invalid files, toggle state and the five-minute limit. [MiniMax render check](tests/render_minimax.py) verifies stereo output on a local GPU. |
-| Upgrade from 0.1, 0.2 or 0.3 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
+| [DJ sets](docs/dj-sets.md) | `bin/test` checks the planner, mixer, queue and export. The [desktop render check](tests/render_dj_set.py) can run an entire set on a local GPU with `--render`. |
+| Upgrade from 0.1 through 0.4 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
 | Sequential generation with a reference | [Desktop render check](tests/render_studio.py) submits two XL SFT takes, verifies their order, settings and playlist, then inspects the FLACs. |
 | Model comparison and variation | [Comparison check](tests/render_compare.py) renders one prompt with three models and creates a linked variation using the first take as reference. |
 | Extension and replacement | [Region check](tests/render_changes.py) compares the original samples outside the edited region. |

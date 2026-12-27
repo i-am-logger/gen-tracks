@@ -62,6 +62,7 @@ pub fn rates(jobs: &[Job]) -> Value {
         .iter()
         .map(|m| m.0)
         .chain(crate::cloud::MODELS.iter().map(|m| m.id))
+        .chain([crate::dj::MIX])
     {
         let mut audio = 0_u64;
         let mut wall = 0_i64;

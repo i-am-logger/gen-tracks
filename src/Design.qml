@@ -58,6 +58,7 @@ QtObject {
     function lum(c) { return c.r*0.299 + c.g*0.587 + c.b*0.114 }
     function time(sec) {
         const n = Math.max(0,Math.floor(sec || 0))
+        if(n>=3600)return Math.floor(n/3600)+":"+String(Math.floor(n/60)%60).padStart(2,"0")+":"+String(n%60).padStart(2,"0")
         return Math.floor(n/60) + ":" + String(n%60).padStart(2, "0")
     }
     function stem(role){
@@ -82,12 +83,14 @@ QtObject {
         return labels[model.id]||model.name
     }
     function model(id) {
+        if(id==="dj-mix")return qsTr("DJ set")
         return ({"minimax":"MiniMax 3","minimax-gguf":"M3 GGUF","flash":"Flash", "turbo":"Turbo", "xl-sft":"XL SFT", "sft":"SFT", "xl-turbo":"XL Turbo",
             "ace-cloud":"ACE 1.0","ace-cloud-1.1":"ACE 1.1","ace-hermes":"ACE DJ",
             "lyria-4":"Lyria 4","lyria-3.5":"Lyria 3.5","lyria-clip":"Lyria Clip",
             "elevenlabs":"Eleven 2.5","elevenlabs-v2":"Eleven 2"})[id] || qsTr("Imported")
     }
     function modelIcon(id) {
+        if(id==="dj-mix")return "disc-3"
         if(id==="minimax")return "audio-waveform"
         if(id==="minimax-gguf")return "disc-3"
         if(id==="ace-hermes")return "server"
@@ -95,6 +98,7 @@ QtObject {
         return ({"flash":"zap", "turbo":"gauge", "xl-sft":"gem", "sft":"layers", "xl-turbo":"rabbit"})[id] || "file-audio"
     }
     function modelColor(id) {
+        if(id==="dj-mix")return active
         if(id==="minimax")return active
         if(id==="minimax-gguf")return green
         if(id === "flash") return orange
@@ -110,6 +114,7 @@ QtObject {
     }
     function stage(id) {
         return ({"connecting":qsTr("Connecting"),"cloudRender":qsTr("Cloud render"),"download":qsTr("Downloading"),
+            "levels":qsTr("Measuring tracks"),"mixing":qsTr("Mixing DJ set"),"needsTracks":qsTr("Needs tracks"),"shortSet":qsTr("Needs tracks"),
             "loading":qsTr("Loading model"),"checkpoint":qsTr("Loading checkpoint"),
             "language":qsTr("Loading language model"),"reference":qsTr("Preparing reference"),"planning":qsTr("Planning"),
             "composing":qsTr("Composing"),"decode":qsTr("Decoding audio"),

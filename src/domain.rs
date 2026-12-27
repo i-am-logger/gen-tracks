@@ -83,6 +83,9 @@ pub const MODELS: [(&str, &str); 7] = [
 ];
 
 pub fn model_name(id: &str) -> &'static str {
+    if id == crate::dj::MIX {
+        return "DJ set";
+    }
     MODELS
         .iter()
         .find(|m| m.0 == id)
@@ -338,6 +341,8 @@ pub struct Track {
     pub total: u32,
     pub source: String,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub dj: Option<crate::dj::Set>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub edit: Option<crate::edit::Origin>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stem: Option<String>,
@@ -403,12 +408,17 @@ pub struct Job {
     pub stage: String,
     pub progress: f32,
     pub can_recover: bool,
+    pub dj_set: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub extra: Option<crate::dj::Extra>,
 }
 
 #[derive(Debug, Clone, Serialize)]
 pub struct Playlist {
     pub id: i64,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mix: Option<i64>,
     pub members: Vec<i64>,
     pub rule: Option<crate::rules::Rule>,
 }

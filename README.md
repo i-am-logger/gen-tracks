@@ -2,7 +2,7 @@
 
 # Gen Tracks
 
-[Local model setup](docs/local-models.md) · [Cloud setup and API usage](docs/cloud.md) · [Development roadmap](ROADMAP.md)
+[DJ sets](docs/dj-sets.md) · [Local model setup](docs/local-models.md) · [Cloud setup and API usage](docs/cloud.md) · [Development roadmap](ROADMAP.md)
 
 Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch on your GPU or with a cloud provider, listen to each result and keep the takes you like in playlists. The Qt Quick interface follows the desktop theme and text size. The screenshots use a demonstration library. You can change the accent, density and corners in **Settings → General → Appearance**.
 
@@ -16,7 +16,19 @@ Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch 
 4. Set **Tracks** to 1–100 and press **Ctrl + Enter**. A batch renders **one take at a time**. Each finished track is ready to play immediately. Local batches can use consecutive seeds or different random seeds. Cloud batches ask for confirmation before the first take.
 5. Click a cover to play, click a waveform to seek, or choose **Track info** from the track menu. **F2** opens its editor. Choose **Reuse prompt** to load a previous take's settings or click the bookmark to keep a named prompt.
 
-### Connect a cloud provider
+## Create a DJ set
+
+Press **Ctrl + Alt + D** or click **DJ set**. Try *90 minutes of rolling deep house at 122 BPM. Intro: sparse piano and a quiet pulse. Middle: build to a peak with hand drums and warm bass. Ending: bring back the piano and let the drums fade.* You can also enter the three sections separately.
+
+![DJ set planner showing a one-hour set, three section notes and a 13-track energy curve](docs/dj-set.png)
+
+1. Choose a model, set a name and check **Length**. The duration you select takes priority over the prompt. **Mix settings** adjusts the tempo, key, track length and transition length.
+2. Choose **Review set**. Expand a row to read the prompt or click its pencil to change the title and arrangement. **Create set** generates instrumental tracks one by one. Each goes into the playlist as soon as it finishes.
+3. Open the playlist. **Play mix** plays the continuous FLAC. **Cue points** jumps to each transition and lets you audition the individual recordings. Use **Export DJ set** for a portable copy of everything.
+
+With five-minute tracks and 16-second crossfades, the planner requests 13 tracks for an hour or 19 for 90 minutes. The mixer checks the final duration to the sample. Read the [DJ set guide](docs/dj-sets.md) for timing, optional OpenRouter ideas, recovery and command-line examples.
+
+## Connect a cloud provider
 
 1. Open **Settings → Cloud** with **Ctrl + Alt + K**. Save a key for ACE Cloud, Google Lyria, ElevenLabs or OpenRouter. **Test** checks the connection without creating a track or text. The optional ACE subscription connection uses Agent DJ on Hermes over SSH.
 2. In **Studio**, open the model selector and choose **Cloud models**. Set the number of tracks, review the provider and any batch estimate, then confirm. Lyria 4 can use up to 30 seconds of instrumental reference audio if you approve the upload.
@@ -174,6 +186,7 @@ Press **Ctrl + .** or choose **Settings → General → Appearance**. Try a cust
 | Ctrl + Shift + L | Time lyrics |
 | Ctrl + J / Ctrl + Shift + J | Enhance prompt / Suggest tags from audio |
 | Ctrl + Alt + M | Local models and downloads |
+| Ctrl + Alt + D | Create a DJ set. Ctrl + Enter reviews the plan, then starts the set. |
 | Ctrl + Alt + K / Ctrl + Alt + U | Cloud API keys / API usage |
 | Ctrl + Shift + S | Separate vocals and instruments |
 | Ctrl + Shift + T | Extend or replace a section |
@@ -314,11 +327,12 @@ cargo clippy --locked --all-targets -- -D warnings
 /usr/lib/qt6/bin/qmllint --unqualified disable src/*.qml
 ```
 
-The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. They require no account or provider credits. To verify migration and recovery with a v0.1, v0.2 or v0.3 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.1 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The desktop check needs a recording at least 31 seconds long and exercises a two-take XL SFT reference batch through the desktop window.
+The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. They require no account or provider credits. To verify migration and recovery with a v0.1 through v0.4 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.4 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The Studio check needs a recording at least 31 seconds long and exercises a two-take XL SFT reference batch through the desktop window. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
 
 ```sh
 cargo test --locked engine::tests::local_render -- --ignored --nocapture
 python tests/render_studio.py ./build/gen-tracks /path/to/my-own-recording.flac
+python tests/render_dj_set.py ./build/gen-tracks --minutes 2 --render
 python tests/render_compare.py ./build/gen-tracks
 python tests/render_minimax.py ./build/gen-tracks --model minimax-gguf --seconds 10
 python tests/render_changes.py ./build/gen-tracks /path/to/my-own-48khz-stereo.flac

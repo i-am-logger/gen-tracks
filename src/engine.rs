@@ -42,6 +42,10 @@ fn render(
     let dir = &lib.dir;
     let temp = tempfile::Builder::new().prefix(".audio-").tempdir_in(dir)?;
     let output = temp.path().join("render.flac");
+    if r.model == crate::dj::MIX {
+        *session = None;
+        return crate::dj::render(lib, config, job, &output, report);
+    }
     let rework = if let (Some(change), Some(id)) = (&r.change, r.parent) {
         let track = lib.track(id)?;
         let current = audio::inspect(&track.path)?;
@@ -124,6 +128,11 @@ fn render(
         track.meta.artwork = parent.meta.artwork;
     }
     track.source = "generated".into();
+    if job.dj_set
+        && let Some(set) = lib.set_name(job.batch)?
+    {
+        track.meta.album = set;
+    }
     track.recipe = r.clone();
     track.added = now();
     track.wave = audio::waveform(&track)?;

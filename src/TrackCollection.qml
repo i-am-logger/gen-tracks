@@ -103,7 +103,7 @@ ColumnLayout {
     readonly property var searchIndex: {
         const index={}
         if(!searching)return index
-        const models={}
+        const models={"dj-mix":qsTr("DJ set")}
         for(const m of win.allModels)models[m.id]=m.name
         for(const t of win.tracks) {
             const m=t.meta,r=t.recipe
@@ -150,6 +150,13 @@ ColumnLayout {
     function playFromStart() { if(rows.length)player.play(rows[0],0,rows) }
     spacing:0
     readonly property int barHeight: ui.px(studio?(win.shortWindow?56:74):58)
+    readonly property int mixBatch:mixBar.visible?mixBar.master?.batch||0:0
+    MixBar {
+        id:mixBar
+        Layout.fillWidth:true
+        listId:shelf.inPlaylist?win.playlist.id:0
+        mix:shelf.inPlaylist&&win.playlist.mix?win.findTrack(win.playlist.mix):null
+    }
     ReviewTabs {
         Layout.fillWidth:true
         Layout.bottomMargin:ui.px(9)
@@ -268,6 +275,7 @@ ColumnLayout {
             implicitHeight:ui.px(34)
             onClicked:{
                 let entries=[{key:"",label:qsTr("All models"),selected:!shelf.modelFilter}]
+                if(win.tracks.some(t=>!!t.dj))entries.push({key:"dj-mix",label:qsTr("DJ set"),selected:shelf.modelFilter==="dj-mix",icon:"disc-3"})
                 for(const m of win.allModels)entries.push({key:m.id,label:m.name,selected:shelf.modelFilter===m.id,icon:ui.modelIcon(m.id),color:ui.modelColor(m.id)})
                 entries.push({key:"import",label:qsTr("Imported"),selected:shelf.modelFilter==="import",icon:"file-audio"})
                 options.show(this,entries,k=>shelf.modelFilter=k,ui.px(242),true)
@@ -313,14 +321,14 @@ ColumnLayout {
         Empty {
             anchors.fill:parent
             visible:!shelf.rows.length
-            symbol:shelf.hasFilter?"search":shelf.bin?"trash-2":shelf.inPlaylist?"list-music":win.page==="favorites"?"heart":"audio-lines"
-            heading:win.loadMessage || (shelf.hasFilter?qsTr("No matches"):shelf.bin?qsTr("Trash is empty"):
+            symbol:shelf.hasFilter?"search":shelf.mixBatch?"disc-3":shelf.bin?"trash-2":shelf.inPlaylist?"list-music":win.page==="favorites"?"heart":"audio-lines"
+            heading:win.loadMessage || (shelf.hasFilter?qsTr("No matches"):shelf.mixBatch?qsTr("Your tracks will appear here"):shelf.bin?qsTr("Trash is empty"):
                     win.page==="review"?qsTr("No tracks here yet"):shelf.inPlaylist?qsTr("Your playlist is empty"):win.page==="favorites"?qsTr("No favorites yet"):
                     win.page==="history"?qsTr("No recent plays"):qsTr("Your tracks will appear here"))
-            explanation:shelf.hasFilter?qsTr("Try a different title, genre or tag."):shelf.inPlaylist?(win.playlist.rule?qsTr("No tracks match these rules yet."):qsTr("Choose Add to playlist from a track’s menu.")):
+            explanation:shelf.hasFilter?qsTr("Try a different title, genre or tag."):shelf.mixBatch?qsTr("Listen as each track finishes. The continuous mix follows the last track."):shelf.inPlaylist?(win.playlist.rule?qsTr("No tracks match these rules yet."):qsTr("Choose Add to playlist from a track’s menu.")):
                     win.page==="review"?qsTr("Open a track and press R to review it."):win.page==="favorites"?qsTr("Click the heart next to a track to save it here."):shelf.bin?qsTr("Removed tracks can be restored here."):
                     win.page==="history"?qsTr("Play any track to start your listening history."):qsTr("Generate a track or drag audio files into this window.")
-            action:shelf.hasFilter?qsTr("Clear filters"):shelf.studio?qsTr("Import audio"):win.page!=="all"?qsTr("All tracks"):qsTr("Go to Studio")
+            action:shelf.hasFilter?qsTr("Clear filters"):shelf.mixBatch?"":shelf.studio?qsTr("Import audio"):win.page!=="all"?qsTr("All tracks"):qsTr("Go to Studio")
             onClicked: {
                 if(shelf.hasFilter){shelf.reset();search.text=""}
                 else if(shelf.studio)backend.importFiles()

@@ -129,6 +129,7 @@ impl Writing {
 fn execute(
     lib: &Library,
     r: &Writing,
+    body: &Value,
     client: &mut impl Transport,
     report: &mut Report<'_>,
 ) -> Result<Value> {
@@ -143,7 +144,7 @@ fn execute(
         params![r.model, now()],
     )?;
     let id = lib.db.last_insert_rowid();
-    let raw = match client.request(Endpoint::Chat, Some(&r.body()), report) {
+    let raw = match client.request(Endpoint::Chat, Some(body), report) {
         Ok(data) => data,
         Err(e) => {
             if report("", 0.).is_err() {
@@ -204,7 +205,80 @@ pub fn write(lib: &Library, r: &Writing, report: &mut Report<'_>) -> Result<Valu
         key: Some(key),
         credits: Default::default(),
     };
-    execute(lib, r, &mut client, report)
+    execute(lib, r, &r.body(), &mut client, report)
+}
+
+fn set_request(plan: &crate::dj::Plan, model: &str, allow_cloud: bool) -> Result<(Writing, Value)> {
+    let b = &plan.brief;
+    let count = plan.parts.len();
+    let sections = |name: &str| plan.parts.iter().filter(|p| p.section == name).count();
+    // Whitelist the creative text explicitly. Never serialize the whole
+    // brief, library titles, saved tuning or local seeds into a request.
+    let prompt = json!({"direction":b.prompt,"intro":b.intro,"middle":b.middle,"ending":b.ending,
+    "genre":b.genre,"bpm":b.bpm,"length_minutes":b.minutes,"counts":{
+        "intro":sections("intro"),"middle":sections("middle"),"ending":sections("ending")
+    }})
+    .to_string();
+    let request = Writing {
+        model: model.to_owned(),
+        prompt,
+        draft: false,
+        language: "en".into(),
+        allow_cloud,
+    };
+    request.validate()?;
+    let mut body = request.body();
+    body["messages"][0]["content"] = json!(format!(
+        "Design exactly {count} original instrumental tracks for a continuous DJ set. Honor each section's track count and direction in order. Give every track a distinctive short title and one vivid arrangement idea in at most 100 characters. Connect successive textures and build a coherent arc. Leave timing, keys and tempo to the mixer. No artists, existing titles, quotations or lyrics. Reply only with a JSON array in the user's language. Each object must have exactly two string fields, title and arrangement."
+    ));
+    body["max_tokens"] = json!(count * 65 + 128);
+    Ok((request, body))
+}
+
+fn apply_ideas(mut plan: crate::dj::Plan, text: &str) -> Result<crate::dj::Plan> {
+    let raw = text
+        .trim()
+        .trim_start_matches("```json")
+        .trim_matches('`')
+        .trim();
+    let edits: Vec<crate::dj::Idea> = serde_json::from_str(raw).ok().context(
+        "The writer did not return a usable track list. Your original plan is unchanged.",
+    )?;
+    ensure!(
+        edits.len() == plan.parts.len(),
+        "The writer returned {} tracks. This plan needs {}.",
+        edits.len(),
+        plan.parts.len()
+    );
+    let mut titles = BTreeSet::new();
+    ensure!(
+        edits
+            .iter()
+            .all(|e| titles.insert(e.title.trim().to_lowercase())),
+        "The writer returned duplicate titles."
+    );
+    plan.brief.ideas = edits.into_iter().map(Some).collect();
+    plan.brief.plan()
+}
+
+pub fn arrange(
+    lib: &Library,
+    plan: crate::dj::Plan,
+    model: &str,
+    allow_cloud: bool,
+    report: &mut Report<'_>,
+) -> Result<Value> {
+    let (request, body) = set_request(&plan, model, allow_cloud)?;
+    let mut client = Https {
+        provider: Provider::Openrouter,
+        key: Some(credentials::require(&lib.dir, Provider::Openrouter)?),
+        credits: Default::default(),
+    };
+    let mut reply = execute(lib, &request, &body, &mut client, report)?;
+    let proposed = apply_ideas(plan, reply["caption"].as_str().unwrap_or_default())?;
+    reply["caption"] = Value::Null;
+    reply["plan"] = json!(proposed);
+    Ok(reply)
 }
 
 #[cfg(test)]
@@ -242,7 +316,7 @@ mod tests {
         };
         assert!(r.validate().is_err());
         r.allow_cloud = true;
-        let reply = execute(&lib, &r, &mut Mock, &mut |_, _| Ok(()))?;
+        let reply = execute(&lib, &r, &r.body(), &mut Mock, &mut |_, _| Ok(()))?;
         assert_eq!(reply["caption"], "A new idea");
         let summary = super::super::usage::summary(&lib, 0)?;
         let row = &summary["models"][0];
@@ -253,6 +327,53 @@ mod tests {
         assert_eq!(row["model"], "provider/text");
         assert!((row["reportedCents"].as_f64().unwrap() - 0.0013).abs() < 1e-10);
         assert!(!summary.to_string().contains("secret"));
+        Ok(())
+    }
+
+    #[test]
+    fn set_writer_is_limited_to_text_and_cannot_replan_audio() -> Result<()> {
+        let brief = crate::dj::Brief {
+            prompt: "2 minutes of deep house".into(),
+            title: "private title".into(),
+            seed: Some(2050064),
+            intro: "soft waves".into(),
+            ..Default::default()
+        };
+        let plan = brief.plan()?;
+        assert!(set_request(&plan, "openrouter/free", false).is_err());
+        let (_, body) = set_request(&plan, "openrouter/free", true)?;
+        let raw = body.to_string();
+        assert!(
+            raw.contains("soft waves")
+                && !raw.contains("private title")
+                && !raw.contains("2050064")
+        );
+        let before = plan
+            .parts
+            .iter()
+            .map(|p| (p.start, p.recipe.seed, p.recipe.seconds))
+            .collect::<Vec<_>>();
+        let mut ideas = json!([
+            {"title":"Haze","arrangement":"muted bass"},
+            {"title":"Shore","arrangement":"bell ostinato"},
+            {"title":"Haven","arrangement":"soft stabs"}
+        ]);
+        assert!(apply_ideas(plan.clone(), "[]").is_err());
+        ideas[1]["model"] = json!("other");
+        assert!(apply_ideas(plan.clone(), &ideas.to_string()).is_err());
+        ideas[1].as_object_mut().unwrap().remove("model");
+        let after = apply_ideas(plan, &ideas.to_string())?;
+        assert_eq!(
+            before,
+            after
+                .parts
+                .iter()
+                .map(|p| (p.start, p.recipe.seed, p.recipe.seconds))
+                .collect::<Vec<_>>()
+        );
+        assert_eq!(after.parts[1].recipe.title, "Shore");
+        assert!(after.parts[1].recipe.prompt.contains("bell ostinato"));
+        assert_eq!(after.brief.genre, "Deep House");
         Ok(())
     }
 

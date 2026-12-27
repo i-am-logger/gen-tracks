@@ -38,7 +38,7 @@ ColumnLayout {
             readonly property string key:modelData.id
             readonly property bool active:modelData.ready&&modelData.enabled!==false
             readonly property bool working:win.installingId===key
-            readonly property bool current:active&&compose.modelId===key
+            readonly property bool current:active&&(djDialog.visible?djDialog.modelId:compose.modelId)===key
             readonly property color tone:ui.modelColor(key)
             Layout.fillWidth:true
             implicitHeight:ui.px(55)
@@ -64,7 +64,7 @@ ColumnLayout {
                 Glyph {visible:row.current;name:"circle-check";edge:ui.px(17);tint:row.tone;Layout.rightMargin:ui.px(9)}
                 Btn {
                     objectName:"use"+row.key
-                    visible:row.active&&!row.current&&(!compose.reference||ui.supportsReference(row.modelData))
+                    visible:row.active&&!row.current&&(djDialog.visible||!compose.reference||ui.supportsReference(row.modelData))
                     text:qsTr("Use");textSize:ui.sm;pad:8;hint:qsTr("Use model")
                     enabled:!panel.pathChanged
                     onClicked:win.useLocal(row.key)

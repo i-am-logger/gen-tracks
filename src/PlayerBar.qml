@@ -108,8 +108,14 @@ Rectangle {
     function toggle(track,songs) {
         if(!track)return
         if(!sound || sound.trackId!==track.id || failed){play(track,0,songs||win.activeTracks);return}
+        if(songs?.length===1&&songs!==collection.rows&&songs[0].id===track.id)playOnly(track)
         if(playing)sound.pause()
         else {win.stopMonitor();sound.resume()}
+    }
+    function playOnly(track) {
+        sourcePlaylist=0
+        originalOrder=[track.id]
+        order=originalOrder
     }
     function toggleCurrent() {
         const useCollection=win.isCollection && !idNow && win.page!=="trash" && collection.rows.length
@@ -120,6 +126,7 @@ Rectangle {
         if(!track)return
         if(!sound || sound.trackId!==track.id || failed)play(track,at,songs||win.activeTracks)
         else {
+            if(songs?.length===1&&songs!==collection.rows&&songs[0].id===track.id)playOnly(track)
             sound.seek(at)
             backend.media.clock(Math.min(1,Math.max(0,at))*track.duration,true)
         }

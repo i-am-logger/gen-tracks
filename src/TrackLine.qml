@@ -152,7 +152,9 @@ Item {
             ToolTip.text:ui.time(Math.max(0,hoverAt)*lineItem.track.duration)
         }
         Txt{
-            Layout.preferredWidth:ui.px(43)
+            // Keep the duration column aligned for both songs and long sets.
+            Layout.preferredWidth:ui.px(62)
+            Layout.minimumWidth:ui.px(60)
             horizontalAlignment:Text.AlignHCenter
             color:ui.soft;font.pixelSize:ui.px(13);text:ui.time(Math.round(lineItem.track.duration))
         }

@@ -372,6 +372,285 @@ private slots:
         QVERIFY(!options.value("fill_duration").toBool());
     }
 
+    void djFirstLocalModel() {
+        QVariantMap row{{"id","minimax-gguf"},{"name","MiniMax Music 3 GGUF"},{"ready",false},
+                        {"enabled",false},{"min",10},{"max",300},{"downloadBytes",8760577408LL}};
+        status["models"]=QVariantList{row};
+        receive("status",status);
+        QTRY_COMPARE(window->property("modelCount").toInt(),0);
+        QVERIFY(click("newDjSet"));
+        QTRY_VERIFY(popup("djSetDialog"));
+        QVERIFY(click("setExample"));
+        QVERIFY(!item("djSetDialogAccept")->isEnabled());
+        QVERIFY(click("setSetup"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(item("installminimax-gguf"));
+        QVERIFY(last("generateSet").isEmpty());
+        row["enabled"]=true;
+        row["ready"]=true;
+        status["models"]=QVariantList{row};
+        receive("status",status);
+        backend->receive({{"event","modelSetupFinished"},{"model","minimax-gguf"}});
+        QVERIFY(click("settingsDialogAccept"));
+        QTRY_VERIFY(!popup("settingsDialog"));
+        QTRY_COMPARE(last("planSet").value("brief").toMap().value("model").toString(),"minimax-gguf");
+        QVERIFY(!last("planSet").value("brief").toMap().value("intro").toString().isEmpty());
+        QVERIFY(last("generateSet").isEmpty());
+    }
+
+    void djSetPlanner() {
+        QVERIFY(click("newDjSet"));
+        QTRY_VERIFY(popup("djSetDialog"));
+        QVERIFY(!item("djSetDialogAccept")->isEnabled());
+        QVERIFY(click("setExample"));
+        QTRY_VERIFY(!last("planSet").isEmpty());
+        const auto before=last("planSet");
+        QVERIFY(click("setMinutesNumber"));
+        control(Qt::Key_A);
+        type("73");
+        control(Qt::Key_Return);
+        QTRY_COMPARE(last("planSet").value("brief").toMap().value("minutes").toInt(),73);
+        QVERIFY(click("setLength90"));
+        QTRY_COMPARE(last("planSet").value("brief").toMap().value("minutes").toInt(),90);
+        backend->receive({{"event","setPlan"},{"token",before.value("token")},{"error","Stale reply"}});
+        QVERIFY(!item("djSetDialogAccept")->isEnabled());
+        QVERIFY(click("setTuning"));
+        QTRY_VERIFY(popup("tuningDialog"));
+        QVERIFY(click("stepsMinus"));
+        QVERIFY(click("tuningDialogAccept"));
+        QTRY_VERIFY(!popup("tuningDialog"));
+        QTRY_COMPARE(last("planSet").value("brief").toMap().value("settings").toMap().value("steps").toInt(),15);
+        QVERIFY(last("tuning").isEmpty());
+        QVERIFY(click("djSetDialogExtra"));
+        QTRY_VERIFY(item("setFadePlus"));
+        QVERIFY(click("setFadeMinus"));
+        QVERIFY(click("setBpm"));
+        type("120");
+        capture("djSettings");
+        QVERIFY(click("djSetDialogAccept"));
+        QTRY_COMPARE(last("planSet").value("brief").toMap().value("bpm").toInt(),120);
+        auto request=last("planSet");
+        auto brief=request.value("brief").toMap();
+        QCOMPARE(brief.value("minutes").toInt(),90);
+        QCOMPARE(brief.value("crossfade").toInt(),15);
+        QVERIFY(!brief.value("intro").toString().isEmpty());
+        QVERIFY(!brief.value("middle").toString().isEmpty());
+        QVERIFY(!brief.value("ending").toString().isEmpty());
+        brief["seed"]=1355;
+        QVariantList parts;
+        const QStringList names{"First Light","Undercurrent","Contour","Afterimage","Lift","Refraction","Parallax",
+                                "In Orbit","Crosswind","Radiance","High Water","Spectrum","Overtone","Embers","Half Light","Horizon"};
+        const int levels[]{25,32,40,61,64,67,70,73,76,83,89,94,93,89,85,78,49,36,21};
+        for(int i=0;i<19;++i){
+            const QString section=i<3?"intro":i<16?"middle":"ending";
+            QVariantMap r{{"title",QString("After the tide · %1 · %2").arg(i+1,2,10,QChar('0')).arg(names.at(i%16))},
+                {"key",i<2?"A minor":i<4?"E minor":"B minor"},{"seconds",i<8?299:298},{"prompt",brief.value("prompt")}};
+            parts<<QVariantMap{{"start",i*283+qMin(i,8)},{"recipe",r},{"energy",levels[i]},{"section",section}};
+        }
+        QVariantMap plan{{"brief",brief},{"parts",parts},{"source_seconds",5670},{"seconds",5400}};
+        backend->receive({{"event","setPlan"},{"token",request.value("token")},{"plan",plan}});
+        QTRY_VERIFY(item("djSetDialogAccept")->isEnabled());
+        capture("djSet");
+        QVERIFY(click("djSetDialogAccept"));
+        QTRY_VERIFY(item("setPart0"));
+        QVERIFY(last("generateSet").isEmpty());
+        capture("djPlan");
+        QVERIFY(click("setPart0"));
+        QTRY_VERIFY(item("setPart0")->property("expanded").toBool());
+        QVERIFY(click("djSetDialogAccept"));
+        auto submission=last("generateSet");
+        QCOMPARE(submission.value("expected").toInt(),19);
+        QVERIFY(!submission.value("allow_cloud").toBool());
+        QCOMPARE(submission.value("brief").toMap(),brief);
+        backend->receive({{"event","setQueued"},{"value",QVariantMap{{"playlist",7},{"batch",20}}}});
+        QTRY_VERIFY(!modal());
+        page("queue");
+        QVERIFY(item("studio")==nullptr);
+        QTest::keyClick(window,Qt::Key_D,Qt::AltModifier|Qt::ControlModifier);
+        QTRY_VERIFY(popup("djSetDialog"));
+        QVERIFY(item("setName")->property("text").toString().isEmpty());
+    }
+
+    void djEditsAndExplicitCloudConsent() {
+        enableCloud();
+        account("ace");
+        account("openrouter");
+        QVERIFY(click("newDjSet"));
+        QTRY_VERIFY(popup("djSetDialog"));
+        QVERIFY(click("setModel"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice3"));
+        QTRY_VERIFY(!popup("options"));
+        QVERIFY(click("setIdeaInput"));
+        type("two minutes of dusk house");
+        QTRY_COMPARE(last("planSet").value("brief").toMap().value("prompt").toString(),"two minutes of dusk house");
+        auto reply=[&](){
+            const auto request=last("planSet");
+            auto b=request.value("brief").toMap();
+            b["bpm"]=120;b["minutes"]=2;b["crossfade"]=13;b["title"]="Dusk";
+            QVariantList parts;
+            const auto ideas=b.value("ideas").toList();
+            for(int n=0;n<3;n++){
+                const auto edit=ideas.value(n).toMap();
+                QVariantMap r{{"title",edit.value("title","Cue")},{"seconds",n<2?49:48},{"model","ace-cloud"},
+                    {"prompt","House at sunset"},{"key","C major"}};
+                parts<<QVariantMap{{"recipe",r},{"energy",60},{"start",n*36},{"section",n==0?"intro":n==1?"middle":"ending"},
+                       {"arrangement",edit.value("arrangement","a warm pulse")}};
+            }
+            backend->receive({{"event","setPlan"},{"token",request.value("token")},{"plan",QVariantMap{
+                {"brief",b},{"parts",parts},{"source_seconds",146},{"seconds",120}
+            }}});
+        };
+        QCOMPARE(last("planSet").value("brief").toMap().value("model").toString(),"ace-cloud");
+        reply();
+        QTRY_VERIFY(item("djSetDialogAccept")->isEnabled());
+        QVERIFY(click("djSetDialogAccept"));
+        QTRY_VERIFY(item("editSetPart0"));
+        QVERIFY(click("editSetPart0"));
+        QTRY_VERIFY(popup("djPartDialog"));
+        QVERIFY(click("setPartName"));control(Qt::Key_A);type("dusk");
+        QVERIFY(click("djPartDialogAccept"));
+        QTRY_VERIFY(!popup("djPartDialog"));
+        QTRY_COMPARE(last("planSet").value("brief").toMap().value("ideas").toList().value(0).toMap().value("title").toString(),"dusk");
+        reply();
+        QVERIFY(click("suggestSet"));
+        QTRY_VERIFY(popup("djWriter"));
+        QVERIFY(last("local").isEmpty() && last("generateSet").isEmpty());
+        QVERIFY(click("djWriterAccept"));
+        auto writing=last("local");
+        QCOMPARE(writing.value("task").toMap().value("kind").toString(),"setWriter");
+        QVERIFY(writing.value("task").toMap().value("allow_cloud").toBool());
+        QVariantList suggestions;
+        for(const QString &name:QStringList{"Violet","Blue","Amber"})
+            suggestions<<QVariantMap{{"title",name},{"arrangement","ringing mallets"}};
+        QVariantMap proposal{{"plan",QVariantMap{{"brief",QVariantMap{{"ideas",suggestions}}}}}};
+        backend->receive({{"event","localResult"},{"token",writing.value("token")},{"value",proposal}});
+        QTRY_COMPARE(item("djWriterAccept")->property("text").toString(),"Use ideas");
+        QVERIFY(click("djWriterAccept"));
+        QTRY_COMPARE(last("planSet").value("brief").toMap().value("ideas").toList().size(),3);
+        reply();
+        QTRY_VERIFY(!popup("djWriter"));
+        QVERIFY(click("djSetDialogAccept"));
+        QTRY_VERIFY(popup("cloudConfirm"));
+        QVERIFY(last("generateSet").isEmpty());
+        QCOMPARE(item("batchEstimate")->property("text").toString(),"$0.36");
+        QVERIFY(click("cloudConfirmAccept"));
+        QTRY_VERIFY(last("generateSet").value("allow_cloud").toBool());
+        QCOMPARE(last("generateSet").value("expected").toInt(),3);
+        QCOMPARE(last("generateSet").value("brief").toMap().value("ideas").toList(),suggestions);
+    }
+
+
+    void djPlaylistWhileRendering() {
+        tracks["playlists"]=QVariantList{QVariantMap{{"id",7},{"name","Coastline"},{"members",QVariantList{1}}}};
+        receive("library",tracks);
+        QVariantList jobs;
+        for(int i=1;i<=4;++i){
+            auto r=recipe;
+            r["model"]=i==4?"dj-mix":"turbo";
+            r["seconds"]=i==4?60:24;
+            jobs<<QVariantMap{{"id",i},{"batch",1},{"dj_set",true},{"number",i},{"total",4},{"recipe",r},
+                {"state",i==1?"complete":i==2?"running":"queued"},{"stage","diffusion"},
+                {"playlist",i==4?0:7},{"progress",i==1?1:0},{"track",i==1?1:0},{"error",""}};
+        }
+        QVariantMap speeds{{"turbo",QVariantMap{{"speed",2.},{"samples",1}}}};
+        receive("queue",QVariantMap{{"jobs",jobs},{"paused",false},{"rates",speeds}});
+        backend->receive({{"event","progress"},{"id",2},{"stage","diffusion"},{"progress",0.5}});
+        QVERIFY(click("playlist0"));
+        page("playlist");
+        QTRY_VERIFY(item("mixStatus"));
+        QCOMPARE(item("mixStatus")->property("text").toString(),"1 of 3 tracks ready");
+        QCOMPARE(item("mixBar")->property("progress").toDouble(),0.375);
+        QVERIFY(!item("playMix"));
+        capture("djProgress");
+        QVERIFY(click("mixQueue"));
+        page("queue");
+        QVERIFY(item("queueStats")->property("untilMix").toBool());
+        QCOMPARE(item("queueStats")->property("remaining").toInt(),24);
+    }
+
+    void djFinishShortCloudSet() {
+        enableCloud();
+        account("ace");
+        auto r=recipe;
+        r["model"]="dj-mix";
+        r["seconds"]=3600;
+        const QVariantMap extra{{"count",2},{"seconds",320},{"model","ace-cloud"}};
+        QVariantList jobs{QVariantMap{{"id",34},{"recipe",r},{"state","failed"},{"stage","shortSet"},
+            {"number",14},{"total",14},{"batch",21},{"progress",0.01},{"error","More recordings needed."},{"extra",extra}}};
+        receive("queue",QVariantMap{{"jobs",jobs},{"paused",false}});
+        QVERIFY(click("navQueue"));
+        QTRY_VERIFY(item("job0Fill"));
+        QVERIFY(!item("job0Retry"));
+        QVERIFY(click("job0Fill"));
+        QTRY_VERIFY(popup("cloudConfirm"));
+        QCOMPARE(item("batchEstimate")->property("text").toString(),"$0.24");
+        QVERIFY(last("finishSet").isEmpty());
+        QVERIFY(click("cloudConfirmAccept"));
+        QTRY_COMPARE(last("finishSet").value("id").toInt(),34);
+        QCOMPARE(last("finishSet").value("expected").toInt(),2);
+        QVERIFY(last("finishSet").value("allow_cloud").toBool());
+    }
+
+    void djPlaylistAndCues() {
+        auto songs=tracks.value("tracks").toList();
+        auto mix=songs.first().toMap();
+        auto meta=mix.value("meta").toMap();
+        meta["title"]="Morning · DJ set";
+        mix["meta"]=meta;
+        mix["id"]=7;
+        auto r=recipe;
+        r["model"]="dj-mix";
+        mix["recipe"]=r;
+        mix["source"]="mix";
+        QVariantList cues;
+        for(int i=0;i<3;++i)
+            cues<<QVariantMap{{"track",i+1},{"title","Original"},{"start",20*i},{"overlap",i?6:0}};
+        mix["dj"]=QVariantMap{{"playlist",7},{"brief",QVariantMap{{"title","Morning"},{"model","turbo"}}},{"cues",cues}};
+        songs<<mix;
+        tracks["tracks"]=songs;
+        tracks["playlists"]=QVariantList{QVariantMap{{"id",7},{"name","Morning"},{"mix",7},{"members",QVariantList{1,2,3}}}};
+        receive("library",tracks);
+        QVariantList jobs{QVariantMap{{"id",4},{"recipe",r},{"state","complete"},{"number",4},
+            {"total",4},{"batch",1},{"track",7},{"progress",1},{"error",""}}};
+        receive("queue",QVariantMap{{"jobs",jobs},{"paused",false}});
+        QVERIFY(click("navQueue"));
+        QTRY_VERIFY(item("job0Play"));
+        QVERIFY(click("job0Play"));
+        QTRY_VERIFY(playing());
+        QCOMPARE(item("player")->property("order").toList(),QVariantList{7});
+        QVERIFY(click("job0Play"));
+        QTRY_VERIFY(!playing());
+        QVERIFY(click("job0More"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(click("choice0"));
+        page("playlist");
+        QTRY_COMPARE(item("trackList")->property("count").toInt(),3);
+        QVERIFY(click("playMix"));
+        QTRY_VERIFY(playing());
+        QCOMPARE(last("played").value("id").toInt(),7);
+        QCOMPARE(item("player")->property("order").toList().size(),1);
+        capture("djPlaylist");
+        QVERIFY(click("mixCues"));
+        QTRY_VERIFY(popup("cueDialog"));
+        QVERIFY(click("cue1"));
+        QTRY_VERIFY(item("player")->property("position").toDouble()>=19.);
+        capture("djCues");
+        QVERIFY(click("cueOriginal2"));
+        QTRY_COMPARE(last("played").value("id").toInt(),3);
+        QVERIFY(click("cueDialogAccept"));
+        QTRY_VERIFY(popup("exportSet"));
+        QVERIFY(!item("exportPattern"));
+        QVERIFY(click("exportSetAccept"));
+        emit picker.folderSelected(QUrl::fromLocalFile(temp.path()));
+        QTRY_COMPARE(last("exportDjSet").value("id").toInt(),7);
+        QCOMPARE(last("exportDjSet").value("path").toString(),temp.filePath("Morning"));
+        QCOMPARE(last("exportDjSet").value("format").toString(),"flac");
+        backend->receive({{"event","copies"},{"path",temp.path()}});
+        QTRY_VERIFY(!popup("exportSet"));
+    }
+
+
     void generateBatch() {
         QVERIFY(click("titleInput"));
         type("harbor");

@@ -44,6 +44,91 @@ class DesktopCommands(unittest.TestCase):
                         "-ac", "2", "-metadata", "genre=Ambient", path], check=True)
         return path
 
+    def test_dj_set_preview_and_consent(self):
+        prompt = "90 minutes of deep house. Intro: wind. Mid: percussion. Ending: piano."
+        for model in ("flash", "turbo", "sft", "xl-turbo", "xl-sft", "minimax", "minimax-gguf"):
+            plan = self.command("dj-set", prompt, "--model", model, "--plan", "--seed", 10)
+            self.assertEqual(plan["seconds"], 5400)
+            self.assertEqual(plan["source_seconds"], 5688)
+            self.assertEqual(len(plan["parts"]), 19)
+            self.assertIn("wind", plan["parts"][0]["recipe"]["prompt"])
+            self.assertIn("percussion", plan["parts"][8]["recipe"]["prompt"])
+            self.assertIn("piano", plan["parts"][-1]["recipe"]["prompt"])
+            self.assertEqual([p["recipe"]["seed"] for p in plan["parts"]], list(range(10, 29)))
+        ideas = self.root / "edits.json"
+        ideas.write_text('[{"title":"Low tides","arrangement":"tuned drums"}]')
+        custom = self.command("dj-set", prompt, "--minutes", 60, "--plan", "--ideas", ideas)
+        self.assertEqual(custom["parts"][0]["recipe"]["title"], "Low tides")
+        self.assertEqual(len(custom["parts"]), 13)
+        self.assertIn("tuned drums", custom["parts"][0]["recipe"]["prompt"])
+        plan["parts"][0]["recipe"]["title"] = "Under the boardwalk"
+        plan["parts"][0]["arrangement"] = "Solo piano over muted percussion"
+        plan["parts"][0]["recipe"]["model"] = "ace-cloud"
+        ideas.write_text(json.dumps(plan))
+        reviewed = self.command("dj-set", prompt, "--model", "turbo", "--plan", "--ideas", ideas)
+        self.assertEqual(reviewed["parts"][0]["recipe"]["title"], "Under the boardwalk")
+        self.assertIn("Solo piano over muted percussion", reviewed["parts"][0]["recipe"]["prompt"])
+        self.assertTrue(all(p["recipe"]["model"]=="turbo" for p in reviewed["parts"]))
+        self.assertEqual(reviewed["seconds"], 5400)
+        for flags in (("--model", "ace-cloud"), ("--plan", "--openrouter", "openrouter/free")):
+            self.assertIn("--allow-cloud", self.command("dj-set", prompt, *flags, fails=True))
+        self.assertEqual(self.command("playlists"), [])
+        self.assertEqual(self.command("queue")["jobs"], [])
+        self.assertEqual(self.command("cloud", "usage")["models"], [])
+        self.command("pause")
+        queued = self.command("dj-set", prompt, "--model", "ace-hermes", "--allow-cloud", "--enqueue")
+        self.assertEqual(len(queued["queued"]),20)
+        self.assertEqual(queued["mix_job"],queued["queued"][-1])
+        self.assertEqual(self.command("playlists")[0]["members"],[])
+        jobs = self.command("queue")["jobs"]
+        self.assertEqual(jobs[-1]["recipe"]["model"],"dj-mix")
+        self.assertEqual(jobs[-1]["recipe"]["seconds"],5400)
+        self.assertTrue(all(j["playlist"]==queued["playlist"] for j in jobs[:-1]))
+        self.assertIsNone(jobs[-1]["playlist"])
+
+    def test_short_set_keeps_the_originals_and_requires_new_consent(self):
+        # Stand in for short cloud results. Only the local mixer may run.
+        self.command("pause")
+        batch = self.command("dj-set", "two minutes of dub", "--title", "Bridges",
+                             "--model", "ace-hermes", "--allow-cloud", "--enqueue")
+        master = batch["mix_job"]
+        ids = [self.command("import", self.recording(f"{n}.flac", seconds))["ids"][0]
+               for n, seconds in enumerate([30, 30, 30, 69])]
+        database = self.root / "library/library.sqlite3"
+        def deliver(job,track):
+            with sqlite3.connect(database) as db:
+                db.execute("UPDATE jobs SET state='complete',track=? WHERE id=?", (track,job))
+                db.execute("INSERT INTO members SELECT playlist,track,number FROM jobs WHERE id=?", (job,))
+        for i,job in enumerate(batch["queued"][:-1]):
+            deliver(job,ids[i])
+        result = self.command("resume")
+        failed = next(j for j in result["jobs"] if j["id"] == master)
+        self.assertEqual(failed["stage"],"shortSet")
+        self.assertEqual(failed["extra"],{"count":1,"model":"ace-hermes","seconds":69})
+        self.assertEqual(self.command("finish-dj-set",master),failed["extra"])
+        self.assertIn("--allow-cloud",self.command("finish-dj-set",master,"--tracks",1,fails=True))
+        self.command("finish-dj-set",master,"--tracks",2,"--allow-cloud",fails=True)
+        self.assertEqual(len(self.command("queue")["jobs"]),4)
+        self.command("pause")
+        extra = self.command("finish-dj-set",master,"--tracks",1,"--allow-cloud")["queued"]
+        self.assertEqual(len(extra),1)
+        self.command("finish-dj-set",master,"--tracks",1,"--allow-cloud",fails=True)
+        with sqlite3.connect(database) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM cloud_requests").fetchone()[0],4)
+        deliver(extra[0],ids[3])
+        result = self.command("resume")
+        self.assertTrue(all(j["state"]=="complete" for j in result["jobs"]))
+        playlist = self.command("playlists")[0]
+        self.assertEqual(playlist["members"],[ids[0],ids[1],ids[3],ids[2]])
+        mix = self.command("show",playlist["mix"])
+        self.assertEqual(mix["duration"],120)
+        self.assertEqual([c["track"] for c in mix["dj"]["cues"]],playlist["members"])
+        dest = self.root / "Set"
+        self.command("export-dj-set",playlist["mix"],dest)
+        self.assertEqual(len(list((dest / "Tracks").glob("*.flac"))),4)
+        self.assertTrue((dest / "Mix.flac").is_file())
+        self.assertEqual(self.command("cloud","usage")["models"],[])
+
     def test_cloud_access_is_explicit(self):
         data = self.command("check")["status"]
         catalog = {m["id"]: m for m in data["cloud"]}

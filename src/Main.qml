@@ -63,6 +63,7 @@ ApplicationWindow {
     property bool cancelingInstall:false
     function useLocal(id) {
         const item=models.find(m=>m.id===id)
+        if(item && djDialog.visible){djDialog.chooseModel(id);return}
         if(item && (!compose.reference||ui.supportsReference(item)))compose.selectModel(id)
     }
     readonly property var cloudModels: backend.status.cloud||[]
@@ -205,14 +206,21 @@ ApplicationWindow {
     }
     function error(message) {
         compose.submitting=false
+        djDialog.submitting=false
         errorPopup.message=message
         errorPopup.open()
     }
     function playlistMenu(anchor,p) {
-        options.show(anchor,[{key:"rename",label:p.rule?qsTr("Edit smart playlist"):qsTr("Rename playlist"),icon:"pencil"},
+        const mix=p.mix?win.findTrack(p.mix):null
+        const entries=[{key:"rename",label:p.rule?qsTr("Edit smart playlist"):qsTr("Rename playlist"),icon:"pencil"},
             {key:"export",label:qsTr("Export playlist"),icon:"download"},
             {key:"copies",label:qsTr("Export tracks"),icon:"files",disabled:!p.members.some(n=>win.trackMap[n]&&!win.trackMap[n].meta.trashed&&win.trackMap[n].meta.review!=="archive")},
-            {line:true},{key:"delete",label:qsTr("Delete playlist"),icon:"trash-2",danger:true}],key=>{
+            {line:true},{key:"delete",label:qsTr("Delete playlist"),icon:"trash-2",danger:true}]
+        if(mix?.dj&&!mix.meta.trashed)entries.unshift({key:"cues",label:qsTr("Cue points"),icon:"disc-3"},
+            {key:"bundle",label:qsTr("Export DJ set"),icon:"download"},{line:true})
+        options.show(anchor,entries,key=>{
+            if(key==="cues")cueDialog.show(mix)
+            if(key==="bundle")exportSet.showMix(mix)
             if(key==="rename"){if(p.rule)smartDialog.show(p);else nameDialog.playlist(p,null)}
             if(key==="export")backend.exportFile(p.id,p.name,"m3u8")
             if(key==="copies")exportSet.show(p.members.filter(n=>win.trackMap[n]&&!win.trackMap[n].meta.trashed&&win.trackMap[n].meta.review!=="archive"),p.name)
@@ -236,6 +244,7 @@ ApplicationWindow {
         else {
             rows=[{key:"info",label:qsTr("Track info"),icon:"info"},{key:"edit",label:qsTr("Edit details"),icon:"pencil"},
                 {key:"playlist",label:qsTr("Add to playlist"),icon:"list-plus"}]
+            if(t.dj)rows.unshift({key:"cues",label:qsTr("Cue points"),icon:"list-music"},{key:"bundle",label:qsTr("Export DJ set"),icon:"files"})
             if(page==="playlist" && playlist && !playlist.rule){
                 rows.push({label:qsTr("Playlist actions"),icon:"list-music",items:[
                     {key:"up",label:qsTr("Move up"),icon:"arrow-up"},
@@ -270,6 +279,8 @@ ApplicationWindow {
     function handleTrack(t,k) {
         switch(k) {
         case "info": inspect(t); break
+        case "cues":cueDialog.show(t);break
+        case "bundle":exportSet.showMix(t);break
         case "edit": editor.show(t); break
         case "playlist": addDialog.show(t); break
         case "remove": backend.request({op:"membership",list:playlistId,id:t.id,present:false});break
@@ -286,7 +297,7 @@ ApplicationWindow {
         case "analyze": analysisDialog.show(t);break
         case "variation": variation(t);break
         case "versions": versionsDialog.show(t);break
-        case "reuse": reuse(t.recipe);break
+        case "reuse": reuse(t.recipe,false,t.dj);break
         case "export": exportDialog.show(t);break
         case "file": backend.showFile(t.path);break
         case "trash": case "restore":
@@ -301,6 +312,7 @@ ApplicationWindow {
     }
     function variation(t) {
         if(!t)return
+        if(t.dj){djDialog.show(Object.assign({},t.dj.brief,{title:"",seed:null}));return}
         const r=ui.clone(t.recipe)
         r.seed=null
         r.parent=t.id
@@ -317,7 +329,12 @@ ApplicationWindow {
         }
         reuse(r,true)
     }
-    function reuse(source,link=false) {
+    function reuse(source,link=false,set=null) {
+        if(source.model==="dj-mix"){
+            const saved=set||tracks.find(t=>t.dj&&t.recipe.title===source.title)?.dj
+            djDialog.show(Object.assign({},saved?.brief||{prompt:source.prompt,minutes:Math.round(source.seconds/60),model:compose.modelId},{title:"",seed:null}))
+            return
+        }
         const r=Object.assign({},source,{parent:link?source.parent:null})
         const load=()=>{
             go("studio")
@@ -332,7 +349,7 @@ ApplicationWindow {
     }
     function saveDraft() {
         if(!ready)return
-        backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer})})
+        backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{djBrief:djDialog.draft,volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer})})
     }
     onClosing: event=>{
         saveDraft()
@@ -382,12 +399,12 @@ ApplicationWindow {
                     win.installIssue={id:e.model,message:e.error}
                     if(!settingsDialog.visible)win.notice(qsTr("Model setup failed"),qsTr("Review"),()=>settingsDialog.show(1))
                 } else {
-                    if(!compose.usable)win.useLocal(e.model)
+                    if(djDialog.visible?!djDialog.usable:!compose.usable)win.useLocal(e.model)
                     if(!settingsDialog.visible)win.notice(qsTr("%1 is ready").arg(ui.model(e.model)),qsTr("Use model"),()=>win.useLocal(e.model))
                 }
                 break
             case "modelEnabled":
-                if(e.enabled&&!compose.usable)win.useLocal(e.model)
+                if(e.enabled&&(djDialog.visible?!djDialog.usable:!compose.usable))win.useLocal(e.model)
                 break
             case "playCount":{
                 let stats=Object.assign({},win.recentPlays)
@@ -398,6 +415,7 @@ ApplicationWindow {
             case "draft":
                 compose.loadDraft(e.value)
                 if(e.value) {
+                    djDialog.draft=e.value.djBrief||null
                     if(e.value.volume!==undefined)player.volume=e.value.volume
                     win.gridMode=!!e.value.grid
                     win.savedAppearance={
@@ -420,8 +438,19 @@ ApplicationWindow {
             case "mediaFinished":win.loadMessage="";break
             case "reference":referenceDialog.loaded(e.track,e.path);break
             case "preview": if(win.running && win.running.id===e.id)win.liveClip=e;break
-            case "rendered":win.notice(qsTr("“%1” is ready").arg(e.title),qsTr("Play"),()=>player.play(win.findTrack(e.track),0,win.activeTracks));break
+            case "rendered":
+                win.notice(qsTr("“%1” is ready").arg(e.title),qsTr("Play"),()=>{
+                    const t=win.findTrack(e.track)
+                    player.play(t,0,t?.dj?[t]:win.activeTracks)
+                })
+                break
             case "autoPaused":win.notice(qsTr("Queue paused after two errors."),qsTr("Review"),()=>win.go("queue"));break
+            case "setPlan":djDialog.receive(e);break
+            case "setQueued":
+                djDialog.queued()
+                win.go("queue")
+                win.notice(qsTr("DJ set queued"),qsTr("Playlist"),()=>win.go("playlist",e.value.playlist))
+                break
             case "enqueued":
                 compose.submitting=false
                 body.forceActiveFocus()
@@ -551,8 +580,15 @@ ApplicationWindow {
                             }
                         }
                         Btn {
+                            objectName:"newDjSet"
+                            visible:win.page==="studio"
+                            symbol:"disc-3";text:qsTr("DJ set");kind:"outline";implicitHeight:ui.px(38)
+                            ink:ui.active;hint:qsTr("Create DJ set")+"  ·  Ctrl+Alt+D"
+                            onClicked:djDialog.show()
+                        }
+                        Btn {
                             objectName:"import"
-                            symbol:"import";text:qsTr("Import");kind:"outline";implicitHeight:ui.px(38)
+                            symbol:"import";text:win.rail?"":qsTr("Import");kind:"outline";implicitHeight:ui.px(38)
                             hint:qsTr("Import audio files")
                             onClicked:backend.importFiles()
                         }
@@ -571,7 +607,7 @@ ApplicationWindow {
                         onEdited:if(win.ready)draftTimer.restart()
                     }
                     JobStrip {
-                        visible:win.pending.length>0 && win.page!=="queue"
+                        visible:win.pending.length>0 && win.page!=="queue" && (!collection.mixBatch||collection.mixBatch!==first?.batch)
                         Layout.topMargin:win.page==="studio"?14:0
                         Layout.fillWidth:true
                         Layout.bottomMargin:win.page==="studio"?0:12
@@ -647,6 +683,10 @@ ApplicationWindow {
     AnalysisDialog{id:analysisDialog}
     CommandPalette{id:quickPalette}
     ModelBatchDialog{id:modelBatchDialog}
+    DjSetDialog{id:djDialog}
+    DjWriter{id:djWriter}
+    DjPartDialog{id:djPartDialog}
+    CueDialog{id:cueDialog}
     VersionsDialog{id:versionsDialog}
     CompareDialog{id:compareDialog}
     AlbumDialog{id:albumDialog}
@@ -759,6 +799,9 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+L";enabled:!win.modalOpen;onActivated:lyricsDialog.show()}
     Shortcut {sequence:"Ctrl+.";enabled:!win.modalOpen;onActivated:appearanceDialog.show()}
     Shortcut {sequence:"Ctrl+Alt+M";enabled:!win.modalOpen;onActivated:settingsDialog.show(1)}
+    Shortcut {sequence:"Ctrl+Alt+D";enabled:!win.modalOpen;onActivated:djDialog.show()}
+    Shortcut {sequence:"Ctrl+Return";autoRepeat:false;enabled:djDialog.opened&&win.dialogDepth===1&&!options.visible&&djDialog.canAccept;onActivated:djDialog.advance()}
+    Shortcut {sequence:"Ctrl+Enter";autoRepeat:false;enabled:djDialog.opened&&win.dialogDepth===1&&!options.visible&&djDialog.canAccept;onActivated:djDialog.advance()}
     Shortcut {sequence:"Ctrl+Alt+K";enabled:!win.modalOpen;onActivated:settingsDialog.show(3)}
     Shortcut {sequence:"Ctrl+Alt+U";enabled:!win.modalOpen;onActivated:usageDialog.show()}
     Shortcut {sequence:"Ctrl+,";enabled:!win.modalOpen;onActivated:settingsDialog.show()}

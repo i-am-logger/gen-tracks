@@ -1,4 +1,4 @@
-"""Check a v0.1 or v0.2 library with a candidate build, without touching personal data.
+"""Check a v0.1 through v0.4 library in an isolated directory.
 
 python3 tests/upgrade.py /path/to/gen-tracks-v0.1 ./build/gen-tracks
 """
@@ -21,7 +21,7 @@ def check(root, previous, candidate):
         return json.loads(result)
 
     build = subprocess.check_output([previous, "--version"], env=env).decode().strip()
-    assert build.startswith(("gen-tracks 0.1.", "gen-tracks 0.2.", "gen-tracks 0.3."))
+    assert build.startswith(("gen-tracks 0.1.", "gen-tracks 0.2.", "gen-tracks 0.3.", "gen-tracks 0.4."))
     legacy = build.startswith("gen-tracks 0.1.")
     audio = root / "old take.flac"
     subprocess.run(["ffmpeg", "-nostdin", "-loglevel", "error", "-f", "lavfi",
@@ -41,7 +41,7 @@ def check(root, previous, candidate):
     with sqlite3.connect(home / "library.sqlite3") as db:
         assert bool(db.execute("SELECT name FROM sqlite_master WHERE name='takes'").fetchall()) != legacy
         cloud = db.execute("SELECT name FROM sqlite_master WHERE name LIKE 'cloud_%'").fetchall()
-        assert bool(cloud) == build.startswith("gen-tracks 0.3.")
+        assert bool(cloud) == build.startswith(("gen-tracks 0.3.", "gen-tracks 0.4."))
         db.execute("INSERT OR REPLACE INTO settings(key,value) VALUES('paused','true')")
         for i in (1, 2):
             db.execute("""INSERT INTO jobs(recipe,state,created,number,total,batch,position,playlist,track)

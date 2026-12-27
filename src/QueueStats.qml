@@ -10,13 +10,18 @@ Rectangle {
     property double clock:Date.now()
     readonly property var gpu:stats.gpu||null
     readonly property var rates:backend.queue.rates||({})
+    // A first mix has no measured speed. Still show how long the generator
+    // needs for the remaining songs when this set is the entire queue.
+    readonly property bool untilMix:!rates["dj-mix"]&&win.pending.length>1
+        &&win.pending.some(j=>j.recipe.model==="dj-mix"&&j.state==="queued")
+        &&win.pending.every(j=>j.batch===win.pending[0].batch)
     readonly property bool compact:width<ui.px(875)
     readonly property int remaining:{
         if(win.paused||!win.pending.length)return 0
         let total=0
         for(const job of win.pending){
             const rate=rates[job.recipe.model]
-            if(job.state==="canceling")continue
+            if(job.state==="canceling"||(untilMix&&job.recipe.model==="dj-mix"))continue
             if(!rate || !(rate.speed>0))return 0
             const elapsed=job.started>0?Math.max(0,clock-job.started)/1000:0
             const estimated=job.recipe.seconds/rate.speed
@@ -107,7 +112,7 @@ Rectangle {
             ColumnLayout{
                 visible:win.pending.length>0
                 Layout.fillWidth:true;Layout.preferredWidth:1;spacing:6
-                Tagline{Layout.fillWidth:true;text:qsTr("Time left")}
+                Tagline{Layout.fillWidth:true;text:card.untilMix?qsTr("Until mixing"):qsTr("Time left")}
                 Txt{
                     objectName:"eta"
                     Layout.fillWidth:true

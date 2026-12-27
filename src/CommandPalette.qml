@@ -21,6 +21,7 @@ Modal {
                 items.push({order:items.length,icon:icon,label:label,key:key,run:run,sub:description,rank:value.startsWith(term)?0:1})
         }
         add("audio-lines",qsTr("Studio"),"Ctrl 1",()=>win.go("studio"))
+        add("disc-3",qsTr("Create DJ set"),"Ctrl Alt D",()=>djDialog.show(),qsTr("One playlist and a continuous mix"))
         add("library",qsTr("All tracks"),"Ctrl 2",()=>win.go("all"))
         add("layers",qsTr("Queue"),"Ctrl 3",()=>win.go("queue"))
         add("star",qsTr("Review"),"Ctrl 6",()=>win.go("review"))
@@ -58,6 +59,7 @@ Modal {
             add("disc-album",qsTr("Create album"),"Ctrl Shift A",()=>albumDialog.show(ids),name)
             add("list-plus",qsTr("Add to playlist"),"Ctrl P",()=>addDialog.showMany(ids),name)
             if(ids.length===1) {
+                if(t.dj)add("list-music",qsTr("Cue points"),"",()=>cueDialog.show(t),name)
                 add("git-branch",qsTr("Create variation"),"V",()=>win.variation(t),name)
                 add("git-fork",qsTr("Versions"),"Ctrl H",()=>versionsDialog.show(t),name)
                 add("pencil",qsTr("Edit details"),"F2",()=>editor.show(t),name)
@@ -73,11 +75,12 @@ Modal {
                 if(t.recipe.reference)add("arrow-left-right",qsTr("Compare with reference"),"",()=>compareDialog.show(ids,true),name)
             }
         }
-        for(const p of win.playlists) add(p.rule?"list-filter":"list-music",p.name,"",()=>win.go("playlist",p.id),qsTr("Playlist"))
+        for(const p of win.playlists) add(p.mix?"disc-3":p.rule?"list-filter":"list-music",p.name,"",
+            ()=>win.go("playlist",p.id),p.mix?qsTr("DJ set"):qsTr("Playlist"))
         for(const album of Object.keys(win.albums))add("disc-album",album,"",()=>win.openAlbum(album),qsTr("Album"))
         if(term)for(const t of win.activeTracks) {
             if(items.length>120)break
-            add("play",t.meta.title,qsTr("Play"),()=>player.play(t,0,win.activeTracks),
+            add("play",t.meta.title,qsTr("Play"),()=>player.play(t,0,t.dj?[t]:win.activeTracks),
                 [t.meta.artist,t.meta.genre,ui.model(t.recipe.model)].filter(Boolean).join(" · "))
         }
         return items.sort((a,b)=>a.rank-b.rank||a.order-b.order)

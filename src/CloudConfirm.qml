@@ -9,6 +9,7 @@ Modal {
     property var recipe:null
     property var submit:null
     property int takes:1
+    property int totalSeconds:0
     property bool retry:false
     property bool recovery:false
     property bool allowReference:false
@@ -18,7 +19,8 @@ Modal {
     readonly property bool ready:accounts.ready(model.provider)
     readonly property bool reference:!recovery && !!recipe?.reference
     readonly property bool hermes:model.provider==="hermes"
-    function show(r,n,again,callback,recover=false) {
+    function show(r,n,again,callback,recover=false,seconds=0) {
+        totalSeconds=seconds
         recovery=recover
         recipe=ui.clone(r)
         takes=n
@@ -54,7 +56,8 @@ Modal {
                 Txt {Layout.fillWidth:true;text:dialog.model.name||"";font.weight:Font.DemiBold;font.pixelSize:ui.px(16)}
                 Txt {
                     Layout.fillWidth:true;font.pixelSize:ui.sm;color:ui.soft
-                    text:qsTr("%Ln tracks","",dialog.takes)+"  ·  "+qsTr("%1 each").arg(ui.time(dialog.recipe?.seconds||0))
+                    text:qsTr("%Ln tracks","",dialog.takes)+"  ·  "+(dialog.totalSeconds?
+                        qsTr("%1 before mixing").arg(ui.time(dialog.totalSeconds)):qsTr("%1 each").arg(ui.time(dialog.recipe?.seconds||0)))
                 }
             }
             ColumnLayout {

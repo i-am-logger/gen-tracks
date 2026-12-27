@@ -100,13 +100,21 @@ fn normalized(s: &str) -> String {
             .join(" ")
     )
 }
-fn labels(caption: &str) -> (&'static str, Vec<&'static str>) {
+pub(crate) fn labels(caption: &str) -> (&'static str, Vec<&'static str>) {
     let sentence = normalized(caption);
     let has = |label: &str| sentence.contains(&normalized(label));
     let genres = [
         "Drum and Bass",
         "Drum & Bass",
         "Deep House",
+        "Organic House",
+        "Afro House",
+        "Progressive House",
+        "Melodic Techno",
+        "Hard Techno",
+        "Amapiano",
+        "Garage",
+        "Jungle",
         "Lo-Fi",
         "Synthwave",
         "Hip Hop",

@@ -62,7 +62,7 @@ Modal {
         Pick {
             Layout.fillWidth:true;Layout.preferredWidth:1;Layout.minimumWidth:64
             value:dialog.modelId
-            items:[{key:"",label:qsTr("All models")},{key:"import",label:qsTr("Imported")}].concat(win.allModels.map(m=>({key:m.id,label:ui.model(m.id),icon:ui.modelIcon(m.id)})))
+            items:[{key:"",label:qsTr("All models")},{key:"import",label:qsTr("Imported")},{key:"dj-mix",label:qsTr("DJ set"),icon:"disc-3"}].concat(win.allModels.map(m=>({key:m.id,label:ui.model(m.id),icon:ui.modelIcon(m.id)})))
             onSelected:k=>dialog.modelId=k
         }
         Tagline{text:qsTr("Review")}

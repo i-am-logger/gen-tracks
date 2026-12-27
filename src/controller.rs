@@ -123,6 +123,22 @@ pub enum Action {
         operation: crate::cloud::Operation,
         key: Option<crate::cloud::Key>,
     },
+    PlanSet {
+        brief: Box<crate::dj::Brief>,
+        token: u64,
+    },
+    FinishSet {
+        id: i64,
+        expected: u32,
+        #[serde(default)]
+        allow_cloud: bool,
+    },
+    GenerateSet {
+        brief: Box<crate::dj::Brief>,
+        expected: usize,
+        #[serde(default)]
+        allow_cloud: bool,
+    },
     Generate {
         recipe: Recipe,
         #[serde(default)]
@@ -187,6 +203,11 @@ pub enum Action {
     Export {
         id: i64,
         path: PathBuf,
+    },
+    ExportDjSet {
+        id: i64,
+        path: PathBuf,
+        format: String,
     },
     ExportMany {
         ids: Vec<i64>,
@@ -521,6 +542,42 @@ impl Desk<'_> {
                 (self.ui)(json!({"event":"tuningSaved","model":model}));
                 return Ok(());
             }
+            FinishSet {
+                id,
+                expected,
+                allow_cloud,
+            } => {
+                self.lib.finish_set(id, expected, allow_cloud)?;
+                return self.start();
+            }
+            PlanSet { brief, token } => {
+                let reply = match self.lib.plan_set(*brief) {
+                    Ok(plan) => json!({"event":"setPlan","token":token,"plan":plan}),
+                    Err(e) => json!({"event":"setPlan","token":token,"error":format!("{e:#}")}),
+                };
+                (self.ui)(reply);
+                return Ok(());
+            }
+            GenerateSet {
+                brief,
+                expected,
+                allow_cloud,
+            } => {
+                let plan = self.lib.plan_set(*brief)?;
+                ensure!(
+                    expected == plan.parts.len(),
+                    "Review the updated track count first."
+                );
+                self.lib.config()?.check(&plan.brief.model)?;
+                let first = &plan.parts[0].recipe;
+                crate::cloud::authorize(first, allow_cloud, false)?;
+                crate::cloud::preflight(&self.lib.dir, first)?;
+                let queued = self.lib.enqueue_set(&plan, allow_cloud)?;
+                self.library()?;
+                self.start()?;
+                (self.ui)(json!({"event":"setQueued","value":queued}));
+                return Ok(());
+            }
             Generate {
                 allow_cloud,
                 allow_reference_upload,
@@ -587,6 +644,7 @@ impl Desk<'_> {
             | SaveEdit { .. }
             | CloseEdit { .. }
             | Export { .. }
+            | ExportDjSet { .. }
             | ExportMany { .. }
             | ExportList { .. } => {
                 return self.background(a);
@@ -885,6 +943,12 @@ fn do_media(
         Action::Export { id, path } => {
             let dest = audio::export(&lib.track(id)?, &path, &lib.dir)?;
             Ok(json!({"event":"exported","path":dest}))
+        }
+        Action::ExportDjSet { id, path, format } => {
+            let dest = crate::dj::export(lib, id, &path, &format, |n, count| {
+                emit(json!({"event":"exportProgress","number":n,"total":count}))
+            })?;
+            Ok(json!({"event":"copies","path":dest}))
         }
         Action::ExportMany {
             ids,

@@ -13,7 +13,17 @@ Modal {
     readonly property bool turbo:modelId.endsWith("turbo")
     property bool saveDefault:true
     property bool section:false
+    property bool setMode:false
+    function forSet(id,settings) {
+        section=false
+        setMode=true
+        modelId=id
+        tuning=ui.clone(settings||backend.status.options.tuning[id])
+        saveDefault=false
+        open()
+    }
     function forSection(id,settings) {
+        setMode=false
         section=true
         modelId=id
         tuning=Object.assign({},settings,{thinking:false})
@@ -21,6 +31,7 @@ Modal {
         open()
     }
     function show(id) {
+        setMode=false
         if(!id&&!compose.usable){settingsDialog.show(1);return}
         if(!id&&compose.cloud){detailsDialog.show();return}
         section=false
@@ -38,7 +49,8 @@ Modal {
     confirmText:saveDefault?qsTr("Save settings"):qsTr("Apply")
     onExtra:tuning=ui.clone(backend.status.options.defaults[modelId])
     onAccepted:{
-        if(section){changeDialog.optionsOverride=ui.clone(tuning);close()}
+        if(setMode){djDialog.tuning=ui.clone(tuning);close()}
+        else if(section){changeDialog.optionsOverride=ui.clone(tuning);close()}
         else if(saveDefault)backend.request({op:"tuning",model:modelId,settings:tuning})
         else {compose.overrideOptions=ui.clone(tuning);close()}
     }
@@ -184,7 +196,7 @@ Modal {
     Divider {Layout.fillWidth:true}
     Flip {
         objectName:"saveTuning"
-        visible:!dialog.section&&dialog.modelId===compose.modelId
+        visible:!dialog.section&&!dialog.setMode&&dialog.modelId===compose.modelId
         Layout.fillWidth:true;text:qsTr("Remember for this model")
         on:dialog.saveDefault
         onToggledTo:b=>dialog.saveDefault=b

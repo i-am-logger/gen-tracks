@@ -165,7 +165,8 @@ impl Library {
     }
     fn lists_for(&self, tracks: &[Track]) -> Result<Vec<Playlist>> {
         let mut stmt = self.db.prepare(
-            "SELECT p.id,p.name,s.rule FROM playlists p
+            "SELECT p.id,p.name,s.rule,d.mix FROM playlists p
+            LEFT JOIN dj_sets d ON d.playlist=p.id
             LEFT JOIN smart_rules s ON s.playlist=p.id ORDER BY p.name COLLATE NOCASE",
         )?;
         let rows = stmt.query_map([], |r| {
@@ -173,6 +174,7 @@ impl Library {
                 r.get::<_, i64>(0)?,
                 r.get::<_, String>(1)?,
                 r.get::<_, Option<String>>(2)?,
+                r.get::<_, Option<i64>>(3)?,
             ))
         })?;
         let mut members = self
@@ -183,7 +185,7 @@ impl Library {
         // several smart lists. Metadata-only rules skip text indexing.
         let search = vec![std::cell::OnceCell::new(); tracks.len()];
         for pair in rows {
-            let (id, name, raw) = pair?;
+            let (id, name, raw, mix) = pair?;
             let rule: Option<crate::rules::Rule> =
                 raw.map(|s| serde_json::from_str(&s)).transpose()?;
             let tracks = match &rule {
@@ -196,6 +198,7 @@ impl Library {
                 id,
                 name,
                 rule,
+                mix,
                 members: tracks,
             });
         }

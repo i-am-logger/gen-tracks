@@ -42,6 +42,7 @@ impl Rule {
         ensure!(
             self.model.is_empty()
                 || self.model == "import"
+                || self.model == crate::dj::MIX
                 || MODELS.iter().any(|m| m.0 == self.model)
                 || crate::cloud::model(&self.model).is_some(),
             "Unknown model."

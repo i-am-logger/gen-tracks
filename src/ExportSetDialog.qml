@@ -5,7 +5,8 @@ import QtQuick.Layouts
 Modal {
     id:dialog
     objectName:"exportSet"
-    heading:qsTr("Export tracks")
+    heading:mixId?qsTr("Export DJ set"):qsTr("Export tracks")
+    property int mixId:0
     targetWidth:ui.px(552)
     property var ids:[]
     property string format:"flac"
@@ -26,8 +27,14 @@ Modal {
             .replace(/[\/\\:?*\x22<>|\x00-\x1f]/g,"_").slice(0,90).replace(/^[ .]+|[ .]+$/g,"")
         return (stem||"Track")+"."+format
     }
-    function show(selection,title=""){
+    function showMix(mix) {
+        if(!mix?.dj)return
+        show([mix.id,...mix.dj.cues.map(c=>c.track)],mix.dj.brief.title,mix.id)
+    }
+    function show(selection,title="",master=0){
         if(!selection.length||writing)return
+        mixId=master
+        if(master)format="flac"
         ids=selection.slice()
         folder.text=(title||track?.meta.album||"Gen Tracks").replace(/[\/\\]/g,"_")
         if(!templateField.text)templateField.text="{number} - {title}"
@@ -38,11 +45,12 @@ Modal {
     onOpened:{folder.forceActiveFocus();folder.selectAll()}
     confirmIcon:"download"
     confirmText:writing?qsTr("Exporting %1 of %2").arg(done).arg(ids.length):parentFolder?qsTr("Export"):qsTr("Choose location")
-    canAccept:!writing&&!!track&&validPattern&&validName
+    canAccept:!writing&&!!track&&(!!mixId||validPattern)&&validName
     function write(){
         if(!canAccept||!parentFolder)return
         writing=true
-        backend.request({op:"exportMany",ids:ids,path:parentFolder+"/"+name,pattern:pattern,format:format})
+        if(mixId)backend.request({op:"exportDjSet",id:mixId,path:parentFolder+"/"+name,format:format})
+        else backend.request({op:"exportMany",ids:ids,path:parentFolder+"/"+name,pattern:pattern,format:format})
     }
     cancelText:writing?qsTr("Hide"):qsTr("Cancel")
     onAccepted:if(parentFolder)write();else backend.pickFolder("copies","")
@@ -65,16 +73,17 @@ Modal {
         Txt{Layout.fillWidth:true;font.weight:Font.DemiBold;text:qsTr("%Ln tracks selected","",dialog.ids.length)}
         Pick {
             objectName:"exportType"
-            items:["flac","wav","mp3","json"].map(f=>({key:f,label:f.toUpperCase()}))
+            items:(dialog.mixId?["flac","wav","mp3"]:["flac","wav","mp3","json"]).map(f=>({key:f,label:f.toUpperCase()}))
             value:dialog.format;enabled:!dialog.writing
             onSelected:k=>dialog.format=k
         }
     }
     Tagline{text:qsTr("New folder name")}
     Field{id:folder;objectName:"exportFolder";Layout.fillWidth:true;enabled:!dialog.writing;maximumLength:110;symbol:"folder-open"}
-    Tagline{text:qsTr("Filename pattern")}
-    Field{id:templateField;objectName:"exportPattern";Layout.fillWidth:true;enabled:!dialog.writing;maximumLength:128}
+    Tagline{visible:!dialog.mixId;text:qsTr("Filename pattern")}
+    Field{id:templateField;objectName:"exportPattern";visible:!dialog.mixId;Layout.fillWidth:true;enabled:!dialog.writing;maximumLength:128}
     Flow {
+        visible:!dialog.mixId
         Layout.fillWidth:true
         spacing:4;enabled:!dialog.writing
         Repeater{
@@ -91,13 +100,15 @@ Modal {
         }
     }
     Txt {
+        visible:!dialog.mixId
         Layout.fillWidth:true;wrapMode:Text.Wrap;font.weight:Font.DemiBold
         color:dialog.validName&&dialog.validPattern?ui.active:ui.orange
         text:dialog.validName&&dialog.validPattern?dialog.name+"/"+dialog.example:qsTr("Use the listed fields and leave out path separators.")
     }
     Txt {
         Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:ui.sm;color:ui.muted
-        text:dialog.format==="json"?qsTr("Includes the prompt, lyrics, model settings and reference path, if used."):
+        text:dialog.mixId?qsTr("Includes the continuous mix, individual tracks, a portable M3U8 playlist, a CUE sheet and a timestamped tracklist."):
+             dialog.format==="json"?qsTr("Includes the prompt, lyrics, model settings and reference path, if used."):
              qsTr("Choose where to create this folder. Files use library tags. Duplicate names get a number.")
     }
     Btn{

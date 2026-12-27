@@ -20,7 +20,8 @@ Rectangle {
         }
         Txt {
             visible:!!strip.first && strip.first.total>1
-            text:strip.first?strip.first.number+" / "+strip.first.total:"";font.pixelSize:ui.sm;color:ui.muted
+            text:!strip.first?"":strip.first.recipe.model==="dj-mix"?qsTr("Continuous mix"):
+                strip.first.number+" / "+(strip.first.total-(strip.first.dj_set?1:0));font.pixelSize:ui.sm;color:ui.muted
         }
         Txt {
             text:strip.active?ui.stage(strip.live?backend.progress.stage:strip.active.stage):win.paused?qsTr("Queue paused"):qsTr("Waiting")

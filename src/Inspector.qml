@@ -115,6 +115,11 @@ Rectangle {
                     }
                 }
                 Divider {Layout.fillWidth:true}
+                Btn {
+                    visible:panel.playable&&!!panel.track?.dj
+                    Layout.fillWidth:true;kind:"outline";symbol:"list-music";text:qsTr("Cue points")
+                    onClicked:panel.act("cues")
+                }
                 GridLayout {
                     columns:2
                     rowSpacing:10;columnSpacing:16

@@ -441,7 +441,10 @@ pub fn export(track: &Track, path: &Path, library: &Path) -> Result<PathBuf> {
         );
         temp.write_all(crate::lyrics::format(&track.meta.cues).as_bytes())?;
     } else if format == "json" {
-        let data = serde_json::json!({"metadata":track.meta,"recipe":track.recipe,"edit":track.edit,"stem":track.stem,"duration":track.duration, "format":track.format});
+        let mut data = serde_json::json!({"metadata":track.meta,"recipe":track.recipe,"edit":track.edit,"stem":track.stem,"duration":track.duration, "format":track.format});
+        if let Some(set) = &track.dj {
+            data["dj"] = serde_json::to_value(set)?;
+        }
         temp.write_all(&serde_json::to_vec_pretty(&data)?)?;
     } else {
         encode_to(track, temp.path(), &format, library)?;

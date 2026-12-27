@@ -46,6 +46,10 @@ In **Studio**, open the model menu and select **Cloud models**. Describe the son
 
 Each take runs separately, one at a time, in the same queue as local jobs. Actual length, tempo and key may vary. The selected provider receives the description, musical instructions, duration and any enabled lyric text. After decoding, a tagged FLAC goes into the configured music folder and library. Converting a compressed result to FLAC preserves its decoded audio. Local seeds, sampler settings, section edits and matched model comparisons apply only to compatible local models.
 
+### Generate a DJ set
+
+In **DJ set**, choose a cloud music model and review the number of tracks and their total duration before crossfading. **Create set** opens a separate confirmation for the batch. The mix is built locally. If the tracks fall short, **Finish set** in the queue shows the additional requests for approval. Costs and usage include individual cloud requests, including any approved extras. The [DJ set guide](dj-sets.md) explains how to audition the mix and export all files.
+
 ### Use a reference
 
 Choose **Lyria 4**, then **Ctrl + R**. Select a recording you have permission to share and audition it. The app takes up to 30 seconds from the start unless you choose another 30-second excerpt. [Google requires a purely instrumental clip](https://ai.google.dev/gemini-api/docs/music-generation#audio-reference) of at least three seconds, free of speech, singing and humming.
@@ -57,6 +61,8 @@ Check the title and start time in the confirmation and enable **I can share this
 Press **Ctrl + J** to enhance your description, or choose **Ctrl + L → With vocals → Draft lyrics**. Choose **OpenRouter** from the assistant menu. The default route is `openrouter/free`. Click the model name to search the [public catalog](https://openrouter.ai/docs/api/api-reference/models/list-all-models-and-their-properties), filter for free models, or type a provider/model ID. The picker and the selected catalog entry show input and output prices per million tokens. Turn off **Free only** to use an unlisted ID.
 
 Only **Send to OpenRouter** or **Send again** submits the idea and writing instructions, including the selected language for lyrics. The app does not attach your recordings, other lyrics or library history. Review the answer and edit it before **Apply**. A text request can consume credits even if you discard the result. **Suggest tags** uses the local audio tools.
+
+For a DJ set, **Review set → Suggest ideas** lets you choose a text model. **Send to OpenRouter** shares the overall direction, three section notes, genre, tempo, duration and section counts. The app keeps your audio, library, seed and model settings local. Review the proposed names and arrangements, then choose **Use ideas** to apply them. The text request is separate from any music generation.
 
 ![Enhance prompt with OpenRouter selected and example rates from the simulated catalog](openrouter.png)
 

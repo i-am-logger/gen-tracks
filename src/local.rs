@@ -23,6 +23,11 @@ pub enum Task {
     Router {
         request: crate::cloud::router::Writing,
     },
+    SetWriter {
+        brief: Box<crate::dj::Brief>,
+        model: String,
+        allow_cloud: bool,
+    },
     Writing {
         prompt: String,
         lyrics: String,
@@ -46,6 +51,17 @@ impl Task {
     ) -> Result<Value> {
         match self {
             Self::Router { request } => crate::cloud::router::write(lib, request, report),
+            Self::SetWriter {
+                brief,
+                model,
+                allow_cloud,
+            } => crate::cloud::router::arrange(
+                lib,
+                lib.plan_set((**brief).clone())?,
+                model,
+                *allow_cloud,
+                report,
+            ),
             Self::Writing {
                 prompt,
                 lyrics,

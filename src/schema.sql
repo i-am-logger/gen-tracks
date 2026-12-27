@@ -49,6 +49,17 @@ CREATE TABLE IF NOT EXISTS jobs (
     stage TEXT DEFAULT '', progress REAL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS jobs_by_state ON jobs(state,id);
+CREATE INDEX IF NOT EXISTS jobs_by_batch ON jobs(batch,number);
+-- The playlist contains originals only. Its master remains linked after a
+-- queue history clear. Deleting a playlist never deletes a recording.
+CREATE TABLE IF NOT EXISTS dj_sets (
+    batch INTEGER PRIMARY KEY,
+    playlist INTEGER UNIQUE REFERENCES playlists ON DELETE SET NULL,
+    brief TEXT NOT NULL CHECK(json_valid(brief)),
+    planned INTEGER NOT NULL,
+    mix_job INTEGER UNIQUE REFERENCES jobs ON DELETE SET NULL,
+    mix INTEGER REFERENCES tracks ON DELETE SET NULL
+);
 -- Recovery identifiers only. Keep API keys and signed download URLs out of snapshots.
 CREATE TABLE IF NOT EXISTS cloud_requests (
     job INTEGER PRIMARY KEY REFERENCES jobs ON DELETE CASCADE,
