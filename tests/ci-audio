@@ -5,6 +5,12 @@ set -euo pipefail
 runtime="$(mktemp -d)"
 pids=()
 cleanup() {
+  local status=$?
+  if (( status != 0 )); then
+    for log in "$runtime"/*.log; do
+      [[ ! -f $log ]] || tail -n 15 "$log"
+    done
+  fi
   for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
   wait || true
   rm -rf -- "$runtime"
@@ -24,7 +30,18 @@ pids+=("$!")
 for i in {1..100}; do pactl info &>/dev/null && break; sleep 0.1; done
 pactl load-module module-null-sink sink_name=GT_Test channels=2 rate=48000 \
   'sink_properties=device.description="Isolated Gen Tracks Test"' >/dev/null
-pactl set-default-sink GT_Test
-test "$(pactl get-default-sink)" = GT_Test
+# Pulse can accept connections before WirePlumber has registered the default
+# device metadata. Wait for the selected sink to be readable before testing.
+for i in {1..150}; do
+  if pactl set-default-sink GT_Test 2>"$runtime/select.log" &&
+      [[ $(pactl get-default-sink 2>>"$runtime/select.log") == GT_Test ]]; then
+    break
+  fi
+  sleep 0.1
+done
+if [[ $(pactl get-default-sink) != GT_Test ]]; then
+  echo "PipeWire did not select the isolated GT_Test output." >&2
+  exit 1
+fi
 export PULSE_SINK=GT_Test
 "$@"
