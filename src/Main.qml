@@ -21,6 +21,7 @@ ApplicationWindow {
     Material.foreground: ui.ink
     Design { id: ui }
     Listening {id:listening;onEdited:draftTimer.restart()}
+    AutoDj {id:autoDj}
     property int operation:10000
     readonly property bool rtl: translator.rtl
     readonly property bool rail: width < ui.px(1010)
@@ -135,7 +136,7 @@ ApplicationWindow {
         showFullScreen()
         requestActivate()
         if(party&&list&&(player.sourcePlaylist!==list.id||!player.order.includes(player.idNow))) {
-            const songs=list.members.map(id=>trackMap[id]).filter(t=>t&&!t.meta.trashed&&t.meta.review!=="archive")
+            const songs=list.members.map(id=>trackMap[id]).filter(t=>autoDj.active?autoDj.song(t):t&&!t.meta.trashed&&t.meta.review!=="archive")
             if(songs.length){player.play(songs[0],0,songs);player.sourcePlaylist=list.id}
         } else if(party&&!player.playing)player.toggleCurrent()
     }
@@ -306,12 +307,14 @@ ApplicationWindow {
             {key:"manage",label:qsTr("Manage tracks"),icon:"files"},
             {key:"mix",label:qsTr("Mix playlist"),icon:"disc-3",disabled:mixTracks(p).length<2},
             {key:"generate",label:qsTr("Generate DJ set"),icon:"sparkles"})
-        entries.splice(3,0,{key:"party",label:qsTr("Party mode"),icon:"audio-lines",
+        entries.splice(3,0,{key:"autoDj",label:qsTr("Auto DJ"),icon:"auto-dj"},
+            {key:"party",label:qsTr("Party mode"),icon:"audio-lines",
             disabled:!p.members.some(n=>win.trackMap[n]&&!win.trackMap[n].meta.trashed&&win.trackMap[n].meta.review!=="archive")})
         if(mix?.dj&&!mix.meta.trashed)entries.unshift({key:"cues",label:qsTr("Cue points"),icon:"disc-3"},
             {key:"bundle",label:qsTr("Export DJ set"),icon:"download"},{line:true})
         options.show(anchor,entries,key=>{
             if(key==="cues")cueDialog.show(mix)
+            if(key==="autoDj")autoDjDialog.show(p.id)
             if(key==="party")win.showStage(true,p)
             if(key==="manage"){win.go("media");collection.media.listId=p.id}
             if(key==="mix")playlistMix.show(p)
@@ -449,7 +452,7 @@ ApplicationWindow {
     }
     function saveDraft() {
         if(!ready)return
-        backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{djBrief:djDialog.draft,volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer,listening:listening.saved,broadcast:station.saved})})
+        backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{djBrief:djDialog.draft,volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer,listening:listening.saved,broadcast:station.saved,autoDj:autoDj.saved})})
     }
     onClosing: event=>{
         saveDraft()
@@ -485,6 +488,7 @@ ApplicationWindow {
             if(win.ready&&compose.destination&&!win.destinationList)compose.destination=0
             if(win.page==="playlist"&&!win.playlist)win.go("all")
             player.refreshOrder()
+            autoDj.changed()
             if(player.idNow && !win.availableTracks.some(t=>t.id===player.idNow))player.stop()
         }
         function onEventReceived(e){
@@ -528,6 +532,7 @@ ApplicationWindow {
                 compose.loadDraft(e.value)
                 listening.restore(e.value?.listening)
                 station.restore(e.value?.broadcast)
+                autoDj.restore(e.value?.autoDj)
                 if(e.value) {
                     djDialog.draft=e.value.djBrief||null
                     if(e.value.volume!==undefined)player.volume=e.value.volume
@@ -711,6 +716,16 @@ ApplicationWindow {
                             }
                         }
                         Btn {
+                            objectName:"playlistAutoDj"
+                            visible:win.page==="playlist"
+                            symbol:"auto-dj"
+                            text:win.width<ui.px(1190)?"":qsTr("Auto DJ")
+                            hint:qsTr("Auto DJ")+"  ·  Ctrl+Shift+D"
+                            active:autoDj.active&&player.sourcePlaylist===win.playlistId
+                            kind:"outline";implicitHeight:ui.px(38)
+                            onClicked:autoDjDialog.show(win.playlistId)
+                        }
+                        Btn {
                             objectName:"newDjSet"
                             visible:win.page==="studio"||win.manualPage
                             symbol:"disc-3";text:win.rail&&win.manualPage?"":qsTr("DJ set");kind:"outline";implicitHeight:ui.px(38)
@@ -857,6 +872,7 @@ ApplicationWindow {
     }
     MiniPlayer{id:miniPlayer}
     EqualizerDialog{id:equalizerDialog}
+    AutoDjDialog{id:autoDjDialog}
     AssistDialog{id:assistDialog}
     RouterPicker{id:routerPicker}
     AnalysisDialog{id:analysisDialog}
@@ -986,6 +1002,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+.";enabled:!win.modalOpen;onActivated:appearanceDialog.show()}
     Shortcut {sequence:"Ctrl+Alt+M";enabled:!win.modalOpen;onActivated:settingsDialog.show(1)}
     Shortcut {sequence:"Ctrl+Alt+D";enabled:!win.modalOpen;onActivated:win.createSet()}
+    Shortcut {sequence:"Ctrl+Shift+D";enabled:!win.modalOpen;onActivated:autoDjDialog.show(win.page==="playlist"?win.playlistId:0)}
     Shortcut {sequence:"Ctrl+Return";autoRepeat:false;enabled:djDialog.opened&&win.dialogDepth===1&&!options.visible&&djDialog.canAccept;onActivated:djDialog.advance()}
     Shortcut {sequence:"Ctrl+Enter";autoRepeat:false;enabled:djDialog.opened&&win.dialogDepth===1&&!options.visible&&djDialog.canAccept;onActivated:djDialog.advance()}
     Shortcut {sequence:"Ctrl+Alt+K";enabled:!win.modalOpen;onActivated:settingsDialog.show(3)}

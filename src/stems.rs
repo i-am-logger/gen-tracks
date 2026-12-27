@@ -134,6 +134,7 @@ pub fn prepare(
         let mut t = audio::inspect(&flac)?;
         t.source = "stem".into();
         t.stem = Some(role);
+        t.stem_gain = Some(gain);
         t.wave = audio::waveform(&t)?;
         t.meta = source.meta.clone();
         t.meta.favorite = false;

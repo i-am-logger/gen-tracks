@@ -13,7 +13,7 @@ Rectangle {
     readonly property var source:win.playlists.find(list=>list.id===player.sourcePlaylist)
     readonly property var order:player.order.filter(id=>win.trackMap[id]&&!win.trackMap[id].meta.trashed)
     readonly property int slot:order.indexOf(player.idNow)
-    readonly property var following:order.length>(slot<0?0:1)?win.trackMap[order[(slot+1)%order.length]]:null
+    readonly property var following:autoDj.live?autoDj.next:order.length>(slot<0?0:1)?win.trackMap[order[(slot+1)%order.length]]:null
     // The timer changes only this stage. Remember manual choices without
     // rewriting the studio draft every time the automatic scene changes.
     property string effect:listening.scene

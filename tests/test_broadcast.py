@@ -99,6 +99,20 @@ def inspect(path, audio, video=False, gop=0):
         # studio_tests uses test noise only if the output is the private null device.
         pcm = sp.check_output(["ffmpeg", "-v", "error", "-i", path, "-vn", "-f", "s16le", "-"])
         assert any(pcm), "Muted speakers silenced the feed"
+        if os.getenv("GEN_TRACKS_TEST_AUTODJ") and not gop:
+            from array import array
+            from math import sin, cos, hypot, tau
+            samples = array("f", sp.check_output(["ffmpeg", "-v", "error", "-i", path, "-vn",
+                "-ac", "1", "-ar", "8000", "-f", "f32le", "-"]))
+            def tone(block, frequency):
+                step = tau * frequency / 8000
+                return 2 * hypot(sum(x*cos(i*step) for i,x in enumerate(block)),
+                                 sum(x*sin(i*step) for i,x in enumerate(block))) / len(block)
+            levels = [tuple(tone(samples[i:i+800], f) for f in (700, 1100))
+                      for i in range(0, len(samples)-800, 800)]
+            assert any(a > .04 and b < .01 for a,b in levels[:15]), "Missing first deck"
+            assert any(a > .04 and b > .04 for a,b in levels), "Missing live overlap"
+            assert any(b > .04 and a < .01 for a,b in levels[-15:]), "Missing second deck"
     print(path.name, duration, "seconds", path.stat().st_size, "bytes", flush=True)
 
 

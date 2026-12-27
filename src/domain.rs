@@ -347,6 +347,9 @@ pub struct Track {
     pub edit: Option<crate::edit::Origin>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stem: Option<String>,
+    // Shared export attenuation applied by the separator to prevent clipping.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stem_gain: Option<f64>,
     pub meta: Metadata,
     pub recipe: Recipe,
     pub duration: f64,

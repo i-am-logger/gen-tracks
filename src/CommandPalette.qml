@@ -22,6 +22,7 @@ Modal {
         }
         add("audio-lines",qsTr("Studio"),"Ctrl 1",()=>win.go("studio"))
         add("disc-3",qsTr("Create DJ set"),"Ctrl Alt D",()=>win.createSet(),qsTr("One playlist and a continuous mix"))
+        add("auto-dj",qsTr("Auto DJ"),"Ctrl Shift D",()=>autoDjDialog.show(win.page==="playlist"?win.playlistId:0),qsTr("Mix songs during playback"))
         add("library",qsTr("All tracks"),"Ctrl 2",()=>win.go("all"))
         add("files",qsTr("Media manager"),"Ctrl 8",()=>win.go("media"),qsTr("Bulk edit, playlists and files"))
         add("layers",qsTr("Queue"),"Ctrl 3",()=>win.go("queue"))

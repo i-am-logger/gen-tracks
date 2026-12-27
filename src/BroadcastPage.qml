@@ -89,7 +89,8 @@ Item {
     }
     function playList(id){
         const list=win.playlists.find(p=>p.id===id)
-        const songs=list?list.members.map(n=>win.trackMap[n]).filter(t=>t&&!t.meta.trashed&&t.meta.review!=="archive"):win.activeTracks
+        const pool=list?list.members.map(n=>win.trackMap[n]).filter(t=>t&&!t.meta.trashed&&t.meta.review!=="archive"):win.activeTracks
+        const songs=autoDj.active?pool.filter(autoDj.song):pool
         if(!songs.length){win.notice(qsTr("This playlist has no playable tracks."));return}
         player.play(songs[0],0,songs)
         player.sourcePlaylist=id

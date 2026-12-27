@@ -12,6 +12,8 @@ Open **Broadcast** in the sidebar or press **Ctrl + 9**. Your main player is the
 4. Click **Go live** to review your selections. Confirm **Go live** to connect and start or resume playback. Check the receiving service's preview, visibility and event controls. A live connection in Gen Tracks means the encoder is sending data. Only the receiving service knows whether viewers can watch.
 5. **End broadcast** stops every connection. The square beside one service stops only that destination. Local playback continues. You may also need to end the public event on the receiving service.
 
+To mix existing songs live, choose **Program audio → Auto DJ**. Pick your playlist and profile, start the mix and check the next song before going live. **Mix now** starts the next transition early. Opening [Auto DJ](auto-dj.md) or playing a playlist by itself leaves all destinations disconnected until you confirm **Go live**.
+
 ## Connect a destination
 
 | Destination | What to enter | What it receives |

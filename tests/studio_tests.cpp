@@ -2592,6 +2592,24 @@ private slots:
         QCOMPARE(ports.size(),5);
         for(const auto &port:ports)QVERIFY(port.toUShort()>0);
         meterFixture();
+        const bool autoMix=qEnvironmentVariableIsSet("GEN_TRACKS_TEST_AUTODJ");
+        if(autoMix){
+            // Distinct diagnostic carriers, exclusively on the isolated null sink.
+            QVERIFY(qEnvironmentVariableIsSet("GEN_TRACKS_TEST_ISOLATED"));
+            QCOMPARE(QMediaDevices::defaultAudioOutput().description(),"Isolated Gen Tracks Test");
+            auto rows=tracks["tracks"].toList();
+            for(int i=0;i<2;++i){
+                const auto file=temp.filePath(QString("carrier%1.wav").arg(i));
+                const auto tone=QString("sine=f=%1:sample_rate=48000").arg(i?700:1100);
+                QCOMPARE(QProcess::execute("ffmpeg",{"-nostdin","-v","error","-f","lavfi",
+                    "-i",tone,"-t","62","-ac","2","-y",file}),0);
+                auto t=rows[i].toMap();
+                t["path"]=file;
+                rows[i]=t;
+            }
+            tracks["tracks"]=rows;
+            receive("library",tracks);
+        }
         auto *air=backend->broadcast();
         auto *feed=air->feed();
         QVERIFY(click("navBroadcast"));
@@ -2608,6 +2626,18 @@ private slots:
         QTRY_COMPARE(item("player")->property("sourcePlaylist").toInt(),7);
         QTRY_COMPARE(item("player")->property("idNow").toInt(),2);
         item("player")->setProperty("repeatMode",2);
+        if(autoMix){
+            QVERIFY(click("broadcastAutoDj"));
+            QTRY_VERIFY(popup("autoDjDialog"));
+            QVERIFY(click("autoDjProfilehiphop"));
+            QVERIFY(click("autoDjFadeMinus"));
+            QVERIFY(click("autoDjFadeMinus"));
+            QVERIFY(click("autoDjDialogAccept"));
+            QTRY_VERIFY_WITH_TIMEOUT(playing(),4000);
+            QTRY_COMPARE_WITH_TIMEOUT(backend->equalizer()->dj().value("next").toInt(),1,5000);
+            QVERIFY(click("autoDjDialogAccept"));
+            QTRY_VERIFY(!modal());
+        }
         const auto channels=air->channels();
         for(int i=0;i<channels.size();++i) {
             auto *ch=channels[i];
@@ -2633,6 +2663,13 @@ private slots:
         QCOMPARE(feed->image().size(),fullHD?QSize(1920,1080):QSize(1280,720));
         QTest::qWait(650);
         capture("broadcastLive");
+        if(autoMix){
+            QTRY_VERIFY(item("broadcastMixNow")->isEnabled());
+            QVERIFY(click("broadcastMixNow"));
+            QTRY_VERIFY(backend->equalizer()->dj().value("fading").toBool());
+            QTRY_COMPARE_WITH_TIMEOUT(item("player")->property("idNow").toInt(),1,4000);
+            QCOMPARE(air->liveCount(),3);
+        }
         QVERIFY(!window->close());
         QTRY_VERIFY(popup("confirm"));
         QTest::keyClick(window,Qt::Key_Escape);
@@ -2677,6 +2714,14 @@ private slots:
         QVERIFY(click("broadcastAction"));
         QTRY_VERIFY(!air->active());
         QVERIFY(playing());
+        if(autoMix){
+            QVERIFY(click("broadcastAutoDj"));
+            QTRY_VERIFY(popup("autoDjDialog"));
+            QVERIFY(click("autoDjDialogExtra"));
+            QTest::keyClick(window,Qt::Key_Escape);
+            QTRY_VERIFY(!modal());
+            QTRY_VERIFY(playing());
+        }
         QCOMPARE(item("player")->property("repeatMode").toInt(),2);
         QTest::qWait(250);
 
@@ -2752,6 +2797,208 @@ private slots:
         QCOMPARE(radio->retries(),0);
         QVERIFY(!radio->error().isEmpty());
         QVERIFY(!radio->error().contains("test-only"));
+    }
+
+    void autoDjProfiles(){
+        QVERIFY(click("playlist0"));
+        page("playlist");
+        capture("autoDjPlaylist");
+        QVERIFY(click("playlistAutoDj"));
+        QTRY_VERIFY(popup("autoDjDialog"));
+        QCOMPARE(item("autoDjSource")->property("value").toInt(),7);
+        QCOMPARE(item("autoDjCurrentTitle")->property("text").toString(),"High tide");
+        QCOMPARE(item("autoDjNextTitle")->property("text").toString(),"Night lights");
+        for(const auto &id:{"balanced","edm","festival","lounge","house","pop","hiphop","ambient"}){
+            const QString name="autoDjProfile"+QString::fromLatin1(id);
+            QVERIFY(click(name));
+            QVERIFY(item(name)->property("selected").toBool());
+        }
+        QCOMPARE(item("autoDjTempo")->property("value").toInt(),0);
+        QVERIFY(click("autoDjProfilefestival"));
+        QCOMPARE(item("autoDjFade")->property("value").toInt(),8);
+        QCOMPARE(item("autoDjTempo")->property("value").toInt(),7);
+        QVERIFY(item("autoDjSmart")->property("on").toBool());
+        QVERIFY(click("autoDjFadePlus"));
+        QVERIFY(click("autoDjStems"));
+        QVERIFY(click("autoDjProfilehouse"));
+        QCOMPARE(item("autoDjFade")->property("value").toInt(),24);
+        QVERIFY(item("autoDjStems")->property("on").toBool());
+        QVERIFY(click("autoDjProfilefestival"));
+        QCOMPARE(item("autoDjFade")->property("value").toInt(),9);
+        QVERIFY(!item("autoDjStems")->property("on").toBool());
+        QVERIFY(click("autoDjReset"));
+        QCOMPARE(item("autoDjFade")->property("value").toInt(),8);
+        QVERIFY(item("autoDjStems")->property("on").toBool());
+        QTest::mouseMove(window,QPoint(8,8));
+        capture("autoDjProfiles");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(!playing());
+        QVERIFY(!backend->equalizer()->isOpen());
+        QVERIFY(QMetaObject::invokeMethod(window,"saveDraft"));
+        const auto prefs=last("draft").value("value").toMap().value("autoDj").toMap();
+        QCOMPARE(prefs.value("mode").toString(),"festival");
+        QVERIFY(!prefs.contains("active"));
+        QVERIFY(click("navBroadcast"));
+        QVERIFY(click("broadcastAutoDj"));
+        QTRY_VERIFY(popup("autoDjDialog"));
+        QVERIFY(item("autoDjProfilefestival")->property("selected").toBool());
+        QVERIFY(click("autoDjPrep"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Separate stems"));
+        QTRY_VERIFY(popup("stemsDialog"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QTest::keyClick(window,Qt::Key_D,Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_VERIFY(popup("autoDjDialog"));
+        QVERIFY(click("autoDjSource"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Morning"));
+        QTRY_COMPARE(item("autoDjSource")->property("value").toInt(),7);
+        QVERIFY(!backend->broadcast()->active());
+    }
+
+    void autoDjPlayback(){
+        auto *pcm=backend->equalizer();
+        if(!pcm->supported())QSKIP("No stereo 48 kHz output available");
+        const bool isolated=qEnvironmentVariableIsSet("GEN_TRACKS_TEST_ISOLATED") &&
+            QMediaDevices::defaultAudioOutput().description()=="Isolated Gen Tracks Test";
+        meterFixture();
+        // Only linked saved parts may enter the two decks. Distinct tracks
+        // in the library stand in for a four-way and a two-way separation.
+        auto songs=tracks["tracks"].toList();
+        for(int i=3;i<6;++i){
+            auto part=songs[i].toMap();
+            part["source"]="stem";
+            part["path"]=sample;
+            part["stem"]=i==4?"bass":"vocals";
+            part["recipe"]=QVariantMap{{"parent",i==5?3:2}};
+            part["stem_gain"]=.95;
+            songs[i]=part;
+        }
+        tracks["tracks"]=songs;
+        receive("library",tracks);
+        auto *player=item("player");
+        QVERIFY(player);
+        QVERIFY(click("playlist0"));
+        page("playlist");
+        QVERIFY(click("playlistAutoDj"));
+        QTRY_VERIFY(popup("autoDjDialog"));
+        QVERIFY(click("autoDjProfilefestival"));
+        if(!isolated)QVERIFY(click("autoDjTrim")); // Default fixtures are digital silence.
+        QVERIFY(click("autoDjFadeMinus"));
+        QSignalSpy tap(pcm,&Equalizer::programAudio);
+        QSignalSpy handoffs(pcm,&Equalizer::handoff);
+        QVERIFY(click("autoDjDialogAccept"));
+        QTRY_VERIFY_WITH_TIMEOUT(playing(),4000);
+        QCOMPARE(player->property("sourcePlaylist").toInt(),7);
+        QCOMPARE(player->property("idNow").toInt(),2);
+        QTRY_COMPARE_WITH_TIMEOUT(pcm->dj().value("next").toInt(),1,5000);
+        QCOMPARE(pcm->dj().value("layers").toInt(),2);
+        QCOMPARE(item("autoDjCurrentLayers")->property("text").toString(),"Vocals + bass");
+        QCOMPARE(item("autoDjNextLayers")->property("text").toString(),"Original");
+        QVERIFY(!tap.isEmpty());
+        QCOMPARE(handoffs.count(),1);
+        QCOMPARE(last("played").value("id").toInt(),2);
+        const auto firstPlay=last("played");
+        const auto firstCount=commands.count(firstPlay);
+        QVERIFY(click("autoDjPause"));
+        QTRY_VERIFY(!playing());
+        QVERIFY(!pcm->isOpen());
+        QVERIFY(click("autoDjPause"));
+        QTRY_VERIFY_WITH_TIMEOUT(playing(),4000);
+        QTRY_COMPARE_WITH_TIMEOUT(pcm->dj().value("next").toInt(),1,5000);
+        QCOMPARE(handoffs.count(),2);
+        QCOMPARE(commands.count(firstPlay),firstCount);
+        // Replace the cued member while the first track is still playing.
+        auto lists=tracks["playlists"].toList();
+        auto list=lists[0].toMap();
+        list["members"]=QVariantList{2,3};
+        lists[0]=list;
+        tracks["playlists"]=lists;
+        receive("library",tracks);
+        QTRY_COMPARE_WITH_TIMEOUT(pcm->dj().value("next").toInt(),3,5000);
+        QCOMPARE(pcm->dj().value("nextLayers").toInt(),1);
+        QCOMPARE(item("autoDjNextLayers")->property("text").toString(),"Vocals");
+        QCOMPARE(player->property("idNow").toInt(),2);
+        QVERIFY(click("autoDjProfilehiphop"));
+        if(!isolated)QVERIFY(click("autoDjTrim"));
+        QTRY_COMPARE_WITH_TIMEOUT(pcm->dj().value("span").toInt(),4,5000);
+        QVERIFY(click("autoDjMixNow"));
+        QTRY_VERIFY_WITH_TIMEOUT(pcm->dj().value("fading").toBool(),3000);
+        QTest::mouseMove(window,QPoint(8,8));
+        QTest::qWait(720);
+        capture("autoDjLive");
+        QCOMPARE(player->property("idNow").toInt(),2);
+        QVERIFY(playing());
+        QVERIFY(click("autoDjPause"));
+        QTRY_VERIFY(!playing());
+        QVERIFY(pcm->dj().value("fading").toBool());
+        const auto frozen=player->property("position").toDouble();
+        QTest::qWait(250);
+        QCOMPARE(player->property("position").toDouble(),frozen);
+        QVERIFY(click("autoDjPause"));
+        QTRY_VERIFY(playing());
+        QVERIFY(pcm->dj().value("fading").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(player->property("idNow").toInt(),3,5500);
+        QCOMPARE(handoffs.count(),3);
+        QCOMPARE(commands.count(firstPlay),firstCount);
+        QCOMPARE(last("played").value("id").toInt(),3);
+        QVERIFY(player->property("position").toDouble()>=3.9);
+        QTRY_COMPARE_WITH_TIMEOUT(pcm->dj().value("next").toInt(),2,4000);
+        QCOMPARE(item("autoDjCurrentTitle")->property("text").toString(),"Dawn");
+        QCOMPARE(item("autoDjNextTitle")->property("text").toString(),"High tide");
+        QVERIFY(click("autoDjDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("timeline",.55));
+        QTRY_VERIFY_WITH_TIMEOUT(pcm->position()>33,3000);
+        QVERIFY(click("navBroadcast"));
+        QTRY_VERIFY(item("broadcastMixNow"));
+        QTRY_VERIFY(item("broadcastMixNow")->isEnabled());
+        capture("autoDjBroadcast");
+        QVERIFY(click("playerAutoDj"));
+        QTRY_VERIFY(popup("autoDjDialog"));
+        const int starts=commands.count(last("played"));
+        QVERIFY(click("autoDjDialogExtra"));
+        QTRY_VERIFY(pcm->dj().isEmpty());
+        QTRY_VERIFY(playing());
+        QCOMPARE(commands.count(last("played")),starts);
+        QCOMPARE(player->property("idNow").toInt(),3);
+        QCOMPARE(player->property("repeatMode").toInt(),0);
+        QVERIFY(!backend->broadcast()->active());
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("play"));
+        QTRY_VERIFY(!playing());
+    }
+
+    void autoDjUnavailable(){
+        auto *pcm=backend->equalizer();
+        if(!pcm->supported())QSKIP("No stereo 48 kHz output available");
+        auto songs=tracks["tracks"].toList();
+        auto lost=songs[1].toMap();
+        lost["path"]=temp.filePath("absent.flac");
+        songs[1]=lost;
+        tracks["tracks"]=songs;
+        receive("library",tracks);
+        QVERIFY(click("playlist0"));
+        page("playlist");
+        QVERIFY(click("playlistAutoDj"));
+        QTRY_VERIFY(popup("autoDjDialog"));
+        QVERIFY(click("autoDjTrim"));
+        QVERIFY(click("autoDjDialogAccept"));
+        QTRY_VERIFY_WITH_TIMEOUT(playing(),4000);
+        QTRY_COMPARE_WITH_TIMEOUT(pcm->dj().value("next").toInt(),1,5000);
+        QCOMPARE(pcm->dj().value("skipped").toInt(),1);
+        QCOMPARE(last("played").value("id").toInt(),1);
+        QCOMPARE(item("player")->property("idNow").toInt(),1);
+        for (const auto &command:commands)
+            if(command.value("op")=="played")QCOMPARE(command.value("id").toInt(),1);
+        QVERIFY(click("autoDjRepeat"));
+        QTRY_VERIFY(!pcm->dj().value("waiting").toBool()&&!pcm->dj().value("next").toInt());
+        QVERIFY(click("autoDjPause"));
+        QVERIFY(click("autoDjDialogExtra"));
+        QTRY_VERIFY(!pcm->isOpen());
     }
 
     void streamWithEqualizer() {

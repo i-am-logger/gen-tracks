@@ -1,4 +1,4 @@
-"""Check a v0.1 through v0.9 library in an isolated directory.
+"""Check a v0.1 through v0.10 library in an isolated directory.
 
 python3 tests/upgrade.py /path/to/gen-tracks-v0.1 ./build/gen-tracks
 """
@@ -23,7 +23,7 @@ def check(root, previous, candidate):
     build = subprocess.check_output([previous, "--version"], env=env).decode().strip()
     assert build.startswith("gen-tracks 0.")
     minor = int(build.split(".")[1])
-    assert 1 <= minor <= 9
+    assert 1 <= minor <= 10
     legacy = minor == 1
     has_dj = minor >= 5
     audio = root / "old take.flac"

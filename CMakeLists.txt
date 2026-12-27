@@ -62,6 +62,8 @@ add_test(NAME interactions COMMAND ${CMAKE_COMMAND} -E env
   "--config-file=${CMAKE_SOURCE_DIR}/tests/session.conf" -- $<TARGET_FILE:studio_tests>)
 set_tests_properties(interactions PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_test(NAME auto_dj COMMAND "${Python3_EXECUTABLE}" "${CMAKE_SOURCE_DIR}/tests/test_autodj.py" "${CMAKE_BINARY_DIR}/gen-tracks")
+set_tests_properties(auto_dj PROPERTIES TIMEOUT 60)
 add_test(NAME broadcast COMMAND ${CMAKE_COMMAND} -E env
   --unset=QT_QPA_PLATFORMTHEME --unset=XDG_CURRENT_DESKTOP "${DBUS_RUN_SESSION}"
   "--config-file=${CMAKE_SOURCE_DIR}/tests/session.conf" -- "${Python3_EXECUTABLE}"

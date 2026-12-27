@@ -236,6 +236,20 @@ fn signature(t: &Track) -> Result<String> {
     ))
 }
 
+/// Live mixing analyzes small windows of the playing files. Reuse the
+/// library's tempo, chroma and timbre measurements without opening its DB.
+pub(crate) fn dj_features(pcm_12k: &[f32]) -> (Option<u16>, Option<String>, f32) {
+    let profile = describe(pcm_12k, String::new(), None);
+    let brightness = profile
+        .timbre
+        .iter()
+        .enumerate()
+        .map(|(i, weight)| i as f32 * weight * weight)
+        .sum::<f32>()
+        / (BANDS - 1) as f32;
+    (profile.bpm, profile.key, brightness)
+}
+
 /// The digest covers the entire decoded stream, independent of tags. Limit
 /// the analysis sample to three minutes to bound memory for long imports.
 fn decode(path: &Path) -> Result<Profile> {

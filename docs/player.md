@@ -2,6 +2,8 @@
 
 Start a track from the library. The main window, mini player, full-screen player and party mode share one queue, position, volume and EQ. Switch views while the track plays. You can use imported recordings, generated takes and finished DJ mixes.
 
+Press **Ctrl + Shift + D** to mix a playlist with [Auto DJ](auto-dj.md). Choose a profile, listen to the next transition or use **Mix now**. The two decks share the same EQ and the party display shows the next song selected by the mixer.
+
 ## Choose a mini player
 
 Press **Ctrl + Shift + Space**. Click the palette to preview the six players with the current track. With the mini player focused, press **T** to cycle or use a number key. The window resizes to fit each design.

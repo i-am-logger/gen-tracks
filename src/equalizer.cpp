@@ -4,7 +4,10 @@
 #include <QAudioBuffer>
 #include <QAudioDevice>
 #include <QAudioSink>
+#include <QCoreApplication>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QMediaDevices>
 #include <QProcess>
 #include <QSocketNotifier>
@@ -143,8 +146,12 @@ bool Equalizer::supported() const {
 }
 
 bool Equalizer::playFile(const QString &path, double seconds) {
+    return playDj(path,seconds,{});
+}
+
+bool Equalizer::playDj(const QString &path, double seconds, const QVariantMap &request) {
     halt();
-    if (!QFileInfo(path).isFile()) {
+    if (request.isEmpty() && !QFileInfo(path).isFile()) {
         fail(tr("The audio file is unavailable."));
         return false;
     }
@@ -173,6 +180,7 @@ bool Equalizer::playFile(const QString &path, double seconds) {
         return false;
     }
     m_start=m_position=std::max(0.,seconds);
+    m_mixing=!request.isEmpty();
     m_filter.reset();
     emit positionChanged();
     open(QIODevice::ReadOnly|QIODevice::Unbuffered);
@@ -195,7 +203,7 @@ bool Equalizer::playFile(const QString &path, double seconds) {
         if (::dup2(writer,STDOUT_FILENO)<0) job->failChildProcessModifier("audio pipe",errno);
     });
     connect(job,&QProcess::readyReadStandardError,this,[this,job]{
-        m_log=(m_log+job->readAllStandardError()).right(2048);
+        if (m_process==job) readEvents();
     });
     connect(job,&QProcess::errorOccurred,this,[this,job](QProcess::ProcessError){
         if (m_process==job) fail(job->errorString());
@@ -203,20 +211,77 @@ bool Equalizer::playFile(const QString &path, double seconds) {
     connect(job,&QProcess::finished,this,[this,job](int code,QProcess::ExitStatus status){
         if (m_process!=job) return;
         if (code || status!=QProcess::NormalExit) {
-            fail(m_log.trimmed().isEmpty()?tr("Could not decode this recording."):QString::fromUtf8(m_log.trimmed()));
+            fail(m_mixing?tr("Auto DJ could not play this recording. Check the audio file or try another track."):
+                 m_log.trimmed().isEmpty()?tr("Could not decode this recording."):QString::fromUtf8(m_log.trimmed()));
             return;
         }
+        readEvents();
         m_decoded=true;
         fill();
         complete();
     });
-    job->start("ffmpeg",{"-nostdin","-hide_banner","-loglevel","error",
-        "-threads","1","-filter_threads","1","-protocol_whitelist","file,pipe",
-        "-ss",QString::number(m_start,'f',6),"-i",QFileInfo(path).absoluteFilePath(),
-        "-vn","-sn","-dn","-map","0:a:0","-ac","2","-ar",QString::number(ToneFilter::rate),
-        "-f","f32le","pipe:1"}, QIODevice::ReadOnly);
+    if(m_mixing){
+        job->start(m_program.isEmpty()?QCoreApplication::applicationFilePath():m_program,{"--auto-dj-worker"});
+        auto config=request;
+        config["offset"]=m_start;
+        djCommand(config);
+    }else{
+        job->start("ffmpeg",{"-nostdin","-hide_banner","-loglevel","error",
+            "-threads","1","-filter_threads","1","-protocol_whitelist","file,pipe",
+            "-ss",QString::number(m_start,'f',6),"-i",QFileInfo(path).absoluteFilePath(),
+            "-vn","-sn","-dn","-map","0:a:0","-ac","2","-ar",QString::number(ToneFilter::rate),
+            "-f","f32le","pipe:1"}, QIODevice::ReadOnly);
+    }
     ::close(writer);
     return true;
+}
+
+void Equalizer::djCommand(const QVariantMap &command){
+    if(!m_mixing || !m_process || m_process->state()==QProcess::NotRunning)return;
+    m_process->write(QJsonDocument::fromVariant(command).toJson(QJsonDocument::Compact)+"\n");
+}
+
+// A single track can be reopened at its cursor after pausing. During a
+// blend, hold both decoder pipes at the exact same sample instead.
+bool Equalizer::holdBlend(){
+    if(!m_mixing || !m_sink || !m_dj.value("fading").toBool())return false;
+    m_sink->suspend();
+    return m_sink->state()==QAudio::SuspendedState;
+}
+
+bool Equalizer::resumeBlend(){
+    if(!m_mixing || !m_sink || m_sink->state()!=QAudio::SuspendedState)return false;
+    m_sink->resume();
+    return true;
+}
+
+void Equalizer::readEvents(){
+    m_log+=m_process->readAllStandardError();
+    if(!m_mixing){m_log=m_log.right(2048);return;}
+    for(auto end=m_log.indexOf('\n');end>=0;end=m_log.indexOf('\n')){
+        const auto event=QJsonDocument::fromJson(m_log.first(end)).object();
+        m_log.remove(0,end+1);
+        if(event["id"].toInteger()>0 && event["at"].toInteger(-1)>=0)
+            m_events.append(event.toVariantMap());
+    }
+    if(m_log.size()>8192)m_log.clear();
+}
+
+// The second deck may be prepared well ahead of the audio device. Apply
+// metadata changes only when the corresponding samples reach the listener.
+void Equalizer::deliverEvents(qint64 played){
+    while(!m_events.isEmpty() && m_events.first().value("at").toLongLong()<=played){
+        const auto prior=m_dj.value("id").toLongLong();
+        m_dj=m_events.takeFirst();
+        m_speed=m_dj.value("speed").toDouble();
+        m_start=m_dj.value("offset").toDouble()-m_speed*m_dj.value("at").toLongLong()/ToneFilter::rate;
+        const auto id=m_dj.value("id").toLongLong();
+        const bool pass=m_dj.value("pass").toBool();
+        m_position=m_start+double(played)*m_speed/ToneFilter::rate;
+        emit djChanged();
+        if(id!=prior||pass)emit handoff(id,pass,!prior);
+        emit positionChanged();
+    }
 }
 
 void Equalizer::releasePipe() {
@@ -251,6 +316,10 @@ void Equalizer::halt() {
     m_data.clear();
     m_log.clear();
     m_decoded=m_pending=m_running=false;
+    m_speed=1;
+    m_mixing=false;
+    m_events.clear();
+    if(!m_dj.isEmpty()){m_dj.clear();emit djChanged();}
 }
 
 void Equalizer::fill() {
@@ -300,7 +369,9 @@ void Equalizer::pump() {
     if (m_notifier && !m_notifier->isEnabled() && m_data.size()<cacheBytes/2)
         m_notifier->setEnabled(true);
     const qint64 pending=qMax<qint64>(0,m_sink->bufferSize()-m_sink->bytesFree())/frameSize;
-    const double pos=m_start+double(m_frames-pending)/ToneFilter::rate;
+    const auto played=qMax<qint64>(0,m_frames-pending);
+    if(m_mixing) deliverEvents(played);
+    const double pos=m_start+double(played)*m_speed/ToneFilter::rate;
     if (pos>=m_position+.025) {
         m_position=pos;
         emit positionChanged();
@@ -312,7 +383,8 @@ void Equalizer::complete() {
     if (!m_decoded || m_fd>=0 || bytesAvailable() || !m_sink) return;
     if (m_running && m_sink->state()!=QAudio::IdleState) return;
     if (!m_frames) { fail(tr("Could not decode this recording.")); return; }
-    m_position=m_start+double(m_frames)/ToneFilter::rate;
+    if(m_mixing) deliverEvents(m_frames);
+    m_position=m_start+double(m_frames)*m_speed/ToneFilter::rate;
     halt();
     emit positionChanged();
     emit ended();

@@ -5,6 +5,7 @@
 #include <QAudioFormat>
 #include <QPointer>
 #include <QVariantList>
+#include <QVariantMap>
 
 class QAudioSink;
 class QMediaDevices;
@@ -43,6 +44,7 @@ private:
 class Equalizer final : public QIODevice {
     Q_OBJECT
     Q_PROPERTY(double position READ position NOTIFY positionChanged)
+    Q_PROPERTY(QVariantMap dj READ dj NOTIFY djChanged)
 public:
     explicit Equalizer(Spectrum *spectrum, QObject *parent=nullptr);
     ~Equalizer() override;
@@ -50,6 +52,12 @@ public:
     Q_INVOKABLE bool supported() const;
     Q_INVOKABLE void setLevel(double volume);
     Q_INVOKABLE bool playFile(const QString &path, double seconds);
+    Q_INVOKABLE bool playDj(const QString &path, double seconds, const QVariantMap &request);
+    Q_INVOKABLE void djCommand(const QVariantMap &command);
+    Q_INVOKABLE bool holdBlend();
+    Q_INVOKABLE bool resumeBlend();
+    QVariantMap dj() const { return m_dj; }
+    void setProgram(const QString &program) { m_program=program; }
     Q_INVOKABLE void halt();
     Q_INVOKABLE void visualize(bool active) { m_visualize=active; }
     double position() const { return m_position; }
@@ -58,6 +66,8 @@ public:
 signals:
     void programAudio(QByteArray samples);
     void positionChanged();
+    void djChanged();
+    void handoff(qint64 id, bool newPass, bool initial);
     void started();
     void ended();
     void failure(QString message);
@@ -67,6 +77,8 @@ protected:
 private:
     void fill();
     void pump();
+    void readEvents();
+    void deliverEvents(qint64 played);
     void releasePipe();
     void fail(const QString &message);
     void complete();
@@ -83,4 +95,9 @@ private:
     bool m_pending=false;
     qint64 m_frames=0;
     double m_volume=.72, m_position=0, m_start=0;
+    QString m_program;
+    bool m_mixing=false;
+    double m_speed=1;
+    QVariantMap m_dj;
+    QList<QVariantMap> m_events;
 };

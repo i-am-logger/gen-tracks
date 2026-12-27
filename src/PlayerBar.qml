@@ -19,7 +19,11 @@ Rectangle {
             repeatMode=station.loop?1:0
         }else repeatMode=previousRepeat
     }
-    onRepeatModeChanged:if(broadcasting&&repeatMode!==2)station.loop=repeatMode===1
+    onRepeatModeChanged:{
+        if(broadcasting&&repeatMode!==2)station.loop=repeatMode===1
+        if(!broadcasting&&autoDj.active&&repeatMode!==2)autoDj.loop=repeatMode===1
+    }
+    onOrderChanged:autoDj.changed()
     property real volume: 0.72
     property real unmuted: 0.72
     property bool failed: false
@@ -91,7 +95,7 @@ Rectangle {
     function refreshOrder() {
         if(!sourcePlaylist)return
         const p=win.playlists.find(pl=>pl.id===sourcePlaylist)
-        if(!p){sourcePlaylist=0;return}
+        if(!p){if(autoDj.active)stop();else sourcePlaylist=0;return}
         const available=p.members.filter(id=>win.trackMap[id] && !win.trackMap[id].meta.trashed && win.trackMap[id].meta.review!=="archive")
         if(win.party&&!available.length){
             stop()
@@ -107,11 +111,13 @@ Rectangle {
     }
     function play(track, at, songs) {
         if(!track || track.meta.trashed)return
+        if(autoDj.active&&!autoDj.song(track))autoDj.disable(false)
         win.stopMonitor()
         if(songs){
             sourcePlaylist=collection.inPlaylist && songs===collection.rows && !collection.hasFilter && collection.sortMode==="position" ? win.playlistId : 0
             originalOrder=songs.map(t=>t.id)
             order=shuffle?permute(originalOrder,track.id):originalOrder
+            if(autoDj.active)autoDj.heard=[]
         }
         failed=false
         idNow=track.id
@@ -152,11 +158,15 @@ Rectangle {
     function jump(delta) { if(current)seekTrack(current,(position+delta)/current.duration) }
     function skip(delta,ended) {
         if(!current)return
+        if(!ended&&autoDj.live){
+            if(delta>0&&autoDj.next){play(autoDj.next,0);return}
+            if(delta<0&&autoDj.retryPrevious())return
+        }
         const live=new Set(win.availableTracks.map(t=>t.id))
-        let pool=order.filter(i=>live.has(i))
+        let pool=order.filter(i=>live.has(i)&&(!autoDj.active||autoDj.song(win.trackMap[i])))
         // A smart playlist can change as a song plays. Stay inside its
         // remaining members even if the current track no longer qualifies.
-        if((win.party || broadcasting) && sourcePlaylist && !pool.includes(current.id)){
+        if((autoDj.active||(win.party||broadcasting)&&sourcePlaylist) && !pool.includes(current.id)){
             if(pool.length)play(win.findTrack(pool[delta<0?pool.length-1:0]),0)
             return
         }
@@ -178,6 +188,7 @@ Rectangle {
         play(win.findTrack(pool[next]),0)
     }
     function stop() {
+        autoDj.disable(false)
         if(sound)sound.stop()
         idNow=0;sourcePlaylist=0;order=[];originalOrder=[]
     }
@@ -193,6 +204,11 @@ Rectangle {
         target:playerBar.sound
         ignoreUnknownSignals:true
         function onPlayed(id){ if(id)backend.request({op:"played",id:id}) }
+        function onTransitioned(id,newPass){
+            playerBar.idNow=id
+            win.selectedId=id
+            autoDj.remember(id,newPass)
+        }
         function onFinished(){ Qt.callLater(()=>playerBar.skip(1,true)) }
         function onErrorMessage(message){playerBar.failed=true;win.error(qsTr("Playback failed. %1").arg(message))}
     }
@@ -313,6 +329,14 @@ Rectangle {
                 value:playerBar.volume
                 onMoved:playerBar.volume=value
             }
+        }
+        Btn {
+            objectName:"playerAutoDj";symbol:"auto-dj"
+            text:playerBar.width>=ui.px(1200)?qsTr("Auto DJ"):""
+            hint:qsTr("Auto DJ")+"  ·  Ctrl+Shift+D"
+            active:autoDj.active
+            pad:text?ui.px(10):0
+            onClicked:autoDjDialog.show()
         }
         Btn {
             objectName:"playerEq";symbol:"sliders-horizontal"

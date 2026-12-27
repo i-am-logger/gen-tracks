@@ -1,0 +1,53 @@
+# Auto DJ
+
+Play a playlist as a continuous live set. Auto DJ prepares a second track while the first plays. You can change the next transition as you listen. The original recordings, playlist order and any previously rendered mixes stay intact.
+
+![Festival selected with two tracks ready to mix and eight profile choices](auto-dj.png)
+
+## Start a mix
+
+1. Open a regular or smart playlist with at least two songs. Click **Auto DJ** in the header or press **Ctrl + Shift + D**. The player and **Broadcast → Program audio** open the same controls.
+2. Confirm the playlist at the top. **Current queue** uses the player’s running order. With an empty queue it starts from your active library. The preview shows the first pair in list order. Smart order can choose a different second track once it analyzes the music.
+3. Pick a profile and click **Start Auto DJ**. If the current song belongs to the same queue, playback continues from its position. **Done** closes the controls and leaves the mix playing.
+4. Reopen **Auto DJ** to see what’s next. **Mix now** starts the transition early once the next track is ready. **Next** in the player skips directly. Pause during an overlap to hold both decks in place.
+5. **Turn off Auto DJ** returns to ordinary playback at the current position. Enabling or disabling live mixing reopens the audio stream and can produce a brief interruption. Set up the mix before going on air.
+
+Choose **DJ set** for a [continuous FLAC with cue points and an exportable playlist](dj-sets.md). Auto DJ runs during playback and creates no recording.
+
+## Choose a profile
+
+| Profile | Preferred fade | Tempo limit | How it mixes |
+|---|---:|---:|---|
+| Balanced | 8 s | ±3% | Gentle bass exchange for a varied queue |
+| EDM | 16 s | ±6% | Longer rhythmic overlaps with a quick bass exchange |
+| Festival | 8 s | ±7% | High-energy selections, quick bass swaps and an early vocal change |
+| Lounge | 18 s | ±2% | Gradual changes with little tempo adjustment |
+| House | 24 s | ±5% | Long overlaps grouped around eight beats |
+| Pop | 5 s | ±3% | Short transitions that leave the outgoing vocal room to finish |
+| Hip-hop | 4 s | ±5% | Quick vocal changes with half-time matching |
+| Ambient | 30 s | 0% | Slow transitions at the original tempo |
+
+Each profile remembers its crossfade, tempo limit and switches. **Reset profile** restores the selected profile. Looping is shared across profiles. On the next launch the app remembers your choices and waits for you to start playback.
+
+- **Smart order** is on by default for Festival. It ranks unplayed tracks by tempo, compatible keys and energy, then checks a small group of candidates against the audio. Turn it off to follow the queue. Shuffle takes precedence until you enable Smart order again.
+- **Loop queue** starts another pass when the available songs have played. Playlist edits update the next choice. Once a blend begins it finishes with its original settings. Archived tracks, Trash, individual stems and continuous DJ masters are excluded from the live song pool.
+- **Crossfade** accepts 2–32 seconds. Auto DJ shortens the overlap to at most a third of either track. It can adjust the timing to follow the measured beat. The monitor shows the upcoming overlap and counts down to its start.
+- **Tempo limit** accepts 0–8%. At 0% both songs keep their own tempo. With a stable pulse and a close match, Auto DJ aligns beats and changes the incoming track’s speed while preserving pitch. That speed holds for the song. Uncertain or distant tempos use a regular crossfade. Beat detection is an estimate, especially with live drums, long intros and changing tempos.
+- **Balance loudness** estimates each song’s level and adjusts its playback gain. **Skip quiet edges** trims quiet starts and ends and skips fully measured digital silence. Turn it off to preserve intentional pauses. Gain and trim changes take effect as tracks are loaded.
+- An unavailable file is skipped when a playable alternative exists in the queue. Use [Media manager](media-manager.md) to repair missing file links.
+
+## Use saved vocals and bass
+
+![A live Hip-hop transition with vocals and bass on the playing deck and vocals on the incoming deck](auto-dj-live.png)
+
+Mixing runs locally with FFmpeg and the Rust player. It requires a 48 kHz stereo output. It needs no API key, model or GPU.
+
+1. For more control over vocals, pause normal playback before starting Auto DJ. Choose **Prepare track → Separate stems** for the first song, or open **Audio tools → Separate stems** on any track.
+2. Choose **Vocals + backing** or **Four stems**, preview the parts, then click **Save stems**. Separation uses Hybrid Demucs with the local ACE-Step Python environment and TorchAudio weights. The separation dialog shows the required path if the model is missing.
+3. Leave the original songs in the playlist and turn on **Use saved stems**. The monitor shows what each deck actually loaded. **Vocals** lets Auto DJ fade the first lead out before the next comes in. **Vocals + bass** also gives it an isolated low end. **Original** uses the complete recording with a filtered bass exchange. Missing or unreadable parts fall back to the remaining usable audio.
+
+For an extended intro or outro, choose **Prepare track → Extend or replace** before the show. This is a separate ACE-Step generation job. Listen to the new take, put it in the playlist and separate that take if needed. Each group of stems belongs to its source recording. Auto DJ never starts a separation or generation job on its own.
+
+## Play to an audience
+
+Open [Party mode](player.md) with **F10** for visuals. Local Party mode loops the queue. For [Broadcast](broadcast.md), confirm the selected playlist and **Loop queue on air** before connecting. The player sends the same live mix through the equalizer to every enabled destination. Speaker volume and mute are local. Changing songs or pressing **Mix now** affects the audience. Pausing sends silence. Ending the broadcast leaves local playback running.

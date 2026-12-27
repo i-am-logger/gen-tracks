@@ -38,7 +38,7 @@ extern "C" int gen_tracks_open(int argc, char *argv[], Hooks hooks) {
     }
     QGuiApplication app(argc, argv);
     app.setApplicationName("gen-tracks");
-    app.setApplicationVersion("0.10.0");
+    app.setApplicationVersion("0.11.0");
 
     // Matches the window to gen-tracks.desktop, so the compositor (Wayland app_id)
     // and the launcher pick up the installed icon. The compiled-in copy covers

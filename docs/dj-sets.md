@@ -2,6 +2,8 @@
 
 A DJ set gives you **a playlist of individual recordings** and **one continuous stereo mix**. You can start with tracks you already have or describe the music you want. Both paths leave the recordings available for listening, editing, reuse and export. The mix has its own library entry with cue points.
 
+For live transitions, press **Ctrl + Shift + D** to open [Auto DJ](auto-dj.md). It can change the running order, match nearby tempos and mix saved vocals and bass as you listen. Use the following workflow to save a finished mix as a file.
+
 ## Mix a playlist you already have
 
 1. Create a regular playlist with **Ctrl + Shift + N** or select one in the sidebar. Choose **Create** to generate into it, or add existing tracks with **Ctrl + P**. For a selection from a smart playlist, use **Ctrl + P → New playlist** to save a fixed running order.

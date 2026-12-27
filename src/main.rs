@@ -2,6 +2,7 @@ mod analysis;
 mod artwork;
 mod assist;
 mod audio;
+mod autodj;
 mod backup;
 mod broadcast;
 mod bulk;
@@ -913,6 +914,12 @@ fn execute(action: Command) -> Result<Value> {
 }
 
 fn main() {
+    if std::env::args_os()
+        .skip(1)
+        .eq([std::ffi::OsStr::new("--auto-dj-worker")])
+    {
+        std::process::exit(autodj::worker());
+    }
     // The desktop launches one isolated publisher per destination. The
     // command line is deliberately fixed, even when a stream key is in use.
     if std::env::args_os()

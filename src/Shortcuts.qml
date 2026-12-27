@@ -18,6 +18,7 @@ Modal {
             [qsTr("Broadcast"),"Ctrl  9"],
             [qsTr("New smart playlist"),"Ctrl  Shift  M"],
             [qsTr("Create DJ set"),"Ctrl  Alt  D"],
+            [qsTr("Auto DJ"),"Ctrl  Shift  D"],
             [qsTr("Review"),"Ctrl  6"],[qsTr("Rate & review"),"R"],
             [qsTr("Rate or clear"),"1–5 / 0"],[qsTr("Shortlist, winner, archive, unreviewed"),"S / W / A / U"],
             [qsTr("Focus music prompt"),"Ctrl  N"],[qsTr("Generate"),"Ctrl  Enter"],

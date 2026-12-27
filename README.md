@@ -2,7 +2,7 @@
 
 # Gen Tracks
 
-[Media manager](docs/media-manager.md) · [Cover art](docs/artwork.md) · [Players, EQ and party mode](docs/player.md) · [DJ sets](docs/dj-sets.md) · [Broadcast](docs/broadcast.md) · [Local model setup](docs/local-models.md) · [Cloud setup and API usage](docs/cloud.md) · [Development roadmap](ROADMAP.md)
+[Media manager](docs/media-manager.md) · [Cover art](docs/artwork.md) · [Players, EQ and party mode](docs/player.md) · [Auto DJ](docs/auto-dj.md) · [DJ sets](docs/dj-sets.md) · [Broadcast](docs/broadcast.md) · [Local model setup](docs/local-models.md) · [Cloud setup and API usage](docs/cloud.md) · [Development roadmap](ROADMAP.md)
 
 Gen Tracks is a Rust music studio for Omarchy. Write a prompt, generate a batch on your GPU or with a cloud provider, listen to each result and keep the takes you like in playlists. The Qt Quick interface follows the desktop theme and text size. The screenshots use a demonstration library. You can change the accent, density and corners in **Settings → General → Appearance**.
 
@@ -33,6 +33,14 @@ The checkmark in the sidebar and the menu beside the track title show where new 
 Open **Media manager** with **Ctrl + 8**, or choose **Manage tracks** from a playlist menu. Filter by playlist, source, genre and format. Select **No playlist** to organize loose tracks. Check individual rows, Shift-click a range, or press **Ctrl + A** to select the filtered results.
 
 **F2** opens the single-track editor or the bulk editor. Preview numbered titles, add tags, change credits and undo a group edit in one step. You can also manage playlists, export, archive, restore, check for missing files or reconnect moved recordings. See the [Media manager guide](docs/media-manager.md).
+
+## Mix a playlist live
+
+Open a playlist with two or more songs, press **Ctrl + Shift + D** and choose **Start Auto DJ**. Select Balanced, EDM, Festival, Lounge, House, Pop, Hip-hop or Ambient. Festival starts with Smart order enabled to favor energetic tracks with compatible keys and tempos. Each profile remembers your adjustments.
+
+![Auto DJ with the Festival profile and live mixing controls](docs/auto-dj.png)
+
+The second deck cues the next track while you listen. Use **Mix now** to bring it in early. Auto DJ can use saved vocals and bass from **Separate stems**. It also works with full recordings and uses no generation credits. The same mix plays through Party mode and Broadcast. The [Auto DJ guide](docs/auto-dj.md) explains the controls, preparation and tempo limits.
 
 ## Create a DJ set
 
@@ -232,6 +240,7 @@ Press **Ctrl + .** or choose **Settings → General → Appearance**. Try a cust
 | Ctrl + J / Ctrl + Shift + J | Enhance prompt / Suggest tags from audio |
 | Ctrl + Alt + M | Local models and downloads |
 | Ctrl + Alt + G | Choose or generate cover art for the current track or selection |
+| Ctrl + Shift + D | Mix a playlist live with Auto DJ |
 | Ctrl + Alt + D | Mix the open playlist or plan a new DJ set in Studio |
 | Ctrl + Alt + K / Ctrl + Alt + U | Cloud API keys / API usage |
 | Ctrl + Shift + S | Separate vocals and instruments |
@@ -382,7 +391,7 @@ cargo clippy --locked --all-targets -- -D warnings
 /usr/lib/qt6/bin/qmllint --unqualified disable src/*.qml
 ```
 
-The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. The [broadcast test](tests/test_broadcast.py) connects real encoders to three local receivers, decodes each signal and checks reconnection after a disconnect. These tests require no account or provider credits. To verify migration and recovery with a v0.1 through v0.9 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.9 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
+The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. The [Auto DJ test](tests/test_autodj.py) checks audio levels, pitch, transitions, saved parts and recovery with synthetic signals. The [broadcast test](tests/test_broadcast.py) connects real encoders to three local receivers, decodes each signal and checks reconnection after a disconnect. These tests require no account or provider credits. To verify migration and recovery with a v0.1 through v0.10 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.10 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
 
 ```sh
 cargo test --locked engine::tests::local_render -- --ignored --nocapture

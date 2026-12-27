@@ -217,6 +217,32 @@ ColumnLayout {
             hint:qsTr("Play a playlist")
             onSelected:id=>panel.desk.playList(id)
         }
+        RowLayout {
+            Layout.fillWidth:true
+            spacing:ui.px(6)
+            Btn {
+                Layout.fillWidth:true
+                objectName:"broadcastAutoDj"
+                symbol:"auto-dj";kind:autoDj.active?"plain":"outline"
+                active:autoDj.active
+                text:autoDj.active?qsTr("Auto DJ · %1").arg(autoDj.preset.label):qsTr("Auto DJ")
+                hint:qsTr("Mix songs during playback")
+                onClicked:autoDjDialog.show()
+            }
+            Btn {
+                visible:autoDj.active
+                objectName:"broadcastMixNow"
+                enabled:autoDj.canMix
+                symbol:"blend";hint:qsTr("Mix now")
+                onClicked:autoDj.mixNow()
+            }
+        }
+        Txt {
+            Layout.fillWidth:true
+            visible:!!autoDj.next
+            text:qsTr("Up next · %1").arg(autoDj.next?.meta.title||"")
+            color:ui.muted;font.pixelSize:ui.sm
+        }
         Flip {
             Layout.fillWidth:true
             objectName:"broadcastRepeat"
