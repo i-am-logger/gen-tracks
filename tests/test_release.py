@@ -97,6 +97,27 @@ class ReleaseTest(unittest.TestCase):
                                 f'{base}/download/{self.tag}/{setup.ASSET}'])
         self.assertEqual(setup.verify(dst, self.pub)[0]['tag'], self.tag)
 
+    def test_redirect_body_can_exceed_signature_size_but_the_signature_cannot(self):
+        dst = self.root / 'download'
+        dst.mkdir()
+        sig = (self.dist / 'release.sig').read_bytes()
+        route = f'download/{self.tag}'
+
+        def redirect(argv, **options):
+            # curl checks the Content-Length of the 302 before following it.
+            limit = int(argv[argv.index('--max-filesize') + 1])
+            if limit < 512:
+                return sp.CompletedProcess(argv, 63, '302')
+            argv[argv.index('--output') + 1].write_bytes(body)
+            return sp.CompletedProcess(argv, 0, '200')
+
+        with patch.object(setup.sp, 'run', redirect):
+            body = sig
+            self.assertTrue(setup.public_asset(dst, route, 'release.sig', 64))
+            body = sig + b'x'
+            with self.assertRaisesRegex(ValueError, 'size limit'):
+                setup.public_asset(dst, route, 'release.sig', 64)
+
     def test_private_access_and_network_errors_are_distinct(self):
         dst = self.root / 'download'
         dst.mkdir()

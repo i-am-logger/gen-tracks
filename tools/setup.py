@@ -58,9 +58,12 @@ def verify(folder, key=KEY):
 def public_asset(folder, route, name, limit):
     """Anonymous HTTPS only. Do not pass local credentials to a redirected host."""
     target = folder / name
+    # curl checks a redirect's Content-Length too. Its HTML can be larger
+    # than the 64-byte signature. Limit the actual file separately below.
+    transfer_limit = max(limit, 8192)
     result = sp.run(['curl', '-q', '--proto', '=https', '--proto-redir', '=https',
                      '--location', '--max-redirs', '5', '--connect-timeout', '10',
-                     '--max-time', '180', '--max-filesize', str(limit), '--fail', '--silent',
+                     '--max-time', '180', '--max-filesize', str(transfer_limit), '--fail', '--silent',
                      '--output', target, '--write-out', '%{http_code}',
                      f'https://github.com/{REPO}/releases/{route}/{name}'],
                     capture_output=True, text=True)
@@ -69,6 +72,8 @@ def public_asset(folder, route, name, limit):
         return False
     if result.returncode or result.stdout != '200':
         raise RuntimeError(f'Could not download {name} from GitHub. Check your connection and the latest release.')
+    if target.stat().st_size > limit:
+        raise ValueError(f'{name} exceeds its release size limit.')
     return True
 
 

@@ -9,6 +9,7 @@ Each tested push to `main` gets a unique build number. Multiple builds can share
 ### Installation
 
 - Added [copyable install and uninstall commands](docs/install.md) and a [plain-text agent guide](docs/install-agent.txt). Setup supports `--json` and anonymous downloads for public releases. Invited testers can still use GitHub CLI.
+- Fixed public installs and updates when GitHub sends a redirect page larger than the release signature. Gen Tracks still verifies the 64-byte signature before installing.
 
 ### Local podcast writers
 

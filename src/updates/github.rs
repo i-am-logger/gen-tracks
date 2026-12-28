@@ -44,9 +44,12 @@ fn public(path: &str, accept: &str, limit: usize) -> Result<(u32, Vec<u8>)> {
         }))?;
         let mut bytes = Vec::new();
         {
+            // An asset redirect can carry more HTML than the signature's
+            // 64 bytes. The final response still has the exact asset limit.
+            let transfer_limit = limit.max(8192);
             let mut transfer = handle.transfer();
             transfer.write_function(|chunk| {
-                if bytes.len() + chunk.len() > limit {
+                if bytes.len() + chunk.len() > transfer_limit {
                     return Ok(0);
                 }
                 bytes.extend_from_slice(chunk);
@@ -56,6 +59,7 @@ fn public(path: &str, accept: &str, limit: usize) -> Result<(u32, Vec<u8>)> {
         }
         let code = handle.response_code()?;
         if !(300..400).contains(&code) {
+            ensure!(bytes.len() <= limit, Issue::Invalid);
             return Ok((code, bytes));
         }
         let next = handle.redirect_url()?.context(Issue::Network)?;
