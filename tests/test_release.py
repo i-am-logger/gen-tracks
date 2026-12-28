@@ -4,6 +4,7 @@ import io
 import json
 import os
 from pathlib import Path
+from types import SimpleNamespace
 import subprocess as sp
 import sys
 import tempfile
@@ -73,6 +74,77 @@ class ReleaseTest(unittest.TestCase):
                 setup.install(self.prefix, self.dist, self.pub)
             path.write_bytes(old)
             self.assertEqual(installed.read_text(), 'current')
+
+    def test_public_install_pins_one_build_without_github_cli(self):
+        dst = self.root / 'download'
+        dst.mkdir()
+        urls = []
+
+        def fetch(argv, **options):
+            self.assertEqual(argv[:4], ['curl', '-q', '--proto', '=https'])
+            target = argv[argv.index('--output') + 1]
+            data = (self.dist / target.name).read_bytes()
+            self.assertLessEqual(len(data), int(argv[argv.index('--max-filesize') + 1]))
+            target.write_bytes(data)
+            urls.append(argv[-1])
+            return sp.CompletedProcess(argv, 0, '200')
+
+        with patch.object(setup.sp, 'run', fetch), patch.object(setup.shutil, 'which', return_value=None):
+            setup.download(dst)
+        base = 'https://github.com/marcho78/gen-tracks/releases'
+        self.assertEqual(urls, [f'{base}/latest/download/release.json',
+                                f'{base}/download/{self.tag}/release.sig',
+                                f'{base}/download/{self.tag}/{setup.ASSET}'])
+        self.assertEqual(setup.verify(dst, self.pub)[0]['tag'], self.tag)
+
+    def test_private_access_and_network_errors_are_distinct(self):
+        dst = self.root / 'download'
+        dst.mkdir()
+        unavailable = sp.CompletedProcess([], 22, '404')
+        with patch.object(setup.sp, 'run', return_value=unavailable), \
+                patch.object(setup.shutil, 'which', return_value=None):
+            with self.assertRaisesRegex(RuntimeError, 'No public release'):
+                setup.download(dst)
+        with patch.object(setup.sp, 'run', side_effect=[unavailable, sp.CompletedProcess([], 0)]) as fetch, \
+                patch.object(setup.shutil, 'which', return_value='/usr/bin/gh'):
+            setup.download(dst)
+            self.assertEqual(fetch.call_args.args[0][:3], ['gh', 'release', 'download'])
+            self.assertEqual(fetch.call_args.kwargs['env']['GH_PROMPT_DISABLED'], '1')
+        with patch.object(setup.sp, 'run', return_value=sp.CompletedProcess([], 28, '000')) as fetch:
+            with self.assertRaisesRegex(RuntimeError, 'Could not download'):
+                setup.download(dst)
+            self.assertEqual(fetch.call_count, 1)
+        (dst / 'release.json').write_text('{"tag":"../elsewhere"}')
+        with patch.object(setup, 'public_asset', return_value=True) as fetch:
+            with self.assertRaisesRegex(ValueError, 'Invalid release tag'):
+                setup.download(dst)
+            self.assertEqual(fetch.call_count, 1)
+
+    def test_agent_install_verify_uninstall_and_failure(self):
+        def invoke(*args):
+            stream = io.StringIO()
+            with patch.object(sys, 'argv', ['setup.py', '--json', *args]), \
+                    patch.object(setup.os, 'geteuid', return_value=1000), \
+                    patch.object(setup.os, 'uname', return_value=SimpleNamespace(machine='x86_64')), \
+                    patch.object(setup.Path, 'home', return_value=self.prefix.parent), \
+                    contextlib.redirect_stdout(stream):
+                status = setup.main()
+            result = json.loads(stream.getvalue())
+            self.assertEqual(result['ok'], status == 0)
+            return result
+
+        verify = setup.verify
+        with patch.object(setup, 'verify', lambda path, *args: verify(path, self.pub)):
+            self.assertFalse(invoke('--verify', str(self.root))['ok'])
+            self.assertEqual(invoke('--verify', str(self.dist))['tag'], self.tag)
+            self.assertFalse((self.prefix / setup.EXE).exists())
+            result = invoke('--from-dir', str(self.dist))
+            self.assertEqual(result['path'], str(self.prefix / setup.EXE))
+            self.assertEqual(result['tag'], self.tag)
+            self.assertTrue((self.prefix / setup.EXE).exists())
+            self.assertTrue(invoke('--uninstall')['data_kept'])
+            self.assertFalse((self.prefix / setup.EXE).exists())
+            self.assertTrue(invoke('--uninstall')['ok'])
 
     def test_publication_is_gated_and_does_not_rollback_a_faster_build(self):
         with patch.dict(os.environ, GITHUB_REPOSITORY=setup.REPO, GITHUB_REF='refs/pull/3/merge'):

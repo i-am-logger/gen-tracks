@@ -6,6 +6,10 @@ Each tested push to `main` gets a unique build number. Multiple builds can share
 
 ## 0.14.0 · 2026-12-27
 
+### Installation
+
+- Added [copyable install and uninstall commands](docs/install.md) and a [plain-text agent guide](docs/install-agent.txt). Setup supports `--json` and anonymous downloads for public releases. Invited testers can still use GitHub CLI.
+
 ### Local podcast writers
 
 - Choose [Neutrino-2, Gemma 4 E4B, Qwen3 4B, Qwen2.5 VL 7B or Llama 3.2 3B](docs/podcasts.md#local-script-writers) in **Podcast → Script → Local models**. Installed Omarchy text services appear in the same list.

@@ -6,33 +6,51 @@ The signed build targets current **Omarchy on x86_64**. Use a normal desktop acc
 
 ## Install the signed build
 
-1. Update Omarchy through its normal update menu. Install the runtime packages that are missing.
+Use these steps for public releases. **While the repository is private, use [Private access](#private-access) for the checkout.** If someone else is installing for you, give them the [plain-text agent guide](install-agent.txt). It includes verification steps and JSON results.
 
-   ```sh
-   omarchy pkg add github-cli git python openssl curl sqlite dbus libsecret desktop-file-utils \
-     qt6-base qt6-declarative qt6-svg qt6-imageformats qt6-multimedia \
-     qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts
-   ```
+### 1. Prepare Omarchy
 
-2. The repository is private. Use a GitHub account with read access. If you already signed in, check `gh auth status` and skip the login command. Keep your token in the GitHub CLI credential store.
+Update Omarchy through its normal update menu, then open a terminal. This installs missing runtime packages.
 
-   ```sh
-   gh auth login --hostname github.com
-   gh repo clone marcho78/gen-tracks
-   cd gen-tracks
-   ```
+```sh
+omarchy pkg add git python openssl curl sqlite dbus libsecret desktop-file-utils \
+  qt6-base qt6-declarative qt6-svg qt6-imageformats qt6-multimedia \
+  qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts
+```
 
-3. Close any older Gen Tracks windows, let renders finish, then run the installer from this checkout. Keep the checkout for removal or repair.
+### 2. Get the app
 
-   ```sh
-   python tools/setup.py
-   ~/.local/bin/gen-tracks --version
-   ~/.local/bin/gen-tracks update status
-   ```
+Close all Gen Tracks windows, including the mini player, after active work finishes. Run this as your normal desktop user. Git saves a small checkout under `~/.local/src/gen-tracks`. Keep it for repair and uninstall.
 
-4. Press **Super + Space** and type **Gen Tracks**, or run `~/.local/bin/gen-tracks open`. The launcher expects `~/.local/bin` on your desktop PATH.
+```sh
+git clone --depth 1 https://github.com/marcho78/gen-tracks.git "$HOME/.local/src/gen-tracks" &&
+  python "$HOME/.local/src/gen-tracks/tools/setup.py" &&
+  "$HOME/.local/bin/gen-tracks" --version
+```
 
-The installer downloads the executable, manifest and signature from the [latest release](https://github.com/marcho78/gen-tracks/releases/latest). It verifies the signature, size and SHA-256 and checks that the program starts far enough to report the expected version. It also installs the desktop entry, icon and license files. Only run the installer from a checkout you trust.
+Already have a trusted checkout? Skip the clone and run `python tools/setup.py` from its root. Do not replace a folder containing your own changes. If you moved or deleted the checkout, use its current path or clone a fresh copy.
+
+The installer downloads the executable, manifest and signature from the [latest release](https://github.com/marcho78/gen-tracks/releases/latest). It checks the signature, file size, SHA-256 and reported version, then installs the desktop entry, icon and licenses. The public download works without a GitHub login. A failed verification stops the install.
+
+### Private access
+
+Invited testers only. Complete step 1, then use this block **instead of step 2**. Skip the login line if `gh auth status` already shows the right account. If the repository is unavailable to you, wait for the public release.
+
+```sh
+omarchy pkg add github-cli
+gh auth login --hostname github.com
+gh repo clone marcho78/gen-tracks "$HOME/.local/src/gen-tracks" -- --depth 1 &&
+  python "$HOME/.local/src/gen-tracks/tools/setup.py" &&
+  "$HOME/.local/bin/gen-tracks" --version
+```
+
+### 3. Check and open
+
+The final line should print `gen-tracks` and a version number. Press **Super + Space** and type **Gen Tracks**, or run `~/.local/bin/gen-tracks open`. The launcher expects `~/.local/bin` on your desktop PATH. For a missing launcher, see [troubleshooting](troubleshooting.md#i-cannot-find-the-app-or-the-tour).
+
+### For agents and scripts
+
+Append `--json` to setup, verification and removal commands for a single result on stdout. A successful install returns `ok`, `action`, `tag` and `path`. Removal returns `data_kept` in place of the tag. On a setup failure check for a nonzero exit and an `error` message. Confirm the installed version and build with `~/.local/bin/gen-tracks --json update status`. Follow the [agent guide](install-agent.txt) for the exact sequence.
 
 ## Your first session
 
@@ -120,11 +138,13 @@ A source build installed at the standard user path can receive official releases
 
 ## Uninstall
 
-If you want to remove saved provider credentials, clear them in **Settings → Cloud** before removing the application. Remove saved broadcast credentials from the destination settings as well. Close all Gen Tracks windows and finish any renders. In the project checkout, run the following as the same desktop user.
+If you want to remove saved provider credentials, clear them in **Settings → Cloud** before removing the application. Remove saved broadcast credentials from the destination settings as well. Finish any renders or broadcasts and quit the app, including the mini player. Run the following as the same desktop user.
 
 ```sh
-python tools/setup.py --uninstall
+python "$HOME/.local/src/gen-tracks/tools/setup.py" --uninstall
 ```
+
+If you chose another folder, run `python tools/setup.py --uninstall` in that checkout. To confirm removal, run `test ! -e "$HOME/.local/bin/gen-tracks" && echo "Removed"`.
 
 This removes the user executable, saved previous executable, staged download, launcher, icon and installed license files. It keeps the checkout, shared packages, update preference, keyring entries and user data. Reinstalling at the same location can reuse your library.
 

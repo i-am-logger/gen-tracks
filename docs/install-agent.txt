@@ -1,0 +1,76 @@
+Gen Tracks | Omarchy installation for agents
+
+Scope
+Install the signed x86_64 desktop app for the current user only. The application
+source uses the MIT license. Models, provider accounts and music are separate.
+Use the official marcho78/gen-tracks repository. Never ask for tokens in chat.
+
+Preflight
+Run uname -m and id -u. Stop on any architecture other than x86_64 or UID 0.
+Use a current Omarchy desktop. Let playback, renders and broadcasts finish.
+Close Gen Tracks, including the mini player. If the app reports it is busy,
+stop and let the operator close it. Do not kill jobs or remove lock files.
+
+Access
+While the repository is private, only invited testers can install. For a public
+install, confirm the repository is public before installing packages.
+
+  curl -q -fsS https://api.github.com/repos/marcho78/gen-tracks >/dev/null
+
+If unavailable, stop and report the access or network problem. For an authorized
+private install, use an existing GitHub CLI login instead. Check gh auth status
+and gh repo view marcho78/gen-tracks. No login is needed for public releases.
+
+Install
+1. Run in a shell as the desktop user. Only Omarchy may ask to elevate for
+   missing packages. Stop if the package command fails.
+
+omarchy pkg add git python openssl curl sqlite dbus libsecret desktop-file-utils \
+  qt6-base qt6-declarative qt6-svg qt6-imageformats qt6-multimedia \
+  qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts
+
+2. Use a fresh directory for the trusted checkout. If it already exists, check
+   its origin and local changes first. Reuse a known trusted checkout, or stop
+   if unsure. Never overwrite a user's source directory.
+
+git clone --depth 1 https://github.com/marcho78/gen-tracks.git "$HOME/.local/src/gen-tracks"
+
+For a private checkout only, replace the git clone line above with this command.
+
+gh repo clone marcho78/gen-tracks "$HOME/.local/src/gen-tracks" -- --depth 1
+
+3. Install the verified release. Run without sudo.
+
+python "$HOME/.local/src/gen-tracks/tools/setup.py" --json
+
+4. Require exit code 0, ok true, action install and a release tag, then verify.
+
+"$HOME/.local/bin/gen-tracks" --version
+"$HOME/.local/bin/gen-tracks" --json update status
+test -f "$HOME/.local/share/applications/gen-tracks.desktop"
+
+The tag must match v<version>-build.<build> from update status. Report the
+installed path and version. Keep the checkout for repair and uninstall.
+Use Super + Space and search for Gen Tracks, or run ~/.local/bin/gen-tracks open.
+Opening the studio, installing models, spending credits and going on air are
+separate user choices.
+
+Uninstall
+Only on a removal request, let work finish and close the app first. Run as
+the same desktop user. If the checkout moved, use its current path.
+
+python "$HOME/.local/src/gen-tracks/tools/setup.py" --uninstall --json
+test ! -e "$HOME/.local/bin/gen-tracks"
+test ! -e "$HOME/.local/share/applications/gen-tracks.desktop"
+
+Require exit code 0, ok true, action uninstall and data_kept true. The installer
+keeps the checkout, shared packages, library, media, models, backups, settings
+and keyring entries. Do not purge those files. Saved credentials can be cleared
+in Cloud and Broadcast by the user before uninstall.
+
+On error
+Check the exit status of each command. Setup with --json writes one JSON object
+to stdout for valid options. A failure returns nonzero and ok false with an error
+message. Report the error and stop. Never bypass signature checks. For offline
+setup, pass --from-dir DIR with release.json, release.sig and gen-tracks-linux-x86_64.
+See docs/install.md in the checkout for recovery and source builds.

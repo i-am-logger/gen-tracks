@@ -55,9 +55,41 @@ def verify(folder, key=KEY):
     return meta, data
 
 
+def public_asset(folder, route, name, limit):
+    """Anonymous HTTPS only. Do not pass local credentials to a redirected host."""
+    target = folder / name
+    result = sp.run(['curl', '-q', '--proto', '=https', '--proto-redir', '=https',
+                     '--location', '--max-redirs', '5', '--connect-timeout', '10',
+                     '--max-time', '180', '--max-filesize', str(limit), '--fail', '--silent',
+                     '--output', target, '--write-out', '%{http_code}',
+                     f'https://github.com/{REPO}/releases/{route}/{name}'],
+                    capture_output=True, text=True)
+    if result.returncode == 22 and result.stdout in ('401', '403', '404') and route == 'latest/download':
+        target.unlink(missing_ok=True)
+        return False
+    if result.returncode or result.stdout != '200':
+        raise RuntimeError(f'Could not download {name} from GitHub. Check your connection and the latest release.')
+    return True
+
+
 def download(folder):
-    sp.run(['gh', 'release', 'download', '--repo', f'github.com/{REPO}', '--dir', folder,
-            '-p', 'release.json', '-p', 'release.sig', '-p', ASSET], check=True)
+    if public_asset(folder, 'latest/download', 'release.json', 8192):
+        # Pin the other downloads to the same release, even if main ships a
+        # newer build mid-install. verify() authenticates all three before use.
+        tag = json.loads((folder / 'release.json').read_bytes())['tag']
+        if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+-build\.[0-9]+', tag):
+            raise ValueError('Invalid release tag.')
+        public_asset(folder, f'download/{tag}', 'release.sig', 64)
+        public_asset(folder, f'download/{tag}', ASSET, 96 * 1024**2)
+        return
+    if not shutil.which('gh'):
+        raise RuntimeError('No public release available. Private testers need GitHub CLI and repository access.')
+    result = sp.run(['gh', 'release', 'download', '--repo', f'github.com/{REPO}', '--dir', folder,
+                     '-p', 'release.json', '-p', 'release.sig', '-p', ASSET],
+                    env={**os.environ, 'GH_PROMPT_DISABLED': '1'}, capture_output=True, timeout=240)
+    if result.returncode:
+        raise RuntimeError('Cannot read the release. Check github.com access with gh auth status and '
+                           'gh repo view marcho78/gen-tracks, or wait for the public release.')
 
 
 def replace(target, data, mode=0o644, version=None):
@@ -80,8 +112,7 @@ def install(prefix, folder, key=KEY):
     replace(prefix / EXE, binary, 0o755, meta['version'])
     for path, data in resources.items():
         replace(prefix / path, data)
-    print(f"Installed Gen Tracks {meta['tag']} in {prefix / EXE}")
-    print('Press Super + Space and search for Gen Tracks.')
+    return meta
 
 
 def remove(prefix):
@@ -89,7 +120,6 @@ def remove(prefix):
         (prefix / path).unlink(missing_ok=True)
     with contextlib.suppress(OSError):
         (prefix / 'share/licenses/gen-tracks').rmdir()
-    print('Removed Gen Tracks. Music, artwork, library, backups, models and keyring entries were kept.')
 
 
 @contextlib.contextmanager
@@ -111,23 +141,16 @@ def idle(prefix):
             (root / name).unlink(missing_ok=True)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    choice = parser.add_mutually_exclusive_group()
-    choice.add_argument('--uninstall', action='store_true', help='Remove the app and launcher only')
-    choice.add_argument('--from-dir', type=Path, metavar='DIR', help='Use three previously downloaded release files')
-    choice.add_argument('--verify', type=Path, metavar='DIR', help='Check a release without installing it')
-    args = parser.parse_args()
+def run(args):
     if args.verify:
-        print('Verified', verify(args.verify)[0]['tag'])
-        return
+        return {'action': 'verify', 'tag': verify(args.verify)[0]['tag']}
     if os.geteuid() == 0:
         raise RuntimeError('Run as your normal desktop user without sudo.')
     prefix = Path.home().resolve() / '.local'
     if args.uninstall:
         with idle(prefix):
             remove(prefix)
-        return
+        return {'action': 'uninstall', 'path': str(prefix / EXE), 'data_kept': True}
     if os.uname().machine != 'x86_64':
         raise RuntimeError('Prebuilt releases currently require x86_64.')
     with tempfile.TemporaryDirectory() as tmp:
@@ -135,11 +158,36 @@ def main():
         if not args.from_dir:
             download(folder)
         with idle(prefix):
-            install(prefix, folder)
+            meta = install(prefix, folder)
+    return {'action': 'install', 'tag': meta['tag'], 'path': str(prefix / EXE)}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument('--uninstall', action='store_true', help='Remove the app and launcher only')
+    choice.add_argument('--from-dir', type=Path, metavar='DIR', help='Use three previously downloaded release files')
+    choice.add_argument('--verify', type=Path, metavar='DIR', help='Check a release without installing it')
+    parser.add_argument('--json', action='store_true', help='Report a single JSON result for scripts and agents')
+    args = parser.parse_args()
+    try:
+        result = run(args)
+    except (OSError, KeyError, TypeError, ValueError, sp.SubprocessError, RuntimeError) as error:
+        if args.json:
+            print(json.dumps({'ok': False, 'error': str(error)}))
+            return 1
+        raise SystemExit(f'Gen Tracks setup failed. {error}') from error
+    if args.json:
+        print(json.dumps({'ok': True, **result}))
+    elif args.verify:
+        print('Verified', result['tag'])
+    elif args.uninstall:
+        print('Removed Gen Tracks. Music, artwork, library, backups, models and keyring entries were kept.')
+    else:
+        print(f"Installed Gen Tracks {result['tag']} in {result['path']}")
+        print('Press Super + Space and search for Gen Tracks.')
+    return 0
 
 
 if __name__ == '__main__':
-    try:
-        main()
-    except (OSError, KeyError, TypeError, ValueError, sp.SubprocessError, RuntimeError) as error:
-        sys.exit(f'Gen Tracks setup failed. {error}')
+    sys.exit(main())

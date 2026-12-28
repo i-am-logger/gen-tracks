@@ -6,27 +6,43 @@ Built by [Martin M](https://x.com/devsec_ai) at [DevsecAI](https://devsecai.sh) 
 
 Write a prompt, generate a few takes, keep the best ones in a playlist and mix them live. You can start with recordings you already own. The library, player, audio tools and Auto DJ work without a model or cloud account.
 
-[Install](docs/install.md) · [User guide](docs/help.md) · [Shortcuts](docs/help.md#keyboard-shortcuts) · [Changelog](CHANGELOG.md) · [Troubleshooting](docs/troubleshooting.md)
+[Website](https://aimusic.devsecai.sh/) · [Install](#install-on-omarchy) · [Uninstall](#uninstall) · [For agents](docs/install-agent.txt) · [User guide](docs/help.md) · [Shortcuts](docs/help.md#keyboard-shortcuts) · [Changelog](CHANGELOG.md) · [Troubleshooting](docs/troubleshooting.md)
 
 ![Studio set to generate three four-minute takes into the Copper Harbor playlist](docs/studio.png)
 
 ## Install on Omarchy
 
-For an up-to-date x86_64 system, install the runtime packages and sign in to GitHub with an account that has access to this private repository. Skip the login step if `gh auth status` already shows the right account.
+Use **Omarchy on x86_64**. The app is [MIT licensed](LICENSE). While this repository is private, follow the [invited tester instructions](docs/install.md#private-access) instead. Public releases need no GitHub account.
+
+**1. Install the runtime packages.** Open a terminal and paste this block. Only Omarchy may ask for your password.
 
 ```sh
-omarchy pkg add github-cli git python openssl curl sqlite dbus libsecret desktop-file-utils \
+omarchy pkg add git python openssl curl sqlite dbus libsecret desktop-file-utils \
   qt6-base qt6-declarative qt6-svg qt6-imageformats qt6-multimedia \
   qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts
-gh auth login --hostname github.com
-gh repo clone marcho78/gen-tracks
-cd gen-tracks
-python tools/setup.py
 ```
 
-Press **Super + Space**, search for **Gen Tracks** and open it. The installer verifies the signed build and installs it for your user. Run it without sudo. Each successful build of `main` publishes a [release](https://github.com/marcho78/gen-tracks/releases). The app downloads verified updates in the background and applies them on a later launch, keeping playback and broadcasts uninterrupted.
+**2. Install the signed app.** Run this once as your normal desktop user. Keep the checkout for uninstall. Already cloned the project? Run `python tools/setup.py` from that trusted folder instead.
 
-To remove the app, close Gen Tracks and run `python tools/setup.py --uninstall` in the checkout. This keeps your recordings, library, backups, models and keyring entries. See [installation, source builds and recovery](docs/install.md) for details.
+```sh
+git clone --depth 1 https://github.com/marcho78/gen-tracks.git "$HOME/.local/src/gen-tracks" &&
+  python "$HOME/.local/src/gen-tracks/tools/setup.py" &&
+  "$HOME/.local/bin/gen-tracks" --version
+```
+
+**3. Open Gen Tracks.** Press **Super + Space** and search for **Gen Tracks**. The tour lets you import music, choose local models or connect a service. No model downloads start during installation. The app verifies updates and applies them on a later launch.
+
+## Uninstall
+
+Finish any work and close the app, including its mini player. Run this from any folder if you used the path above.
+
+```sh
+python "$HOME/.local/src/gen-tracks/tools/setup.py" --uninstall
+```
+
+The app and launcher are removed. Your music, library, settings, backups, downloaded models, keyring entries and checkout stay in place. For a custom checkout, run `python tools/setup.py --uninstall` there.
+
+[Detailed setup and recovery](docs/install.md) · [Agent instructions and JSON output](docs/install-agent.txt) · [Signed releases](https://github.com/marcho78/gen-tracks/releases)
 
 ## Start making music
 
