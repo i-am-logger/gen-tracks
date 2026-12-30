@@ -32,6 +32,22 @@ QtObject {
     property color accent: (accents.find(c=>c.key===win.accentStyle)||accents[0]).tone
     Behavior on accent { enabled:win.ready && win.motion; ColorAnimation {duration:180} }
     function ms(duration) {return win.motion?duration:0}
+    // Match whole words, in the same order as the DJ planner.
+    function genreWords(s) {
+        return " "+(s||"").toLowerCase().replace(/[\s.,:;!?_+&\/()\x27\x22\[\]{}-]+/g," ").trim()+" "
+    }
+    function musicCaption(prompt,genre) {
+        const style=(genre||"").trim()
+        const text=(prompt||"").trim()
+        return !style||genreWords(text).includes(genreWords(style))?text:style+", "+text
+    }
+    function otherGenre(prompt,genre) {
+        if(!genre?.trim()||!prompt.trim())return ""
+        const text=genreWords(prompt)
+        const chosen=genreWords(genre)
+        if(text.includes(chosen))return ""
+        return (backend.status.genres||[]).find(g=>g!=="Instrumental"&&text.includes(genreWords(g))&&!chosen.includes(genreWords(g)))||""
+    }
     readonly property int rowHeight: px((win.shortWindow?60:win.tallWindow?82:72)+win.density*(win.shortWindow?7:12))
     readonly property int rowArt: px((win.shortWindow?42:win.tallWindow?56:48)+win.density*(win.shortWindow?5:8))
     readonly property color accentText: lum(accent) > 0.53 ? "#191426" : "#ffffff"
@@ -64,6 +80,7 @@ QtObject {
     function stem(role){
         return ({"vocals":qsTr("Vocals"),"drums":qsTr("Drums"),"bass":qsTr("Bass"),"other":qsTr("Other"),"accompaniment":qsTr("Backing")})[role]||""
     }
+    function stableAudio(id) { return id==="sa3-small"||id==="sa3-medium" }
     function miniMax(id) { return id==="minimax" || id==="minimax-gguf" }
     function gpuFreeText(gpu) {
         if (gpu?.free==null) return qsTr("Unavailable")
@@ -77,7 +94,7 @@ QtObject {
     function failure(message,id=""){
         const raw=String(message||"").trim()
         const name=id?model(id):qsTr("The model")
-        if(/outofmemoryerror|cuda.*out of memory|cuda_error_out_of_memory|cudamalloc failed|not enough free vram|insufficient vram|free at least .*gpu memory|cublas_status_alloc_failed|cuda allocation failed|needs more gpu memory|only .* of gpu memory is free/i.test(raw)){
+        if(/outofmemoryerror|cuda.*out of memory|cuda_error_out_of_memory|cudamalloc failed|not enough free (vram|vulkan memory)|vk_error_out_of_device_memory|insufficient vram|free at least .*gpu memory|cublas_status_alloc_failed|cuda allocation failed|needs more gpu memory|only .* of gpu memory is free/i.test(raw)){
             const writer=backend.status.podcast?.localWriters?.some(w=>w.id===id)
             return {code:"GPU_MEMORY",heading:qsTr("%1 ran out of GPU memory").arg(name),
                 help:writer?qsTr("Choose a smaller context in Script writer or stop an idle model in Model controls. Then choose Draft script again."):
@@ -99,24 +116,42 @@ QtObject {
             return {code:"PROCESS_ERROR",heading:qsTr("Processing stopped"),help:qsTr("Check the technical details for the underlying error. You can copy them to a bug report after removing private information.")}
         return {code:"",heading:qsTr("Something went wrong"),help:raw||qsTr("Error details were cleared. You can still retry this job.")}
     }
-    function supportsReference(m) { return !!m && (m.reference??(!m.provider&&m.id!=="flash"&&!miniMax(m.id))) }
+    function supportsReference(m) { return !!m && (m.reference??(!m.provider&&m.id!=="flash"&&!miniMax(m.id)&&!stableAudio(m.id))) }
+    function supportsSection(m) { return !!m && (m.section??(!m.provider&&(supportsReference(m)||stableAudio(m.id)))) }
     function modelSize(n) {
         if(n>0&&n<1e7)return qsTr("%1 MB").arg(Number(Math.ceil(n/1e6)).toLocaleString(Qt.locale(),"f",0))
         return qsTr("%1 GB").arg(Number(n/1e9).toLocaleString(Qt.locale(),"f",2))
     }
-    function modelDescription(model) {
+    function usableLocal(model) {
+        return !!model?.ready&&model.enabled!==false&&model.compatible!==false
+    }
+    function hardwareLabel(model,capabilities=false) {
+        if(!capabilities&&model.device?.backend)return model.device.backend
+        const h=model.hardware||[]
+        if(h.includes("vulkan"))return "CPU / Vulkan"
+        if(h.includes("cuda"))return h.includes("cpu")?"CPU / NVIDIA CUDA":"NVIDIA CUDA"
+        return model.device?.backend||"CPU"
+    }
+    function modelDescription(model,capabilities=false) {
+        if(model.requires?.includes("nvidia-smi")||(model.deviceError&&model.hardware?.includes("cuda")&&!model.hardware?.includes("cpu")))return qsTr("NVIDIA CUDA required")
+        if(model.deviceError)return model.deviceError
+        if(model.requires?.length)return qsTr("Install these tools first, then rescan. %1").arg(model.requires.join(", "))
         const labels={
             "flux":qsTr("Fast artwork · 4 steps · Q4"),
             "qwen-image":qsTr("Detailed artwork · 20 steps · Q4"),
             "minimax":qsTr("Balanced · W4A8 + INT8 · Up to 5 min"),
-            "minimax-gguf":qsTr("Native CUDA · GGUF · Up to 5 min"),
+            "minimax-gguf":qsTr("%1 · GGUF · Up to 5 min").arg(hardwareLabel(model,capabilities)),
+            "sa3-small":qsTr("Instrumental · 0.5B · Up to 5 min"),
+            "sa3-medium":qsTr("Instrumental · 1.5B · Up to 5 min"),
             "flash":qsTr("Fast drafts · ACE Music V1"),
             "turbo":qsTr("Quick renders · 8 steps by default"),
             "xl-sft":qsTr("High quality · 50 steps by default"),
             "xl-turbo":qsTr("Larger model · 8 steps by default"),
             "sft":qsTr("Fine control · 50 steps by default")
         }
-        return labels[model.id]||model.name
+        const key=model.id.startsWith("gguf-")?model.id.slice(5):model.id
+        const description=labels[key]||model.name
+        return model.device&&model.id!=="minimax-gguf"?hardwareLabel(model,capabilities)+" · "+description:description
     }
     function model(id) {
         const writer=backend.status.podcast?.localWriters?.find(w=>w.id===id)
@@ -124,10 +159,16 @@ QtObject {
         if(id==="kokoro")return "Kokoro"
         if(id==="qwen")return "Qwen3-TTS"
         if(id==="chatterbox")return "Chatterbox Turbo"
+        if(id==="htdemucs")return "Hybrid Demucs"
         if(id==="podcast")return qsTr("Podcast")
         if(id==="flux")return "FLUX.2 klein 4B"
         if(id==="qwen-image")return "Qwen-Image Q4"
         if(id==="Qwen3-4B"||id==="Qwen2.5-VL-7B")return id
+        if(id==="gguf-turbo")return "Turbo GGUF"
+        if(id==="gguf-sft")return "SFT GGUF"
+        if(id==="gguf-xl-sft")return "XL SFT GGUF"
+        if(id==="sa3-small")return "SA3 Small"
+        if(id==="sa3-medium")return "SA3 Medium"
         if(id==="playlist")return qsTr("Playlist")
         if(id==="dj-mix")return qsTr("DJ set")
         return ({"minimax":"MiniMax 3","minimax-gguf":"M3 GGUF","flash":"Flash", "turbo":"Turbo", "xl-sft":"XL SFT", "sft":"SFT", "xl-turbo":"XL Turbo",
@@ -138,11 +179,16 @@ QtObject {
     function modelIcon(id) {
         if(backend.status.podcast?.localWriters?.some(w=>w.id===id))return "text"
         if(id==="podcast")return "radio"
+        if(id==="htdemucs")return "blend"
         if(id==="kokoro"||id==="chatterbox"||id==="qwen")return "mic"
         if(id==="flux"||id==="qwen-image")return "image"
         if(id==="dj-mix")return "disc-3"
         if(id==="minimax")return "audio-waveform"
         if(id==="minimax-gguf")return "disc-3"
+        if(id==="gguf-turbo")return "gauge"
+        if(id==="gguf-sft")return "layers"
+        if(id==="gguf-xl-sft")return "gem"
+        if(stableAudio(id))return "audio-waveform"
         if(id==="ace-hermes")return "server"
         if(id?.startsWith("ace-cloud")||id?.startsWith("lyria-")||id?.startsWith("elevenlabs"))return "cloud"
         return ({"flash":"zap", "turbo":"gauge", "xl-sft":"gem", "sft":"layers", "xl-turbo":"rabbit"})[id] || "file-audio"
@@ -156,6 +202,10 @@ QtObject {
         if(id==="dj-mix")return active
         if(id==="minimax")return active
         if(id==="minimax-gguf")return green
+        if(id==="gguf-turbo")return blue
+        if(id==="gguf-sft")return pink
+        if(id==="gguf-xl-sft")return active
+        if(stableAudio(id))return id==="sa3-small"?orange:blue
         if(id === "flash") return orange
         if(id === "xl-sft") return active
         if(id === "turbo") return green

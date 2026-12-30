@@ -73,6 +73,8 @@
 ## 7 · Local model setup
 
 - [x] Offer MiniMax Music 3 with W4A8 and INT8 weights or the native GGUF runner, including five-minute instrumentals and optional lyrics.
+- [x] Bundle CPU and Vulkan engines for ACE-Step GGUF, MiniMax GGUF, Stable Audio 3 and local artwork. Verify downloaded weights before use.
+- [x] Search the offline catalog by model, device and backend, including music, speech, artwork and stem separation.
 - [x] Choose, enable and disable local models individually. Preserve files, saved settings, library tracks and queued takes.
 - [x] Discover existing ACE installations and cached model files. Check prerequisites and show download size and disk space before setup.
 - [x] Configure a separate runtime, verify model checksums, resume transfers and repair damaged installations.
@@ -150,10 +152,10 @@ Run `bin/test` before installing a new build. Test fixtures and generated listen
 | Library, review, editing and recovery | `bin/test` runs isolated desktop, interaction, Rust, command-line and file-picker suites. |
 | [Cover art](docs/artwork.md) | `python3 -B tests/render_artwork.py ./build/gen-tracks --both` checks both installed models, worker cleanup, PNG receipts and embedded FLAC artwork in a temporary library. |
 | [Cloud providers](docs/cloud.md) and recovery | `bin/test` uses simulated API replies and [Agent DJ fixtures](tests/test_hermes.py). Live generation requires a configured account and can consume credits. |
-| [Local models](docs/local-models.md) | `bin/test` covers setup, interrupted and invalid files, toggle state and the five-minute limit. [MiniMax render check](tests/render_minimax.py) verifies stereo output on a local GPU. |
+| [Local models](docs/local-models.md) | `bin/test` covers setup, interrupted and invalid files, toggle state and the five-minute limit. [Local render check](tests/render_minimax.py) verifies stereo output and worker cleanup on CPU and GPU. |
 | [DJ sets](docs/dj-sets.md) | `bin/test` checks the planner, mixer, queue and export. The [desktop render check](tests/render_dj_set.py) can run an entire set on a local GPU with `--render`. |
 | [Players and party mode](docs/player.md) | The interaction suite checks seeking, EQ, remembered settings, all eight scene shortcuts, live frame changes, queue looping and reduced motion. |
-| [Auto DJ](docs/auto-dj.md) | `bin/test` checks the controls and [measures live transitions](tests/test_autodj.py) using synthetic signals, including saved stems, tempo, pitch, loudness and missing files. With the Hybrid Demucs weights and ACE-Step runtime installed, `python3 tests/test_autodj.py ./build/gen-tracks --separate` also separates two test signals on the CPU and mixes the saved parts. |
+| [Auto DJ](docs/auto-dj.md) | `bin/test` checks the controls and [measures live transitions](tests/test_autodj.py) using synthetic signals, including saved stems, tempo, pitch, loudness and missing files. With the Hybrid Demucs weights and a compatible TorchAudio runtime (included in devenv), `python3 tests/test_autodj.py ./build/gen-tracks --separate` also separates two test signals on the CPU and mixes the saved parts. |
 | [Broadcast](docs/broadcast.md) | `bin/test` runs the player and publisher against [local receivers](tests/test_broadcast.py). Set `GEN_TRACKS_TEST_FULLHD=1` for 1080p. Screen selection requires an isolated Wayland display and portal. |
 | Onboarding and Help | `bin/test` checks tour progress, existing libraries, feature search, shortcuts and synchronization with [the guide](docs/help.md). |
 | Updates | `bin/test` checks signing, staging, replacement, rollback files, uninstall boundaries and damaged downloads. See [release operations](docs/releases.md). |

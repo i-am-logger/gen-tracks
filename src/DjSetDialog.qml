@@ -32,7 +32,7 @@ Modal {
     readonly property bool form: !details && !review
     readonly property var model: win.allModels.find(m=>m.id===modelId)
     readonly property bool cloud: !!model?.provider
-    readonly property bool usable: cloud || (!!model?.ready && model.enabled!==false)
+    readonly property bool usable: cloud || ui.usableLocal(model)
     readonly property bool described: [idea.text,opening.text,bodyNote.text,finish.text,style.text].some(s=>!!s.trim())
     readonly property var brief: ({
         title:nameField.text, prompt:idea.text, intro:opening.text, middle:bodyNote.text, ending:finish.text,
@@ -125,10 +125,16 @@ Modal {
         if(!review){
             runtime.commit()
             cues.expandedRow=-1
-            if(stale){reviewWhenReady=true;return}
+        }
+        if(!review){
+            genreReview.check(idea.text,style.text,choice=>{
+                style.text=choice
+                if(stale)reviewWhenReady=true
+                else if(canAccept)review=true
+            })
+            return
         }
         if(!canAccept)return
-        if(!review){review=true;return}
         const data=Object.assign({},brief,{seed:plan.brief.seed,settings:plan.brief.settings})
         const count=parts.length
         const submit=()=>{
@@ -457,7 +463,7 @@ Modal {
                         Glyph{name:part.expanded?"chevron-down":win.rtl?"chevron-left":"chevron-right";edge:ui.px(14)}
                     }
                     Txt {
-                        visible:part.expanded;Layout.fillWidth:true;text:part.recipe.prompt
+                        visible:part.expanded;Layout.fillWidth:true;text:ui.musicCaption(part.recipe.prompt,part.recipe.genre)
                         wrapMode:Text.Wrap;color:ui.soft;font.pixelSize:ui.sm
                     }
                 }

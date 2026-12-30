@@ -10,6 +10,7 @@ Modal {
     property var tuning:({})
     readonly property bool flash:modelId==="flash"
     readonly property bool miniMax:ui.miniMax(modelId)
+    readonly property bool stableAudio:ui.stableAudio(modelId)
     readonly property bool turbo:modelId.endsWith("turbo")
     property bool saveDefault:true
     property bool section:false
@@ -76,12 +77,12 @@ Modal {
         StepBox {
             objectName:"steps"
             label:qsTr("Inference steps");value:dialog.tuning.steps||1
-            low:dialog.modelId==="minimax-gguf"?2:1;high:dialog.flash||dialog.miniMax?100:dialog.turbo?20:200
+            low:dialog.modelId==="minimax-gguf"?2:1;high:dialog.flash||dialog.miniMax||dialog.stableAudio?100:dialog.turbo?20:200
             onEdited:n=>dialog.setOption("steps",n)
         }
     }
     RowLayout {
-        Layout.fillWidth:true;visible:!dialog.turbo
+        Layout.fillWidth:true;visible:!dialog.turbo&&!dialog.stableAudio
         Txt {Layout.fillWidth:true;text:qsTr("Prompt guidance")}
         StepBox {
             objectName:"guidance";label:qsTr("Prompt guidance")
@@ -107,7 +108,7 @@ Modal {
         }
     }
     RowLayout {
-        Layout.fillWidth:true;visible:!dialog.flash&&!dialog.miniMax
+        Layout.fillWidth:true;visible:!dialog.flash&&!dialog.miniMax&&!dialog.stableAudio
         Txt {Layout.fillWidth:true;text:qsTr("Timestep shift")}
         StepBox {
             objectName:"shift";label:qsTr("Timestep shift")
@@ -117,7 +118,7 @@ Modal {
     }
     RowLayout {
         Layout.fillWidth:true
-        visible:!dialog.miniMax
+        visible:!dialog.miniMax&&!dialog.stableAudio
         Txt {Layout.fillWidth:true;text:dialog.flash?qsTr("Sampler"):qsTr("Diffusion method")}
         Pick {
             objectName:"sampler"
@@ -128,7 +129,7 @@ Modal {
     }
     RowLayout {
         Layout.fillWidth:true
-        visible:!dialog.miniMax
+        visible:!dialog.miniMax&&!dialog.stableAudio
         Txt {Layout.fillWidth:true;text:qsTr("Time signature")}
         Pick {
             value:dialog.tuning.meter||""
@@ -138,7 +139,7 @@ Modal {
     }
     Flip {
         objectName:"thinking"
-        visible:!dialog.flash&&!dialog.miniMax&&!dialog.section;Layout.fillWidth:true
+        visible:!dialog.flash&&!dialog.miniMax&&!dialog.stableAudio&&!dialog.section;Layout.fillWidth:true
         text:qsTr("Plan with the language model")
         on:!!dialog.tuning.thinking
         onToggledTo:b=>dialog.setOption("thinking",b)
@@ -146,7 +147,7 @@ Modal {
     GridLayout {
         columns:3;columnSpacing:14;rowSpacing:8
         Layout.fillWidth:true
-        visible:!dialog.miniMax&&(dialog.flash||!!dialog.tuning.thinking)
+        visible:!dialog.miniMax&&!dialog.stableAudio&&(dialog.flash||!!dialog.tuning.thinking)
         Tagline{text:qsTr("Temperature")}
         Tagline{text:"Top P"}
         Tagline{text:"Top K"}

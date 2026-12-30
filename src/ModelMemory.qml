@@ -185,7 +185,7 @@ RowLayout {
         }
         Txt {
             Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.muted;font.pixelSize:ui.sm
-            text:qsTr("RAM accounts for shared pages. VRAM shows the compute memory NVIDIA reports for each process on the first GPU. A dash means the reading is unavailable.")
+            text:qsTr("RAM accounts for shared pages. VRAM shows memory reported by the GPU driver for each process. A dash means the reading is unavailable.")
         }
     }
 }

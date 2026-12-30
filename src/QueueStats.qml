@@ -82,7 +82,8 @@ Rectangle {
                 Txt {
                     objectName:"gpuMemory"
                     Layout.fillWidth:true
-                    text:card.gpu?(card.gpu.used/1024).toFixed(1)+" / "+(card.gpu.total/1024).toFixed(1)+" GiB":card.reading?"…":qsTr("Unavailable")
+                    text:card.gpu?.used!=null?(card.gpu.used/1024).toFixed(1)+" / "+(card.gpu.total/1024).toFixed(1)+" GiB":
+                        card.reading?"…":ui.gpuFreeText(card.gpu)
                     font.weight:Font.DemiBold
                 }
                 Rectangle {
@@ -90,7 +91,7 @@ Rectangle {
                     implicitHeight:4;radius:2;color:ui.border
                     Rectangle{
                         height:parent.height;radius:2
-                        width:card.gpu?parent.width*Math.min(1,card.gpu.used/Math.max(card.gpu.total,1)):0
+                        width:parent.width*(card.gpu?.used!=null?Math.min(1,card.gpu.used/Math.max(card.gpu.total,1)):ui.gpuPressure(card.gpu))
                         color:width>parent.width*0.95?ui.orange:ui.active
                     }
                 }

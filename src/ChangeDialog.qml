@@ -19,7 +19,13 @@ Modal {
     property bool vocal:false
     property bool pending:false
     readonly property var track:win.findTrack(trackId)
-    readonly property var compatible:win.models.filter(m=>ui.supportsReference(m))
+    readonly property var compatible:win.models.filter(m=>ui.supportsSection(m))
+    readonly property bool stableAudio:ui.stableAudio(modelId)
+    onCompatibleChanged:if(visible&&!compatible.some(m=>m.id===modelId))selectModel(compatible[0]?.id||"")
+    function selectModel(id) {
+        modelId=id
+        optionsOverride=null
+    }
     readonly property var sound:engine.item
     readonly property bool playing:!!sound&&sound.playing
     readonly property real duration:track?track.duration:0
@@ -32,15 +38,16 @@ Modal {
     readonly property var settings:optionsOverride||(backend.status.options&&backend.status.options.tuning[modelId])||null
     readonly property string warning:{
         if(!track)return ""
-        if(!compatible.length)return qsTr("Install an ACE-Step model to edit sections.")
+        if(!compatible.length)return qsTr("Enable ACE-Step or Stable Audio 3 to edit sections.")
         if(duration<3||duration>600.001)return qsTr("Choose a track between 3 seconds and 10 minutes.")
         if(extend&&maxAdded<3)return qsTr("The new track must fit within 10 minutes.")
         if(span<2.99999||span>90.00001)return qsTr("Select 3 to 90 seconds.")
         if(!extend&&duration-span<0.99999)return qsTr("Leave at least one second of the original for context.")
         const genre=(track.meta.genre||"").trim()
         const caption=instructions.text.trim()
-        const together=genre&&!caption.toLowerCase().includes(genre.toLowerCase())?genre+", "+caption:caption
-        if(Array.from(together).length>511)return qsTr("Shorten the description to fit the model.")
+        const together=ui.musicCaption(caption,genre)
+        if(stableAudio&&vocal)return qsTr("Turn off Include lyrics or choose ACE-Step.")
+        if(stableAudio?Array.from(caption).length>2000:Array.from(together).length>511)return qsTr("Shorten the description to fit the model.")
         if(vocal&&words.text.length>4095)return qsTr("Keep lyrics under 4,096 characters.")
         return ""
     }
@@ -50,8 +57,7 @@ Modal {
         trackId=t.id
         destination=compose.destination
         count=1;pending=false
-        modelId=compatible.find(m=>m.id===t.recipe.model)?.id||compatible[0]?.id||""
-        optionsOverride=null
+        selectModel(compatible.find(m=>m.id===t.recipe.model)?.id||compatible[0]?.id||"")
         extend=maxAdded>=3
         added=Math.max(3,Math.min(15,maxAdded))
         const range=Math.min(Math.max(30,Math.round(ticks/3)),200)
@@ -67,25 +73,25 @@ Modal {
         if(playing){sound.pause();return}
         sound.begin(track,first/duration)
     }
-    function send() {
+    function send(genre) {
         if(!canAccept||!settings)return
         pending=true
         const m=track.meta
         const recipe={
             parent:trackId,model:modelId,change:extend?{mode:"extend",seconds:added}:{mode:"replace",start:first,end:last},
             title:nameField.text.trim()||nameField.placeholderText,prompt:instructions.text.trim(),
-            genre:m.genre,lyrics:vocal?words.text:"",instrumental:!vocal,language:track.recipe.language||"en",
+            genre:genre,lyrics:vocal?words.text:"",instrumental:!vocal,language:track.recipe.language||"en",
             bpm:m.bpm>=30&&m.bpm<=300?m.bpm:0,key:m.key.length<20?m.key:"",
             settings:Object.assign({},settings,{thinking:false})
         }
         win.chooseDestination(destination)
         backend.request({op:"generate",recipe:recipe,count:count,compare:[],playlist:destination||null})
     }
-    confirmText:pending?qsTr("Adding…"):qsTr("Generate")
-    confirmIcon:"sparkles"
+    confirmText:pending?qsTr("Adding…"):!compatible.length?qsTr("Local models"):qsTr("Generate")
+    confirmIcon:!compatible.length?"layers":"sparkles"
     protect:pending
-    canAccept:!!track&&!warning&&!!modelId&&!pending&&!!instructions.text.trim()&&(!vocal||!!words.text.trim())
-    onAccepted:send()
+    canAccept:!!track&&!pending&&(!compatible.length||!warning&&!!modelId&&!!settings&&!!instructions.text.trim()&&(!vocal||!!words.text.trim()))
+    onAccepted:if(!compatible.length)settingsDialog.show(1);else genreReview.check(instructions.text,track.meta.genre,choice=>send(choice))
     onAboutToHide:if(sound)sound.stop()
     onOpened:if(!instructions.text)instructions.editor.forceActiveFocus()
     onClosed:trackId=0
@@ -104,6 +110,11 @@ Modal {
         function onEventReceived(e){
             if(e.event==="enqueued"&&dialog.pending){dialog.pending=false;dialog.close()}
         }
+    }
+    Txt {
+        visible:!dialog.compatible.length
+        Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:ui.sm;color:ui.orange
+        text:dialog.warning
     }
     RowLayout {
         Layout.fillWidth:true;spacing:ui.px(11)
@@ -196,6 +207,7 @@ Modal {
     }
     Flip {
         Layout.fillWidth:true;objectName:"regionVocals"
+        enabled:!dialog.stableAudio||dialog.vocal
         text:qsTr("Include lyrics");on:dialog.vocal;onToggledTo:v=>dialog.vocal=v
     }
     Memo {
@@ -209,7 +221,7 @@ Modal {
             objectName:"changeModel";value:dialog.modelId;placeholder:qsTr("Choose a model")
             items:dialog.compatible.map(m=>({key:m.id,label:m.name,icon:ui.modelIcon(m.id),color:ui.modelColor(m.id)}))
             Layout.maximumWidth:dialog.width*0.43
-            onSelected:k=>{dialog.modelId=k;dialog.optionsOverride=null}
+            onSelected:k=>dialog.selectModel(k)
         }
         Btn{
             objectName:"changeSettings";symbol:"sliders-horizontal";hint:qsTr("Model settings");enabled:!!dialog.settings
@@ -229,6 +241,7 @@ Modal {
         }
     }
     Txt {
+        visible:!!dialog.compatible.length
         Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:ui.sm
         color:dialog.warning?ui.orange:ui.muted
         text:dialog.warning||qsTr("Each result is a new version. The source track stays in your library.")

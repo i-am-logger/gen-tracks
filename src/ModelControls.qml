@@ -13,15 +13,17 @@ Modal {
     onAccepted:close()
     property string selected:""
     property var stats:({})
-    readonly property var available:win.localCatalog.filter(m=>(m.ready&&m.enabled!==false)||m.id===win.running?.recipe.model||m.id===win.warm.model)
-    readonly property bool installed:available.some(m=>m.id===selected&&m.ready&&m.enabled!==false)
+    readonly property var available:win.localCatalog.filter(m=>ui.usableLocal(m)||m.id===win.running?.recipe.model||m.id===win.warm.model)
+    readonly property bool installed:available.some(m=>m.id===selected&&ui.usableLocal(m))
     readonly property var job:win.running?.recipe.model===selected?win.running:null
     readonly property bool prepared:!!selected&&win.warm.model===selected
     readonly property bool ready:prepared&&win.warm.state==="ready"
     readonly property bool starting:prepared&&win.warm.state==="starting"
     readonly property bool active:!!job||prepared
     readonly property bool canStop:active&&(!job||(job.state==="running"&&job.stage!=="saving"))
-    readonly property var gpu:stats.gpu||null
+    readonly property var device:available.find(m=>m.id===selected)?.device
+    readonly property var gpu:device?.backend==="CPU"?
+        {name:device.name,free:stats.available==null?null:Math.floor(stats.available/1048576),total:device.total/1048576}:stats.gpu||null
     function show(preferred=""){
         stats=({})
         const activeId=win.running?.recipe.model||win.warm.model
@@ -121,8 +123,8 @@ Modal {
     }
     Txt {
         Layout.fillWidth:true;wrapMode:Text.Wrap;elide:Text.ElideNone;color:ui.soft
-        text:dialog.selected==="minimax-gguf"?
-            qsTr("Start checks CUDA and prepares the GGUF runner. The model loads on the next take."):
+        text:dialog.available.find(m=>m.id===dialog.selected)?.bundled?
+            qsTr("Start checks the device and verifies the GGUF files. The model loads on the next take."):
             dialog.selected==="minimax"?qsTr("Start prepares the MiniMax encoder. The remaining stages load as needed for one take."):
             qsTr("Start loads a music model without generating a song. Gen Tracks frees it after two idle minutes or when the batch ends.")
     }

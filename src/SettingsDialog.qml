@@ -17,9 +17,11 @@ Modal {
     property string importResult:""
     readonly property bool instant:pane===1||pane===3||pane===4
     readonly property bool modelPathChanged: modelsRoot.text.trim()!==backend.status.config?.models
-    function show(page=0,artwork=false) {
+    function showAce() {show(1,false,"ACE-Step")}
+    function show(page=0,artwork=false,search="") {
         savedRoot=false
         modelPanel.artwork=artwork
+        modelPanel.resetFilter(search)
         if(page===1&&pane===1)backend.request({op:"scanModels"})
         pane=page
         importResult=""
@@ -27,23 +29,25 @@ Modal {
         if(!cfg)return
         automaticBackups=cfg.automatic_backups!==false
         notifications=!!cfg.notifications
+        modelPanel.ggufBackend=cfg.gguf_backend||"auto"
         modelsRoot.text=cfg.models
         musicRoot.text=cfg.music
         open()
     }
-    readonly property bool changed:modelPathChanged || musicRoot.text.trim()!==backend.status.config?.music ||
+    readonly property bool changed:modelPathChanged || modelPanel.deviceChanged || musicRoot.text.trim()!==backend.status.config?.music ||
         automaticBackups!==(backend.status.config?.automatic_backups!==false) || notifications!==!!backend.status.config?.notifications
     function saveOptions(){
         if(!changed && instant){close();return}
-        savedRoot=pane===1&&modelPathChanged
-        backend.request({op:"settings",config:{models:modelsRoot.text.trim(),music:musicRoot.text.trim(),automatic_backups:automaticBackups,notifications:notifications}})
+        savedRoot=pane===1&&(modelPathChanged||modelPanel.deviceChanged)
+        backend.request({op:"settings",config:{models:modelsRoot.text.trim(),music:musicRoot.text.trim(),
+            gguf_backend:modelPanel.ggufBackend,automatic_backups:automaticBackups,notifications:notifications}})
     }
     onPaneChanged:if(pane===1)backend.request({op:"scanModels"})
     onClosed:{
         cloudPane.clearInputs()
         if(launchTour){launchTour=false;welcome.show()}
     }
-    confirmText:cloudPane.hasInput?qsTr("Save keys"):instant&&!changed?qsTr("Done"):pane===1&&modelPathChanged?qsTr("Save and rescan"):qsTr("Save")
+    confirmText:cloudPane.hasInput?qsTr("Save keys"):instant&&!changed?qsTr("Done"):pane===1&&(modelPathChanged||modelPanel.deviceChanged)?qsTr("Save and rescan"):qsTr("Save")
     cancelText:instant&&!changed&&!cloudPane.hasInput?"":qsTr("Cancel")
     canAccept:!cloudPane.saving && (!cloudPane.hasInput||!cloudPane.busy) && !!modelsRoot.text.trim() && !!musicRoot.text.trim()
     onAccepted:{if(cloudPane.hasInput)cloudPane.apply();else saveOptions()}
@@ -176,7 +180,7 @@ Modal {
             }
             Btn {
                 objectName:"scanModels";symbol:"refresh-cw";kind:"outline";hint:qsTr("Rescan models")
-                enabled:!dialog.modelPathChanged&&!win.installingId
+                enabled:!dialog.modelPathChanged&&!modelPanel.deviceChanged&&!win.installingId
                 onClicked:backend.request({op:"scanModels"})
             }
         }

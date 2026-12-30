@@ -50,7 +50,7 @@ The first time you open an empty library, choose a starting point or take the fu
 
 ![First-run setup offering local generation, a cloud connection or a music import](docs/welcome.png)
 
-1. **Start locally or connect a service.** Open [Local models](docs/local-models.md) with **Ctrl+Alt+M**, [Cloud](docs/cloud.md) with **Ctrl+Alt+K**, or import audio with **Ctrl+O**. Download sizes and provider charges depend on your choices.
+1. **Start locally or connect a service.** Open [Local models](docs/local-models.md) with **Ctrl+Alt+M**, [Cloud](docs/cloud.md) with **Ctrl+Alt+K**, or import audio with **Ctrl+O**. The built-in list filters music, speech and artwork by device. Searches work offline. Download sizes and provider charges depend on your choices.
 2. **Make a batch.** Select a playlist, return to Studio and describe the sound. Pick a model, length and track count. **Ctrl+Enter** queues the takes one by one. Each track keeps its prompt and settings.
 3. **Listen and choose.** Click a cover to play. Press **F2** to edit, **Ctrl+B** to compare takes or **Ctrl+8** to manage files in bulk.
 4. **Mix or share.** Play a playlist with **Ctrl+Shift+D** for Auto DJ, plan a continuous mix with **Ctrl+Alt+D**, or open Broadcast with **Ctrl+9**.
@@ -71,7 +71,7 @@ The [podcast guide](docs/podcasts.md) includes a sample script, local voice setu
 
 | I want to… | Guide |
 | --- | --- |
-| Generate on my GPU | [ACE Music Flash, ACE-Step and MiniMax Music 3](docs/local-models.md) |
+| Generate on my GPU or CPU | [Stable Audio 3, ACE-Step, MiniMax Music 3 and ACE Music Flash](docs/local-models.md) |
 | Connect my accounts and check spending | [ACE Cloud, Google Lyria, ElevenLabs and OpenRouter](docs/cloud.md) |
 | Use a recording, reuse a prompt or compare models | [Studio and reference audio](docs/manual.md#guide-a-new-track-with-a-recording) |
 | Organize playlists, albums, artwork and tags | [Media manager](docs/media-manager.md) · [Custom covers, FLUX and Qwen-Image](docs/artwork.md) |
@@ -95,7 +95,7 @@ Choose **Help** in the sidebar or press **F1** to search the feature guide offli
 
 ## Project
 
-Gen Tracks uses Rust for the library, jobs, model integration and command line, with Qt Quick, C++ and FFmpeg for the desktop and playback. The [studio manual](docs/manual.md) includes the technical setup and test commands.
+Gen Tracks uses Rust for the library, jobs, model integration and command line, with Qt Quick, C++ and FFmpeg for the desktop and playback. The [studio manual](docs/manual.md) includes the technical setup and test commands. On [Nix with devenv](docs/install.md#nix-with-devenv), run `devenv shell -- build-gen-tracks` and `devenv shell -- gen-tracks open`.
 
 We welcome reproducible functional bugs, security reports through a private channel and proposals for new capabilities. The maintainer handles interface design. Please read [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md) before opening anything.
 

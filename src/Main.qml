@@ -72,7 +72,8 @@ ApplicationWindow {
     function configureArt(id,automatic) {
         backend.request({op:"coverPreferences",preferences:{model:id,automatic:automatic}})
     }
-    readonly property var models: localCatalog.filter(m=>m.ready&&m.enabled!==false)
+    readonly property var models: localCatalog.filter(m=>ui.usableLocal(m))
+    readonly property var referenceModels: models.filter(m=>ui.supportsReference(m))
     property string installingId:""
     property var installProgress:({})
     property var installIssue:({})
@@ -96,17 +97,25 @@ ApplicationWindow {
         onTriggered:win.updateApp("download")
     }
     function useLocal(id) {
-        if(artModels.some(m=>m.id===id))return
         const item=models.find(m=>m.id===id)
-        if(item && djDialog.visible){djDialog.chooseModel(id);return}
-        if(item && (!compose.reference||ui.supportsReference(item)))compose.selectModel(id)
+        if(!item)return
+        if(referenceDialog.visible){
+            if(ui.supportsReference(item))referenceDialog.modelId=id
+            return
+        }
+        if(changeDialog.visible){
+            if(ui.supportsSection(item))changeDialog.selectModel(id)
+            return
+        }
+        if(djDialog.visible){djDialog.chooseModel(id);return}
+        if((!compose.reference||ui.supportsReference(item))&&(compose.instrumental||!ui.stableAudio(id)))compose.selectModel(id)
     }
     readonly property var cloudModels: backend.status.cloud||[]
     readonly property var allModels: localCatalog.concat(cloudModels)
     readonly property int modelCount: models.length
     CloudState {id:accounts}
     readonly property var genres: [...new Set(activeTracks.map(t=>t.meta.genre).filter(Boolean))].sort()
-    readonly property var genreChoices: [...new Set(genres.concat(["Acoustic Folk","Afrobeats","Ambient","Blues","Cinematic","Classical","Country","Dance","Disco","Drum & Bass","Electronic","Funk","Hip-Hop","House","Indie Rock","Jazz","Latin","Lo-Fi","Metal","Neo-Soul","Pop","R&B","Reggae","Rock","Soul","Synthwave","Techno","Trap"]))].sort()
+    readonly property var genreChoices: [...new Set(genres.concat(["Acoustic Folk","Afrobeats","Ambient","Blues","Cinematic","Classical","Country","Dance","Disco","Drum & Bass","EDM","Electronic","Funk","Hip-Hop","House","Indie Rock","Jazz","Latin","Lo-Fi","Metal","Neo-Soul","Pop","Progressive House","R&B","Reggae","Rock","Soul","Synthwave","Techno","Trance","Trap"]))].sort()
     readonly property var jobs: backend.queue.jobs || []
     readonly property var pending: jobs.filter(j=>j.state==="queued"||j.state==="running"||j.state==="canceling")
     readonly property var running: pending.find(j=>j.state!=="queued") || null
@@ -566,6 +575,14 @@ ApplicationWindow {
                 win.installingId=""
                 win.cancelingInstall=false
                 win.installProgress={}
+                if(e.model==="htdemucs"){
+                    if(e.error&&!e.canceled)win.installIssue={id:e.model,message:e.error}
+                    if(!stemsDialog.visible&&!settingsDialog.visible&&!e.canceled){
+                        if(e.error)win.notice(qsTr("Model setup failed"),qsTr("Details"),()=>win.error(e.error))
+                        else win.notice(qsTr("%1 is ready").arg(ui.model(e.model)))
+                    }
+                    break
+                }
                 if(e.canceled) {
                     if(!settingsDialog.visible)win.notice(qsTr("Setup stopped. You can resume it in Local models."))
                 } else if(e.error){
@@ -574,12 +591,12 @@ ApplicationWindow {
                 } else if(win.artModels.some(m=>m.id===e.model)){
                     if(!coverDialog.visible&&!settingsDialog.visible)win.notice(qsTr("%1 is ready").arg(ui.model(e.model)))
                 } else {
-                    if(djDialog.visible?!djDialog.usable:!compose.usable)win.useLocal(e.model)
+                    if(referenceDialog.visible||(djDialog.visible?!djDialog.usable:!compose.usable))win.useLocal(e.model)
                     if(!settingsDialog.visible)win.notice(qsTr("%1 is ready").arg(ui.model(e.model)),qsTr("Use model"),()=>win.useLocal(e.model))
                 }
                 break
             case "modelEnabled":
-                if(e.enabled&&(djDialog.visible?!djDialog.usable:!compose.usable))win.useLocal(e.model)
+                if(e.enabled&&(referenceDialog.visible||(djDialog.visible?!djDialog.usable:!compose.usable)))win.useLocal(e.model)
                 break
             case "coverFinished":
                 if(e.error)win.notice(qsTr("Cover skipped. Your audio is saved."),qsTr("Details"),()=>win.error(e.error))
@@ -1008,6 +1025,36 @@ ApplicationWindow {
         property string message:""
         Txt {Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.soft;text:confirm.message}
         onAccepted:{close(); if(run)run()}
+    }
+    Modal {
+        id:genreReview;objectName:"genreReview"
+        property string selected:""
+        property string found:""
+        property var resolve:null
+        heading:qsTr("Check the genre")
+        confirmText:qsTr("Use prompt")
+        extraText:qsTr("Include both")
+        targetWidth:ui.px(520)
+        function check(prompt,genre,callback) {
+            const match=ui.otherGenre(prompt,genre)
+            if(!match){callback(genre);return}
+            selected=genre
+            found=match
+            resolve=callback
+            open()
+        }
+        Txt {
+            Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.soft
+            text:qsTr("Your prompt mentions %1. The genre selection adds %2. Use the prompt as written or include both styles.").arg(genreReview.found).arg(genreReview.selected)
+        }
+        function choose(value) {
+            const apply=resolve
+            close()
+            apply(value)
+        }
+        onAccepted:choose(found)
+        onExtra:choose(selected)
+        onClosed:resolve=null
     }
     FailureDialog{id:errorPopup}
     Popup {

@@ -30,8 +30,9 @@ Rectangle {
     readonly property int toolsHeight: ui.px(win.shortWindow ? 62 : 72)
     readonly property var modelInfo: win.allModels.find(m=>m.id===creator.modelId)
     readonly property bool cloud: !!modelInfo?.provider
-    readonly property bool usable: cloud || (!!modelInfo?.ready && modelInfo.enabled!==false)
+    readonly property bool usable: cloud || ui.usableLocal(modelInfo)
     readonly property bool miniMax: ui.miniMax(modelId)
+    readonly property bool stableAudio: ui.stableAudio(modelId)
     readonly property int minimum: modelInfo?.min||10
     readonly property int maximum: modelInfo?.max||600
     function bounded(n){return Math.max(minimum,Math.min(maximum,n))}
@@ -123,9 +124,13 @@ Rectangle {
         if(!usable){settingsDialog.show(1);return}
         if(!prompt.trim()) { focusPrompt(); win.notice(qsTr("Describe your music to start.")); return }
         if(compare&&cloud){win.notice(qsTr("Select a local model to compare matched takes."));return}
+        if(!instrumental&&stableAudio){lyricsDialog.show();return}
         if(!instrumental&&!lyrics.trim()){lyricsDialog.show();return}
-        if(compare)modelBatchDialog.show()
-        else submit(count,[])
+        genreReview.check(prompt,genre,choice=>{
+            genre=choice
+            if(compare)modelBatchDialog.show()
+            else submit(count,[])
+        })
     }
     function submit(takes,additional) {
         if(submitting)return
@@ -147,15 +152,17 @@ Rectangle {
     function showDuration(anchor) {
         if(minimum===maximum){detailsDialog.show();return}
         let times=[15,30,60,90,120,180,210,240,300,360,600]
-        if(cloud||miniMax)times=[...new Set([minimum,...times,maximum])].filter(n=>n>=minimum&&n<=maximum)
+        if(cloud||miniMax||stableAudio)times=[...new Set([minimum,...times,maximum])].filter(n=>n>=minimum&&n<=maximum)
         let rows=times.map(n=>({key:n,label:ui.time(n),selected:n===seconds}))
         rows.unshift({key:-1,label:qsTr("Custom time"),icon:"timer"})
         options.show(anchor,rows,k=>{if(k===-1) detailsDialog.show(); else seconds=k},ui.px(186))
     }
     function showModel(anchor) {
         const rows=win.models.map(m=>({key:m.id,label:m.name,icon:ui.modelIcon(m.id),color:ui.modelColor(m.id),selected:m.id===modelId,
-                                      disabled:!!reference&&!ui.supportsReference(m),
-                                      sub:reference&&!ui.supportsReference(m)?qsTr("Remove the reference to use this model"):ui.modelDescription(m)}))
+                                      summary:m.device?.backend||"",
+                                      disabled:!!reference&&!ui.supportsReference(m)||!instrumental&&ui.stableAudio(m.id),
+                                      sub:reference&&!ui.supportsReference(m)?qsTr("Remove the reference to use this model"):
+                                          !instrumental&&ui.stableAudio(m.id)?qsTr("Switch to Instrumental to use this model"):ui.modelDescription(m)}))
         if(win.cloudModels.length) {
             const choices=[]
             for(const m of win.cloudModels) {
@@ -166,21 +173,24 @@ Rectangle {
             }
             choices.push({line:true},{key:"keys",label:qsTr("Cloud API keys"),icon:"key-round"})
             if(rows.length)rows.push({line:true})
-            rows.push({key:"cloud",label:qsTr("Cloud models"),icon:"cloud",color:ui.blue,items:choices,
+            rows.push({key:"cloud",label:qsTr("Cloud models"),icon:"cloud",color:ui.blue,items:choices,summary:"",
                 selected:cloud,sub:reference?qsTr("Lyria 4 · Instrumental clips"):"ACE Cloud · Google Lyria · ElevenLabs"})
         }
         if(rows.length)rows.push({line:true})
-        rows.push({key:"manage",label:qsTr("Local models"),icon:"layers",sub:qsTr("Download, enable or turn off")})
+        rows.push({key:"manage",label:qsTr("Local models"),icon:"layers",summary:"",sub:qsTr("Download, enable or turn off")})
         if(usable)rows.push({key:"settings",label:qsTr("Model settings"),icon:"sliders-horizontal"})
         if(usable)rows.push(cloud?{key:"usage",label:qsTr("API usage"),icon:"chart-column"}:{key:"compare",label:qsTr("Compare models"),icon:"columns-2"})
         options.show(anchor,rows,k=>{
-            if(k==="manage")settingsDialog.show(1)
+            if(k==="manage"){
+                if(reference)settingsDialog.showAce()
+                else settingsDialog.show(1)
+            }
             else if(k==="settings")tuningDialog.show()
             else if(k==="compare")generate(true)
             else if(k==="keys")settingsDialog.show(3)
             else if(k==="usage")usageDialog.show()
             else selectModel(k)
-        },ui.px(330))
+        },ui.px(366))
     }
 
     Item {
@@ -359,6 +369,7 @@ Rectangle {
         }
         Btn {
             id:genreButton
+            hint:creator.genre?creator.genre+" · "+qsTr("This genre is included in the music prompt."):qsTr("Use the style in your prompt")
             objectName: "genre"
             text:creator.genre||qsTr("Genre");symbol: creator.compact?"":"guitar"
             Layout.maximumWidth: ui.px(creator.compact?111:188)

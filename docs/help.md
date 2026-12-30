@@ -10,7 +10,7 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Get started with local models
 
-**Ctrl+Alt+M** · In Settings → Local models, choose a trusted folder and rescan it. Enable an existing model or review the size and terms before downloading. Flash, ACE-Step and MiniMax Music 3 have different hardware needs. You can import and play music without installing any model.
+**Ctrl+Alt+M** · In Settings → Local models, use Works on this device to find compatible models offline. The built-in engines use Vulkan or CPU. Try Stable Audio 3 for instrumentals or ACE-Step GGUF for references and lyrics. Both support section edits. Review the size and terms before downloading.
 
 ## Connect a cloud service
 
@@ -74,7 +74,7 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Edit audio and stems
 
-**Ctrl+T** · Trim, split, loop or master a track. Select two tracks to join them. Preview before saving a linked edit. For supported local setups, use Demucs to separate stems or ACE-Step to extend a track or replace a section.
+**Ctrl+T** · Trim, split, loop or master a track. Select two tracks to join them. Preview before saving a linked edit. In Separate stems, download the Hybrid Demucs weights once. Use Stable Audio 3 for instrumental edits or ACE-Step for sections with lyrics.
 
 ## Time lyrics
 

@@ -264,7 +264,7 @@ ColumnLayout {
             })
         }
         win.ask(qsTr("Set up %1?").arg(engine.name),
-            qsTr("Download %1 of voice files plus an isolated runtime. Allow up to %2 free in your models folder. Generation runs locally.").arg(ui.modelSize(engine.bytes)).arg(ui.modelSize(engine.space)),qsTr("Set up"),setup,false)
+            qsTr("Download %1 of voice files plus a private %2 runtime. Allow %3 for setup. Gen Tracks verifies the weights with SHA-256.").arg(ui.modelSize(engine.downloadBytes??engine.bytes)).arg(engine.device?.backend||"CPU").arg(ui.modelSize(engine.spaceNeeded??engine.space)),qsTr("Set up"),setup,false)
     }
     function stopSample(){
         if(action==="sample")cancel()

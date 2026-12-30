@@ -14,9 +14,12 @@ Each tested push to `main` gets a unique build number. Multiple builds can share
 ### Local models
 
 - [Separate stems](docs/manual.md#separate-vocals-and-instruments) runs on CPU with the TorchAudio runtime provided by devenv. Download Hybrid Demucs weights once in the dialog or with `gen-tracks models install htdemucs`. Both paths verify the SHA-256 digest.
+- Search [music, artwork and speech](docs/local-models.md) offline by model or voice name. **Works on this device** checks current hardware and tools. Browse CPU, AMD, NVIDIA, Vulkan or CUDA support in Settings or with `gen-tracks models list --device cpu,amd`.
 - Added built-in CPU and Vulkan engines for Stable Audio 3 Small Music and Medium, ACE-Step Turbo, SFT and XL SFT GGUF, MiniMax Music 3 GGUF, FLUX.2 klein and Qwen-Image. Built-in music engines preserve floating-point audio until 24-bit FLAC encoding.
-- Tempo analysis checks for beats between strong accents to reduce half-time readings.
-- Added [devenv build, run and test commands](docs/install.md#nix-with-devenv).
+- ACE-Step GGUF supports local references, section edits, prompt enhancement, lyric drafts and audio tags. Both Stable Audio 3 models can continue an instrumental or replace a section. Studio flags conflicting genres before generation. Local prompt suggestions retain a single explicit BPM.
+- Reference audio and section edits link directly to compatible ACE-Step models. Auto DJ explains when a second song is needed. Tempo analysis checks for beats between strong accents to reduce half-time readings.
+- New GGUF, artwork and speech downloads use the user cache by default. Setup verifies SHA-256 hashes and preserves existing installations and custom locations. Speech engines use private Python environments with CPU packages on systems without CUDA.
+- Added [devenv build, run and test commands](docs/install.md#nix-with-devenv) and device checks before setup and rendering.
 
 ## 0.14.0 · 2026-12-27
 
