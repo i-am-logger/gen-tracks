@@ -48,7 +48,7 @@ QQuickItem *item(QQuickItem *from, const QString &name) {
 // A hyprctl that answers with response.json beside it and counts its calls.
 QString fakeHyprctl(const QString &directory) {
     const QString command = directory + "/hyprctl";
-    write(command, R"sh(#!/usr/bin/env bash
+    write(command, R"sh(#!/bin/bash
 cd "$(dirname "$0")" || exit 1
 if [[ $1 == eval ]]; then
     printf '%s' "$2" > mini.lua

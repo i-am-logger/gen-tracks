@@ -1,8 +1,6 @@
 /build/
 /target/
 /.cache/
-/.devenv/
-/.direnv/
 __pycache__/
 /.env
 /.env.*

@@ -117,11 +117,8 @@ fn keyring(
     account: Option<&Account>,
 ) -> Result<Option<Account>> {
     ensure!(SERVICES.contains(&service), "service");
-    let mut command = Command::new(crate::config::system_tool("timeout"));
-    command
-        .args(["--kill-after=1", "18"])
-        .arg(crate::config::system_tool("secret-tool"))
-        .arg(op);
+    let mut command = Command::new("/usr/bin/timeout");
+    command.args(["--kill-after=1", "18", "/usr/bin/secret-tool", op]);
     if op == "store" {
         command.arg(format!("--label=Gen Tracks · Broadcast · {service}"));
     }

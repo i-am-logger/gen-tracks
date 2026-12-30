@@ -5,7 +5,6 @@ import json
 import os
 from pathlib import Path
 import sqlite3
-import shutil
 import subprocess
 import sys
 import time
@@ -858,7 +857,7 @@ class DesktopCommands(unittest.TestCase):
         self.assertIn("cargo", missing())
         cargo = self.root / ".cargo/bin/cargo"
         cargo.parent.mkdir(parents=True)
-        cargo.symlink_to(shutil.which("false"))
+        cargo.symlink_to("/usr/bin/false")
         self.assertNotIn("cargo", missing())
         self.assertIn("cc", missing())
         self.assertIn("nvidia-smi", missing())
@@ -901,7 +900,7 @@ class DesktopCommands(unittest.TestCase):
         (root / ".gen-tracks").write_text("gen-tracks-v1\n")
         python = root / ".venv/bin/python"
         python.parent.mkdir(parents=True)
-        python.symlink_to(shutil.which("false"))
+        python.symlink_to("/usr/bin/false")
         self.assertTrue(by_id(self.command("models", "list"))["minimax"]["enabled"])
         args = ["generate", "Muted brass and piano", "--model", "minimax", "--enqueue"]
         self.assertIn("300", self.command(*args, "--seconds", 301, fails=True))
@@ -1044,7 +1043,7 @@ for line in sys.stdin:
         # Satisfy the file preflight only. The queue is paused throughout.
         recording = self.recording("snippet.wav", 34)
         python = self.step_runtime()
-        python.symlink_to(shutil.which("false"))
+        python.symlink_to("/usr/bin/false")
         self.command("pause")
         params = ["generate", "Quiet night", "--model", "turbo", "--seconds", 25,
                   "--seed", 77, "--reference", recording, "--reference-start", 2, "--enqueue"]

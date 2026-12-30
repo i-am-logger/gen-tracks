@@ -8,7 +8,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::{collections::BTreeMap, path::Path};
 
 pub fn available() -> Value {
     json!({"managed":true,"omarchy":installed("omarchy"),"ollama":true,"local":true,"openrouter":true,
@@ -60,7 +60,7 @@ fn runner(lib: &Library, code: &str, data: Value, report: &mut Report<'_>) -> Re
     local::script(
         &lib.dir,
         tmp.path(),
-        &crate::config::system_tool("python"),
+        Path::new("/usr/bin/python"),
         None,
         code,
         data,

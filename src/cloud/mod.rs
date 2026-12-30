@@ -152,12 +152,12 @@ pub fn check_support(m: &Model) -> Result<()> {
     );
     if m.provider == Provider::Hermes {
         ensure!(
-            crate::config::is_executable(&crate::config::system_tool("ssh")),
+            installed("ssh"),
             "Install OpenSSH to use ACE through Agent DJ."
         );
     } else {
         ensure!(
-            crate::config::is_executable(&crate::config::system_tool("secret-tool")),
+            Path::new("/usr/bin/secret-tool").is_file(),
             "Install libsecret (secret-tool) to use API keys."
         );
     }

@@ -7,6 +7,7 @@ use curl::easy::{Easy, List};
 use serde::Deserialize;
 use std::{
     io::Read,
+    path::Path,
     process::{Command, Stdio},
     time::Duration,
 };
@@ -84,13 +85,18 @@ fn public(path: &str, accept: &str, limit: usize) -> Result<(u32, Vec<u8>)> {
 }
 
 fn private(path: &str, accept: &str, limit: usize) -> Result<Vec<u8>> {
-    let gh = crate::config::system_tool("gh");
-    ensure!(crate::config::is_executable(&gh), Issue::Login);
+    ensure!(Path::new("/usr/bin/gh").is_file(), Issue::Login);
     let duration = if limit == MAX_BYTES { "120s" } else { "20s" };
-    let mut child = Command::new(crate::config::system_tool("timeout"))
-        .args(["--kill-after=2s", duration])
-        .arg(gh)
-        .args(["api", "--hostname", "github.com", "-H"])
+    let mut child = Command::new("/usr/bin/timeout")
+        .args([
+            "--kill-after=2s",
+            duration,
+            "/usr/bin/gh",
+            "api",
+            "--hostname",
+            "github.com",
+            "-H",
+        ])
         .arg(format!("Accept: {accept}"))
         .arg(path)
         .env("GH_PROMPT_DISABLED", "1")
