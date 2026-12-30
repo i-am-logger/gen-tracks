@@ -9,6 +9,7 @@ Each tested push to `main` gets a unique build number. Multiple builds can share
 ### Studio
 
 - [Broadcast setup](docs/broadcast.md) shows when the desktop keyring is unavailable. Save credentials for this session or retry after connecting a keyring.
+- The [DJ set planner](docs/dj-sets.md#how-timing-works) shows the planned length of individual tracks alongside the total mix length before you start rendering.
 
 ### Local models
 

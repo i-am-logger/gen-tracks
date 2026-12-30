@@ -90,7 +90,7 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Auto DJ
 
-**Ctrl+Shift+D** · Choose a playlist or the current queue, then select a profile such as Festival, House or Lounge. Preview the transition and enable Auto DJ for live mixing. Existing stems can help with transitions. Original files stay intact.
+**Ctrl+Shift+D** · Choose a playlist or queue with at least two playable songs. Select a profile such as Festival, House or Lounge. Preview the transition and start Auto DJ for live mixing. Existing stems can help with transitions. Original files stay intact.
 
 ## Create DJ set
 

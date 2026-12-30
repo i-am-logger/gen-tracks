@@ -45,6 +45,12 @@ Modal {
     readonly property string problem: !usable ? qsTr("Choose an available model or set one up in Local models.") :
         issue || (!stale && duplicate ? qsTr("That playlist already exists. Give this set another name.") : "")
     readonly property var parts: plan?.parts || []
+    readonly property string plannedDuration: {
+        if(!parts.length)return ""
+        const times=parts.map(part=>part.recipe.seconds)
+        const shortest=Math.min(...times),longest=Math.max(...times)
+        return shortest===longest?ui.time(shortest):ui.time(shortest)+"–"+ui.time(longest)
+    }
     readonly property string modelName: model?.name||""
     readonly property var choices: win.models.concat(win.cloudModels.filter(m=>m.max>=60)).map(m=>({
         key:m.id,label:m.name,icon:ui.modelIcon(m.id),color:ui.modelColor(m.id),
@@ -343,7 +349,8 @@ Modal {
                 Txt {
                     objectName:"setSummary";Layout.fillWidth:true;font.weight:Font.DemiBold
                     text:dialog.review?dialog.plan?.brief.title||"":dialog.plan?
-                        qsTr("%Ln tracks","",dialog.parts.length)+"  ·  "+qsTr("1 continuous mix"):
+                        [qsTr("%Ln tracks","",dialog.parts.length),qsTr("%1 each").arg(dialog.plannedDuration),
+                         qsTr("1 continuous mix")].join("  ·  "):
                         qsTr("One playlist and a continuous mix")
                 }
                 Txt {

@@ -96,6 +96,13 @@ Modal {
             onClicked:autoDj.mixNow()
         }
     }
+    Txt {
+        objectName:"autoDjNeedsSongs"
+        visible:!desk.controlling&&desk.songs.length<2
+        Layout.fillWidth:true;wrapMode:Text.Wrap
+        color:ui.orange;font.pixelSize:ui.sm
+        text:qsTr("Choose at least two playable songs.")
+    }
     AutoDjMonitor {
         Layout.fillWidth:true
         leftTrack:desk.first
@@ -208,8 +215,8 @@ Modal {
     Txt {
         Layout.fillWidth:true;wrapMode:Text.Wrap
         color:ui.muted;font.pixelSize:ui.sm
-        text:desk.songs.length<2?qsTr("Choose at least two playable songs."):
-            player.broadcasting?qsTr("You are broadcasting. Listeners will hear your changes."):
+        visible:desk.controlling||desk.songs.length>=2
+        text:player.broadcasting?qsTr("You are broadcasting. Listeners will hear your changes."):
             autoDj.status.fading?qsTr("This blend is in progress. Changes apply to the next transition."):
             autoDj.values.smart&&!player.shuffle?qsTr("Smart order matches tempo, key and energy without changing your playlist."):
             player.shuffle?qsTr("Shuffle sets the order. Turn on Smart order to match tempo, key and energy."):

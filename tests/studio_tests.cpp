@@ -1391,6 +1391,7 @@ private slots:
         QVariantMap plan{{"brief",brief},{"parts",parts},{"source_seconds",5670},{"seconds",5400}};
         backend->receive({{"event","setPlan"},{"token",request.value("token")},{"plan",plan}});
         QTRY_VERIFY(item("djSetDialogAccept")->isEnabled());
+        QVERIFY(item("setSummary")->property("text").toString().contains("4:58–4:59"));
         capture("djSet");
         QVERIFY(click("djSetDialogAccept"));
         QTRY_VERIFY(item("setPart0"));
@@ -3594,6 +3595,25 @@ private slots:
         QVERIFY(!radio->error().contains("test-only"));
     }
 
+    void autoDjExplainsWhyOneSongCannotStart(){
+        auto playlist=tracks["playlists"].toList()[0].toMap();
+        playlist["members"]=QVariantList{1};
+        tracks["playlists"]=QVariantList{playlist};
+        receive("library",tracks);
+        QVERIFY(click("playlist0"));
+        page("playlist");
+        QVERIFY(click("playlistAutoDj"));
+        QTRY_VERIFY(popup("autoDjDialog"));
+        QTRY_VERIFY(item("autoDjNeedsSongs"));
+        QVERIFY(!item("autoDjDialogAccept")->isEnabled());
+        QVERIFY(item("autoDjPrep")->isEnabled());
+        capture("autoDjSingle");
+        QVERIFY(click("autoDjSource"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Current queue"));
+        QTRY_VERIFY(!item("autoDjNeedsSongs"));
+        QTRY_VERIFY(item("autoDjDialogAccept")->isEnabled());
+    }
     void autoDjProfiles(){
         QVERIFY(click("playlist0"));
         page("playlist");

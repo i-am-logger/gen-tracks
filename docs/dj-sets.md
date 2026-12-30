@@ -54,6 +54,8 @@ A transition plays two recordings at once. Gen Tracks plans enough music to cove
 | 90 min | 19 | 1:34:48 |
 | 120 min | 26 | 2:06:40 |
 
+The summary above the energy bars shows the planned track lengths before you start. In the two-hour example, the planner splits 2:06:40 of music into 26 tracks of 4:52 or 4:53. **Mix settings → Maximum track length** sets the upper limit. Studio’s duration control applies to individual generations.
+
 Each plan includes at least three tracks, with a maximum of 100. Short sets use shorter transitions. Model limits can change the count or require a longer set. For example, a 180-second ceiling needs 22 tracks for a one-hour set.
 
 The mixer measures the actual audio, trims quiet edges where possible, balances loudness and looks for matching rhythmic accents near each transition. It crossfades the tracks and hands the bass from one track to the next near the middle of the blend. The overlap can change with the recordings. There is no tempo warping or guarantee of beat-perfect transitions. Audition the cue points before sharing a mix.
