@@ -1,0 +1,48 @@
+// ACE-Step and MiniMax share ggml and yyjson, but define different C++ types
+// with the same names. Keep all of ACE-Step's internal symbols in one namespace.
+#include <ggml.h>
+#include <ggml-alloc.h>
+#include <ggml-backend.h>
+#include <gguf.h>
+#include <yyjson.h>
+// The identical minimp3 implementation already lives in mm-synth.
+#define AUDIO_IO_MP3DEC_IMPL
+#include "vendor/minimp3/minimp3.h"
+#include <algorithm>
+#include <cassert>
+#include <cctype>
+#include <charconv>
+#include <chrono>
+#include <climits>
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <dirent.h>
+#include <fcntl.h>
+#include <functional>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <random>
+#include <string>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <system_error>
+#include <thread>
+#include <unistd.h>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+#if defined(__x86_64__)
+#include <immintrin.h>
+#endif
+
+// The application only uses statically linked backends. Do not search for
+// plugins in the worker's current directory.
+#define ggml_backend_load_all() ((void)0)
+namespace gt_ace {
+#include "@ace_unit@"
+}

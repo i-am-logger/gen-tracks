@@ -27,7 +27,7 @@ Install
 
 omarchy pkg add git python openssl curl sqlite dbus libsecret desktop-file-utils \
   qt6-base qt6-declarative qt6-svg qt6-imageformats qt6-multimedia \
-  qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts
+  qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts vulkan-icd-loader
 
 2. Use a fresh directory for the trusted checkout. If it already exists, check
    its origin and local changes first. Reuse a known trusted checkout, or stop

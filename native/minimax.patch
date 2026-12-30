@@ -1,0 +1,82 @@
+--- a/src/backend.h
++++ b/src/backend.h
+@@ -94,7 +94,7 @@
+ static void backend_load(void) {
+     static const bool loaded = [] {
+         ggml_log_set(mm3_ggml_log, nullptr);
+-        ggml_backend_load_all();
++        // Only use statically linked backends. Never load plugins from the model directory.
+         return true;
+     }();
+     (void) loaded;
+--- a/src/pipeline.cpp
++++ b/src/pipeline.cpp
+@@ -16,6 +16,7 @@
+ #include <algorithm>
+ #include <cmath>
+ #include <cstdio>
++#include <cstdlib>
+ #include <cstring>
+ #include <random>
+
+@@ -346,7 +347,7 @@
+     for (int i = 0; i < MM3_SEMANTIC_VOCAB; i++) {
+         allowed.push_back(MM3_AUDIO_CODE_OFFSET + i);
+     }
+-    allowed.push_back(MM3_AUDIO_END);
++    if (!std::getenv("GEN_TRACKS_FILL")) allowed.push_back(MM3_AUDIO_END);
+
+     // Autoregressive stage. KV set blocks: [cond 0..N-1, uncond N..2N-1].
+     // Song i samples with its own stream seeded lm_seed + i, so a song's
+--- a/src/qwen3-lm.h
++++ b/src/qwen3-lm.h
+@@ -220,6 +220,9 @@
+     int                   S   = c.max_seq_len;
+
+     m->n_kv_sets = n_sets;
++    const char *gt_cache = std::getenv("GEN_TRACKS_KV");
++    auto cache_type = gt_cache && gt_cache[0] == '4' ? GGML_TYPE_Q4_0 :
++                      gt_cache && gt_cache[0] == '8' ? GGML_TYPE_Q8_0 : GGML_TYPE_F16;
+
+     // 4D tensors [D, S, Nkv, n_sets] + 3D views [D, S, Nkv] per set
+     int                     n_tensors = L * 2 + n_sets * L * 2;  // 4D + views
+@@ -229,8 +232,8 @@
+
+     for (int l = 0; l < L; l++) {
+         // 4D batched tensors (allocated by backend)
+-        m->kv_k4[l] = ggml_new_tensor_4d(m->kv_ctx, GGML_TYPE_F16, D, S, Nkv, n_sets);
+-        m->kv_v4[l] = ggml_new_tensor_4d(m->kv_ctx, GGML_TYPE_F16, D, S, Nkv, n_sets);
++        m->kv_k4[l] = ggml_new_tensor_4d(m->kv_ctx, cache_type, D, S, Nkv, n_sets);
++        m->kv_v4[l] = ggml_new_tensor_4d(m->kv_ctx, cache_type, D, S, Nkv, n_sets);
+         char name[64];
+         snprintf(name, sizeof(name), "kv_k4_%d", l);
+         ggml_set_name(m->kv_k4[l], name);
+@@ -239,7 +242,7 @@
+
+         // 3D views per set (backward compat for prefill/copy_kv)
+         for (int s = 0; s < n_sets; s++) {
+-            size_t off = (size_t) s * D * S * Nkv * ggml_type_size(GGML_TYPE_F16);
++            size_t off = (size_t) s * m->kv_k4[l]->nb[3];
+             m->kv_k[s][l] =
+                 ggml_view_3d(m->kv_ctx, m->kv_k4[l], D, S, Nkv, m->kv_k4[l]->nb[1], m->kv_k4[l]->nb[2], off);
+             m->kv_v[s][l] =
+@@ -261,7 +264,7 @@
+     // F16 bit patterns that can decode to NaN.
+     ggml_backend_buffer_clear(m->kv_buf, 0);
+
+-    size_t kv_bytes = (size_t) n_sets * L * 2 * D * S * Nkv * ggml_type_size(GGML_TYPE_F16);
++    size_t kv_bytes = (size_t) n_sets * L * 2 * m->kv_k4[0]->nb[3];
+     fprintf(stderr, "[LM-KV] Allocated %d sets x %d layers (4D batched), %.1f MB\n", n_sets, L,
+             (float) kv_bytes / (1024 * 1024));
+ }
+@@ -414,8 +417,8 @@
+
+     // Write K,V to cache via set_rows: [D, S, Nkv] f32 rows convert into the
+     // [D, max_seq, Nkv] f16 cache, row ids broadcast across the Nkv head dim
+-    size_t nb1 = (size_t) D * ggml_type_size(GGML_TYPE_F16);
+-    size_t nb2 = (size_t) D * c.max_seq_len * ggml_type_size(GGML_TYPE_F16);
++    size_t nb1 = cache_k->nb[1];
++    size_t nb2 = cache_k->nb[2];
+
+     ggml_build_forward_expand(gf, ggml_set_rows(ctx, cache_k, k, kv_rows));
+     ggml_build_forward_expand(gf, ggml_set_rows(ctx, cache_v, v, kv_rows));

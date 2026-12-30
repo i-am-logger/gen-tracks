@@ -19,7 +19,7 @@ Use **Omarchy on x86_64**. The app is [MIT licensed](LICENSE). While this reposi
 ```sh
 omarchy pkg add git python openssl curl sqlite dbus libsecret desktop-file-utils \
   qt6-base qt6-declarative qt6-svg qt6-imageformats qt6-multimedia \
-  qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts
+  qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts vulkan-icd-loader
 ```
 
 **2. Install the signed app.** Run this once as your normal desktop user. Keep the checkout for uninstall. Already cloned the project? Run `python tools/setup.py` from that trusted folder instead.

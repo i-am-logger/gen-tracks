@@ -105,8 +105,10 @@ in
   '';
 
   # NixOS doesn't provide the /bin/bash used by bin/build's shebang.
+  # Optimize the CPU kernels for this machine when building for local use.
   scripts.build-gen-tracks.exec = ''
-    exec bash "$DEVENV_ROOT/bin/build" "$@"
+    export NIX_ENFORCE_NO_NATIVE=0
+    exec bash "$DEVENV_ROOT/bin/build" -DGGML_NATIVE=ON "$@"
   '';
   scripts.gen-tracks.exec = ''
     if [[ ! -x "$DEVENV_ROOT/build/gen-tracks" ]]; then

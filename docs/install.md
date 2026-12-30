@@ -15,7 +15,7 @@ Update Omarchy through its normal update menu, then open a terminal. This instal
 ```sh
 omarchy pkg add git python openssl curl sqlite dbus libsecret desktop-file-utils \
   qt6-base qt6-declarative qt6-svg qt6-imageformats qt6-multimedia \
-  qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts
+  qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts vulkan-icd-loader
 ```
 
 ### 2. Get the app
@@ -119,7 +119,7 @@ If the installed app cannot run at all, use the installer with a known good [rel
 
 ### Nix with devenv
 
-From the checkout, run the following commands.
+From the checkout, run the following commands. The first build fetches the pinned engine sources and compiles the Vulkan shaders. It leaves the model cache untouched.
 
 ```sh
 devenv shell -- build-gen-tracks
@@ -127,7 +127,7 @@ devenv shell -- gen-tracks open
 devenv shell -- test-gen-tracks -j1
 ```
 
-The test command runs the project’s suites with a temporary audio server and an isolated session bus. The environment supplies Qt, FFmpeg, llama.cpp and the tools for managed downloads.
+The build enables CPU optimizations for the local machine. Use `devenv shell -- build-gen-tracks -DGGML_NATIVE=OFF` for a portable build. The test command runs the project’s suites with a temporary audio server and an isolated session bus. The environment supplies Qt, FFmpeg, llama.cpp and the tools for managed downloads. To use Vulkan, the host needs a compatible graphics driver. See [Local models](local-models.md) for setup.
 
 The Nix build includes the `secret-tool` client. Saving credentials across launches also requires a desktop service that provides `org.freedesktop.secrets` on the user session bus. If you use GPG and `pass` without that service, leave **Save in desktop keyring** off in [Broadcast setup](broadcast.md). You can still broadcast and enter the key again the next time you open Gen Tracks.
 
@@ -136,13 +136,13 @@ The Nix build includes the `secret-tool` client. Saving credentials across launc
 Install the runtime packages above and clone the repository. Add a C++17 compiler, CMake 3.21 or later, current Rust (at least 1.89), and the audio test tools. If rustup already supplies Rust, omit `rust` from the package command.
 
 ```sh
-omarchy pkg add base-devel cmake rust openssh ttf-dejavu libpulse
+omarchy pkg add base-devel cmake rust openssh ttf-dejavu libpulse shaderc spirv-headers vulkan-headers
 bin/build
 bin/test -j1
 ./build/gen-tracks open
 ```
 
-Run these commands from the checkout in your desktop session. Qt 6.8 or newer with private GUI headers is required. Use FFmpeg with x264, AAC and LAME. Rebuild after changes to Qt or FFmpeg. To install a tested source build, quit the app first.
+Run these commands from the checkout in your desktop session. CMake verifies the pinned ggml, minimaxmusic.cpp, acestep.cpp, sa3.cpp and stable-diffusion.cpp source archives by SHA-256 and links their inference code into the app. For a CPU-only build, pass `-DGGML_VULKAN=OFF` to `bin/build`. This skips the Vulkan shader tools and loader dependency for the built-in engines. Qt 6.8 or newer with private GUI headers is required. Use FFmpeg with x264, AAC and LAME. Rebuild after changes to Qt or FFmpeg. To install a tested source build, quit the app first.
 
 ```sh
 cmake --install build --prefix "$HOME/.local"

@@ -1,0 +1,35 @@
+--- a/src/pipeline-lm.cpp
++++ b/src/pipeline-lm.cpp
+@@ -414,11 +414,10 @@
+                 lg[v] = lu[v] + cfg_scale * (lg[v] - lu[v]);
+             }
+         }
+-        // Only audio codes + EOS (codes_phase = true from start)
++        // Gen Tracks asks for a fixed-duration song. The first token is
++        // one of the requested 5 Hz audio codes, never an early stop.
+         for (int v = 0; v < AUDIO_CODE_BASE; v++) {
+-            if (v != TOKEN_IM_END) {
+-                lg[v] = -1e9f;
+-            }
++            lg[v] = -1e9f;
+         }
+
+         int tok            = sample_top_k_p(lg.data(), V, temperature, top_p, top_k, seqs[i].rng);
+@@ -532,7 +531,7 @@
+             }
+
+             // Extract ONLY the valid target tokens into the tiny compact array
+-            compact_logits[0] = lc[eos_idx];
++            compact_logits[0] = -1e9f;  // Length is set in the request.
+             for (int c = 0; c < AUDIO_CODE_COUNT; c++) {
+                 compact_logits[c + 1] = lc[code_offset + c];
+             }
+@@ -550,5 +549,7 @@
+                 seqs[orig_i].done = true;
+             } else {
+-                seqs[orig_i].audio_codes.push_back(tok - AUDIO_CODE_BASE);
++                auto & seq = seqs[orig_i];
++                seq.audio_codes.push_back(tok - AUDIO_CODE_BASE);
++                seq.done = (int) seq.audio_codes.size() >= (int) (aces[orig_i].duration * 5);
+             }
+         }

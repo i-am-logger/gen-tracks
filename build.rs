@@ -14,7 +14,8 @@ fn cmake(args: &[&str]) {
 
 fn main() {
     println!("cargo:rerun-if-env-changed=GEN_TRACKS_QT_BUILD");
-    for path in ["CMakeLists.txt", "src", "share"] {
+    println!("cargo:rustc-check-cfg=cfg(ggml_vulkan)");
+    for path in ["CMakeLists.txt", "native", "src", "share"] {
         println!("cargo:rerun-if-changed={path}");
     }
     // bin/build already compiled the Qt shell. A direct cargo build uses the
@@ -38,6 +39,30 @@ fn main() {
     println!("cargo:rerun-if-changed={}/libqt_shell.a", folder.display());
     println!("cargo:rustc-link-search=native={}", folder.display());
     println!("cargo:rustc-link-lib=static=qt_shell");
+    let native = folder.join("gguf-libs.txt");
+    println!("cargo:rerun-if-changed={}", native.display());
+    for archive in std::fs::read_to_string(native)
+        .expect("Build the GGUF runner")
+        .lines()
+    {
+        let path = Path::new(archive);
+        let name = path
+            .file_stem()
+            .unwrap()
+            .to_str()
+            .unwrap()
+            .trim_start_matches("lib");
+        println!("cargo:rerun-if-changed={archive}");
+        println!(
+            "cargo:rustc-link-search=native={}",
+            path.parent().unwrap().display()
+        );
+        println!("cargo:rustc-link-lib=static={name}");
+        if name == "ggml-vulkan" {
+            println!("cargo:rustc-cfg=ggml_vulkan");
+            println!("cargo:rustc-link-lib=vulkan");
+        }
+    }
     for module in [
         "Qt6QuickControls2",
         "Qt6Quick",

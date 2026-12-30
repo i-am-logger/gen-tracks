@@ -22,6 +22,7 @@ FILES = {
     'share/applications/gen-tracks.desktop': 'share/gen-tracks.desktop',
     'share/icons/hicolor/scalable/apps/gen-tracks.svg': 'share/gen-tracks.svg',
     'share/licenses/gen-tracks/LICENSE': 'LICENSE',
+    'share/licenses/gen-tracks/LICENSE-gguf': 'share/LICENSE-gguf',
     'share/licenses/gen-tracks/LICENSE-lucide': 'share/icons/LICENSE',
     **{f'share/licenses/gen-tracks/{f.name}': f.relative_to(ROOT)
        for f in (ROOT / 'share/fonts').glob('*-OFL.txt')},
