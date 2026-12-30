@@ -61,7 +61,7 @@ Popup {
             ["layers",qsTr("Generate on this computer"),
              win.installingId?qsTr("Installing %1…").arg(ui.model(win.installingId)):
              win.modelCount?qsTr("Ready to use · %1").arg(win.models.map(m=>ui.model(m.id)).join(", ")):
-             qsTr("Choose ACE Music Flash, ACE-Step or MiniMax Music 3. Review the download size before installing."),
+             qsTr("Find music models for your CPU or GPU. Try Stable Audio 3, ACE-Step or MiniMax. Check the size before downloading."),
              ()=>settingsDialog.show(1),win.modelCount>0],
             ["cloud",qsTr("Connect a cloud service"),
              hasKey?qsTr("Keys saved in your desktop keyring. Review connections and API usage."):

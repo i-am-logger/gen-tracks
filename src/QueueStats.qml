@@ -77,7 +77,7 @@ Rectangle {
                 spacing:6
                 Tagline {
                     Layout.fillWidth:true
-                    text:card.gpu?(card.compact?qsTr("GPU memory"):card.gpu.name):qsTr("GPU memory")
+                    text:card.gpu?.shared?qsTr("Shared memory"):card.gpu?(card.compact?qsTr("GPU memory"):card.gpu.name):qsTr("GPU memory")
                 }
                 Txt {
                     objectName:"gpuMemory"

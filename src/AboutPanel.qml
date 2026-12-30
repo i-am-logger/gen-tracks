@@ -19,7 +19,7 @@ ColumnLayout {
         if (info.phase==="unsupported") return qsTr("This copy is managed separately. Update it using the original installation method.")
         if (info.phase==="error") {
             switch (info.reason) {
-            case "login": return qsTr("Check repository access and run gh auth login in a terminal. Then try again.")
+            case "login": return qsTr("GitHub declined the release request. Try again later. Public updates need no login.")
             case "network": return qsTr("Could not reach GitHub. Check your connection and try again.")
             case "busy": return qsTr("Another window is checking for updates.")
             case "incompatible": return qsTr("The new build needs different system libraries. Update Omarchy, then check again.")

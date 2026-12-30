@@ -30,6 +30,7 @@ Modal {
         automaticBackups=cfg.automatic_backups!==false
         notifications=!!cfg.notifications
         modelPanel.ggufBackend=cfg.gguf_backend||"auto"
+        modelPanel.gpuKey=cfg.gguf_gpu||""
         modelsRoot.text=cfg.models
         musicRoot.text=cfg.music
         open()
@@ -40,7 +41,8 @@ Modal {
         if(!changed && instant){close();return}
         savedRoot=pane===1&&(modelPathChanged||modelPanel.deviceChanged)
         backend.request({op:"settings",config:{models:modelsRoot.text.trim(),music:musicRoot.text.trim(),
-            gguf_backend:modelPanel.ggufBackend,automatic_backups:automaticBackups,notifications:notifications}})
+            gguf_backend:modelPanel.ggufBackend,gguf_gpu:modelPanel.gpuKey,
+            automatic_backups:automaticBackups,notifications:notifications}})
     }
     onPaneChanged:if(pane===1)backend.request({op:"scanModels"})
     onClosed:{

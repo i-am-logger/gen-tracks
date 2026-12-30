@@ -65,7 +65,7 @@ Modal {
     Txt {
         Layout.fillWidth:true;wrapMode:Text.Wrap;elide:Text.ElideNone;color:dialog.entry.deviceError?ui.orange:ui.soft
         text:dialog.entry.deviceError||(dialog.bundled?
-            (dialog.entry.device?.backend==="CPU"?qsTr("Built-in CPU engine. Generation can take several minutes."):
+            (dialog.entry.device?.backend==="CPU"?qsTr("On CPU, long tracks can take hours. Try a 10-second clip first."):
                 qsTr("%1 on %2").arg(dialog.entry.device?.backend||"Vulkan").arg(dialog.entry.device?.name||"")):
             qsTr("Gen Tracks will set up a private Python environment for your NVIDIA GPU. New runtimes need additional disk space."))
     }

@@ -1320,6 +1320,51 @@ private slots:
         QVERIFY(last("local").isEmpty());
     }
 
+    void physicalGpuSelection() {
+        window->resize(1280,840);
+        status["config"]=QVariantMap{{"models","~/Models"},{"music","~/Music/Gen Tracks"}};
+        const auto model=[](QString id,QString name,qint64 bytes=0) {
+            return QVariantMap{{"id",id},{"name",name},{"bundled",true},{"ready",bytes==0},
+                {"enabled",bytes==0},{"compatible",true},{"downloadBytes",bytes},
+                {"device",QVariantMap{{"backend","Vulkan"},{"name","NVIDIA GeForce RTX 3070"}}}};
+        };
+        status["models"]=QVariantList{
+            model("minimax-gguf","MiniMax Music 3 GGUF"),
+            model("gguf-turbo","ACE-Step Turbo GGUF"),
+            model("gguf-sft","ACE-Step SFT GGUF",2549527936LL),
+            model("sa3-small","Stable Audio 3 Small Music"),
+            model("sa3-medium","Stable Audio 3 Medium",4613996192LL),
+            QVariantMap{{"id","flash"},{"name","ACE Music Flash"},{"ready",true},
+                {"enabled",true},{"compatible",false},{"busy",true},{"deviceError","Not enough free VRAM."}}};
+        status["gpuDevices"]=QVariantList{
+            QVariantMap{{"name","NVIDIA GeForce RTX 3070"},{"pci","0000:01:00.0"},{"id","Vulkan1"},{"shared",false}},
+            QVariantMap{{"name","AMD Radeon Graphics"},{"pci","0000:04:00.0"},{"id","Vulkan0"},{"shared",true}}};
+        artworkModels();
+        QTest::keyClick(window,Qt::Key_M,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_VERIFY(popup("settingsDialog"));
+        QTRY_VERIFY(item("controlsflash"));
+        QVERIFY(!item("installflash"));
+        QVERIFY(item("installsa3-medium"));
+        capture("built-in-engines");
+        QVERIFY(click("ggufBackend"));
+        QTRY_VERIFY(popup("options"));
+        capture("gpu-selection");
+        QVERIFY(clickOption("Vulkan0 · AMD Radeon Graphics · Shared memory"));
+        QVERIFY(click("settingsDialogAccept"));
+        const auto config=last("settings").value("config").toMap();
+        QCOMPARE(config.value("gguf_backend").toString(),"vulkan");
+        QCOMPARE(config.value("gguf_gpu").toString(),"0000:04:00.0");
+        status["config"]=config;
+        receive("status",status);
+        backend->receive({{"event","settingsSaved"}});
+        QTRY_COMPARE(item("ggufBackend")->property("value").toString(),"gpu:0000:04:00.0");
+        QVERIFY(click("ggufBackend"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Automatic"));
+        QVERIFY(click("settingsDialogAccept"));
+        QVERIFY(last("settings").value("config").toMap().value("gguf_gpu").toString().isEmpty());
+    }
+
     void ggufDeviceSelection() {
         window->resize(1280,840);
         QVariantMap gguf{{"id","minimax-gguf"},{"name","MiniMax Music 3 GGUF"},{"ready",false},
@@ -2436,7 +2481,46 @@ private slots:
         QTRY_VERIFY(popup("notice"));
     }
 
+    void studioLayoutPreference() {
+        window->resize(1380,900);
+        QTRY_COMPARE(window->property("layoutMode").toString(),"classic");
+        QTRY_VERIFY(!window->property("rail").toBool());
+        const auto normal=item("track0")->height();
+        capture("layout-classic");
+        control(Qt::Key_Period);
+        QTRY_VERIFY(popup("appearanceDialog"));
+        capture("layout-settings");
+        QVERIFY(click("studioLayout"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Compact"));
+        QTRY_VERIFY(window->property("rail").toBool());
+        QTRY_VERIFY(item("track0")->height()<normal);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QTRY_COMPARE(window->property("layoutMode").toString(),"classic");
+        control(Qt::Key_Period);
+        QTRY_VERIFY(popup("appearanceDialog"));
+        QVERIFY(click("studioLayout"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Compact"));
+        QVERIFY(click("appearanceDialogAccept"));
+        QTRY_VERIFY(!modal());
+        const auto saved=last("draft").value("value").toMap();
+        QCOMPARE(saved.value("layout").toString(),"compact");
+        receive("draft",saved);
+        QTRY_VERIFY(window->property("compactHeight").toBool());
+        capture("layout-compact");
+        receive("draft",QVariantMap{{"layout","adaptive"}});
+        window->resize(880,660);
+        QTRY_VERIFY(window->property("interfaceZoom").toInt()<100);
+        capture("layout-adaptive");
+        receive("draft",QVariantMap{{"layout","unknown"}});
+        QTRY_COMPARE(window->property("layoutMode").toString(),"classic");
+        QCOMPARE(window->property("interfaceZoom").toInt(),100);
+    }
+
     void interfaceSize() {
+        receive("draft",QVariantMap{{"layout","adaptive"}});
         window->resize(646,458);
         QTRY_COMPARE(window->property("interfaceZoom").toInt(),80);
         const auto height=item("track0")->height();
@@ -3447,6 +3531,22 @@ private slots:
         auto *dialog=window->findChild<QObject *>("stemsDialog");
         QTRY_VERIFY(!dialog->property("canAccept").toBool());
         QVERIFY(dialog->property("blocked").toString().contains("TorchAudio"));
+        model["runtimeBytes"]=2000000000;
+        model["spaceNeeded"]=2000000000;
+        model["weightsReady"]=true;
+        model["managed"]=false;
+        model["downloadBytes"]=0;
+        scan();
+        QTRY_VERIFY(dialog->property("canAccept").toBool());
+        QCOMPARE(dialog->property("confirmText").toString(),"Set up");
+        model["spaceFree"]=1000;
+        scan();
+        QTRY_VERIFY(!dialog->property("canAccept").toBool());
+        model["spaceFree"]=8000000000LL;
+        model["weightsReady"]=false;
+        model["managed"]=true;
+        model["downloadBytes"]=334697255;
+        model["runtimeBytes"]=0;
         model["runtimeReady"]=true;
         scan();
         QTRY_COMPARE(dialog->property("confirmText").toString(),"Download 335 MB");
@@ -3719,6 +3819,37 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(fader->property("value").toInt(),0,600);
         QTest::keyClick(window,Qt::Key_E,Qt::ControlModifier|Qt::AltModifier);
         QTRY_VERIFY(!modal());
+    }
+
+    void partialBroadcastProfilesCanRetry() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto file=temp.filePath("profiles");
+        const auto respond=[&](const QByteArray &response){
+            QFile worker(file);
+            QVERIFY(worker.open(QIODevice::WriteOnly|QIODevice::Truncate));
+            QVERIFY(worker.write("#!/bin/sh\nread -r request\necho '"+response+"'\n")>0);
+            QVERIFY(worker.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner));
+        };
+        Broadcast air(nullptr,nullptr,nullptr,file);
+        respond(R"({"unavailable":true,"profiles":[{"service":"icecast","endpoint":"first"}]})");
+        air.loadProfiles();
+        QTRY_VERIFY(!air.loading());
+        QVERIFY(air.channels()[0]->remembered());
+        QVERIFY(air.keyringUnavailable());
+        respond(R"({"saved":true})");
+        air.channels()[1]->configure("session","","test-only",false);
+        QTRY_VERIFY(!air.channels()[1]->busy());
+        QVERIFY(air.channels()[1]->selected());
+        respond(R"({"unavailable":false,"profiles":[{"service":"youtube","endpoint":"stored"},{"service":"x","endpoint":"last"}]})");
+        air.loadProfiles(true);
+        QTRY_VERIFY(!air.loading());
+        QVERIFY(!air.keyringUnavailable());
+        QCOMPARE(air.channels()[0]->endpoint(),"first");
+        QCOMPARE(air.channels()[1]->endpoint(),"session");
+        QVERIFY(!air.channels()[1]->remembered());
+        QCOMPARE(air.channels()[2]->endpoint(),"last");
+        QVERIFY(air.channels()[2]->remembered());
     }
 
     void broadcastSources() {

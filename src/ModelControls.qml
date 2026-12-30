@@ -21,16 +21,17 @@ Modal {
     readonly property bool starting:prepared&&win.warm.state==="starting"
     readonly property bool active:!!job||prepared
     readonly property bool canStop:active&&(!job||(job.state==="running"&&job.stage!=="saving"))
-    readonly property var device:available.find(m=>m.id===selected)?.device
+    readonly property var device:stats.device||available.find(m=>m.id===selected)?.device
     readonly property var gpu:device?.backend==="CPU"?
         {name:device.name,free:stats.available==null?null:Math.floor(stats.available/1048576),total:device.total/1048576}:stats.gpu||null
+    function refresh(){backend.request({op:"resources",model:selected})}
     function show(preferred=""){
         stats=({})
         const activeId=win.running?.recipe.model||win.warm.model
         const ids=available.map(m=>m.id)
         selected=[preferred,activeId,compose.modelId,ids[0]].find(id=>ids.includes(id))||""
         open()
-        backend.request({op:"resources"})
+        refresh()
     }
     function perform(op){
         const model=selected
@@ -45,9 +46,9 @@ Modal {
     }
     Connections {
         target:backend
-        function onEventReceived(e){if(dialog.visible&&e.event==="resources")dialog.stats=e.value||{}}
+        function onEventReceived(e){if(dialog.visible&&e.event==="resources"&&(!e.value?.model||e.value.model===dialog.selected))dialog.stats=e.value||{}}
     }
-    Timer {interval:1700;repeat:true;running:dialog.opened&&win.active;onTriggered:backend.request({op:"resources"})}
+    Timer {interval:1700;repeat:true;running:dialog.opened&&win.active;onTriggered:dialog.refresh()}
     RowLayout {
         Layout.fillWidth:true
         Pick {
@@ -57,9 +58,9 @@ Modal {
             value:dialog.selected
             placeholder:qsTr("Set up a music model")
             enabled:dialog.available.length>0
-            onSelected:key=>dialog.selected=key
+            onSelected:key=>{dialog.selected=key;dialog.stats=({});dialog.refresh()}
         }
-        Btn {symbol:"refresh-cw";hint:qsTr("Refresh");onClicked:backend.request({op:"resources"})}
+        Btn {symbol:"refresh-cw";hint:qsTr("Refresh");onClicked:dialog.refresh()}
     }
     Rectangle {
         Layout.fillWidth:true

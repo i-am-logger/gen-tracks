@@ -22,7 +22,8 @@ RowLayout {
         return ui.model(id)
     }
     function label(worker){
-        return modelName(worker.model)+(worker.language_model?"  +  "+modelName(worker.language_model):"")
+        const name=modelName(worker.model)+(worker.language_model?"  +  "+modelName(worker.language_model):"")
+        return name+(worker.device?.backend?"  ·  "+(worker.device.backend==="Vulkan"?worker.device.id:worker.device.backend):"")
     }
     function architecture(worker){
         const kind=worker.architecture
@@ -72,7 +73,7 @@ RowLayout {
                 Txt {
                     objectName:"workerUsage"+worker.index
                     font.pixelSize:ui.sm;color:ui.soft
-                    text:"RAM  "+monitor.memory(worker.modelData.ram)+"     VRAM  "+monitor.memory(worker.modelData.vram)
+                    text:"RAM  "+monitor.memory(worker.modelData.ram)+(worker.modelData.device?.backend==="CPU"?"":"     VRAM  "+monitor.memory(worker.modelData.vram))
                 }
             }
         }
@@ -142,6 +143,10 @@ RowLayout {
                             font.pixelSize:ui.sm;color:ui.soft
                             text:monitor.architecture(group.modelData)
                         }
+                    }
+                    Txt {
+                        Layout.fillWidth:true;visible:!!text;font.pixelSize:ui.sm;color:ui.soft
+                        text:group.modelData.device?.name||""
                     }
                     RowLayout {
                         Layout.fillWidth:true;spacing:ui.px(10)

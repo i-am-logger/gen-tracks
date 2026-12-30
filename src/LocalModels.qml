@@ -6,7 +6,12 @@ ColumnLayout {
     id: panel
     required property bool pathChanged
     property string ggufBackend:"auto"
+    property string gpuKey:""
     readonly property bool deviceChanged:ggufBackend!==(backend.status.config?.gguf_backend||"auto")
+        ||gpuKey!==(backend.status.config?.gguf_gpu||"")
+    readonly property var gpuChoices:(backend.status.gpuDevices||[]).map(d=>({
+        key:"gpu:"+(d.pci||d.id),label:d.id+" · "+d.name+" · "+(d.shared?qsTr("Shared memory"):qsTr("Dedicated memory"))
+    }))
     readonly property var builtIn:modelFilter.entries.filter(m=>m.bundled||m.id==="minimax-gguf")
     readonly property var device:builtIn.find(m=>m.device?.backend==="Vulkan")?.device||builtIn.find(m=>m.device)?.device
     property bool artwork:false
@@ -81,9 +86,17 @@ ColumnLayout {
             objectName:"ggufBackend"
             enabled:!win.installingId&&!panel.builtIn.some(m=>m.id===win.running?.recipe.model)
             Accessible.name:qsTr("Device for built-in engines")
+            Layout.maximumWidth:Math.min(panel.width*0.48,ui.px(345))
+            menuWidth:ui.px(530)
             items:[{key:"auto",label:qsTr("Automatic")},{key:"vulkan",label:"Vulkan"},{key:"cpu",label:"CPU"}]
-            value:panel.ggufBackend
-            onSelected:key=>panel.ggufBackend=key
+                .concat(panel.gpuChoices)
+            value:panel.ggufBackend==="vulkan"&&panel.gpuKey?"gpu:"+panel.gpuKey:panel.ggufBackend
+            placeholder:qsTr("GPU unavailable")
+            hint:text
+            onSelected:key=>{
+                panel.gpuKey=key.startsWith("gpu:")?key.slice(4):""
+                panel.ggufBackend=panel.gpuKey?"vulkan":key
+            }
             textSize:ui.sm;pad:8
         }
     }

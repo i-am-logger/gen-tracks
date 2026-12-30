@@ -59,12 +59,12 @@ Modal {
                 }
                 Btn{
                     objectName:"setupVoice"+card.index
-                    enabled:!card.modelData.ready&&card.modelData.compatible!==false&&!dialog.desk.busy
-                    text:card.modelData.ready?qsTr("Installed"):card.modelData.repair?qsTr("Repair"):
+                    enabled:(!card.modelData.ready||!!card.modelData.cudaUpgrade)&&card.modelData.compatible!==false&&!dialog.desk.busy
+                    text:card.modelData.cudaUpgrade?qsTr("Enable CUDA"):card.modelData.ready?qsTr("Installed"):card.modelData.repair?qsTr("Repair"):
                         card.modelData.partial?qsTr("Resume"):qsTr("Set up")
-                    symbol:card.modelData.ready?"circle-check":"download"
+                    symbol:card.modelData.ready&&!card.modelData.cudaUpgrade?"circle-check":"download"
                     ink:card.modelData.ready?ui.green:ui.active
-                    kind:card.modelData.ready?"plain":"outline"
+                    kind:card.modelData.ready&&!card.modelData.cudaUpgrade?"plain":"outline"
                     opacity:card.modelData.ready||!dialog.desk.busy?1:.5
                     onClicked:dialog.desk.install(card.modelData)
                 }

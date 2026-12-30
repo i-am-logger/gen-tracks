@@ -7,7 +7,7 @@ Rectangle {
     id: nav
     color: ui.side
     property int inset: win.narrowWindow ? 7 : win.rail ? 10 : ui.px(14)
-    readonly property bool tight:win.height<ui.px(815)
+    readonly property bool tight:win.compactLayout||win.height<ui.px(815)
     // Reserve space for playlists and the footer before adding library shortcuts.
     readonly property int direct:height>=ui.px(680)?7:height>=ui.px(600)?5:
                                 height>=ui.px(530)?3:height>=ui.px(470)?1:0

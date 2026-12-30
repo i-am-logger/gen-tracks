@@ -11,7 +11,7 @@ ColumnLayout {
     readonly property var terms:query.text.trim().toLowerCase().split(/\s+/).filter(Boolean)
     readonly property var results:entries.filter(entry=>{
         if(entry.id===installing)return true
-        if(target==="compatible"&&entry.compatible===false)return false
+        if(target==="compatible"&&entry.compatible===false&&!entry.busy)return false
         if(target!=="all"&&target!=="compatible"&&!entry.hardware?.includes(target))return false
         const haystack=entry.search||(entry.name+" "+entry.id).toLowerCase()
         return terms.every(word=>haystack.includes(word))

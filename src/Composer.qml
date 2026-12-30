@@ -24,7 +24,7 @@ Rectangle {
     property alias prompt: promptBox.text
     property bool submitting: false
     property int suggestion: 0
-    readonly property bool compact: win.narrowWindow||width<ui.px(815)
+    readonly property bool compact: win.compactLayout||win.narrowWindow||width<ui.px(815)
     readonly property bool mini: width<ui.px(700)
     readonly property bool tight: width<ui.px(550)
     readonly property int inset: ui.px(mini?12:compact?15:21)

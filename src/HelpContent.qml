@@ -29,7 +29,7 @@ QtObject {
         ["disc-3",qsTr("Create DJ set"),qsTr("Describe the opening, middle and ending, choose a target duration and review the plan. You get individual tracks and a continuous mix. To mix existing music, select a playlist with at least two tracks first."),"Ctrl+Alt+D"],
         ["radio",qsTr("Broadcast"),qsTr("Connect Icecast, YouTube or X. Choose one or several destinations. For video, pick a Party mode effect, radio theme, image, screen or region. Review the preview and streaming rights before going live. Stop all connections when finished."),"Ctrl+9"],
         ["database-backup",qsTr("Backups and recovery"),qsTr("Settings → Backups creates library and artwork snapshots. Keep a separate backup of your audio. To restore, close Gen Tracks and run gen-tracks restore-backup with a snapshot and a new destination folder."),"Ctrl+,"],
-        ["info",qsTr("Appearance and updates"),qsTr("Change the accent, spacing and motion under Settings → General. About shows the version and update controls. A verified update takes effect after you close all Gen Tracks windows and launch again."),"Ctrl+,"]
+        ["info",qsTr("Appearance and updates"),qsTr("Press Ctrl+. to choose Classic, Compact or Adaptive, then set zoom, spacing, accent and motion. About shows your version and update controls. After a verified update, close all Gen Tracks windows and launch again."),"Ctrl+,"]
     ]
     readonly property var groups: [
         [qsTr("Navigation"),[

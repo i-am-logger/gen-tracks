@@ -275,7 +275,9 @@ void Broadcast::loadProfiles(bool retry){
         proc->deleteLater();
         m_loading=false;m_loaded=true;
         const auto profiles=data["profiles"].toArray();
-        m_keyringUnavailable=profiles.isEmpty() && data["unavailable"].toBool(true);
+        // A later lookup can fail after an earlier destination was loaded.
+        // Keep retry available, without replacing session-only credentials.
+        m_keyringUnavailable=data["unavailable"].toBool(true);
         checkProfiles(profiles);
         emit changed();
     });

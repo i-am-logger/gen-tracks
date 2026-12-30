@@ -24,11 +24,13 @@ ApplicationWindow {
     AutoDj {id:autoDj}
     property int operation:10000
     readonly property bool rtl: translator.rtl
-    readonly property bool rail: width < ui.px(1010)
+    readonly property string layoutMode: appearance.layout
+    readonly property bool compactLayout: layoutMode==="compact"
+    readonly property bool rail: compactLayout||width < ui.px(1010)
     readonly property bool narrowWindow: width < Math.max(720,ui.px(720))
-    readonly property bool compactHeight: height < Math.max(610,ui.px(610))
-    readonly property bool shortWindow: height < Math.max(745,ui.px(745))
-    readonly property bool tallWindow: height >= ui.px(970)
+    readonly property bool compactHeight: compactLayout||height < Math.max(610,ui.px(610))
+    readonly property bool shortWindow: compactHeight||height < Math.max(745,ui.px(745))
+    readonly property bool tallWindow: !compactLayout&&height >= ui.px(970)
     readonly property bool wide: width >= ui.px(1550)
     readonly property int headerHeight: ui.barHeight(compactHeight?52:shortWindow?66:tallWindow?96:84)
     readonly property int gutter: ui.px(narrowWindow?14:rail?20:wide?42:34)
@@ -135,7 +137,7 @@ ApplicationWindow {
     property bool composingHere:false
     property int selectedId: 0
     property var recentPlays: ({})
-    readonly property var defaultAppearance: ({accentStyle:"system", density:0, zoom:0, rounded:false, motion:true})
+    readonly property var defaultAppearance: ({accentStyle:"system", layout:"classic", density:0, zoom:0, rounded:false, motion:true})
     property var savedAppearance: defaultAppearance
     property var previewAppearance: null
     readonly property var appearance: previewAppearance || savedAppearance
@@ -631,6 +633,7 @@ ApplicationWindow {
                     win.gridMode=!!e.value.grid
                     win.savedAppearance={
                         accentStyle:ui.accents.some(c=>c.key===e.value.accentStyle)?e.value.accentStyle:"system",
+                        layout:["classic","compact","adaptive"].includes(e.value.layout)?e.value.layout:"classic",
                         density:[-1,0,1].includes(e.value.density)?e.value.density:0,
                         zoom:win.zoomLevels.includes(e.value.zoom)?e.value.zoom:0,
                         rounded:!!e.value.rounded,

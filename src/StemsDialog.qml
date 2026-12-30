@@ -27,8 +27,8 @@ Modal {
     readonly property bool installing:win.installingId==="htdemucs"
     readonly property string installError:win.installIssue.id==="htdemucs"?win.installIssue.message:""
     readonly property string blocked:{
-        if(model.runtimeReady===false)return qsTr("Open Gen Tracks with devenv or configure a Python environment with PyTorch and TorchAudio.")
         if(model.managed===false&&!model.weightsReady)return qsTr("Check the Hybrid Demucs file at %1.").arg(model.path)
+        if(model.runtimeReady===false&&!model.runtimeBytes)return qsTr("Check GEN_TRACKS_DEMUCS_PYTHON. Use Python with PyTorch and TorchAudio or unset it for automatic setup.")
         if(model.deviceError)return model.deviceError
         if(model.requires?.length)return qsTr("Install these tools first, then rescan. %1").arg(model.requires.join(", "))
         if(!ready&&model.spaceFree!=null&&model.spaceFree<model.spaceNeeded)return qsTr("Allow %1 for setup").arg(ui.modelSize(model.spaceNeeded))
@@ -40,6 +40,7 @@ Modal {
     readonly property string progressText:{
         if(installing){
             if(win.cancelingInstall)return qsTr("Stopping…")
+            if(win.installProgress.stage==="dependencies")return qsTr("Installing dependencies")
             if(win.installProgress.stage==="verify")return qsTr("Verifying files")
             return win.installProgress.stage==="weights"?qsTr("Downloading weights"):qsTr("Checking installation")
         }
@@ -70,9 +71,9 @@ Modal {
         parts=[];selected=0;busy=false
     }
     protect:saving
-    canAccept:installing?!win.cancelingInstall:!!source&&!saving&&!busy&&(processed||(!blocked&&(ready||!!model.managed)))
+    canAccept:installing?!win.cancelingInstall:!!source&&!saving&&!busy&&(processed||(!blocked&&(ready||!!model.managed||!!model.runtimeBytes)))
     confirmText:installing?qsTr("Stop"):saving?qsTr("Saving"):processed?qsTr("Save stems"):busy?qsTr("Separating…"):
-        ready||blocked||!model.downloadBytes?qsTr("Separate"):model.repair?qsTr("Repair"):
+        model.runtimeBytes?qsTr("Set up"):ready||blocked||!model.downloadBytes?qsTr("Separate"):model.repair?qsTr("Repair"):
         qsTr("Download %1").arg(qsTr("%1 MB").arg(Math.ceil(model.downloadBytes/1e6)))
     confirmIcon:installing?"square":processed?"file-plus-2":ready?"blend":"download"
     cancelText:installing?qsTr("Close"):busy?qsTr("Stop"):qsTr("Cancel")
@@ -188,7 +189,9 @@ Modal {
     Txt {
         Layout.fillWidth:true;font.pixelSize:ui.sm;wrapMode:Text.Wrap
         color:dialog.issue||dialog.installError||dialog.blocked?ui.orange:ui.muted
-        text:dialog.issue||dialog.installError||dialog.blocked||(!dialog.ready?qsTr("Only the weights are downloaded. Gen Tracks verifies each file with SHA-256 before use."):
+        text:dialog.issue||dialog.installError||dialog.blocked||(dialog.model.runtimeBytes?
+            qsTr("Set up a private CPU runtime and verify the model files. Allow %1 for setup.").arg(ui.modelSize(dialog.model.spaceNeeded)):
+            !dialog.ready?qsTr("Only the weights are downloaded. Gen Tracks verifies each file with SHA-256 before use."):
             dialog.processed?qsTr("Switch stems at the same position. Saving adds each part as a linked track."):
             dialog.count===4?qsTr("Separate vocals, drums, bass and other instruments. Preview each part before saving."):
             qsTr("Separate vocals from the accompaniment. Preview both parts before saving."))

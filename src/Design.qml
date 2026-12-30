@@ -6,7 +6,10 @@ QtObject {
     // Qt already accounts for display scaling. Fit the interface to the
     // logical window, preserving the desktop's font preference at every size.
     readonly property real fontScale: Math.max(0.88, Math.min(1.35, theme.textSize / 12))
-    readonly property int fitPercent: win.width>=1840 && win.height>=900 ? 112 :
+    // Keep the original scale in Classic. Below the old minimum window
+    // size even Classic needs to fit the available space.
+    readonly property int fitPercent: win.layoutMode==="classic" && win.width>=740 && win.height>=580 ?
+        (win.width>=1840?112:100) : win.width>=1840 && win.height>=900 && !win.compactLayout ? 112 :
         Math.round(Math.max(80,Math.min(100,50+50*Math.min(win.width/1050,win.height/760))))
     // Leave room for the transport and at least one row when both the
     // desktop font and the in-app zoom are enlarged in a small tile.
@@ -133,17 +136,18 @@ QtObject {
         return qsTr("%1 GB").arg(Number(n/1e9).toLocaleString(Qt.locale(),"f",2))
     }
     function usableLocal(model) {
-        return !!model?.ready&&model.enabled!==false&&model.compatible!==false
+        return !!model?.ready&&model.enabled!==false&&(model.compatible!==false||model.busy===true)
     }
     function hardwareLabel(model,capabilities=false) {
         if(!capabilities&&model.device?.backend)return model.device.backend
         const h=model.hardware||[]
-        if(h.includes("vulkan"))return "CPU / Vulkan"
+        if(h.includes("vulkan"))return h.includes("cuda")?"CPU / Vulkan / CUDA":"CPU / Vulkan"
         if(h.includes("cuda"))return h.includes("cpu")?"CPU / NVIDIA CUDA":"NVIDIA CUDA"
         return model.device?.backend||"CPU"
     }
     function modelDescription(model,capabilities=false) {
-        if(model.requires?.includes("nvidia-smi")||(model.deviceError&&model.hardware?.includes("cuda")&&!model.hardware?.includes("cpu")))return qsTr("NVIDIA CUDA required")
+        if(model.busy)return qsTr("GPU busy · Free GPU memory and rescan")
+        if(model.requires?.includes("nvidia-smi")||(!model.device&&model.deviceError&&model.hardware?.includes("cuda")&&!model.hardware?.includes("cpu")))return qsTr("NVIDIA CUDA required")
         if(model.deviceError)return model.deviceError
         if(model.requires?.length)return qsTr("Install these tools first, then rescan. %1").arg(model.requires.join(", "))
         const labels={

@@ -265,7 +265,8 @@ ColumnLayout {
             })
         }
         win.ask(qsTr("Set up %1?").arg(engine.name),
-            qsTr("Download %1 of voice files plus a private %2 runtime. Allow %3 for setup. Gen Tracks verifies the weights with SHA-256.").arg(ui.modelSize(engine.downloadBytes??engine.bytes)).arg(engine.device?.backend||"CPU").arg(ui.modelSize(engine.spaceNeeded??engine.space)),qsTr("Set up"),setup,false)
+            engine.cudaUpgrade?qsTr("Reuse the verified voice files and install CUDA support. Allow %1 for setup.").arg(ui.modelSize(engine.spaceNeeded)):
+            qsTr("Download %1 of voice files plus a private %2 runtime. Allow %3 for setup. Gen Tracks verifies the weights with SHA-256.").arg(ui.modelSize(engine.downloadBytes??engine.bytes)).arg(engine.setupBackend||engine.device?.backend||"CPU").arg(ui.modelSize(engine.spaceNeeded??engine.space)),qsTr("Set up"),setup,false)
     }
     function stopSample(){
         if(action==="sample")cancel()
