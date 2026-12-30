@@ -4,24 +4,28 @@
 
 Each tested push to `main` gets a unique build number. Multiple builds can share a version. The entries before 0.12.0 describe local development milestones.
 
-## Unreleased
+## 0.15.0 · 2026-12-30
+
+Thanks to [Logger (@i-am-logger)](https://github.com/i-am-logger) for [PR #1](https://github.com/marcho78/gen-tracks/pull/1). Find contributor credits in **Settings → About**.
 
 ### Studio
 
-- Studio now scales to fit windows as small as 600 × 440. Set [Interface size](docs/manual.md#appearance) in Appearance or zoom with Ctrl + − and Ctrl + +. The model picker follows window resizing, and track notifications wait until you close the menu. Compact menus keep library and playback actions within reach.
-- [Broadcast setup](docs/broadcast.md) shows when the desktop keyring is unavailable. Save credentials for this session or retry after connecting a keyring.
+- Classic stays the default. Press **Ctrl+.** to choose Compact for a slim sidebar or Adaptive for automatic scaling. Studio now scales to fit windows as small as 600 × 440. Set [Interface size](docs/manual.md#appearance) in Appearance or zoom with Ctrl + − and Ctrl + +. The model picker follows window resizing, and track notifications wait until you close the menu. Compact menus keep library and playback actions within reach.
+- [Broadcast setup](docs/broadcast.md) shows when the desktop keyring is unavailable. Use credentials for this session or retry a partial lookup without losing configured destinations.
 - The [DJ set planner](docs/dj-sets.md#how-timing-works) shows the planned length of individual tracks alongside the total mix length before you start rendering.
 - [Extend a short track to five minutes](docs/manual.md#extend-or-regenerate-a-section) with Stable Audio 3. Insert new music before an existing fade and keep the original ending in a separate version.
 
 ### Local models
 
-- [Separate stems](docs/manual.md#separate-vocals-and-instruments) runs on CPU with the TorchAudio runtime provided by devenv. Download Hybrid Demucs weights once in the dialog or with `gen-tracks models install htdemucs`. Both paths verify the SHA-256 digest.
+- [Separate stems](docs/manual.md#separate-vocals-and-instruments) can install a private CPU runtime and verify the Hybrid Demucs checkpoint. Existing compatible ACE-Step installations still work.
 - Search [music, artwork and speech](docs/local-models.md) offline by model or voice name. **Works on this device** checks current hardware and tools. Browse CPU, AMD, NVIDIA, Vulkan or CUDA support in Settings or with `gen-tracks models list --device cpu,amd`.
 - Added built-in CPU and Vulkan engines for Stable Audio 3 Small Music and Medium, ACE-Step Turbo, SFT and XL SFT GGUF, MiniMax Music 3 GGUF, FLUX.2 klein and Qwen-Image. Built-in music engines preserve floating-point audio until 24-bit FLAC encoding.
 - ACE-Step GGUF supports local references, section edits, prompt enhancement, lyric drafts and audio tags. Both Stable Audio 3 models can continue an instrumental or replace a section. Studio flags conflicting genres before generation. Local prompt suggestions retain a single explicit BPM.
 - Reference audio and section edits link directly to compatible ACE-Step models. Auto DJ explains when a second song is needed. Tempo analysis checks for beats between strong accents to reduce half-time readings.
 - New GGUF, artwork and speech downloads use the user cache by default. Setup verifies SHA-256 hashes and preserves existing installations and custom locations. Speech engines use private Python environments with CPU packages on systems without CUDA.
-- Added [devenv build, run and test commands](docs/install.md#nix-with-devenv) and device checks before setup and rendering.
+- Automatic prefers a suitable dedicated GPU. Pin a physical Vulkan device in Local models. Queue shows the active device and distinguishes shared memory. Existing MiniMax CUDA runners appear in CUDA search results.
+- Music workers check available memory before loading. Speech setup uses GPU capacity, with per-job CPU fallback and an **Enable CUDA** option for older CPU-only installations.
+- A missing CPU instruction now identifies the [portable source build](docs/install.md#build-from-source). Built-in MiniMax reports individual diffusion steps. A render making progress can continue beyond two hours.
 
 ## 0.14.0 · 2026-12-27
 

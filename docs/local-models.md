@@ -11,7 +11,7 @@ Turning a music model off hides it from new generations in this library. Install
 
 Choose **Artwork models** to set up **FLUX.2 klein 4B** (the default, 5.29 GB) or **Qwen-Image** (18.00 GB). Each has its own switch. Both use the built-in Vulkan and CPU engine. Disabling an artwork model cancels its pending covers. The [cover art guide](artwork.md) explains custom images, automatic generation, the hardware test and where to find full-resolution PNGs.
 
-For [stem separation](manual.md#separate-vocals-and-instruments), select a recording and press **Ctrl+Shift+S**. **Hybrid Demucs** uses the CPU runtime included in devenv and a verified 335 MB checkpoint. You can also use a compatible ACE-Step environment for CUDA.
+For [stem separation](manual.md#separate-vocals-and-instruments), select a recording and press **Ctrl+Shift+S**. **Hybrid Demucs** can set up its own CPU runtime and a verified 335 MB checkpoint. A compatible ACE-Step environment can also provide CUDA.
 
 If **Lyria 4** is the only choice under **Reference audio**, select **Local models** to see compatible ACE-Step models. Enable one or download its weights, then choose **Use reference**. **Extend or replace** also offers Stable Audio 3 for instrumentals. It opens a list of models that support section editing when none is active. Your selected section stays in place during setup.
 
@@ -67,7 +67,11 @@ The four Python ACE-Step choices share a runtime, audio decoder and text encoder
 
 Gen Tracks includes the inference code for six GGUF music models and both artwork models. **Download and enable** retrieves only missing weights. Gen Tracks checks each file against its pinned size and SHA-256 before publishing it and verifies the weights again when a worker starts. Once cached, generation works offline.
 
-**Automatic** tries a hardware Vulkan device, then the CPU. An existing MiniMax GGUF CUDA installation can still use its original runner on NVIDIA. Choose **Vulkan** or **CPU** under **Built-in engines** and select **Save and rescan** to require one backend. A failed check blocks setup. The app checks again at worker startup.
+Under **Built-in engines**, **Automatic** prefers a dedicated Vulkan GPU with enough free memory. Next it tries shared graphics with enough available system RAM, then CPU. If you already have the MiniMax GGUF CUDA runner on NVIDIA, Automatic uses it first when it fits. A new MiniMax GGUF install uses the built-in engine.
+
+Choose **Vulkan** to require GPU acceleration or pick a specific card by name. A card with shared memory uses system RAM. Choosing **CPU** bypasses graphics acceleration for built-in engines. Select **Save and rescan**. Gen Tracks checks the device again when the worker starts. A pinned device that is missing or too full gives an explanation. Switch to Automatic or free memory and rescan. These settings leave Python CUDA engines, speech and cloud services independent.
+
+Open **Queue** to see the worker’s device during a render. The **Model controls** panel follows the selected model. In terminal output, `hardware` lists supported targets, `compatible` reports current checks, `busy` marks temporary GPU pressure and `ready` reports installed files. A busy GPU does not require reinstalling the model.
 
 | Model | Available Vulkan memory | Available RAM for CPU |
 |---|---:|---:|
@@ -79,7 +83,7 @@ Gen Tracks includes the inference code for six GGUF music models and both artwor
 | FLUX.2 klein 4B | 3 GiB | 10 GiB |
 | Qwen-Image | 3 GiB | 24 GiB |
 
-These thresholds estimate whether a short job fits. GPU workers can also use system RAM. Prompt length, track length and other programs affect memory use. Try a 10-second take first. CPU rendering can take several minutes.
+These thresholds estimate whether a short job fits. GPU workers can also use system RAM. Prompt length, track length and other programs affect memory use. Try a 10-second take first. CPU rendering can take hours on long tracks. Watch progress and elapsed time in Queue. A built-in render can continue beyond two hours while it advances. Stop or cancel it from the app at any time.
 
 ### ACE-Step GGUF
 
@@ -162,7 +166,13 @@ gen-tracks generate "Warm keys, brushed drums and a rising instrumental refrain"
   --settings '{"steps":30,"lm_guidance":1.7,"guidance":1.7,"top_k":50,"fill_duration":true}'
 ```
 
-`models list` covers music, artwork, speech and stem separation. `--device` (alias `--hardware`) matches any of the selected targets. `--query` (alias `-q`) requires every search word. `--compatible` limits results to models that pass checks on this machine. Use `GEN_TRACKS_BACKEND=auto`, `vulkan` or `cpu` to override the saved built-in engine choice for one process.
+`models list` covers music, artwork, speech and stem separation. `--device` (alias `--hardware`) matches any of the selected targets. `--query` (alias `-q`) requires every search word. `--compatible` limits results to models that pass checks on this machine. Use `GEN_TRACKS_BACKEND=auto`, `vulkan` or `cpu` to override the saved built-in engine choice for one process. To pin one GPU, find its `pci` value in `gen-tracks check --json` under `status.gpuDevices`. Supply that value as `GEN_TRACKS_GPU`, or use the device ID such as `Vulkan0` if PCI information is unavailable. Ordinals may change after a driver update. An explicit CPU override takes precedence.
+
+```sh
+gen-tracks check --json
+GEN_TRACKS_GPU=Vulkan0 gen-tracks models list --kind music --compatible --json
+GEN_TRACKS_BACKEND=cpu gen-tracks models list --kind artwork --compatible --json
+```
 
 - `kind` and `hardware` describe the catalog entry. `compatible`, `device`, `deviceError` and `requires` report local checks. Device memory is in bytes.
 - `ready` describes the installation. `enabled` indicates availability for new jobs. `weightBytes`, `downloadBytes`, `cachedBytes`, `spaceNeeded` and `spaceFree` describe setup.
@@ -184,4 +194,4 @@ The [Gen Tracks license](../LICENSE) covers the app. Each separately downloaded 
 2. Pin each model repository, full revision, relative path, size and SHA-256 in [catalog.json](../src/models/catalog.json). Keep shared assets in a common group. The desktop and CLI accept catalog IDs. Download URLs and commands come from the embedded app.
 3. Pin downloaded runtime source revisions in [setup.py](../src/models/setup.py) and embedded GGUF engine revisions and archive hashes in [native/CMakeLists.txt](../native/CMakeLists.txt) and [ace.cmake](../native/ace.cmake). Review the source selection, build commands and local patches. The MiniMax Python patch frees prompt embeddings and moves completed conditioning frames to system memory. The native patch allows quantized attention caches and control over instrumental endings.
 4. Rebuild the [Python dependency lock](../src/models/minimax-requirements.txt) with `uv pip compile --generate-hashes --no-annotate --no-header --python-platform x86_64-unknown-linux-gnu --python-version 3.13 --only-binary :all:` on a reviewed list of pinned dependencies. Test the result in a clean environment. ACE uses its upstream frozen lockfiles. Change the runtime or readiness marker version if existing installations need a migration.
-5. Update the translations, tests and this table. Run `bin/test` or `devenv shell -- test-gen-tracks -j1` for the offline suites. The [development guide](manual.md#development) includes opt-in tests for music, speech and covers. Use `python3 tests/render_minimax.py ./build/gen-tracks --model minimax-gguf --seconds 10 --count 2` with `GEN_TRACKS_BACKEND=vulkan` or `GEN_TRACKS_BACKEND=cpu` for a real render against an installed model. Add `--output /path/to/a/new/folder` to keep the isolated test library. Test 300 seconds before releasing changes to the duration or memory handling.
+5. Update the translations, tests and this table. Run `bin/test` for the offline suites. The [development guide](manual.md#development) includes opt-in tests for music, speech and covers. Use `python3 tests/render_minimax.py ./build/gen-tracks --model minimax-gguf --seconds 10 --count 2` with `GEN_TRACKS_BACKEND=vulkan` or `GEN_TRACKS_BACKEND=cpu` for a real render against an installed model. Add `--output /path/to/a/new/folder` to keep the isolated test library. Test 300 seconds before releasing changes to the duration or memory handling.

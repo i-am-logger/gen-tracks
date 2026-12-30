@@ -12,7 +12,7 @@ Write a prompt, generate a few takes, keep the best ones in a playlist and mix t
 
 ## Install on Omarchy
 
-Use **Omarchy on x86_64**. The app is [MIT licensed](LICENSE). While this repository is private, follow the [invited tester instructions](docs/install.md#private-access) instead. Public releases need no GitHub account.
+Use **Omarchy on x86_64**. Gen Tracks is [open source under MIT](LICENSE). The signed release installs without a GitHub account. You can play, organize and mix your own audio without downloading any models.
 
 **1. Install the runtime packages.** Open a terminal and paste this block. Only Omarchy may ask for your password.
 
@@ -43,6 +43,12 @@ python "$HOME/.local/src/gen-tracks/tools/setup.py" --uninstall
 The app and launcher are removed. Your music, library, settings, backups, downloaded models, keyring entries and checkout stay in place. For a custom checkout, run `python tools/setup.py --uninstall` there.
 
 [Detailed setup and recovery](docs/install.md) · [Agent instructions and JSON output](docs/install-agent.txt) · [Signed releases](https://github.com/marcho78/gen-tracks/releases)
+
+## Choose how to work
+
+**Local generation.** Press **Ctrl+Alt+M** to see what runs on this computer. Try Stable Audio 3 for an instrumental or ACE-Step GGUF for vocals and reference audio. The [model guide](docs/local-models.md#built-in-engines) lists memory needs. Choose a CPU, a specific Vulkan GPU or Automatic. Gen Tracks checks the selected device and verifies downloads before use.
+
+**Studio layout.** Press **Ctrl+.** to keep Classic, switch to Compact for more track rows, or choose Adaptive for windows you resize often. [See the layouts and shortcuts](docs/manual.md#appearance).
 
 ## Start making music
 
@@ -95,7 +101,7 @@ Choose **Help** in the sidebar or press **F1** to search the feature guide offli
 
 ## Project
 
-Gen Tracks uses Rust for the library, jobs, model integration and command line, with Qt Quick, C++ and FFmpeg for the desktop and playback. The [studio manual](docs/manual.md) includes the technical setup and test commands. On [Nix with devenv](docs/install.md#nix-with-devenv), run `devenv shell -- build-gen-tracks` and `devenv shell -- gen-tracks open`.
+Gen Tracks uses Rust for the library, jobs, model integration and command line, with Qt Quick, C++ and FFmpeg for the desktop and playback. See [Build from source](docs/install.md#build-from-source) and the [development and test guide](docs/manual.md#development).
 
 We welcome reproducible functional bugs, security reports through a private channel and proposals for new capabilities. The maintainer handles interface design. Please read [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md) before opening anything.
 
@@ -105,6 +111,6 @@ The [studio manual](docs/manual.md#development) lists the desktop and icon credi
 
 ## Contributors
 
-Thanks to [Logger (@i-am-logger)](https://github.com/i-am-logger) for [pull request #1](https://github.com/marcho78/gen-tracks/pull/1), which proposes local CPU and Vulkan support with verified model downloads.
+Thanks to [Logger (@i-am-logger)](https://github.com/i-am-logger) for [pull request #1](https://github.com/marcho78/gen-tracks/pull/1). Their work brought CPU and Vulkan engines, verified downloads, model search, editing and DJ improvements, and better support for small screens.
 
 Find contributor credits in **Settings → About** or press **Ctrl+Shift+P** and search for **Contributors**.

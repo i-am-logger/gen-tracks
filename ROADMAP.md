@@ -1,6 +1,6 @@
 # Gen Tracks roadmap
 
-**Version 0.14.0** adds [local podcast writers](docs/podcasts.md#local-script-writers), verified setup and automatic memory release after drafting. Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. See the [studio manual](docs/manual.md) and [changelog](CHANGELOG.md).
+**Version 0.15.0** adds [CPU and Vulkan models](docs/local-models.md#built-in-engines), [Studio layouts](docs/manual.md#appearance), verified setup and editing that preserves a track’s ending. Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. See the [studio manual](docs/manual.md) and [changelog](CHANGELOG.md).
 
 ## 1 · Sort through a batch
 
@@ -32,6 +32,8 @@
 - [x] Run unattended batches while signed in, with resumable waiting jobs and recovery after interruption.
 - [x] Notify the desktop when a batch ends.
 - [x] Show elapsed times, per-model speed and estimated completion times.
+- [x] Let users pick a physical Vulkan device, prefer suitable dedicated graphics automatically and show the active worker’s device.
+- [x] Choose Classic, Compact or Adaptive independently of zoom and library spacing.
 - [x] Show live GPU memory, utilization, temperature and available output disk space.
 - [x] Back up library data automatically, with a documented recovery path.
 - [x] Export several tracks at once with customizable filenames.
@@ -155,7 +157,7 @@ Run `bin/test` before installing a new build. Test fixtures and generated listen
 | [Local models](docs/local-models.md) | `bin/test` covers setup, interrupted and invalid files, toggle state and the five-minute limit. [Local render check](tests/render_minimax.py) verifies stereo output and worker cleanup on CPU and GPU. |
 | [DJ sets](docs/dj-sets.md) | `bin/test` checks the planner, mixer, queue and export. The [desktop render check](tests/render_dj_set.py) can run an entire set on a local GPU with `--render`. |
 | [Players and party mode](docs/player.md) | The interaction suite checks seeking, EQ, remembered settings, all eight scene shortcuts, live frame changes, queue looping and reduced motion. |
-| [Auto DJ](docs/auto-dj.md) | `bin/test` checks the controls and [measures live transitions](tests/test_autodj.py) using synthetic signals, including saved stems, tempo, pitch, loudness and missing files. With the Hybrid Demucs weights and a compatible TorchAudio runtime (included in devenv), `python3 tests/test_autodj.py ./build/gen-tracks --separate` also separates two test signals on the CPU and mixes the saved parts. |
+| [Auto DJ](docs/auto-dj.md) | `bin/test` checks the controls and [measures live transitions](tests/test_autodj.py) using synthetic signals, including saved stems, tempo, pitch, loudness and missing files. With the Hybrid Demucs weights and a compatible TorchAudio runtime (available through managed setup), `python3 tests/test_autodj.py ./build/gen-tracks --separate` also separates two test signals on the CPU and mixes the saved parts. |
 | [Broadcast](docs/broadcast.md) | `bin/test` runs the player and publisher against [local receivers](tests/test_broadcast.py). Set `GEN_TRACKS_TEST_FULLHD=1` for 1080p. Screen selection requires an isolated Wayland display and portal. |
 | Onboarding and Help | `bin/test` checks tour progress, existing libraries, feature search, shortcuts and synchronization with [the guide](docs/help.md). |
 | Updates | `bin/test` checks signing, staging, replacement, rollback files, uninstall boundaries and damaged downloads. See [release operations](docs/releases.md). |

@@ -6,7 +6,7 @@ The signed build targets current **Omarchy on x86_64**. Use a normal desktop acc
 
 ## Install the signed build
 
-Use these steps for public releases. **While the repository is private, use [Private access](#private-access) for the checkout.** If someone else is installing for you, give them the [plain-text agent guide](install-agent.txt). It includes verification steps and JSON results.
+The release is public. No GitHub login or API key is required. For scripted installs, use the [plain-text agent guide](install-agent.txt) with JSON verification.
 
 ### 1. Prepare Omarchy
 
@@ -31,18 +31,6 @@ git clone --depth 1 https://github.com/marcho78/gen-tracks.git "$HOME/.local/src
 Already have a trusted checkout? Skip the clone and run `python tools/setup.py` from its root. Do not replace a folder containing your own changes. If you moved or deleted the checkout, use its current path or clone a fresh copy.
 
 The installer downloads the executable, manifest and signature from the [latest release](https://github.com/marcho78/gen-tracks/releases/latest). It checks the signature, file size, SHA-256 and reported version, then installs the desktop entry, icon and licenses. The public download works without a GitHub login. A failed verification stops the install.
-
-### Private access
-
-Invited testers only. Complete step 1, then use this block **instead of step 2**. Skip the login line if `gh auth status` already shows the right account. If the repository is unavailable to you, wait for the public release.
-
-```sh
-omarchy pkg add github-cli
-gh auth login --hostname github.com
-gh repo clone marcho78/gen-tracks "$HOME/.local/src/gen-tracks" -- --depth 1 &&
-  python "$HOME/.local/src/gen-tracks/tools/setup.py" &&
-  "$HOME/.local/bin/gen-tracks" --version
-```
 
 ### 3. Check and open
 
@@ -69,11 +57,11 @@ Press **F1** to search the guides offline or **?** for shortcuts. The tour itsel
 
 ### Desktop integration
 
-Use Omarchy’s normal PipeWire session for playback. The file picker and Wayland screen selection use desktop portals. The Hyprland ScreenCast portal is needed for sharing a screen or area. Saving API and stream credentials requires `secret-tool` from `libsecret` and an unlocked Secret Service keyring. The optional Hermes connection needs `openssh`. The model installer checks for additional tools when you choose a model.
+Use Omarchy’s normal PipeWire session for playback. The file picker and Wayland screen selection use desktop portals. The Hyprland ScreenCast portal is needed for sharing a screen or area. Saving API and stream credentials requires `secret-tool` from `libsecret` and an unlocked Secret Service keyring. For a session-only broadcast, turn off **Save in desktop keyring**. You can retry a failed lookup without losing destinations you already configured. The optional Hermes connection needs `openssh`. The model installer checks for additional tools when you choose a model.
 
 ## Updates
 
-**Settings → About** shows the app version, build number, last check and update controls. A successful push to `main` creates a signed release after tests pass. An eligible install checks at launch and hourly while active. A pending update waits for the next launch after all Gen Tracks desktop sessions finish. A signed update never restarts a running set. Keep GitHub CLI signed in while the repository is private.
+**Settings → About** shows the app version, build number, last check and update controls. A successful push to `main` creates a signed release after tests pass. An eligible install checks at launch and hourly while active. A pending update waits for the next launch after all Gen Tracks desktop sessions finish. A signed update never restarts a running set.
 
 | Command | Effect |
 | --- | --- |
@@ -117,22 +105,6 @@ If the installed app cannot run at all, use the installer with a known good [rel
 
 ## Build from source
 
-### Nix with devenv
-
-From the checkout, run the following commands. The first build fetches the pinned engine sources and compiles the Vulkan shaders. It leaves the model cache untouched.
-
-```sh
-devenv shell -- build-gen-tracks
-devenv shell -- gen-tracks open
-devenv shell -- test-gen-tracks -j1
-```
-
-The build enables CPU optimizations for the local machine. Use `devenv shell -- build-gen-tracks -DGGML_NATIVE=OFF` for a portable build. The test command runs the project’s suites with a temporary audio server and an isolated session bus. The environment supplies Qt, FFmpeg, llama.cpp and the tools for managed downloads. To use Vulkan, the host needs a compatible graphics driver. Run `devenv shell -- gen-tracks models list --compatible` for an offline check. See [Local models](local-models.md) for setup.
-
-The Nix build includes the `secret-tool` client. Saving credentials across launches also requires a desktop service that provides `org.freedesktop.secrets` on the user session bus. If you use GPG and `pass` without that service, leave **Save in desktop keyring** off in [Broadcast setup](broadcast.md). You can still broadcast and enter the key again the next time you open Gen Tracks.
-
-For [stem separation](manual.md#separate-vocals-and-instruments), devenv supplies a separate CPU Python environment with NumPy, PyTorch and TorchAudio. Select a song, press **Ctrl+Shift+S** and choose **Download 335 MB**, or run `devenv shell -- gen-tracks models install htdemucs`. The app verifies the weights and reuses them offline.
-
 ### Arch and Omarchy
 
 Install the runtime packages above and clone the repository. Add a C++17 compiler, CMake 3.21 or later, current Rust (at least 1.89), and the audio test tools. If rustup already supplies Rust, omit `rust` from the package command.
@@ -152,6 +124,8 @@ update-desktop-database "$HOME/.local/share/applications"
 ~/.local/bin/gen-tracks check --json
 ```
 
+The standard built-in inference kernels use SSE4.2, AVX, AVX2, BMI2, FMA and F16C on x86_64. If a model reports a missing CPU instruction, run `bin/build -DGT_PORTABLE_CPU=ON` for baseline x86_64 kernels. You can combine that with `-DGGML_VULKAN=OFF` to skip Vulkan. These options persist in the CMake build directory. Set them back to their defaults with `bin/build -DGT_PORTABLE_CPU=OFF -DGGML_VULKAN=ON`.
+
 A source build installed at the standard user path can receive official releases. Run `~/.local/bin/gen-tracks update disable` before opening it if you want to manage your own builds. The [development guide](manual.md#development) describes additional checks.
 
 ## Uninstall
@@ -170,7 +144,7 @@ This removes the user executable, saved previous executable, staged download, la
 | --- | --- |
 | Library database, settings, artwork and snapshots | `~/.local/share/gen-tracks/` or `$XDG_DATA_HOME/gen-tracks/` |
 | Generated recordings and mixes | `~/Music/Gen Tracks/` |
-| GGUF music, artwork and speech downloads | `~/.cache/gen-tracks/models/` or `$XDG_CACHE_HOME/gen-tracks/models/` |
+| GGUF music, artwork, speech and Hybrid Demucs downloads | `~/.cache/gen-tracks/models/` or `$XDG_CACHE_HOME/gen-tracks/models/` |
 | Other managed runtimes, custom folders and older installations | `~/Models/Gen-Tracks/` or the selected models folder |
 | Managed script writers and their private runtimes | `~/Models/Gen-Tracks/writers/` |
 | Original imports, references and exported files | Folders you selected |

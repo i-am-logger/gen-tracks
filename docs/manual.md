@@ -169,7 +169,7 @@ The queue shows elapsed times and approximate time remaining. A speed of 2× mea
 
 Look for **Local models idle** in **Queue** to confirm this library has released its model processes. During a render the same row shows the model, its process ID and the RAM and VRAM used by the model and all its helpers. Select the information button for a breakdown by process. **Pause queue** lets the current take finish and releases the worker. You can also run `gen-tracks resources --json` in a terminal. See [Checking model memory](local-models.md#checking-model-memory).
 
-The panel also shows available RAM when idle and free space on the output drive. GPU memory, load and temperature depend on the driver. Gen Tracks reads NVIDIA metrics from `nvidia-smi` and can query Vulkan memory and AMDGPU load. It refreshes while the queue is in focus and a job is active. Turn on **Notify me when a batch finishes** in Settings for on-device desktop notifications via `notify-send`. Notices include only counts.
+During a render, the panel follows the worker’s GPU. Integrated graphics share system memory. The panel also shows available RAM when idle and free space on the output drive. GPU memory, load and temperature depend on the driver. Gen Tracks reads NVIDIA metrics from `nvidia-smi` and can query Vulkan memory and AMDGPU load. It refreshes while the queue is in focus and a job is active. Turn on **Notify me when a batch finishes** in Settings for on-device desktop notifications via `notify-send`. Notices include only counts.
 
 When you close the window during a render, **Finish and quit** lets the background process finish active work and any unpaused queue. Keep the computer signed in. Opening Gen Tracks again follows the current render. A killed render is marked interrupted on recovery and can be retried. Waiting jobs persist in SQLite.
 
@@ -217,9 +217,9 @@ Leave a second or more of musical context when replacing a section. The app pass
 
 Press **Ctrl + Shift + S** to preview either vocals with a backing track or vocals, drums, bass and other instruments. Switch between stems at the same playback position. **Save stems** writes the selected set to the **Stems** directory as linked 44.1 kHz stereo FLACs. The process can use the CPU while the generation queue owns the GPU. Results are estimates and can contain sound from other instruments.
 
-[Hybrid Demucs](https://docs.pytorch.org/audio/stable/tutorials/hybrid_demucs_tutorial.html) runs on CPU in [devenv](install.md#nix-with-devenv). On first use, click **Download 335 MB** to cache the [official TorchAudio weights](https://download.pytorch.org/torchaudio/models/hdemucs_high_trained.pt). You can stop and resume a download. Gen Tracks checks the SHA-256 digest before publishing the file and again before separation. Choose **Separate** to preview the results. The CLI equivalent for setup is `gen-tracks models install htdemucs`.
+[Hybrid Demucs](https://docs.pytorch.org/audio/stable/tutorials/hybrid_demucs_tutorial.html) can run without ACE-Step. Click **Set up** to install a private CPU runtime if needed. Allow about 2 GB for dependencies. Setup also downloads and verifies the [official TorchAudio weights](https://download.pytorch.org/torchaudio/models/hdemucs_high_trained.pt). You can stop and resume a download. Gen Tracks checks the SHA-256 digest before publishing the file and again before separation. Choose **Separate** to preview the results. The CLI equivalent for setup is `gen-tracks models install htdemucs`.
 
-By default the checkpoint lives in `~/.cache/gen-tracks/models/htdemucs/`. The app respects `XDG_CACHE_HOME` and custom model folders. It also accepts an existing `hdemucs_high_trained.pt` under `$TORCH_HOME/hub/torchaudio/models/` (normally `~/.cache/torch/hub/torchaudio/models/`) or a file set with `GEN_TRACKS_DEMUCS`. Those files stay read-only. Outside devenv, set `GEN_TRACKS_DEMUCS_PYTHON` to a Python executable with NumPy, PyTorch and TorchAudio. An existing ACE-Step environment can still provide CUDA on NVIDIA.
+By default the checkpoint lives in `~/.cache/gen-tracks/models/htdemucs/`. The app respects `XDG_CACHE_HOME` and custom model folders. It also accepts an existing `hdemucs_high_trained.pt` under `$TORCH_HOME/hub/torchaudio/models/` (normally `~/.cache/torch/hub/torchaudio/models/`) or a file set with `GEN_TRACKS_DEMUCS`. Those files stay read-only. To use a custom interpreter, set `GEN_TRACKS_DEMUCS_PYTHON` to a Python executable with NumPy, PyTorch and TorchAudio. An existing ACE-Step environment can still provide CUDA on NVIDIA.
 
 ## Broadcast a set
 
@@ -273,7 +273,17 @@ Gen Tracks accepts timestamps like `[00:14.2]`, `[00:14.25]` or `[00:14.250]`. I
 
 ### Appearance
 
-Press **Ctrl + .** or choose **Settings → General → Appearance**. **Interface size** defaults to **Automatic** and adjusts as you resize the window. Choose 70% to 120% to set a preferred size for this library. **Ctrl + −** shrinks the interface, **Ctrl + +** or **Ctrl + =** enlarges it, and **Ctrl + Alt + 0** restores automatic sizing. Small windows limit enlargement to keep the player and track list usable.
+Press **Ctrl + .** or choose **Settings → General → Appearance**. Preview a **Studio layout** and press **Save** to remember it in this library. **Cancel** restores your previous layout.
+
+| Layout | When to use it |
+| --- | --- |
+| **Classic** (default) | Keep the original scale and spacing when you have room. |
+| **Compact** | Keep an icon sidebar, shorter composer and smaller rows, even in a large window. |
+| **Adaptive** | Scale the controls automatically as you resize or tile the window. |
+
+![Choose a Studio layout and adjust zoom independently](appearance-layouts.png)
+
+**Interface size** defaults to **Automatic**. Choose 70% to 120% for a preferred zoom. **Ctrl + −** shrinks the interface, **Ctrl + +** or **Ctrl + =** enlarges it, and **Ctrl + Alt + 0** restores automatic sizing. Small windows limit enlargement to keep the player and track list usable. Library spacing is a separate setting.
 
 Try a custom accent color or keep Omarchy’s live accent. **Compact**, **Balanced** and **Spacious** adjust list height, covers and grid spacing. The preview follows the selected track. You can also round the corners or reduce interface motion. **Save** applies these choices to this library. **Cancel** restores the previous look. **Reset** previews the desktop defaults.
 
@@ -393,7 +403,7 @@ cargo clippy --locked --all-targets -- -D warnings
 /usr/lib/qt6/bin/qmllint --unqualified disable src/*.qml
 ```
 
-The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. The [Auto DJ test](../tests/test_autodj.py) checks audio levels, pitch, transitions, saved parts and recovery with synthetic signals. The [broadcast test](../tests/test_broadcast.py) connects real encoders to three local receivers, decodes each signal and checks reconnection after a disconnect. These tests require no account or provider credits. To verify migration and recovery with a v0.1 through v0.12 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.12 ./build/gen-tracks`. The optional render checks use installed local models in isolated libraries. The speech check uses Kokoro on CPU. The artwork check defaults to FLUX. Add `--both` if Qwen-Image is installed too. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
+The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. The [Auto DJ test](../tests/test_autodj.py) checks audio levels, pitch, transitions, saved parts and recovery with synthetic signals. The [broadcast test](../tests/test_broadcast.py) connects real encoders to three local receivers, decodes each signal and checks reconnection after a disconnect. These tests require no account or provider credits. To verify migration and recovery with a v0.1 through v0.14 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.14 ./build/gen-tracks`. The optional render checks use installed local models in isolated libraries. The speech check uses Kokoro on CPU. The artwork check defaults to FLUX. Add `--both` if Qwen-Image is installed too. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
 
 ```sh
 cargo test --locked engine::tests::local_render -- --ignored --nocapture

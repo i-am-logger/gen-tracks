@@ -106,7 +106,7 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Appearance and updates
 
-**Ctrl+,** · Change the accent, spacing and motion under Settings → General. About shows the version and update controls. A verified update takes effect after you close all Gen Tracks windows and launch again.
+**Ctrl+,** · Press Ctrl+. to choose Classic, Compact or Adaptive, then set zoom, spacing, accent and motion. About shows your version and update controls. After a verified update, close all Gen Tracks windows and launch again.
 
 ## Keyboard shortcuts
 
