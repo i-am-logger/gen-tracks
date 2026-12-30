@@ -11,13 +11,13 @@ Item {
     readonly property bool sleeve:styleId==="sleeve"
     readonly property bool dusk:styleId==="dusk"
     readonly property bool pulse:styleId==="pulse"
-    readonly property bool animate:!preview&&win.motion&&player.playing
-    readonly property var levels:animate?backend.spectrum.levels:[]
+    readonly property bool animate:!preview&&desk.animate
+    readonly property var levels:animate?desk.air.spectrum.levels:[]
     readonly property color ink:sleeve?"#232120":"#ffffff"
     readonly property color accent:sleeve?"#e74d22":dusk?"#ffc381":"#c3ff68"
-    readonly property var meta:player.current?.meta||null
-    readonly property string title:meta?.title||qsTr("Nothing playing")
-    readonly property string detail:[meta?.artist,meta?.genre].filter(Boolean).join("   ·   ")
+    readonly property var meta:desk.programMeta
+    readonly property string title:desk.programTitle
+    readonly property string detail:desk.programDetail
     LayoutMirroring.enabled:false
     LayoutMirroring.childrenInherit:true
     FontLoader { id:book;source:"qrc:/fonts/InstrumentSerif-Regular.ttf" }
@@ -58,7 +58,7 @@ Item {
             x:poster.sleeve?64:poster.dusk?69:60
             y:poster.sleeve?130:poster.dusk?178:515
             width:poster.sleeve?474:poster.dusk?132:146;height:width
-            Cover { visible:!poster.desk.hasCover;edge:parent.width;meta:poster.meta;rounding:0 }
+            Cover { visible:!poster.desk.hasCover;edge:parent.width;meta:poster.meta;station:true;rounding:0 }
             Image {
                 visible:poster.desk.hasCover
                 anchors.fill:parent
@@ -99,7 +99,7 @@ Item {
             Txt {
                 visible:poster.sleeve
                 width:parent.width
-                text:qsTr("Now playing").toUpperCase()
+                text:(poster.desk.inputsOnly?qsTr("On air"):qsTr("Now playing")).toUpperCase()
                 color:poster.accent
                 font.pixelSize:24;font.weight:Font.Bold;font.letterSpacing:3
             }
@@ -133,13 +133,13 @@ Item {
         Rectangle {
             visible:poster.sleeve
             x:62;y:643;width:1152;height:3;color:"#d7cdb6"
-            Rectangle {width:parent.width*player.fraction;height:3;color:poster.accent}
+            Rectangle {width:poster.desk.inputsOnly?0:parent.width*player.fraction;height:3;color:poster.accent}
         }
         Txt {
             visible:!poster.sleeve
             anchors.right:parent.right;anchors.rightMargin:64
             y:poster.pulse?568:612
-            text:ui.time(poster.preview?54:player.position)
+            text:ui.time(poster.preview?54:poster.desk.inputsOnly?poster.desk.air.elapsed:player.position)
             font.family:"Adwaita Mono";font.pixelSize:33
             color:poster.accent
         }

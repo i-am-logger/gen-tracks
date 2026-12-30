@@ -138,6 +138,25 @@ class StudioTests : public QObject {
         tracks["tracks"]=songs;
         receive("library",tracks);
     }
+    void inputFixture(QProcess &source,int freq,bool mic=false,const QString &label="Browser") {
+        const auto server="unix:"+qEnvironmentVariable("XDG_RUNTIME_DIR")+"/pulse/native";
+        QCOMPARE(qEnvironmentVariable("GEN_TRACKS_TEST_SERVER"),server);
+        QCOMPARE(qEnvironmentVariable("PULSE_SERVER"),server);
+        QCOMPARE(QMediaDevices::defaultAudioOutput().description(),"Isolated Gen Tracks Test");
+        const auto file=temp.filePath(QString("input-%1.raw").arg(freq));
+        if(!QFile::exists(file))
+            QCOMPARE(QProcess::execute("ffmpeg",{"-nostdin","-v","error","-f","lavfi","-i",
+                QString("sine=frequency=%1:sample_rate=48000:duration=45").arg(freq),"-ac","2","-f","f32le",file}),0);
+        source.setStandardInputFile(file);
+        if(mic)
+            source.start("pw-play",{"--raw","--rate","48000","--format","f32","--channels","2",
+                "--latency","20ms","-P","{ media.class=Audio/Source node.name=GT_Mic "
+                "node.description=\"Studio microphone\" node.virtual=true }","-"});
+        else
+            source.start("pacat",{"--server="+server,"--device=GT_Test","--client-name="+label,
+                "--raw","--rate=48000","--format=float32le","--channels=2","--latency-msec=20"});
+        QVERIFY(source.waitForStarted(2000));
+    }
     void page(const QString &name) { QTRY_COMPARE(window->property("page").toString(), name); }
     void enableCloud() {
         auto model = [](QString id, QString name, QString provider, int lo, int hi, int rate, bool ref=false) {
@@ -3852,6 +3871,416 @@ private slots:
         QVERIFY(air.channels()[2]->remembered());
     }
 
+    void broadcastMixer() {
+        auto *air=backend->broadcast();
+        auto *bar=item("player");
+        QVERIFY(click("navBroadcast"));
+        QTRY_VERIFY(!air->loading());
+        QVERIFY(click("monitorMute"));
+        QTRY_COMPARE(bar->property("volume").toDouble(),.72);
+        QCOMPARE(air->streamGain(),0.);
+        QVERIFY(!air->streamMuted());
+        QVERIFY(click("monitorVolume",.35));
+        QVERIFY(std::abs(bar->property("volume").toDouble()-.35)<.03);
+        QVERIFY(click("streamGain",.7));
+        QVERIFY(air->streamGain()<-5 && air->streamGain()>-8);
+        const auto before=air->streamGain();
+        item("streamGain")->forceActiveFocus();
+        QTest::keyClick(window,Qt::Key_Right);
+        QCOMPARE(air->streamGain(),before+.5);
+        const auto trim=air->streamGain();
+        const auto volume=bar->property("volume").toDouble();
+        QVERIFY(click("streamMute"));
+        QVERIFY(air->streamMuted());
+        QCOMPARE(bar->property("volume").toDouble(),volume);
+        QCOMPARE(item("broadcastSignalStatus")->property("text").toString(),"Stream muted");
+        capture("mixer-muted");
+        QVERIFY(click("streamMute"));
+        QCOMPARE(air->streamGain(),trim);
+        QVERIFY(click("streamLock"));
+        QVERIFY(air->locked());
+        QVERIFY(!item("streamGain")->isEnabled());
+        QVERIFY(!item("streamMute")->isEnabled());
+        QVERIFY(click("monitorMute"));
+        QCOMPARE(bar->property("volume").toDouble(),0.);
+        QCOMPARE(air->streamGain(),trim);
+        QVERIFY(click("broadcastAudioSettings"));
+        QTRY_VERIFY(popup("broadcastSound"));
+        QVERIFY(!item("streamLeveling")->isEnabled());
+        QVERIFY(click("streamReset"));
+        QVERIFY(!air->locked());
+        QVERIFY(click("streamLeveling"));
+        QVERIFY(air->autoLevel());
+        capture("mixer-settings");
+        QVERIFY(click("streamReset"));
+        QCOMPARE(air->streamGain(),0.);
+        QVERIFY(click("broadcastSoundAccept"));
+        QTRY_VERIFY(!modal());
+        QTRY_VERIFY(last("draft")["value"].toMap()["broadcast"].toMap()["autoLevel"].toBool());
+        const auto prefs=last("draft")["value"].toMap()["broadcast"].toMap();
+        QCOMPARE(prefs["streamGain"].toDouble(),0.);
+        QVERIFY(!prefs.contains("locked") && !prefs.contains("streamMuted"));
+        receive("draft",QVariantMap{{"volume",0.0},{"broadcast",QVariantMap{{"streamGain",-4.5},{"autoLevel",true},
+                  {"locked",true},{"streamMuted",true}}}});
+        QCOMPARE(air->streamGain(),-4.5);
+        QVERIFY(air->autoLevel() && !air->locked() && !air->streamMuted());
+        QVERIFY(!air->active());
+        if(qEnvironmentVariableIsSet("GEN_TRACKS_TEST_ISOLATED")) {
+            meterFixture();
+            QVERIFY(click("broadcastPlay"));
+            QTRY_VERIFY(air->left()>.01 && air->right()>.01);
+            QVERIFY(!air->active());
+            capture("mixer-preview");
+            QVERIFY(click("navStudio"));
+            QTRY_COMPARE(air->left(),0.);
+            QVERIFY(playing());
+        }
+    }
+
+    void broadcastMixerLayouts() {
+        auto *air=backend->broadcast();
+        QVERIFY(click("navBroadcast"));
+        QTRY_VERIFY(!air->loading());
+        air->setLocked(true);
+        window->resize(600,440);
+        QTRY_VERIFY(item("broadcastJump"));
+        QVERIFY(click("broadcastJump"));
+        QTRY_VERIFY(item("broadcastPage")->property("atTargets").toBool());
+        capture("mixer-compact");
+        QVERIFY(click("broadcastAudioSettings"));
+        QTRY_VERIFY(popup("broadcastSound"));
+        capture("mixer-compact-settings");
+        QVERIFY(click("broadcastSoundAccept"));
+        QTRY_VERIFY(!modal());
+        window->resize(1220,790);
+        QVERIFY(QDir(temp.path()).mkpath("theme"));
+        QFile colors(temp.filePath("theme/colors.toml"));
+        QVERIFY(colors.open(QIODevice::WriteOnly|QIODevice::Truncate));
+        colors.write("mode = light\nbackground = #eff1f5\nforeground = #4c4f69\naccent = #7287fd\n");
+        colors.close();
+        const auto cleanup=qScopeGuard([&]{colors.remove();});
+        QTRY_VERIFY(theme->light());
+        connect(translator.get(), &Translator::changed, engine.get(), &QQmlEngine::retranslate);
+        QFile language(temp.filePath("language"));
+        for(const auto &code:QStringList{"da","ar","en"}) {
+            QVERIFY(language.open(QIODevice::WriteOnly|QIODevice::Truncate));
+            language.write(code.toLatin1());
+            language.close();
+            QTRY_COMPARE(translator->language(),code);
+            if(item("broadcastPage")->property("atTargets").toBool())
+                QMetaObject::invokeMethod(item("broadcastPage"),"jumpPanels");
+            QTest::qWait(110);
+            capture("mixer-"+code);
+            QVERIFY(click("streamLock"));
+            QVERIFY(!air->locked());
+            capture("mixer-unlocked-"+code);
+            QVERIFY(click("streamLock"));
+            QVERIFY(click("broadcastAudioSettings"));
+            QTRY_VERIFY(popup("broadcastSound"));
+            capture("mixer-settings-"+code);
+            QVERIFY(click("broadcastSoundAccept"));
+            QTRY_VERIFY(!modal());
+        }
+    }
+
+    void broadcastInputs() {
+        if(qEnvironmentVariable("GEN_TRACKS_TEST_SERVER").isEmpty())QSKIP("Run with tests/ci-audio");
+        QProcess voice,app,second;
+        auto stop=qScopeGuard([&]{
+            for(auto *proc:{&voice,&app,&second})if(proc->state()!=QProcess::NotRunning) {
+                proc->kill();proc->waitForFinished(2000);
+            }
+        });
+        inputFixture(voice,1400,true);
+        inputFixture(app,2100);
+        auto *air=backend->broadcast();
+        auto *inputs=air->inputs();
+        auto *mic=inputs->mic(),*desktop=inputs->desktop();
+        QVERIFY(!mic->enabled() && !desktop->enabled() && mic->choices().isEmpty());
+        meterFixture();
+        QVERIFY(click("navBroadcast"));
+        QTRY_VERIFY(!air->loading());
+        QVERIFY(click("broadcastInputs"));
+        QTRY_VERIFY(popup("inputMixer"));
+        QTRY_COMPARE(mic->choices().size(),1);
+        QTRY_COMPARE(desktop->choices().size(),2);
+        QVERIFY(!inputs->feeds().mic && inputs->feeds().desktop.isEmpty());
+        QVERIFY(!item("micEnable")->isEnabled() && !item("desktopEnable")->isEnabled());
+        capture("inputs-empty");
+        QVERIFY(click("micSource"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Studio microphone"));
+        QTRY_VERIFY(!mic->target().isEmpty());
+        QVERIFY(click("micEnable"));
+        QTRY_VERIFY(mic->enabled() && air->micPeak()>.05 && air->ducking()>11);
+        QVERIFY(!playing() && !air->active());
+        QTRY_COMPARE(air->spectrum()->levels().size(),40);
+        QCOMPARE(item("broadcastPage")->property("programTitle").toString(),"Microphone");
+        QVERIFY(backend->spectrum()->levels().isEmpty());
+        QVERIFY(click("desktopSource"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Browser"));
+        QTRY_VERIFY(!desktop->target().isEmpty());
+        QVERIFY(click("desktopEnable"));
+        QTRY_VERIFY(desktop->enabled() && air->desktopPeak()>.05);
+        QVERIFY(click("micGain",.85));
+        QVERIFY(mic->gain()>3 && mic->gain()<7);
+        QVERIFY(click("desktopGain",.63));
+        QVERIFY(desktop->gain()<-3 && desktop->gain()>-9);
+        QVERIFY(click("duckAmount"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("18 dB"));
+        QTRY_COMPARE(air->ducking(),18.);
+        QVERIFY(click("duckSensitivity"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("High"));
+        QTRY_COMPARE(air->threshold(),-48);
+        QVERIFY(click("inputMixerAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("broadcastPlay"));
+        QTRY_VERIFY(air->musicPeak()>.01);
+        // The local monitor must not appear among the desktop choices.
+        QCOMPARE(desktop->choices().size(),2);
+        capture("inputs-preview");
+        QVERIFY(click("broadcastInputs"));
+        QTRY_VERIFY(popup("inputMixer"));
+        capture("inputs-channels");
+        window->resize(600,440);
+        capture("inputs-compact");
+        window->resize(1380,900);
+        QTest::qWait(120);
+        QVERIFY(click("autoDuck"));
+        QTRY_COMPARE(air->ducking(),0.);
+        QVERIFY(click("inputMixerExtra"));
+        QTRY_COMPARE(air->ducking(),18.);
+        const auto appPeak=air->desktopPeak();
+        QVERIFY(click("duckDesktop"));
+        QTRY_VERIFY(air->desktopPeak()<appPeak*.15);
+        QVERIFY(click("inputMixerAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("musicDip"));
+        QTRY_VERIFY(!air->lowerMusic() && air->ducking()==0.);
+        QVERIFY(click("streamLock"));
+        QVERIFY(click("micMute"));
+        QTRY_VERIFY(mic->muted() && !inputs->feeds().mic && air->micPeak()==0);
+        QVERIFY(air->locked() && desktop->open() && air->desktopPeak()>.01);
+        QVERIFY(click("desktopMute"));
+        QTRY_VERIFY(inputs->feeds().desktop.isEmpty() && air->desktopPeak()==0);
+        QVERIFY(click("desktopMute"));
+        QVERIFY(click("micMute"));
+        QTRY_VERIFY(air->micPeak()>.05 && air->desktopPeak()>.01);
+        const auto saved=item("broadcastPage")->property("saved").value<QJSValue>().toVariant().toMap();
+        QCOMPARE(saved["micGain"].toDouble(),mic->gain());
+        QCOMPARE(saved["duckAmount"].toInt(),18);
+        QVERIFY(!saved.contains("mic") && !saved.contains("desktop") && !saved.contains("lowerMusic"));
+        QVERIFY(!QJsonDocument::fromVariant(saved).toJson().contains("Browser"));
+        // The graph must never silently jump to a newly plugged microphone.
+        voice.kill();QVERIFY(voice.waitForFinished());
+        QTRY_VERIFY(!mic->enabled() && !mic->error().isEmpty());
+        inputFixture(voice,1400,true);
+        QTRY_COMPARE(mic->choices().size(),1);
+        QVERIFY(!mic->enabled() && mic->target().isEmpty() && !inputs->feeds().mic);
+        QVERIFY(desktop->open());
+        QVERIFY(click("broadcastInputs"));
+        QTRY_VERIFY(popup("inputMixer"));
+        desktop->setEnabled(false);
+        desktop->setTarget("all");desktop->setEnabled(true);
+        inputFixture(second,2800,false,"Guest");
+        QTRY_COMPARE(inputs->feeds().desktop.size(),2);
+        app.kill();QVERIFY(app.waitForFinished());
+        QTRY_COMPARE(inputs->feeds().desktop.size(),1);
+        QVERIFY(desktop->open());
+        QVERIFY(click("inputMixerAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("navStudio"));
+        QTRY_VERIFY(!desktop->enabled() && !mic->enabled());
+        QTRY_VERIFY(desktop->choices().isEmpty());
+        QVERIFY(playing());
+    }
+
+    void broadcastVoiceOnly() {
+        if(qEnvironmentVariable("GEN_TRACKS_TEST_SERVER").isEmpty())QSKIP("Run with tests/ci-audio");
+        QProcess voice;
+        const auto cleanupInput=qScopeGuard([&]{voice.kill();voice.waitForFinished(2000);});
+        inputFixture(voice,1400,true);
+        tracks["tracks"]=QVariantList{};
+        tracks["playlists"]=QVariantList{};
+        receive("library",tracks);
+        auto *air=backend->broadcast();
+        auto *mic=air->inputs()->mic();
+        auto *radio=air->channels().first();
+        QTcpServer receiver;
+        QVERIFY(receiver.listen(QHostAddress::LocalHost,0));
+        QVERIFY(click("navBroadcast"));
+        QTRY_VERIFY(!air->loading());
+        radio->configure("http://127.0.0.1:"+QString::number(receiver.serverPort())+"/voice",
+                         "source","test-only",false);
+        QTRY_VERIFY(radio->configured() && radio->selected());
+        QVERIFY(!item("broadcastAction")->isEnabled());
+        QVERIFY(click("broadcastInputs"));
+        QTRY_VERIFY(popup("inputMixer"));
+        QTRY_COMPARE(mic->choices().size(),1);
+        mic->setTarget(mic->choices().first().toMap()["key"].toString());
+        QVERIFY(click("micEnable"));
+        QTRY_VERIFY(air->micPeak()>.05);
+        QVERIFY(click("inputMixerAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("broadcastAction"));
+        QTRY_VERIFY(popup("broadcastConfirm"));
+        capture("inputs-voice-review");
+        QVERIFY(click("broadcastConfirmAccept"));
+        QTRY_VERIFY(receiver.hasPendingConnections());
+        auto *peer=receiver.nextPendingConnection();
+        QTRY_VERIFY(peer->peek(8192).contains("\r\n\r\n"));
+        peer->readAll();
+        peer->write("HTTP/1.1 100 Continue\r\n\r\n");
+        QTRY_VERIFY(peer->bytesAvailable()>4096);
+        QTRY_VERIFY(air->active() && air->micPeak()>.05 && air->left()>.05 && !playing());
+        QVERIFY(!air->video());
+        QCOMPARE(air->musicPeak(),0.);
+        capture("inputs-voice-on-air");
+        QVERIFY(click("broadcastAction"));
+        QTRY_VERIFY(!air->active() && !mic->enabled() && !air->inputs()->feeds().mic);
+        QTRY_VERIFY(air->spectrum()->levels().isEmpty());
+        QVERIFY(!item("broadcastAction")->isEnabled());
+    }
+
+    void broadcastMonitorDevices() {
+        const auto server=qEnvironmentVariable("GEN_TRACKS_TEST_SERVER");
+        if(server.isEmpty())QSKIP("Run with tests/ci-audio");
+        QCOMPARE(server,"unix:"+qEnvironmentVariable("XDG_RUNTIME_DIR")+"/pulse/native");
+        QCOMPARE(server,qEnvironmentVariable("PULSE_SERVER"));
+        QCOMPARE(QMediaDevices::defaultAudioOutput().description(),"Isolated Gen Tracks Test");
+        const auto pulse=[&](QStringList command) {
+            QProcess process;
+            command.prepend("--server="+server);
+            process.start("pactl",command);
+            if(!process.waitForFinished(3000) || process.exitCode()!=0)return QString("error");
+            return QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+        };
+        const auto headphones=[&] {
+            return pulse({"load-module","module-null-sink","sink_name=GT_Cue",
+                          "channels=2","rate=48000","sink_properties=device.description=Headphones"});
+        };
+        auto module=headphones();
+        QVERIFY(module.toUInt()>0);
+        const auto restore=qScopeGuard([&]{
+            pulse({"set-default-sink","GT_Test"});
+            pulse({"set-sink-mute","GT_Test","0"});
+            if(module.toUInt())pulse({"unload-module",module});
+        });
+        meterFixture();
+        auto *pcm=backend->equalizer();
+        QSignalSpy failures(pcm,&Equalizer::failure),starts(pcm,&Equalizer::started);
+        QSignalSpy program(pcm,&Equalizer::programAudio);
+        QVERIFY(click("navBroadcast"));
+        QTRY_VERIFY(pcm->monitors().size()>=2);
+        pcm->setOnAir(true);
+        QVERIFY(click("broadcastPlay"));
+        QTRY_VERIFY(playing());
+        QTRY_VERIFY(pcm->position()>.3);
+        QProcess monitor;
+        // A Pulse monitor can follow the default sink even with --device.
+        // Keep the probes pinned to the physical output under test.
+        const auto observe=[](QProcess &probe,const QString &target) {
+            probe.start("pw-record",{"--target",target,"--raw","--format","f32","--rate","48000",
+                         "--channels","2","--latency","20ms","-P",
+                         "{ node.dont-reconnect=true node.dont-move=true node.dont-fallback=true stream.capture.sink=true }","-"});
+        };
+        observe(monitor,"GT_Test");
+        QVERIFY(monitor.waitForStarted());
+        const auto stop=qScopeGuard([&]{monitor.terminate();monitor.waitForFinished(2000);});
+        float peak=-1;
+        const auto monitorPeak=[&] {
+            const auto chunk=monitor.readAllStandardOutput();
+            if(chunk.size()<1000)return peak;
+            const auto *samples=reinterpret_cast<const float *>(chunk.constData());
+            peak=0;
+            for(int i=0;i<int(chunk.size()/sizeof(float));++i)peak=qMax(peak,std::abs(samples[i]));
+            return peak;
+        };
+        QTRY_COMPARE(monitorPeak(),0.f);
+        QVERIFY(click("monitorMute"));
+        QTRY_VERIFY(monitorPeak()>.02f);
+        QVERIFY(click("streamMute"));
+        QTRY_COMPARE(backend->broadcast()->left(),0.);
+        QTRY_VERIFY(monitorPeak()>.02f);
+        QVERIFY(click("streamMute"));
+        QVERIFY(pulse({"set-sink-mute","GT_Test","1"}).isEmpty());
+        QTRY_VERIFY(backend->broadcast()->left()>.02);
+        QVERIFY(pulse({"set-sink-mute","GT_Test","0"}).isEmpty());
+        const auto original=pcm->position();
+        QVERIFY(pulse({"set-default-sink","GT_Cue"}).isEmpty());
+        QTRY_COMPARE(QMediaDevices::defaultAudioOutput().description(),"Headphones");
+        QTRY_COMPARE(monitorPeak(),0.f);
+        QVERIFY(click("broadcastAudioSettings"));
+        QTRY_VERIFY(popup("broadcastSound"));
+        QVERIFY(click("monitorOutput"));
+        QTRY_VERIFY(popup("options"));
+        capture("mixer-outputs");
+        QVERIFY(clickOption("Headphones"));
+        QTRY_VERIFY(!pcm->monitorId().isEmpty());
+        const auto pin=pcm->monitorId();
+        QVERIFY(pulse({"set-default-sink","GT_Test"}).isEmpty());
+        QTRY_COMPARE(QMediaDevices::defaultAudioOutput().description(),"Isolated Gen Tracks Test");
+        // Pinning the current default must keep the signal on headphones
+        // even when the desktop switches back to speakers.
+        QTest::qWait(240);
+        QTRY_COMPARE(monitorPeak(),0.f);
+        QProcess cue;
+        observe(cue,"GT_Cue");
+        QVERIFY(cue.waitForStarted());
+        QTest::qWait(450);
+        cue.terminate();
+        QVERIFY(cue.waitForFinished(2000));
+        const auto pinned=cue.readAllStandardOutput();
+        QVERIFY(pinned.size()>1000 && pinned.count(char(0))<pinned.size()/2);
+        QVERIFY(pulse({"unload-module",module}).isEmpty());
+        module.clear();
+        QTRY_VERIFY(!pcm->monitorAvailable());
+        capture("mixer-disconnected");
+        QTRY_COMPARE(monitorPeak(),0.f);
+        QTRY_VERIFY(pcm->position()>original+.5);
+        QTRY_VERIFY(backend->broadcast()->left()>.02);
+        QCOMPARE(pcm->monitorId(),pin);
+        // The stream must still be sample-for-sample identical across both
+        // default changes, the pin, system mute and device removal.
+        QByteArray delivered;
+        for(const auto &entry:program)delivered+=entry[0].toByteArray();
+        QVERIFY(delivered.size()>48000*8);
+        QProcess source;
+        source.start("ffmpeg",{"-nostdin","-v","error","-i",temp.filePath("meter.flac"),
+                     "-t",QString::number(delivered.size()/(48000*8)+1),"-ac","2","-ar","48000","-f","f32le","-"});
+        QVERIFY(source.waitForFinished(5000));
+        QCOMPARE(source.exitCode(),0);
+        QVERIFY(source.readAllStandardOutput().startsWith(delivered));
+        // Also seek and reopen the decoder while no monitor is available.
+        QVERIFY(click("broadcastSoundAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("timeline",.55));
+        QTRY_VERIFY(pcm->position()>34.3);
+        QTRY_VERIFY(backend->broadcast()->right()>.02);
+        QVERIFY(click("timeline",.99));
+        QTRY_COMPARE_WITH_TIMEOUT(item("player")->property("idNow").toInt(),2,2500);
+        QTRY_VERIFY(playing());
+        QTRY_VERIFY(pcm->position()>.2);
+        // One initial start, two explicit seeks and the next track.
+        QCOMPARE(starts.size(),4);
+        module=headphones();
+        QVERIFY(module.toUInt()>0);
+        QTRY_VERIFY(pcm->monitorAvailable());
+        QCOMPARE(pcm->monitorId(),pin);
+        QCOMPARE(starts.size(),4);
+        QCOMPARE(failures.size(),0);
+        pcm->setMonitorId({});
+        QTRY_VERIFY(monitorPeak()>.02f);
+        pcm->setOnAir(false);
+        const double at=pcm->position();
+        QTRY_VERIFY(pcm->position()>at+.25);
+        QCOMPARE(starts.size(),4);
+        QCOMPARE(failures.size(),0);
+    }
+
     void broadcastSources() {
         auto *air=backend->broadcast();
         auto *feed=air->feed();
@@ -3929,11 +4358,15 @@ private slots:
         auto *yt=air->channels()[1];
         QTRY_VERIFY(yt->configured() && yt->selected());
         QVERIFY(!yt->remembered());
+        QVERIFY(click("streamMute"));
         QVERIFY(click("broadcastAction"));
         QTRY_VERIFY(popup("broadcastConfirm"));
+        QCOMPARE(item("broadcastConfirmAccept")->property("text").toString(),"Go live muted");
+        capture("mixer-confirm-muted");
         QVERIFY(!air->active());
         QTest::keyClick(window,Qt::Key_Escape);
         QTRY_VERIFY(!modal());
+        QVERIFY(click("streamMute"));
         QVERIFY(click("broadcastEnableyoutube"));
         QVERIFY(!yt->selected());
         QVERIFY(!item("broadcastAction")->isEnabled());
@@ -4033,7 +4466,8 @@ private slots:
         for(const auto &port:ports)QVERIFY(port.toUShort()>0);
         meterFixture();
         const bool autoMix=qEnvironmentVariableIsSet("GEN_TRACKS_TEST_AUTODJ");
-        if(autoMix){
+        const bool hosts=!autoMix && qEnvironmentVariableIsSet("GEN_TRACKS_TEST_SERVER");
+        if(autoMix || hosts){
             // Distinct diagnostic carriers, exclusively on the isolated null sink.
             QVERIFY(qEnvironmentVariableIsSet("GEN_TRACKS_TEST_ISOLATED"));
             QCOMPARE(QMediaDevices::defaultAudioOutput().description(),"Isolated Gen Tracks Test");
@@ -4050,6 +4484,12 @@ private slots:
             tracks["tracks"]=rows;
             receive("library",tracks);
         }
+        QProcess voice,app,other;
+        const auto cleanupInputs=qScopeGuard([&]{
+            for(auto *proc:{&voice,&app,&other})if(proc->state()!=QProcess::NotRunning) {
+                proc->kill();proc->waitForFinished(2000);
+            }
+        });
         auto *air=backend->broadcast();
         auto *feed=air->feed();
         QVERIFY(click("navBroadcast"));
@@ -4103,10 +4543,106 @@ private slots:
         QCOMPARE(feed->image().size(),fullHD?QSize(1920,1080):QSize(1280,720));
         QTest::qWait(650);
         capture("broadcastLive");
+        QVERIFY(air->locked());
+        QVERIFY(!item("streamGain")->isEnabled());
+        if(qEnvironmentVariableIsSet("GEN_TRACKS_TEST_SERVER")){
+            // A vanished pinned output must not couple the encoder to the
+            // next local device. Exercise the real start/stop wiring too.
+            auto *pcm=backend->equalizer();
+            auto at=pcm->position();
+            pcm->setMonitorId("missing-test-device");
+            QVERIFY(!pcm->monitorAvailable());
+            QTRY_VERIFY(pcm->position()>at+.3);
+            QTRY_VERIFY(air->left()>.02);
+            QCOMPARE(air->liveCount(),3);
+            if(!autoMix)pcm->setMonitorId({});
+        }
+        if(!autoMix && qEnvironmentVariableIsSet("GEN_TRACKS_TEST_ISOLATED")) {
+            // The receiver checks the actual decoded MP3 and both AAC feeds
+            // for these three stages. Keep playing on a muted monitor first.
+            QTRY_VERIFY(air->left()>.04 && air->right()>.04);
+            QVERIFY(click("streamLock"));
+            air->setStreamGain(-18.);
+            QTest::qWait(950);
+            QVERIFY(air->left()>0 && air->left()<.13);
+            QVERIFY(click("monitorMute"));
+            QVERIFY(item("player")->property("volume").toDouble()>0);
+            QVERIFY(click("streamMute"));
+            QTRY_VERIFY(air->left()==0 && air->right()==0);
+            QVERIFY(item("broadcastAudioWarning"));
+            const double at=backend->equalizer()->position();
+            capture("broadcastMuted");
+            QTest::qWait(850);
+            QVERIFY(backend->equalizer()->position()>at+.6);
+            QCOMPARE(air->liveCount(),3);
+            QVERIFY(!air->silent());
+            QVERIFY(click("streamMute"));
+            QVERIFY(!item("broadcastAudioWarning"));
+            air->setStreamGain(0.);
+            QVERIFY(click("streamLock"));
+            QTRY_VERIFY(air->left()>.04 && air->right()>.04);
+            QVERIFY(click("monitorMute"));
+            QCOMPARE(item("player")->property("volume").toDouble(),0.);
+            QTest::qWait(600);
+        }
+        if(hosts) {
+            inputFixture(voice,1400,true);
+            inputFixture(app,2100);
+            inputFixture(other,2800,false,"Private");
+            auto *mic=air->inputs()->mic();
+            auto *desktop=air->inputs()->desktop();
+            QVERIFY(click("broadcastInputs"));
+            QTRY_VERIFY(popup("inputMixer"));
+            QTRY_COMPARE(mic->choices().size(),1);
+            QTRY_COMPARE(desktop->choices().size(),3);
+            QVERIFY(click("desktopSource"));
+            QTRY_VERIFY(popup("options"));
+            QVERIFY(clickOption("Browser"));
+            QTRY_VERIFY(!desktop->target().isEmpty());
+            QVERIFY(click("desktopEnable"));
+            QTRY_VERIFY(popup("confirm"));
+            QVERIFY(!desktop->enabled());
+            QVERIFY(click("confirmAccept"));
+            QTRY_VERIFY(air->desktopPeak()>.05);
+            QVERIFY(click("micSource"));
+            QTRY_VERIFY(popup("options"));
+            QVERIFY(clickOption("Studio microphone"));
+            QTRY_VERIFY(!mic->target().isEmpty());
+            QVERIFY(click("micEnable"));
+            QTRY_VERIFY(popup("confirm"));
+            QVERIFY(!mic->enabled() && !air->inputs()->feeds().mic);
+            QVERIFY(click("confirmAccept"));
+            QTRY_VERIFY(air->micPeak()>.05 && air->ducking()>11);
+            QVERIFY(click("inputMixerAccept"));
+            QTRY_VERIFY(!modal());
+            QVERIFY(air->locked());
+            capture("broadcastHost");
+            QTest::qWait(950);
+            // Pause only the player. The live talk and desktop continue.
+            QVERIFY(click("broadcastPlay"));
+            QTRY_VERIFY(!playing() && air->musicPeak()==0.);
+            QTest::qWait(600);
+            QVERIFY(air->micPeak()>.05 && air->desktopPeak()>.05);
+            QVERIFY(click("broadcastPlay"));
+            QTRY_VERIFY(playing() && air->musicPeak()>.01);
+            QTest::keyClick(window,Qt::Key_B,Qt::ControlModifier|Qt::ShiftModifier);
+            QTRY_VERIFY(mic->muted() && air->ducking()==0 && air->musicPeak()>.05);
+            QTest::qWait(620);
+            QVERIFY(click("desktopMute"));
+            QTRY_VERIFY(air->desktopPeak()==0);
+            QVERIFY(click("musicDip"));
+            QTRY_VERIFY(air->lowerMusic() && air->ducking()>11);
+            QTest::qWait(650);
+            QVERIFY(click("musicDip"));
+            QTRY_COMPARE(air->ducking(),0.);
+            QTest::qWait(480);
+            QCOMPARE(air->liveCount(),3);
+        }
         if(autoMix){
             QTRY_VERIFY(item("broadcastMixNow")->isEnabled());
             QVERIFY(click("broadcastMixNow"));
             QTRY_VERIFY(backend->equalizer()->dj().value("fading").toBool());
+            backend->equalizer()->setMonitorId({});
             QTRY_COMPARE_WITH_TIMEOUT(item("player")->property("idNow").toInt(),1,4000);
             QCOMPARE(air->liveCount(),3);
         }
@@ -4116,6 +4652,12 @@ private slots:
         QTRY_VERIFY(!modal());
         QCOMPARE(air->liveCount(),3);
         QVERIFY(click("navStudio"));
+        if(hosts) {
+            QVERIFY(click("playerMic"));
+            QTRY_VERIFY(air->micPeak()>.05);
+            QVERIFY(click("playerMic"));
+            QTRY_VERIFY(air->micPeak()==0.);
+        }
         auto before=feed->image();
         QTest::qWait(670);
         QVERIFY(feed->onAir());
@@ -4153,6 +4695,8 @@ private slots:
         QTRY_VERIFY(channels[0]->bytes()>sent);
         QVERIFY(click("broadcastAction"));
         QTRY_VERIFY(!air->active());
+        QVERIFY(!air->locked());
+        QVERIFY(!air->inputs()->mic()->enabled() && !air->inputs()->desktop()->enabled());
         QVERIFY(playing());
         if(autoMix){
             QVERIFY(click("broadcastAutoDj"));
@@ -4228,6 +4772,13 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(radio->state(),"live",5000);
         QCOMPARE(attempts,2);
         QVERIFY(!radio->error().contains("test-only"));
+        QTRY_VERIFY_WITH_TIMEOUT(air->silent(),6000);
+        QCOMPARE(item("navBroadcast")->property("badge").toString(),"Silent");
+        air->setLocked(false);
+        air->setStreamMuted(true);
+        QVERIFY(!air->silent());
+        QCOMPARE(item("navBroadcast")->property("badge").toString(),"Muted");
+        air->setStreamMuted(false);
         air->stop();
         QVERIFY(!air->active());
         QVERIFY(air->start(0,0,"Radio"));

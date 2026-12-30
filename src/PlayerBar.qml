@@ -13,6 +13,8 @@ Rectangle {
     property int repeatMode: 0
     property int previousRepeat:0
     readonly property bool broadcasting:backend.broadcast.active
+    readonly property string muteHint:broadcasting?(volume===0?qsTr("Unmute monitor"):qsTr("Mute monitor")):
+        volume===0?qsTr("Unmute"):qsTr("Mute")
     onBroadcastingChanged:{
         if(broadcasting){
             previousRepeat=repeatMode
@@ -348,7 +350,7 @@ Rectangle {
             spacing:2
             Btn {
                 symbol:playerBar.volume===0?"volume-x":playerBar.volume<0.5?"volume-1":"volume-2"
-                hint:playerBar.volume===0?qsTr("Unmute"):qsTr("Mute")
+                hint:playerBar.muteHint
                 onClicked:playerBar.mute()
             }
             VolumeControl {
@@ -358,6 +360,16 @@ Rectangle {
                 value:playerBar.volume
                 onMoved:playerBar.volume=value
             }
+        }
+        Btn {
+            objectName:"playerMic"
+            visible:playerBar.broadcasting&&station.mic.enabled
+            symbol:station.mic.muted?"mic-off":"mic"
+            ink:station.mic.muted?ui.muted:ui.danger
+            fill:ui.alpha(ink,.12)
+            corners:height/2
+            hint:(station.mic.muted?qsTr("Unmute microphone"):qsTr("Mute microphone"))+"  ·  Ctrl+Shift+B"
+            onClicked:station.mic.muted=!station.mic.muted
         }
         Btn {
             objectName:"playerAutoDj";symbol:"auto-dj"

@@ -246,7 +246,7 @@ ColumnLayout {
         }
         Txt {
             Layout.fillWidth:true;wrapMode:Text.Wrap
-            text:qsTr("Desktop audio is excluded. Move this window outside the shared area to avoid a repeating image.")
+            text:qsTr("Choose desktop sound in Inputs. Move this window outside the shared area to avoid a repeating image.")
             color:ui.soft
         }
     }

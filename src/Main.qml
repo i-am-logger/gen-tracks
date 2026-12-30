@@ -15,6 +15,7 @@ ApplicationWindow {
     font.family: ui.family
     font.pixelSize: ui.body
     color: ui.base
+    background: Rectangle { color: ui.base }
     Material.theme: theme.light ? Material.Light : Material.Dark
     Material.accent: ui.accent
     Material.background: ui.modal
@@ -195,12 +196,11 @@ ApplicationWindow {
         if(returnToMini&&player.current)miniPlayer.toggle()
         returnToMini=false
     }
-    // All visible meters share a single FFT. Hidden windows don't receive
-    // decoder samples or request frames from the equalizer.
+    // Local meters share the player's FFT. The broadcast analyzes its mix
+    // separately so a mic or a muted song never changes the local meters.
     readonly property bool meters: (visible&&visibility!==Window.Minimized&&
         ((fullView&&(party?motion:visualizer)&&!dialogDepth)||(equalizerDialog.visible&&motion)))
         ||(miniPlayer.visible&&miniPlayer.visibility!==Window.Minimized&&miniPlayer.meters)
-        ||(motion && (backend.broadcast.video || (page==="broadcast" && visibility!==Window.Minimized && !fullView)))
     readonly property var spectrumSource:player.sound?.playback||null
     onSpectrumSourceChanged:backend.spectrum.observe(spectrumSource)
     onMetersChanged:{
@@ -1114,6 +1114,12 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+7";enabled:!win.modalOpen;onActivated:win.go("albums")}
     Shortcut {sequence:"Ctrl+8";enabled:!win.modalOpen;onActivated:win.go("media")}
     Shortcut {sequence:"Ctrl+9";enabled:!win.modalOpen;onActivated:win.go("broadcast")}
+    Shortcut {
+        sequence:"Ctrl+Shift+B"
+        enabled:station.mic.enabled&&!win.modalOpen
+        autoRepeat:false
+        onActivated:station.mic.muted=!station.mic.muted
+    }
     Shortcut {sequence:"Ctrl+0";enabled:!win.modalOpen;onActivated:win.go("podcast")}
     Shortcut {sequence:"Ctrl+Shift+M";enabled:!win.modalOpen;onActivated:smartDialog.show()}
     Shortcut {sequence:"Ctrl+Shift+A";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:albumDialog.show(win.reviewTarget)}

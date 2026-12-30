@@ -5,8 +5,11 @@
 #include "spectrum.h"
 
 #include <QCoreApplication>
+#include <QAudioBuffer>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <cmath>
+#include <utility>
 
 namespace {
 // Workers never return a URL, key, or server-provided error string.
@@ -219,13 +222,15 @@ void Destination::end(bool clear){
 
 Broadcast::Broadcast(Spectrum *spectrum,Equalizer *eq,QObject *parent,const QString &program)
     :QObject(parent),m_program(program.isEmpty()?QCoreApplication::applicationFilePath():program),
-      m_spectrum(spectrum),m_eq(eq),m_feed(new ProgramFeed(this)){
+      m_spectrum(spectrum),m_visual(new Spectrum(this)),m_eq(eq),m_feed(new ProgramFeed(this)){
     for(const auto &name:{"icecast","youtube","x"}){
         auto *channel=new Destination(name,this);
         m_channels<<channel;
         connect(channel,&Destination::changed,this,&Broadcast::changed);
     }
     m_timer.setInterval(500);
+    connect(&m_inputs,&AirInputs::changed,this,&Broadcast::updateMix);
+    connect(&m_inputs,&AirInputs::failed,this,&Broadcast::failed);
     connect(&m_timer,&QTimer::timeout,this,&Broadcast::tick);
     connect(m_feed,&ProgramFeed::programFrame,this,[this](const QImage &image){
         if(video())m_encoder->pushImage(image);
@@ -241,6 +246,7 @@ Broadcast::Broadcast(Spectrum *spectrum,Equalizer *eq,QObject *parent,const QStr
 }
 
 Broadcast::~Broadcast(){
+    previewAudio(false);
     if(active())finish(true);
     for(auto *proc:findChildren<QProcess *>()){
         proc->disconnect();
@@ -301,6 +307,154 @@ int Broadcast::liveCount()const{
     return count;
 }
 
+void Broadcast::setStreamGain(double value) {
+    if(m_locked || !std::isfinite(value))return;
+    value=std::round(qBound(AirSettings::minimum,value,AirSettings::maximum)*2.)/2.;
+    if(value==m_settings.gain)return;
+    m_settings.gain=value;
+    updateMix();
+}
+
+void Broadcast::setStreamMuted(bool muted) {
+    if(m_locked || muted==m_settings.muted)return;
+    m_settings.muted=muted;
+    m_levels.silent=false;
+    updateMix();
+    emit meter();
+}
+
+void Broadcast::setAutoLevel(bool enabled) {
+    if(m_locked || enabled==m_settings.autoLevel)return;
+    m_settings.autoLevel=enabled;
+    updateMix();
+}
+
+void Broadcast::setLocked(bool locked) {
+    if(m_locked==locked)return;
+    m_locked=locked;
+    emit mixChanged();
+}
+
+void Broadcast::setMusicGain(double value) {
+    if(!std::isfinite(value))return;
+    value=std::round(qBound(AirSettings::minimum,value,AirSettings::maximum)*2.)/2.;
+    if(value==m_settings.musicGain)return;
+    m_settings.musicGain=value;
+    updateMix();
+}
+
+void Broadcast::setMusicMuted(bool muted) {
+    if(muted==m_settings.musicMuted)return;
+    m_settings.musicMuted=muted;
+    updateMix();
+}
+
+void Broadcast::setLowerMusic(bool lower) {
+    if(lower==m_settings.lowerMusic)return;
+    m_settings.lowerMusic=lower;
+    updateMix();
+}
+
+void Broadcast::setAutoDuck(bool enabled) {
+    if(enabled==m_settings.autoDuck)return;
+    m_settings.autoDuck=enabled;
+    updateMix();
+}
+
+void Broadcast::setDuckDesktop(bool enabled) {
+    if(enabled==m_settings.duckDesktop)return;
+    m_settings.duckDesktop=enabled;
+    updateMix();
+}
+
+void Broadcast::setDuckAmount(int value) {
+    value=qBound(6,value,24);
+    if(value==m_settings.duckAmount)return;
+    m_settings.duckAmount=value;
+    updateMix();
+}
+
+void Broadcast::setThreshold(int value) {
+    value=qBound(-54,value,-18);
+    if(value==m_settings.threshold)return;
+    m_settings.threshold=value;
+    updateMix();
+}
+
+void Broadcast::closeInputs() {
+    m_inputs.reset();
+    setLowerMusic(false);
+    setMusicMuted(false);
+}
+
+void Broadcast::updateMix() {
+    m_settings.micGain=m_inputs.mic()->gain();
+    m_settings.desktopGain=m_inputs.desktop()->gain();
+    if(m_encoder)m_encoder->setMix(m_settings,m_inputs.feeds());
+    if(m_preview)m_preview->setMix(m_settings,m_inputs.feeds());
+    emit mixChanged();
+}
+
+void Broadcast::visualize(bool enabled) {
+    m_visualize=enabled;
+    m_visual->listen(enabled);
+    if(m_encoder)m_encoder->visualize(enabled);
+    if(m_preview)m_preview->visualize(enabled);
+}
+
+void Broadcast::attachAudio(AirEncoder *encoder) {
+    const auto feeds=m_inputs.feeds();
+    feeds.clear(); // Nothing spoken in preview belongs on air.
+    encoder->setMix(m_settings,feeds);
+    encoder->visualize(m_visualize);
+    m_visual->listen(m_visualize);
+    if(m_eq)connect(m_eq,&Equalizer::programAudio,encoder,&AirEncoder::pushAudio);
+    if(m_spectrum)connect(m_spectrum,&Spectrum::programAudio,encoder,&AirEncoder::pushAudio);
+    connect(encoder,&AirEncoder::meter,this,[this,encoder](AirMeter levels,int drops){
+        if(encoder!=m_encoder && encoder!=m_preview)return;
+        if(m_visualize) {
+            const auto samples=encoder->takeVisual();
+            if(!samples.isEmpty()) {
+                QAudioFormat format;
+                format.setSampleRate(48000);
+                format.setChannelCount(2);
+                format.setSampleFormat(QAudioFormat::Float);
+                m_visual->receive(QAudioBuffer(samples,format));
+            }
+        }
+        // Hold a brief overload for 1.5 seconds so a one-sample transient
+        // remains visible. The bars themselves show the protected signal.
+        m_peakHold=levels.overloaded?30:qMax(0,m_peakHold-1);
+        m_levels=levels;
+        if(encoder==m_encoder)m_drops=drops;
+        emit meter();
+    });
+}
+
+void Broadcast::releaseEncoder(AirEncoder *encoder) {
+    if(m_eq)disconnect(m_eq,nullptr,encoder,nullptr);
+    if(m_spectrum)disconnect(m_spectrum,nullptr,encoder,nullptr);
+    connect(encoder,&QThread::finished,encoder,&QObject::deleteLater);
+    encoder->finish();
+    if(encoder->isFinished())encoder->deleteLater();
+    m_visual->listen(false);
+    m_levels={};
+    m_peakHold=0;
+    emit meter();
+}
+
+void Broadcast::previewAudio(bool enabled) {
+    if(enabled && !active() && !m_preview) {
+        // No codecs, sockets or credentials. Meter the same PCM path only
+        // while the desk is visible and a source is running.
+        m_preview=new AirEncoder(0,0,0,false,this);
+        attachAudio(m_preview);
+        m_preview->start();
+    }else if(!enabled && m_preview) {
+        releaseEncoder(std::exchange(m_preview,nullptr));
+    }
+}
+
 bool Broadcast::start(int height,int bitrate,const QString &station) {
     if(active() || m_loading)return false;
     bool radio=false,video=false,x=false;
@@ -322,18 +476,17 @@ bool Broadcast::start(int height,int bitrate,const QString &station) {
         emit changed();
         return false;
     }
+    const auto adjustment=m_levels.adjustment;
+    previewAudio(false);
     // X uses a three-second GOP, also within YouTube's four-second limit.
-    auto *encoder=m_encoder=new AirEncoder(m_height,bitrate,x?3:2,radio,this);
-    connect(m_eq,&Equalizer::programAudio,encoder,&AirEncoder::pushAudio);
-    connect(m_spectrum,&Spectrum::programAudio,encoder,&AirEncoder::pushAudio);
+    auto *encoder=m_encoder=new AirEncoder(m_height,bitrate,x?3:2,radio,this,adjustment);
+    attachAudio(encoder);
+    setLocked(true);
+    if(m_eq)m_eq->setOnAir(true);
     connect(encoder,&AirEncoder::encoded,this,[this,encoder](bool radio,bool key,const QByteArray &packet){
         if(encoder!=m_encoder)return;
         encoder->acknowledge();
         for(auto *c:m_channels)if((c->service()=="icecast")==radio)c->packet(key,packet);
-    });
-    connect(encoder,&AirEncoder::meter,this,[this,encoder](double l,double r,int drops){
-        if(encoder!=m_encoder)return;
-        m_left=l;m_right=r;m_drops=drops;emit meter();
     });
     connect(encoder,&AirEncoder::problem,this,[this,encoder](const QString &message){
         if(encoder==m_encoder)failure(message);
@@ -388,16 +541,14 @@ void Broadcast::stop(){
 void Broadcast::finish(bool reset) {
     auto *encoder=m_encoder;
     m_encoder=nullptr;
+    closeInputs();
     m_timer.stop();
     for(auto *c:m_channels)c->end(reset);
     if(encoder){
-        disconnect(m_eq,nullptr,encoder,nullptr);
-        disconnect(m_spectrum,nullptr,encoder,nullptr);
-        connect(encoder,&QThread::finished,encoder,&QObject::deleteLater);
-        encoder->finish();
-        if(encoder->isFinished())encoder->deleteLater();
+        releaseEncoder(encoder);
+        if(m_eq)m_eq->setOnAir(false);
     }
     m_feed->setOnAir(0);
-    m_left=m_right=0;
-    emit meter();emit tick();emit changed();
+    setLocked(false);
+    emit tick();emit changed();
 }

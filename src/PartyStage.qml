@@ -332,7 +332,7 @@ Rectangle {
                     id:volume
                     LayoutMirroring.enabled:false;LayoutMirroring.childrenInherit:true
                     StageButton {
-                        symbol:player.volume?"volume-2":"volume-x";hint:player.volume?qsTr("Mute"):qsTr("Unmute")
+                        symbol:player.volume?"volume-2":"volume-x";hint:player.muteHint
                         onClicked:player.mute()
                     }
                     VolumeControl {

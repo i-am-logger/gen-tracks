@@ -225,7 +225,7 @@ By default the checkpoint lives in `~/.cache/gen-tracks/models/htdemucs/`. The a
 
 Open **Broadcast** in the sidebar or press **Ctrl + 9**. Play your queue, a playlist or a finished DJ mix. Set up Icecast, YouTube, X or any combination, check the preview and confirm **Go live**. Icecast receives audio. YouTube and X share the same video feed. Choose from eight party effects, nine radio themes, an image, a screen or a rectangle you draw on the shared display.
 
-The [broadcast guide](broadcast.md) covers server addresses, stream keys, visibility, screen sharing and upload bandwidth. Speaker mute is local. The broadcast follows the main player and its EQ.
+The [broadcast guide](broadcast.md) covers server addresses, stream keys, visibility, screen sharing and upload bandwidth. In [Program audio](broadcast.md#set-your-levels), use **Monitor** for your speakers and **On air** for the audience. The broadcast follows the main player and its EQ. On air locks when you go live. Open [Inputs](broadcast.md#talk-over-music) for microphone and desktop audio. You can talk over music with automatic volume reduction or host a voice-only show.
 
 ## Listen and organize
 
@@ -394,7 +394,7 @@ Use `generate --enqueue` to submit without waiting. Use `pause` before staging a
 
 ## Development
 
-Rust owns the library, queue, model workers, media processing and CLI. A C++ bridge connects Qt Quick, Qt Multimedia, D-Bus and the desktop file chooser. Embedded workers call the selected ACE, MiniMax or stable-diffusion.cpp runtime. The [contributor notes](local-models.md#maintaining-the-catalog) explain the catalog and runtime pins. The English, Danish and Arabic interface catalogs live in `src/i18n`. Model errors may include English diagnostics from the local runtime.
+Rust owns the library, queue, model workers, media processing and CLI. A C++ bridge connects Qt Quick, Qt Multimedia, D-Bus and the desktop file chooser. The broadcast mixer captures microphone and app audio through PipeWire and sends the mix to FFmpeg. Embedded workers call the selected ACE, MiniMax or stable-diffusion.cpp runtime. The [contributor notes](local-models.md#maintaining-the-catalog) explain the catalog and runtime pins. The English, Danish and Arabic interface catalogs live in `src/i18n`. Model errors may include English diagnostics from the local runtime.
 
 ```sh
 bin/test

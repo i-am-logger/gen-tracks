@@ -1,0 +1,246 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Layouts
+
+Modal {
+    id:panel
+    objectName:"inputMixer"
+    required property var desk
+    readonly property var air:desk.air
+    readonly property var inputs:air.inputs
+    heading:qsTr("Audio inputs")
+    confirmText:qsTr("Done")
+    cancelText:""
+    targetWidth:ui.px(556)
+    gap:ui.px(12)
+    onAccepted:close()
+    onAboutToShow:inputs.watch(true)
+    onClosed:inputs.watch(false)
+    function enable(input,enabled){
+        if(!enabled||!air.active){input.enabled=enabled;return}
+        const target=input.target
+        const notice=input===desk.apps&&target==="all"?qsTr("Notifications and apps you open later will also be shared."):
+            qsTr("Listeners will hear this input as soon as you add it.")
+        win.ask(qsTr("Add %1 to the live mix?").arg(input.label),notice,qsTr("Add to stream"),()=>{
+            if(panel.visible&&air.active&&input.target===target)input.enabled=true
+        },false)
+    }
+
+    RowLayout {
+        Layout.fillWidth:true
+        spacing:ui.px(9)
+        Glyph {name:panel.air.active?"radio":"headphones";tint:panel.air.active?ui.danger:ui.active}
+        Txt {
+            Layout.fillWidth:true;wrapMode:Text.Wrap
+            color:panel.air.active?ui.orange:ui.soft
+            text:panel.air.active?qsTr("Live changes reach all destinations. Use headphones to avoid echo."):
+                qsTr("Check levels here before going live. Use headphones to avoid echo.")
+        }
+    }
+    Txt {
+        visible:!!text
+        Layout.fillWidth:true;wrapMode:Text.Wrap
+        color:ui.orange
+        text:panel.inputs.error
+    }
+    component Strip:Rectangle {
+        id:strip
+        required property string key
+        required property string title
+        required property string icon
+        required property color tone
+        required property real peak
+        property var input:null
+        readonly property bool music:!input
+        readonly property bool voice:key==="mic"
+        readonly property bool lowered:(music&&player.playing||key==="desktop"&&panel.air.duckDesktop)
+            &&armed&&!muted&&panel.air.ducking>.1
+        readonly property bool armed:music||input.enabled
+        readonly property bool muted:music?panel.air.musicMuted:input.muted
+        readonly property real trim:music?panel.air.musicGain:input.gain
+        readonly property int inset:ui.px(13)
+        Layout.fillWidth:true
+        implicitHeight:body.implicitHeight+2*inset
+        radius:ui.radius
+        color:ui.input
+        border.color:armed&&!muted?ui.alpha(tone,.34):ui.line
+
+        ColumnLayout {
+            id:body
+            anchors.fill:parent
+            anchors.margins:strip.inset
+            spacing:ui.px(6)
+            RowLayout {
+                Layout.fillWidth:true
+                spacing:ui.px(10)
+                Btn {
+                    objectName:strip.key+"InputMute"
+                    implicitHeight:ui.px(33)
+                    corners:height/2
+                    enabled:strip.armed
+                    symbol:strip.muted?(strip.voice?"mic-off":"volume-x"):strip.icon
+                    ink:strip.muted?ui.orange:strip.tone
+                    fill:ui.alpha(ink,.12)
+                    hint:strip.muted?qsTr("Unmute %1").arg(strip.title):qsTr("Mute %1").arg(strip.title)
+                    onClicked:if(strip.music)panel.air.musicMuted=!strip.muted;else strip.input.muted=!strip.muted
+                }
+                Txt {
+                    text:strip.title
+                    font.weight:Font.DemiBold
+                    Layout.fillWidth:true
+                }
+                Txt {
+                    visible:strip.muted||strip.lowered||(!strip.armed&&!!strip.input?.target)
+                    text:strip.muted?qsTr("Muted"):strip.lowered?panel.desk.db(-panel.air.ducking):qsTr("Off")
+                    color:strip.muted||strip.lowered?ui.orange:ui.muted
+                    font.pixelSize:ui.sm
+                    font.family:strip.lowered?"Adwaita Mono":ui.family
+                    Layout.preferredWidth:strip.lowered?ui.px(68):implicitWidth
+                    horizontalAlignment:Text.AlignRight
+                }
+                Item {
+                    id:meter
+                    visible:strip.armed&&!strip.muted
+                    implicitWidth:ui.px(114)
+                    implicitHeight:ui.px(9)
+                    readonly property real level:visible?Math.max(0,1+20*Math.log10(Math.max(.001,strip.peak))/54):0
+                    Repeater {
+                        model:28
+                        delegate:Rectangle {
+                            required property int index
+                            x:Math.round(index*meter.width/28)
+                            width:Math.max(1,Math.round((index+1)*meter.width/28)-x-ui.px(1))
+                            height:meter.height;radius:Math.min(1,ui.radius)
+                            color:index>=meter.level*28?ui.border:index>25?ui.danger:index>22?ui.orange:strip.tone
+                        }
+                    }
+                }
+                Flip {
+                    objectName:strip.key+"Enable"
+                    visible:!strip.music
+                    enabled:!!strip.input?.target
+                    Accessible.name:strip.title
+                    on:!strip.music&&strip.armed
+                    onToggledTo:value=>panel.enable(strip.input,value)
+                }
+            }
+            Pick {
+                objectName:strip.key+"Source"
+                visible:!strip.music
+                Layout.fillWidth:true
+                Layout.minimumWidth:0
+                Layout.preferredWidth:1
+                menuWidth:width
+                items:Array.from(strip.input?.choices||[])
+                value:strip.input?.target||""
+                enabled:!strip.armed&&items.length>0
+                arrow:enabled
+                symbol:strip.armed?"lock-keyhole":""
+                iconSize:ui.px(13)
+                opacity:strip.armed?.88:enabled?1:.54
+                placeholder:strip.voice?(items.length?qsTr("Choose a microphone"):qsTr("No microphone available")):
+                    qsTr("Choose a playing app or all apps")
+                implicitHeight:ui.px(34)
+                textSize:ui.px(13)
+                hint:strip.armed?qsTr("Turn off this input to change its source."):text
+                onSelected:key=>strip.input.target=key
+            }
+            RowLayout {
+                Layout.fillWidth:true
+                visible:strip.music||!!strip.input?.target
+                spacing:ui.px(9)
+                BroadcastFader {
+                    objectName:strip.key+"Gain"
+                    tone:strip.tone;muted:strip.muted||!strip.armed
+                    to:strip.music?6:12
+                    value:strip.trim
+                    Accessible.name:strip.title
+                    Accessible.description:panel.desk.db(strip.trim)
+                    onMoved:if(strip.music)panel.air.musicGain=value;else strip.input.gain=value
+                }
+                Btn {
+                    Layout.preferredWidth:ui.px(78)
+                    implicitHeight:ui.px(26)
+                    text:panel.desk.db(strip.trim)
+                    textSize:ui.px(13)
+                    pad:ui.px(2)
+                    ink:strip.armed?strip.tone:ui.muted
+                    hint:qsTr("Reset to 0 dB")
+                    onClicked:if(strip.music)panel.air.musicGain=0;else strip.input.gain=0
+                }
+            }
+            Txt {
+                Layout.fillWidth:true
+                visible:!!text
+                wrapMode:Text.Wrap
+                color:strip.input?.error||strip.input?.target==="all"?ui.orange:ui.muted
+                font.pixelSize:ui.sm
+                text:strip.music?"":strip.input.error||(strip.voice?"":
+                    strip.input.target==="all"?qsTr("Notifications and apps you open later will also be shared."):
+                    !strip.input.target?qsTr("Play audio to list an app here. Gen Tracks is excluded."):"")
+            }
+        }
+    }
+    Strip {
+        key:"music";title:qsTr("Music");icon:"music-2";tone:ui.green
+        peak:panel.air.musicPeak
+    }
+    Strip {
+        key:"mic";title:qsTr("Microphone");icon:"mic";tone:ui.pink
+        input:panel.desk.mic;peak:panel.air.micPeak
+    }
+    Strip {
+        key:"desktop";title:qsTr("Desktop audio");icon:"monitor";tone:ui.blue
+        input:panel.desk.apps;peak:panel.air.desktopPeak
+    }
+
+    Flip {
+        objectName:"autoDuck"
+        Layout.fillWidth:true
+        text:qsTr("Lower music when I speak")
+        on:panel.air.autoDuck
+        onToggledTo:value=>panel.air.autoDuck=value
+    }
+    RowLayout {
+        Layout.fillWidth:true
+        spacing:ui.px(12)
+        ColumnLayout {
+            Layout.fillWidth:true
+            Layout.preferredWidth:1
+            spacing:ui.px(5)
+            Txt {text:qsTr("Reduce by");font.pixelSize:ui.sm;color:ui.muted}
+            Pick {
+                objectName:"duckAmount"
+                Layout.fillWidth:true
+                items:[6,12,18,24].map(n=>({key:n,label:n+" dB"}))
+                value:panel.air.duckAmount
+                onSelected:key=>panel.air.duckAmount=key
+            }
+        }
+        ColumnLayout {
+            visible:panel.air.autoDuck
+            Layout.fillWidth:true
+            Layout.preferredWidth:1
+            spacing:ui.px(5)
+            Txt {text:qsTr("Mic sensitivity");font.pixelSize:ui.sm;color:ui.muted}
+            Pick {
+                objectName:"duckSensitivity"
+                Layout.fillWidth:true
+                items:[{key:-24,label:qsTr("Low")},{key:-36,label:qsTr("Medium")},{key:-48,label:qsTr("High")}]
+                value:panel.air.threshold
+                onSelected:key=>panel.air.threshold=key
+            }
+        }
+    }
+    Flip {
+        objectName:"duckDesktop"
+        Layout.fillWidth:true
+        visible:panel.desk.apps.enabled
+        text:qsTr("Lower desktop audio too")
+        on:panel.air.duckDesktop
+        onToggledTo:value=>panel.air.duckDesktop=value
+    }
+    extraText:air.lowerMusic?qsTr("Restore music"):qsTr("Lower music")
+    extraIcon:air.lowerMusic?"arrow-up":"arrow-down"
+    onExtra:air.lowerMusic=!air.lowerMusic
+}

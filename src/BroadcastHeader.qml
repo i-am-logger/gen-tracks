@@ -11,11 +11,23 @@ RowLayout {
     Btn {
         objectName:"broadcastJump"
         visible:tray.desk.stacked
-        symbol:tray.desk.atTargets?"monitor":"server"
+        symbol:tray.desk.atTargets?"monitor":"sliders-horizontal"
         text:tray.air.active||win.width<ui.px(680)?"":hint
-        hint:tray.desk.atTargets?qsTr("Preview"):qsTr("Destinations")
+        hint:tray.desk.atTargets?qsTr("Preview"):qsTr("Audio & setup")
         kind:"outline";implicitHeight:ui.px(38)
         onClicked:tray.desk.jumpPanels()
+    }
+    Btn {
+        objectName:"broadcastAudioWarning"
+        visible:tray.desk.audioWarning
+        symbol:"volume-x"
+        text:tray.desk.stacked?"":tray.desk.warningText
+        hint:tray.desk.warningText
+        fill:ui.alpha(ui.orange,.12)
+        ink:ui.orange
+        textSize:ui.px(13)
+        implicitHeight:ui.px(34)
+        onClicked:tray.desk.showMixer()
     }
     RowLayout {
         spacing:ui.px(7)

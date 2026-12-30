@@ -7,6 +7,9 @@ import socket
 import subprocess as sp
 import sys
 import tempfile
+from array import array
+from math import cos, hypot, sin, sqrt, tau
+from statistics import median
 from threading import Thread
 
 HOST = "127.0.0.1"
@@ -67,6 +70,62 @@ def icecast_stop(directory, app, env):
             proc.wait()
 
 
+def check_mix(pcm):
+    # The three receivers join at different times. Find the fader changes
+    # in each decoded signal independently, in 100 ms stereo windows.
+    samples = array("h", pcm)
+    stride = 4800 * 2
+    rms = [sqrt(sum(v*v for v in samples[i:i+stride]) / stride) / 32768
+           for i in range(0, len(samples)-stride, stride)]
+    # Do not count the half-full window at unmute as a second fader move.
+    muted = next((i for i in range(5, len(rms)-5)
+                  if max(rms[i:i+5]) < .0001 and max(rms[:i]) > .05), None)
+    assert muted is not None, ("Missing stream mute", rms)
+    start = next(i for i, level in enumerate(rms) if level > .05)
+    quiet = [i for i in range(start, muted) if .004 < rms[i] < .035]
+    assert len(quiet) >= 5, ("Missing reduced stream level", rms)
+    baseline = [v for v in rms[:quiet[0]] if v > .05]
+    assert baseline, ("Missing untrimmed signal", rms)
+    ratio = median(rms[i] for i in quiet) / median(baseline)
+    assert .085 < ratio < .18, ("Expected -18 dB trim", ratio)
+    assert median(rms[-5:]) > .05, ("Muted monitor silenced the stream", rms)
+
+
+def carriers(path, frequencies):
+    """Measure the synthetic test sources separately after decoding."""
+    samples = array("f", sp.check_output(["ffmpeg", "-v", "error", "-i", path, "-vn",
+        "-ac", "1", "-ar", "8000", "-f", "f32le", "-"]))
+    size = 800
+    def basis(f):
+        return [(cos(i*tau*f/8000), sin(i*tau*f/8000)) for i in range(size)]
+    bank = [basis(f) for f in frequencies]
+    def tone(block, ref):
+        return 2 * hypot(sum(x*c for x,(c,_) in zip(block, ref)),
+                         sum(x*s for x,(_,s) in zip(block, ref))) / size
+    return [tuple(tone(samples[i:i+size], ref) for ref in bank)
+            for i in range(0, len(samples)-size, size)]
+
+
+def check_inputs(path):
+    # The fixture sends 700 Hz from the library, 1400 Hz from a virtual
+    # microphone and 2100 Hz from a browser. A second app must stay private.
+    levels = carriers(path, (700, 1400, 2100, 2800))
+    assert max(other for *_,other in levels) < .008, "An unselected app was broadcast"
+    with_voice = [music for music,mic,app,_ in levels if mic > .05 and app > .05 and music > .01]
+    restored = [music for music,mic,app,_ in levels if mic < .003 and app > .05 and music > .06]
+    assert len(with_voice) >= 5 and len(restored) >= 4, ("Missing live inputs", levels)
+    ratio = median(with_voice) / median(restored)
+    assert .20 < ratio < .31, ("Expected a 12 dB music dip", ratio)
+    assert sum(music < .001 and mic > .05 and app > .05 for music,mic,app,_ in levels) >= 3, \
+        "Pausing music stopped mic or desktop audio"
+    # Mono decoding changes absolute amplitude. Compare the manual dip to
+    # the same receiver's unducked carrier, exactly as for automatic dipping.
+    baseline = median(restored)
+    assert sum(.20 < music / baseline < .31 and mic < .002 and app < .002
+               for music,mic,app,_ in levels) >= 3, "Manual music dip missing"
+    assert all(mic < .002 and app < .002 for _,mic,app,_ in levels[-5:]), "Mute leaked audio"
+
+
 def inspect(path, audio, video=False, gop=0):
     info = json.loads(sp.check_output(["ffprobe", "-v", "error", "-show_streams",
                                        "-show_format", "-of", "json", path]))
@@ -99,17 +158,12 @@ def inspect(path, audio, video=False, gop=0):
         # studio_tests uses test noise only if the output is the private null device.
         pcm = sp.check_output(["ffmpeg", "-v", "error", "-i", path, "-vn", "-f", "s16le", "-"])
         assert any(pcm), "Muted speakers silenced the feed"
+        if not os.getenv("GEN_TRACKS_TEST_AUTODJ") and not gop:
+            check_mix(pcm)
+            if os.getenv("GEN_TRACKS_TEST_SERVER"):
+                check_inputs(path)
         if os.getenv("GEN_TRACKS_TEST_AUTODJ") and not gop:
-            from array import array
-            from math import sin, cos, hypot, tau
-            samples = array("f", sp.check_output(["ffmpeg", "-v", "error", "-i", path, "-vn",
-                "-ac", "1", "-ar", "8000", "-f", "f32le", "-"]))
-            def tone(block, frequency):
-                step = tau * frequency / 8000
-                return 2 * hypot(sum(x*cos(i*step) for i,x in enumerate(block)),
-                                 sum(x*sin(i*step) for i,x in enumerate(block))) / len(block)
-            levels = [tuple(tone(samples[i:i+800], f) for f in (700, 1100))
-                      for i in range(0, len(samples)-800, 800)]
+            levels = carriers(path, (700, 1100))
             assert any(a > .04 and b < .01 for a,b in levels[:15]), "Missing first deck"
             assert any(a > .04 and b > .04 for a,b in levels), "Missing live overlap"
             assert any(b > .04 and a < .01 for a,b in levels[-15:]), "Missing second deck"

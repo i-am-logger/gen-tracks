@@ -121,7 +121,7 @@ Popup {
             ["disc-3",qsTr("Create DJ set"),
              qsTr("Describe the intro, middle and ending. Choose a length and keep both the playlist and a continuous mix."),()=>djDialog.show()],
             ["radio",qsTr("Broadcast"),
-             qsTr("Ctrl + 9 opens Icecast, YouTube and X. Choose a visual, image or screen region and stream to one or more destinations.")]
+             qsTr("Ctrl + 9 opens Broadcast. Set Monitor for yourself and On air for listeners. Add a mic or app in Inputs and lower music as you speak.")]
         ]
         default: return [
             ["settings",qsTr("Settings"),

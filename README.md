@@ -19,7 +19,7 @@ Use **Omarchy on x86_64**. Gen Tracks is [open source under MIT](LICENSE). The s
 ```sh
 omarchy pkg add git python openssl curl sqlite dbus libsecret desktop-file-utils \
   qt6-base qt6-declarative qt6-svg qt6-imageformats qt6-multimedia \
-  qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts vulkan-icd-loader
+  qt6-multimedia-ffmpeg qt6-wayland ffmpeg libpipewire adwaita-fonts vulkan-icd-loader
 ```
 
 **2. Install the signed app.** Run this once as your normal desktop user. Keep the checkout for uninstall. Already cloned the project? Run `python tools/setup.py` from that trusted folder instead.
@@ -84,7 +84,7 @@ The [podcast guide](docs/podcasts.md) includes a sample script, local voice setu
 | Cut audio, extend sections or separate instruments | [Editing and stems](docs/manual.md#edit-audio) |
 | Listen with EQ, a mini player or full-screen visuals | [Playback and Party mode](docs/player.md) |
 | Mix existing music live or generate a timed set | [Auto DJ](docs/auto-dj.md) · [DJ sets](docs/dj-sets.md) |
-| Stream to Icecast, YouTube or X | [Broadcast and simulcast](docs/broadcast.md) |
+| Stream to Icecast, YouTube or X | [Broadcast and simulcast](docs/broadcast.md) · [Set levels](docs/broadcast.md#set-your-levels) · [Talk over music](docs/broadcast.md#talk-over-music) |
 | Protect the library or use a terminal | [Backups](docs/manual.md#library-backups) · [CLI](docs/manual.md#command-line) · [Agent commands](docs/agent.md) |
 
 | Auto DJ with the Festival profile | Broadcast with the cassette radio theme |

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <memory>
+#include <utility>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -15,7 +16,7 @@ extern "C" {
 
 namespace {
 constexpr int rate=48000, fps=30, stride=2*sizeof(float);
-constexpr int block=480;
+constexpr int block=AirMix::frames;
 constexpr int maxCache=rate*stride/2;
 
 struct Codec {
@@ -174,8 +175,8 @@ QByteArray record(const AVPacket &p, bool video, bool key, const Codec &h264, co
 }
 }
 
-AirEncoder::AirEncoder(int height,int bitrate,int keySeconds,bool radio,QObject *parent)
-    : QThread(parent),m_height(height),m_bitrate(bitrate),m_keySeconds(keySeconds),m_radio(radio),m_video(height>0) {}
+AirEncoder::AirEncoder(int height,int bitrate,int keySeconds,bool radio,QObject *parent,double adjustment)
+    : QThread(parent),m_adjustment(adjustment),m_height(height),m_bitrate(bitrate),m_keySeconds(keySeconds),m_radio(radio),m_video(height>0) {}
 
 AirEncoder::~AirEncoder(){finish();wait();}
 
@@ -195,6 +196,24 @@ void AirEncoder::pushAudio(const QByteArray &bytes) {
     QMutexLocker guard(&m_lock);
     m_audio.append(bytes);
     if(m_audio.size()>maxCache)m_audio.remove(0,m_audio.size()-maxCache);
+}
+
+void AirEncoder::setMix(AirSettings settings,AirFeeds feeds) {
+    QMutexLocker guard(&m_lock);
+    if(m_settings.muted!=settings.muted)feeds.clear();
+    m_feeds=std::move(feeds);
+    m_settings=settings;
+}
+
+void AirEncoder::visualize(bool enabled) {
+    QMutexLocker guard(&m_lock);
+    m_visualize=enabled;
+    if(!enabled)m_visual.clear();
+}
+
+QByteArray AirEncoder::takeVisual() {
+    QMutexLocker guard(&m_lock);
+    return std::exchange(m_visual,{});
 }
 
 void AirEncoder::run() {
@@ -226,7 +245,8 @@ void AirEncoder::run() {
     QElapsedTimer clock;
     clock.start();
     qint64 played=0,nextVideo=0;
-    double left=0,right=0;
+    AirMix mix(m_adjustment);
+    QByteArray visual;
     bool buffered=false;
     while(!isInterruptionRequested()) {
         // Destinations can be removed during a long set. Release the
@@ -234,7 +254,9 @@ void AirEncoder::run() {
         if(!m_video && h264.ctx){h264.close();aac.close();}
         if(!m_radio && mp3.ctx)mp3.close();
         QImage image;
-        float pcm[block*2]={};
+        AirSettings settings;
+        AirFeeds feeds;
+        float pcm[block*2]={},mic[block*2]={},desktop[block*2]={};
         {
             QMutexLocker guard(&m_lock);
             if(m_video && m_image.isNull()){
@@ -253,11 +275,13 @@ void AirEncoder::run() {
                 if(take<int(sizeof(pcm)))buffered=false;
             }
             image=m_image;
+            settings=m_settings;
+            feeds=m_feeds;
         }
-        for(int i=0;i<block;++i){
-            left=std::max(left,std::abs(double(pcm[2*i])));
-            right=std::max(right,std::abs(double(pcm[2*i+1])));
-        }
+        if(feeds.mic)feeds.mic->add(mic);
+        for(const auto &app:feeds.desktop)app->add(desktop);
+        mix.process(pcm,settings,feeds.mic?mic:nullptr,feeds.desktop.isEmpty()?nullptr:desktop);
+        if(m_visualize)visual.append(reinterpret_cast<const char *>(pcm),sizeof(pcm));
         bool ok=true;
         const qint64 videoIndex=played*fps/rate;
         if(m_video && videoIndex>=nextVideo){
@@ -273,9 +297,15 @@ void AirEncoder::run() {
         if(m_radio)ok=ok && mp3.audio(pcm,block,radioPacket);
         if(!ok){emit problem(tr("The encoder could not process the live signal."));break;}
         played+=block;
-        if(played%(block*10)==0){
-            emit meter(left,right,drops);
-            left=right=0;
+        if(played%(block*5)==0) {
+            // Publish only the latest 50 ms window. A slow visualizer must
+            // never build a second audio queue on the GUI thread.
+            if(!visual.isEmpty()) {
+                QMutexLocker guard(&m_lock);
+                if(m_visualize)m_visual=std::move(visual);
+                visual.clear();
+            }
+            emit meter(mix.takeMeter(),drops);
         }
     }
 }

@@ -33,17 +33,8 @@ ColumnLayout {
         font.pixelSize:ui.px(17)
         font.weight:Font.Bold
     }
-    component Level:Rectangle {
-        required property real signalLevel
-        Layout.fillWidth:true
-        implicitHeight:ui.px(5)
-        radius:height/2;color:ui.line
-        Rectangle {
-            height:parent.height;radius:height/2
-            width:parent.width*Math.max(0,Math.min(1,1+Math.log10(Math.max(.001,parent.signalLevel))/2.4))
-            color:parent.signalLevel>.97?ui.danger:parent.signalLevel>.82?ui.orange:ui.green
-            Behavior on width{NumberAnimation{duration:ui.ms(75)}}
-        }
+    Card {
+        BroadcastMixer { desk:panel.desk;Layout.fillWidth:true }
     }
     Card {
         RowLayout {
@@ -160,7 +151,7 @@ ColumnLayout {
             Layout.fillWidth:true;wrapMode:Text.Wrap
             color:ui.orange;font.pixelSize:ui.sm
             visible:!!text
-            text:panel.air.error||(!player.hasSong?qsTr("Play or import a track before going live."):
+            text:panel.air.error||(!panel.desk.hasAudio?qsTr("Choose a track or enable a source in Inputs."):
                 panel.desk.sendsVideo&&!panel.desk.feed.ready?qsTr("Set up a video source to go live."):"")
         }
         Txt {
@@ -172,13 +163,8 @@ ColumnLayout {
     Card {
         RowLayout {
             Layout.fillWidth:true
-            Heading {text:qsTr("Program audio")}
-            Glyph {name:"audio-lines";tint:player.playing?ui.active:ui.muted;edge:ui.px(19)}
-        }
-        RowLayout {
-            Layout.fillWidth:true
             spacing:ui.px(10)
-            Cover { meta:player.current?.meta||null;edge:ui.px(42);rounding:ui.radius }
+            Cover { meta:player.current?.meta||null;station:true;edge:ui.px(42);rounding:ui.radius }
             ColumnLayout {
                 Layout.fillWidth:true;spacing:ui.px(2)
                 Txt {
@@ -199,13 +185,6 @@ ColumnLayout {
                 ink:ui.active;fill:ui.selected;corners:height/2
                 onClicked:player.toggleCurrent()
             }
-        }
-        ColumnLayout {
-            Layout.fillWidth:true
-            spacing:3
-            visible:panel.air.active
-            Level {signalLevel:panel.air.left}
-            Level {signalLevel:panel.air.right}
         }
         Pick {
             objectName:"broadcastPlaylist"
@@ -252,11 +231,6 @@ ColumnLayout {
                 if(panel.air.active)player.repeatMode=value?1:0
                 else panel.desk.loop=value
             }
-        }
-        Txt {
-            Layout.fillWidth:true;wrapMode:Text.Wrap
-            color:ui.muted;font.pixelSize:ui.sm
-            text:qsTr("Only Gen Tracks audio goes out. Speaker volume and mute are local.")
         }
     }
     Card {

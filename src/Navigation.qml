@@ -64,9 +64,10 @@ Rectangle {
         }
         Link {
             objectName:"navBroadcast"; Layout.fillWidth:true; text:qsTr("Broadcast")
-            symbol:"radio";current:win.page==="broadcast"
-            iconColor:backend.broadcast.active?ui.danger:current?ui.active:ui.muted
-            badge:backend.broadcast.liveCount?qsTr("Live"):backend.broadcast.active?"…":""
+            symbol:station.audioWarning?"volume-x":station.micOpen?"mic":station.appsOpen?"monitor":"radio";current:win.page==="broadcast"
+            iconColor:station.audioWarning?ui.orange:backend.broadcast.active?ui.danger:current?ui.active:ui.muted
+            badge:station.audioWarning?(backend.broadcast.streamMuted?qsTr("Muted"):qsTr("Silent")):
+                backend.broadcast.liveCount?qsTr("Live"):backend.broadcast.active?"…":""
             onClicked:win.go("broadcast")
         }
         Item { Layout.preferredHeight: nav.tight ? 5 : 16 }

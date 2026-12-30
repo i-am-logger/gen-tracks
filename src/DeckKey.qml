@@ -27,7 +27,7 @@ AbstractButton {
         themes:qsTr("Mini player themes"),eq:qsTr("Equalizer"),party:qsTr("Party mode"),more:qsTr("Player controls"),
         heart:qsTr("Toggle favorite"),close:qsTr("Close"),shuffle:qsTr("Shuffle"),
         repeat:[qsTr("Repeat off"),qsTr("Repeat all"),qsTr("Repeat one")][player.repeatMode],
-        studio:qsTr("Return to Studio"),mute:player.volume?qsTr("Mute"):qsTr("Unmute")
+        studio:qsTr("Return to Studio"),mute:player.muteHint
     })[command]||""
     objectName:command==="close"?"hideMini":command==="studio"?"studioReturn":
         "mini"+command.charAt(0).toUpperCase()+command.slice(1)

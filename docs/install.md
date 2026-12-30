@@ -15,7 +15,7 @@ Update Omarchy through its normal update menu, then open a terminal. This instal
 ```sh
 omarchy pkg add git python openssl curl sqlite dbus libsecret desktop-file-utils \
   qt6-base qt6-declarative qt6-svg qt6-imageformats qt6-multimedia \
-  qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts vulkan-icd-loader
+  qt6-multimedia-ffmpeg qt6-wayland ffmpeg libpipewire adwaita-fonts vulkan-icd-loader
 ```
 
 ### 2. Get the app
@@ -57,7 +57,7 @@ Press **F1** to search the guides offline or **?** for shortcuts. The tour itsel
 
 ### Desktop integration
 
-Use Omarchy’s normal PipeWire session for playback. The file picker and Wayland screen selection use desktop portals. The Hyprland ScreenCast portal is needed for sharing a screen or area. Saving API and stream credentials requires `secret-tool` from `libsecret` and an unlocked Secret Service keyring. For a session-only broadcast, turn off **Save in desktop keyring**. You can retry a failed lookup without losing destinations you already configured. The optional Hermes connection needs `openssh`. The model installer checks for additional tools when you choose a model.
+Use Omarchy’s normal PipeWire session for playback. Broadcast uses PipeWire and WirePlumber to list microphones and playing apps when you open Inputs. Each source starts off. The file picker and Wayland screen selection use desktop portals. The Hyprland ScreenCast portal is needed for sharing a screen or area. Saving API and stream credentials requires `secret-tool` from `libsecret` and an unlocked Secret Service keyring. For a session-only broadcast, turn off **Save in desktop keyring**. You can retry a failed lookup without losing destinations you already configured. The optional Hermes connection needs `openssh`. The model installer checks for additional tools when you choose a model.
 
 ## Updates
 
@@ -110,13 +110,17 @@ If the installed app cannot run at all, use the installer with a known good [rel
 Install the runtime packages above and clone the repository. Add a C++17 compiler, CMake 3.21 or later, current Rust (at least 1.89), and the audio test tools. If rustup already supplies Rust, omit `rust` from the package command.
 
 ```sh
-omarchy pkg add base-devel cmake rust openssh ttf-dejavu libpulse shaderc spirv-headers vulkan-headers
+omarchy pkg add base-devel cmake rust openssh ttf-dejavu libpulse pipewire pipewire-pulse wireplumber shaderc spirv-headers vulkan-headers
 bin/build
 bin/test -j1
 ./build/gen-tracks open
 ```
 
-Run these commands from the checkout in your desktop session. CMake verifies the pinned ggml, minimaxmusic.cpp, acestep.cpp, sa3.cpp and stable-diffusion.cpp source archives by SHA-256 and links their inference code into the app. For a CPU-only build, pass `-DGGML_VULKAN=OFF` to `bin/build`. This skips the Vulkan shader tools and loader dependency for the built-in engines. Qt 6.8 or newer with private GUI headers is required. Use FFmpeg with x264, AAC and LAME. Rebuild after changes to Qt or FFmpeg. To install a tested source build, quit the app first.
+Run these commands from the checkout in your desktop session. CMake verifies the pinned ggml, minimaxmusic.cpp, acestep.cpp, sa3.cpp and stable-diffusion.cpp source archives by SHA-256 and links their inference code into the app. For a CPU-only build, pass `-DGGML_VULKAN=OFF` to `bin/build`. This skips the Vulkan shader tools and loader dependency for the built-in engines. Qt 6.8 or newer with private GUI headers is required. Use FFmpeg with x264, AAC and LAME. Rebuild after changes to Qt or FFmpeg.
+
+To include broadcast input and output tests, run `dbus-run-session --config-file="$PWD/tests/session.conf" -- tests/ci-audio bin/test -j1`. This creates an isolated PipeWire session with virtual devices. The tests send synthetic signals to local receivers and leave your desktop audio alone.
+
+To install a tested source build, quit the app first.
 
 ```sh
 cmake --install build --prefix "$HOME/.local"

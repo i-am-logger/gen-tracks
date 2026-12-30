@@ -31,7 +31,7 @@ Modal {
                 hint:player.playing?qsTr("Pause"):qsTr("Play");onClicked:player.toggleCurrent()
             }
             Btn{symbol:"skip-forward";solid:true;hint:qsTr("Next track");onClicked:player.skip(1,false)}
-            Btn{symbol:player.volume?"volume-2":"volume-x";hint:player.volume?qsTr("Mute"):qsTr("Unmute");onClicked:player.mute()}
+            Btn{symbol:player.volume?"volume-2":"volume-x";hint:player.muteHint;onClicked:player.mute()}
             VolumeControl{implicitWidth:ui.px(90);value:player.volume;onMoved:player.volume=value}
         }
     }

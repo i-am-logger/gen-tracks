@@ -13,7 +13,7 @@ Item {
     Rectangle{
         x:84;y:83;width:83;height:85;radius:42;color:"#100c0a"
         Cover{
-            id:label;anchors.centerIn:parent;edge:80;rounding:40;meta:phonograph.face.meta
+            id:label;anchors.centerIn:parent;edge:80;rounding:40;meta:phonograph.face.meta;station:!!phonograph.face.program
             FrameAnimation{
                 running:phonograph.face.animate
                 onTriggered:label.rotation=(label.rotation+frameTime*200)%360

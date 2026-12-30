@@ -16,6 +16,7 @@ Item {
     property bool countPlay:false
     property real offset:0
     readonly property var normal:fallback.item
+    readonly property bool requirePcm:listening.enabled||backend.broadcast.active||!!backend.equalizer.monitorId
     readonly property bool playing:pcm?streaming:!!normal?.playing
     readonly property real position:pcm?(streaming&&!seekDelay.running?backend.equalizer.position:offset):normal?.position||0
     readonly property var playback:normal?.playback||null
@@ -54,7 +55,7 @@ Item {
         stop()
         duration=track.duration
         path=track.path
-        pcm=listening.enabled||backend.equalizer.supported()
+        pcm=requirePcm||backend.equalizer.supported()
         trackId=track.id
         if(pcm) {
             countPlay=true
@@ -114,18 +115,15 @@ Item {
         function onFinished(){audio.finished()}
         function onErrorMessage(message){audio.errorMessage(message)}
     }
-    Connections {
-        target:listening
-        function onEnabledChanged() {
-            if(!listening.enabled||audio.pcm||!audio.normal||!audio.trackId)return
-            const resume=audio.normal.playing
-            audio.offset=audio.normal.position
-            audio.countPlay=audio.normal.newTrack
-            audio.normal.stop()
-            fallback.active=false
-            audio.pcm=true
-            if(resume)audio.start(audio.offset)
-        }
+    onRequirePcmChanged:{
+        if(!requirePcm||pcm||!normal||!trackId)return
+        const wasPlaying=normal.playing
+        offset=normal.position
+        countPlay=normal.newTrack
+        normal.stop()
+        fallback.active=false
+        pcm=true
+        if(wasPlaying)start(offset)
     }
     Connections {
         target:backend.equalizer

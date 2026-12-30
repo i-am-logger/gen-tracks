@@ -6,7 +6,7 @@ Play a playlist as a continuous live set. Auto DJ prepares a second track while 
 
 ## Start a mix
 
-1. Open a regular or smart playlist with at least two songs. Click **Auto DJ** in the header or press **Ctrl + Shift + D**. The player and **Broadcast → Program audio** open the same controls.
+1. Open a regular or smart playlist with at least two songs. Click **Auto DJ** in the header or press **Ctrl + Shift + D**. The player and **Broadcast** open the same controls.
 2. Confirm the playlist at the top. **Current queue** uses the player’s running order. With an empty queue it starts from your active library. The preview shows the first pair in list order. Smart order can choose a different second track once it analyzes the music.
 3. Pick a profile and click **Start Auto DJ**. If the current song belongs to the same queue, playback continues from its position. **Done** closes the controls and leaves the mix playing.
 4. Reopen **Auto DJ** to see what’s next. **Mix now** starts the transition early once the next track is ready. **Next** in the player skips directly. Pause during an overlap to hold both decks in place.
@@ -50,4 +50,4 @@ For an extended intro or outro, choose **Prepare track → Extend or replace** b
 
 ## Play to an audience
 
-Open [Party mode](player.md) with **F10** for visuals. Local Party mode loops the queue. For [Broadcast](broadcast.md), confirm the selected playlist and **Loop queue on air** before connecting. The player sends the same live mix through the equalizer to every enabled destination. Speaker volume and mute are local. Changing songs or pressing **Mix now** affects the audience. Pausing sends silence. Ending the broadcast leaves local playback running.
+Open [Party mode](player.md) with **F10** for visuals. Local Party mode loops the queue. For [Broadcast](broadcast.md), confirm the selected playlist and **Loop queue on air** before connecting. The player sends the same live mix through the equalizer to every enabled destination. Speaker volume and mute are local. Changing songs or pressing **Mix now** affects the audience. Pausing the music keeps any [microphone and desktop inputs](broadcast.md#talk-over-music) audible. Ending the broadcast leaves local playback running.

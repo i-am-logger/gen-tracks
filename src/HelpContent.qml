@@ -28,6 +28,8 @@ QtObject {
         ["auto-dj",qsTr("Auto DJ"),qsTr("Choose a playlist or queue with at least two playable songs. Select a profile such as Festival, House or Lounge. Preview the transition and start Auto DJ for live mixing. Existing stems can help with transitions. Original files stay intact."),"Ctrl+Shift+D"],
         ["disc-3",qsTr("Create DJ set"),qsTr("Describe the opening, middle and ending, choose a target duration and review the plan. You get individual tracks and a continuous mix. To mix existing music, select a playlist with at least two tracks first."),"Ctrl+Alt+D"],
         ["radio",qsTr("Broadcast"),qsTr("Connect Icecast, YouTube or X. Choose one or several destinations. For video, pick a Party mode effect, radio theme, image, screen or region. Review the preview and streaming rights before going live. Stop all connections when finished."),"Ctrl+9"],
+        ["headphones",qsTr("Monitor and stream volume"),qsTr("In Broadcast, Monitor changes what you hear. On air changes what listeners hear and locks when you go live. Unlock it to adjust or mute the stream. Open Audio settings to choose headphones or enable automatic leveling. The stereo meters show the signal after peak limiting. Pausing stops the music for everyone."),"Ctrl+9"],
+        ["mic",qsTr("Talk over music"),qsTr("In Broadcast → Inputs, pick a microphone or a playing app and turn it on. Check the meters before going live. Lower music when I speak follows the microphone. Adjust the amount and sensitivity or lower the music manually. Use headphones. Muting an input closes its capture. Ending the broadcast switches both inputs off."),"Ctrl+Shift+B"],
         ["database-backup",qsTr("Backups and recovery"),qsTr("Settings → Backups creates library and artwork snapshots. Keep a separate backup of your audio. To restore, close Gen Tracks and run gen-tracks restore-backup with a snapshot and a new destination folder."),"Ctrl+,"],
         ["info",qsTr("Appearance and updates"),qsTr("Press Ctrl+. to choose Classic, Compact or Adaptive, then set zoom, spacing, accent and motion. About shows your version and update controls. After a verified update, close all Gen Tracks windows and launch again."),"Ctrl+,"]
     ]
@@ -103,6 +105,7 @@ QtObject {
             [qsTr("Seek 10 seconds"),"← / →"],
             [qsTr("Previous or next"),"Ctrl+← / Ctrl+→"],
             [qsTr("Auto DJ"),"Ctrl+Shift+D"],
+            [qsTr("Mute or unmute an enabled broadcast microphone"),"Ctrl+Shift+B"],
             [qsTr("Equalizer"),"Ctrl+Alt+E"],
             [qsTr("Reset the focused EQ band"),"0 / Delete"],
             [qsTr("Full-screen player"),"F11"],

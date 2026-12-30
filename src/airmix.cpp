@@ -1,0 +1,176 @@
+#include "airmix.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace {
+constexpr double ceiling=0.8912509381337456; // −1 dBFS sample peak
+constexpr int silenceBlocks=600;
+
+double clean(float x) {
+    return std::isfinite(x) && std::abs(x)<=1.e10f?x:0.;
+}
+
+double amplitude(double db) {
+    return std::pow(10.,db/20.);
+}
+
+double ramp(double previous,double target,int frame) {
+    return previous<0?target:previous+(target-previous)*(frame+1)/AirMix::frames;
+}
+}
+
+AirMix::AirMix(double adjustment):m_adjustment(adjustment) {}
+
+double AirMix::Weight::apply(double x) {
+    // ITU-R BS.1770, Annex 1, Tables 1 and 2. K-weight each channel
+    // independently, then sum their powers (a mono fold would cancel sides).
+    const double y=1.53512485958697*x-2.69169618940638*x1+1.19839281085285*x2
+        +1.69065929318241*y1-.73248077421585*y2;
+    const double z=y-2*y1+y2+1.99004745483398*z1-.99007225036621*z2;
+    x2=x1;x1=x;
+    y2=y1;y1=std::abs(y)<1.e-24?0:y;
+    z2=z1;z1=std::abs(z)<1.e-24?0:z;
+    return z1;
+}
+
+void AirMix::measure(const float *stereo,bool enabled) {
+    if(!enabled) {
+        if(m_count) {
+            m_count=m_index=0;
+            m_weight={};
+        }
+        m_adjustment=0;
+        return;
+    }
+    double power=0;
+    for(int i=0;i<frames*2;++i) {
+        const double sample=m_weight[i%2].apply(stereo[i]);
+        power+=sample*sample;
+    }
+    m_energy[m_index]=power/frames;
+    const int size=int(m_energy.size());
+    m_index=(m_index+1)%size;
+    m_count=std::min(size,m_count+1);
+    if(m_count<40)return;
+
+    // Follow three seconds of program loudness. A 400 ms window catches
+    // louder entrances sooner. Don't chase fades or raise the noise floor.
+    double sum=0,recent=0;
+    for(int i=0;i<m_count;++i) {
+        sum+=m_energy[(m_index+size-1-i)%size];
+        if(i==39)recent=sum/40;
+    }
+    if(recent<1.e-5)return;
+    const double loudness=-.691+10*std::log10(std::max(sum/m_count,recent*.5));
+    const double desired=std::clamp(-16.-loudness,-12.,12.);
+    m_adjustment+=std::clamp(desired-m_adjustment,-.25,.04);
+}
+
+void AirMix::limit(float *stereo,double gain) {
+    // Delay one 5 ms half-block. At either end of the delayed block the
+    // gain is safe for BOTH adjacent blocks. Linear interpolation therefore
+    // catches even a single-sample transient without hard clipping or a
+    // shift in the stereo image.
+    double peak=0;
+    for(int i=0;i<frames;i+=2) {
+        const double scale=m_gain+(gain-m_gain)*(i+2)/frames;
+        for(int c=0;c<2;++c) {
+            stereo[i+c]=float(stereo[i+c]*scale);
+            peak=std::max(peak,std::abs(double(stereo[i+c])));
+        }
+    }
+    m_gain=gain;
+    const double next=peak>ceiling?ceiling/peak:1.;
+    const double guard=std::min({m_ceiling,next,m_guard+(1.-m_guard)/30});
+    m_meter.overloaded|=peak>=1;
+    const double reduction=-20*std::log10(std::min(m_guard,guard));
+    m_meter.reduction=std::max(m_meter.reduction,reduction);
+    for(int i=0;i<frames;i+=2) {
+        const double scale=m_guard+(guard-m_guard)*(i+2)/frames;
+        for(int c=0;c<2;++c) {
+            const auto out=float(m_delay[i+c]*scale);
+            m_delay[i+c]=stereo[i+c];
+            stereo[i+c]=out;
+        }
+    }
+    m_guard=guard;
+    m_ceiling=next;
+}
+
+void AirMix::combine(float *stereo,const AirSettings &s,const float *mic,const float *desktop) {
+    const double voiceGain=mic?amplitude(s.micGain):0;
+    // Use a short RMS gate after microphone trim. A single impulse should
+    // not duck a song. Hysteresis and a hold bridge pauses between words.
+    if(mic && s.autoDuck) {
+        double power=0;
+        for(int i=0;i<frames*2;++i) {
+            const double x=clean(mic[i])*voiceGain;
+            power+=x*x;
+        }
+        const double level=amplitude(s.threshold-(m_hold?5:0));
+        if(power/(2*frames)>=level*level) {
+            if(++m_attack>=2 || m_hold) {
+                m_hold=35;
+                m_attack=0;
+            }
+        }else{
+            m_attack=0;
+            if(m_hold)--m_hold;
+        }
+    }else m_attack=m_hold=0;
+
+    // Move in dB over 40 ms down and 600 ms back up. The manual switch
+    // and the microphone share one envelope, so they never double the cut.
+    const double target=s.lowerMusic || m_hold?s.duckAmount:0.;
+    const double step=s.duckAmount;
+    m_ducking+=std::clamp(target-m_ducking,-step/60.,step/4.);
+    const double musicGain=s.musicMuted?0:amplitude(s.musicGain+m_adjustment-m_ducking);
+    const double appGain=desktop?amplitude(s.desktopGain-(s.duckDesktop?m_ducking:0)):0;
+    for(int frame=0;frame<frames;++frame) {
+        const auto music=ramp(m_music,musicGain,frame);
+        const auto voice=ramp(m_mic,voiceGain,frame);
+        const auto app=ramp(m_desktop,appGain,frame);
+        for(int i=frame*2;i<frame*2+2;++i) {
+            const double song=stereo[i]*music;
+            const double speech=mic?clean(mic[i])*voice:0.;
+            const double other=desktop?clean(desktop[i])*app:0.;
+            m_meter.music=std::max(m_meter.music,std::abs(song));
+            m_meter.mic=std::max(m_meter.mic,std::abs(speech));
+            m_meter.desktop=std::max(m_meter.desktop,std::abs(other));
+            stereo[i]=float(song+speech+other);
+        }
+    }
+    m_music=musicGain;
+    m_mic=voiceGain;
+    m_desktop=appGain;
+}
+
+void AirMix::process(float *stereo,const AirSettings &settings,const float *mic,const float *desktop) {
+    // Malformed float files can contain infinities or enormous samples.
+    // Keep them out of the filter state and leave room for gain in float.
+    for(int i=0;i<frames*2;++i)stereo[i]=float(clean(stereo[i]));
+    measure(stereo,settings.autoLevel);
+    combine(stereo,settings,mic,desktop);
+    const auto gain=settings.muted?0.:amplitude(settings.gain);
+    if(m_gain<0)m_gain=gain;
+    limit(stereo,(m_gain+gain)/2);
+    limit(stereo+frames,gain);
+    double left=0,right=0;
+    for(int i=0;i<frames*2;i+=2) {
+        left=std::max(left,std::abs(double(stereo[i])));
+        right=std::max(right,std::abs(double(stereo[i+1])));
+    }
+    m_meter.left=std::max(m_meter.left,left);
+    m_meter.right=std::max(m_meter.right,right);
+    m_quiet=settings.muted || std::max(left,right)>=.001?0:std::min(m_quiet+1,silenceBlocks);
+}
+
+AirMeter AirMix::takeMeter() {
+    auto result=m_meter;
+    result.adjustment=m_adjustment;
+    result.ducking=m_ducking;
+    result.silent=m_quiet>=silenceBlocks;
+    m_meter={};
+    return result;
+}

@@ -84,8 +84,10 @@ fn main() {
         "libavformat",
         "libavutil",
         "libswscale",
+        "libpipewire-0.3",
     ] {
-        pkg_config::probe_library(module).expect("Install the Qt 6 and FFmpeg build dependencies");
+        pkg_config::probe_library(module)
+            .expect("Install Qt 6, FFmpeg and PipeWire build dependencies");
     }
     println!("cargo:rustc-link-lib=stdc++");
 }

@@ -4,6 +4,12 @@
 
 Each tested push to `main` gets a unique build number. Multiple builds can share a version. The entries before 0.12.0 describe local development milestones.
 
+## Unreleased
+
+- [Broadcast](docs/broadcast.md#set-your-levels) has separate Monitor and On air controls. Set the audience level before going live, preview stereo peaks and lock the mix. Automatic leveling is optional. A peak limiter and silence alerts help protect the stream.
+- Choose a dedicated monitor output or follow the system default. Changing or disconnecting playback devices during a broadcast keeps the music and Auto DJ running.
+- Mix a microphone, a playing app or all other apps into a broadcast. [Talk over music](docs/broadcast.md#talk-over-music) with automatic or manual lowering. Use Ctrl + Shift + B to mute an enabled microphone.
+
 ## 0.15.0 · 2026-12-30
 
 Thanks to [Logger (@i-am-logger)](https://github.com/i-am-logger) for [PR #1](https://github.com/marcho78/gen-tracks/pull/1). Find contributor credits in **Settings → About**.

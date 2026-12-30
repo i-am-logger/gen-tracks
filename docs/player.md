@@ -79,7 +79,7 @@ For the cover, spectrum and timed lyrics view, press **F11** from the main windo
 
 ## Audio requirements
 
-On supported outputs Gen Tracks uses FFmpeg to decode the playing file into 48 kHz stereo floating-point samples for the Qt audio sink. EQ and bypass share this stream. Gain changes ramp over a short interval and a soft limiter rounds off boosted peaks. One spectrum analyzer reads the filtered samples before playback volume, so muting the speakers keeps the visuals running. There is no microphone input or online service.
+On supported outputs Gen Tracks uses FFmpeg to decode the playing file into 48 kHz stereo floating-point samples for the Qt audio sink. EQ and bypass share this stream. Gain changes ramp over a short interval and a soft limiter rounds off boosted peaks. One spectrum analyzer reads the filtered samples before playback volume, so muting the speakers keeps the visuals running. The local player processes only the track. [Broadcast](broadcast.md#talk-over-music) has separate controls for optional microphone and desktop inputs.
 
 If the audio output lacks the required format, switch EQ off to use ordinary Qt Multimedia playback. If the audio device changes during a song, pause and resume to reopen the output.
 

@@ -100,6 +100,14 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 **Ctrl+9** · Connect Icecast, YouTube or X. Choose one or several destinations. For video, pick a Party mode effect, radio theme, image, screen or region. Review the preview and streaming rights before going live. Stop all connections when finished.
 
+## Monitor and stream volume
+
+**Ctrl+9** · In Broadcast, Monitor changes what you hear. On air changes what listeners hear and locks when you go live. Unlock it to adjust or mute the stream. Open Audio settings to choose headphones or enable automatic leveling. The stereo meters show the signal after peak limiting. Pausing stops the music for everyone.
+
+## Talk over music
+
+**Ctrl+Shift+B** · In Broadcast → Inputs, pick a microphone or a playing app and turn it on. Check the meters before going live. Lower music when I speak follows the microphone. Adjust the amount and sensitivity or lower the music manually. Use headphones. Muting an input closes its capture. Ending the broadcast switches both inputs off.
+
 ## Backups and recovery
 
 **Ctrl+,** · Settings → Backups creates library and artwork snapshots. Keep a separate backup of your audio. To restore, close Gen Tracks and run gen-tracks restore-backup with a snapshot and a new destination folder.
@@ -201,6 +209,7 @@ Start in the main window unless a row names a player or dialog. Select a track t
 | Seek 10 seconds | `←` / `→` |
 | Previous or next | `Ctrl+←` / `Ctrl+→` |
 | Auto DJ | `Ctrl+Shift+D` |
+| Mute or unmute an enabled broadcast microphone | `Ctrl+Shift+B` |
 | Equalizer | `Ctrl+Alt+E` |
 | Reset the focused EQ band | `0` / `Delete` |
 | Full-screen player | `F11` |

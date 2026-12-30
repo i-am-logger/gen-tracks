@@ -8,7 +8,7 @@ Rectangle {
     color:"#0d0d11"
     radius:22
     readonly property color light:ui.light?ui.mix(ui.accent,"white",.68):ui.accent
-    Cover {edge:326;rounding:22;meta:sleeve.face.meta}
+    Cover {edge:326;rounding:22;meta:sleeve.face.meta;station:!!sleeve.face.program}
     Rectangle{
         anchors.fill:parent;radius:22
         gradient:Gradient{

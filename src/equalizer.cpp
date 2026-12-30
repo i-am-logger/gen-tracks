@@ -113,6 +113,12 @@ Equalizer::Equalizer(Spectrum *spectrum, QObject *parent)
     m_format.setSampleRate(ToneFilter::rate);
     m_format.setChannelCount(2);
     m_format.setSampleFormat(QAudioFormat::Float);
+    m_pace.setTimerType(Qt::PreciseTimer);
+    m_pace.setInterval(10);
+    connect(&m_pace,&QTimer::timeout,this,&Equalizer::advance);
+    m_retry.setSingleShot(true);
+    m_retry.setInterval(1500);
+    connect(&m_retry,&QTimer::timeout,this,&Equalizer::refreshMonitor);
 }
 
 Equalizer::~Equalizer() {
@@ -140,9 +146,112 @@ void Equalizer::setLevel(double volume) {
     if (m_sink) m_sink->setVolume(m_volume*m_volume);
 }
 
+QAudioDevice Equalizer::selectedDevice() const {
+    if(m_monitorId.isEmpty())return QMediaDevices::defaultAudioOutput();
+    for(const auto &output:QMediaDevices::audioOutputs())
+        if(output.id().toBase64()==m_monitorId.toLatin1())return output;
+    // A pinned pair of headphones must not silently become the speakers.
+    return {};
+}
+
 bool Equalizer::supported() const {
-    const auto device=QMediaDevices::defaultAudioOutput();
+    if(m_onAir)return true;
+    const auto device=selectedDevice();
     return !device.isNull() && device.isFormatSupported(m_format);
+}
+
+void Equalizer::watchMonitors() {
+    if(m_devices)return;
+    m_devices=new QMediaDevices(this);
+    connect(m_devices,&QMediaDevices::audioOutputsChanged,this,&Equalizer::refreshMonitor);
+    refreshMonitor();
+}
+
+void Equalizer::setMonitorId(const QString &id) {
+    if(id==m_monitorId || id.size()>4096)return;
+    m_monitorId=id;
+    if(m_devices)refreshMonitor();
+    emit monitorIdChanged();
+}
+
+void Equalizer::closeMonitor() {
+    m_retry.stop();
+    if(m_sink) {
+        m_sink->disconnect(this);
+        m_sink->reset();
+        m_sink->deleteLater();
+        m_sink=nullptr;
+    }
+    m_connectedId.clear();
+    m_monitorPcm.clear();
+}
+
+void Equalizer::monitorError() {
+    closeMonitor();
+    m_available=false;
+    emit monitorsChanged();
+    if(m_onAir)m_retry.start();
+    else fail(tr("The audio output stopped. Check your playback device."));
+}
+
+void Equalizer::refreshMonitor() {
+    m_monitors.clear();
+    for(const auto &output:QMediaDevices::audioOutputs()) {
+        if(output.isFormatSupported(m_format))
+            m_monitors.append(QVariantMap{{"key",QString::fromLatin1(output.id().toBase64())},
+                                         {"label",output.description()}});
+    }
+    const auto device=selectedDevice();
+    m_available=!device.isNull() && device.isFormatSupported(m_format);
+    if(m_sink && (!m_available || m_connectedId!=device.id()))closeMonitor();
+    emit monitorsChanged();
+    if(!isOpen() || m_sink)return;
+    if(!m_available) {
+        if(!m_onAir)fail(m_monitorId.isEmpty()?tr("No audio output is available."):
+            tr("Reconnect your monitor or choose another output in Broadcast."));
+        return;
+    }
+    m_retry.stop();
+    m_connectedId=device.id();
+    m_sink=new QAudioSink(device,m_format,this);
+    m_sink->setBufferSize(ToneFilter::rate*frameSize/12);
+    setLevel(m_volume);
+    connect(m_sink,&QAudioSink::stateChanged,this,[this](QAudio::State state) {
+        if (!m_sink || sender()!=m_sink) return;
+        if (state==QAudio::StoppedState && m_sink->error()!=QAudio::NoError)
+            monitorError();
+        else if (state==QAudio::IdleState) complete();
+    }, Qt::QueuedConnection);
+    if(m_running && !m_held)startMonitor();
+}
+
+void Equalizer::startMonitor() {
+    if(!m_sink)return;
+    m_sink->start(this);
+    // An open failure can leave a new sink stopped without a transition.
+    // As with stateChanged, handle this outside the audio backend's stack.
+    if(m_sink->state()==QAudio::StoppedState && m_sink->error()!=QAudio::NoError) {
+        QTimer::singleShot(0,m_sink,[this,sink=m_sink]{
+            if(sink==m_sink && sink->state()==QAudio::StoppedState)monitorError();
+        });
+    }
+}
+
+void Equalizer::setOnAir(bool active) {
+    if(active==m_onAir)return;
+    m_onAir=active;
+    if(active) {
+        if(m_running && !m_held)startClock();
+    }else{
+        m_pace.stop();
+        m_retry.stop();
+        if(!isOpen())return;
+        if(!m_sink)monitorError();
+        else if(m_running && !m_held) {
+            emit readyRead();
+            complete();
+        }
+    }
 }
 
 bool Equalizer::playFile(const QString &path, double seconds) {
@@ -155,16 +264,10 @@ bool Equalizer::playDj(const QString &path, double seconds, const QVariantMap &r
         fail(tr("The audio file is unavailable."));
         return false;
     }
-    if (!m_devices) {
-        m_devices=new QMediaDevices(this);
-        connect(m_devices,&QMediaDevices::audioOutputsChanged,this,[this]{
-            if (m_sink && m_devices->audioOutputs().isEmpty())
-                fail(tr("No audio output is available."));
-        });
-    }
-    const auto device=QMediaDevices::defaultAudioOutput();
-    if (device.isNull() || !device.isFormatSupported(m_format)) {
-        fail(tr("The equalizer needs a stereo audio output at 48 kHz. Check your output or turn off the equalizer."));
+    watchMonitors();
+    if (!supported()) {
+        fail(m_monitorId.isEmpty()?tr("The equalizer needs a stereo audio output at 48 kHz. Check your output or turn off the equalizer."):
+            tr("Reconnect your monitor or choose another output in Broadcast."));
         return false;
     }
     int files[2];
@@ -184,20 +287,13 @@ bool Equalizer::playDj(const QString &path, double seconds, const QVariantMap &r
     m_filter.reset();
     emit positionChanged();
     open(QIODevice::ReadOnly|QIODevice::Unbuffered);
-    m_sink=new QAudioSink(device,m_format,this);
-    m_sink->setBufferSize(ToneFilter::rate*frameSize/12);
-    setLevel(m_volume);
-    connect(m_sink,&QAudioSink::stateChanged,this,[this](QAudio::State state) {
-        if (!m_sink || sender()!=m_sink) return;
-        if (state==QAudio::StoppedState && m_sink->error()!=QAudio::NoError)
-            fail(tr("The audio output stopped. Check your playback device."));
-        else if (state==QAudio::IdleState) complete();
-    }, Qt::QueuedConnection);
+    refreshMonitor();
+    if(!isOpen()){::close(writer);return false;}
     m_notifier=new QSocketNotifier(m_fd,QSocketNotifier::Read,this);
     connect(m_notifier,&QSocketNotifier::activated,this,&Equalizer::fill);
     auto *job=m_process=new QProcess(this);
     job->setProcessChannelMode(QProcess::ForwardedOutputChannel);
-    // Use the pipe directly so a stalled sink backpressures the decoder, even
+    // Use the pipe directly so a stalled reader backpressures the decoder, even
     // if the Qt event loop is busy. Keep all allocations in the parent.
     job->setChildProcessModifier([writer,job]{
         if (::dup2(writer,STDOUT_FILENO)<0) job->failChildProcessModifier("audio pipe",errno);
@@ -244,14 +340,21 @@ void Equalizer::djCommand(const QVariantMap &command){
 // A single track can be reopened at its cursor after pausing. During a
 // blend, hold both decoder pipes at the exact same sample instead.
 bool Equalizer::holdBlend(){
-    if(!m_mixing || !m_sink || !m_dj.value("fading").toBool())return false;
-    m_sink->suspend();
-    return m_sink->state()==QAudio::SuspendedState;
+    if(!m_mixing || !m_dj.value("fading").toBool())return false;
+    m_held=true;
+    m_pace.stop();
+    if(m_sink)m_sink->suspend();
+    return true;
 }
 
 bool Equalizer::resumeBlend(){
-    if(!m_mixing || !m_sink || m_sink->state()!=QAudio::SuspendedState)return false;
-    m_sink->resume();
+    if(!m_mixing || !m_held)return false;
+    m_held=false;
+    if(m_onAir)startClock();
+    if(m_sink) {
+        if(m_sink->state()==QAudio::StoppedState)startMonitor();
+        else m_sink->resume();
+    }
     return true;
 }
 
@@ -295,12 +398,9 @@ void Equalizer::releasePipe() {
 }
 
 void Equalizer::halt() {
-    if (m_sink) {
-        m_sink->disconnect(this);
-        m_sink->reset();
-        m_sink->deleteLater();
-        m_sink=nullptr;
-    }
+    m_pace.stop();
+    m_held=false;
+    closeMonitor();
     releasePipe();
     if (m_process) {
         m_process->disconnect(this);
@@ -333,19 +433,24 @@ void Equalizer::fill() {
         else if (errno!=EINTR) { fail(tr("Could not decode this recording.")); return; }
     }
     if (m_notifier) m_notifier->setEnabled(m_data.size()<cacheBytes);
-    if (!m_running && (m_data.size()>=startup || (m_fd<0 && bytesAvailable()))) {
+    if (!m_running && (m_data.size()>=startup || (m_fd<0 && inputBytes()))) {
         m_running=true;
-        m_sink->start(this);
+        if(m_onAir)startClock();
+        startMonitor();
         emit started();
-    } else if (m_running && bytesAvailable()) emit readyRead();
+    } else if (!m_onAir && m_running && bytesAvailable()) emit readyRead();
 }
 
-qint64 Equalizer::bytesAvailable() const {
+qint64 Equalizer::inputBytes() const {
     return m_data.size()/frameSize*frameSize;
 }
 
-qint64 Equalizer::readData(char *data,qint64 size) {
-    const qint64 bytes=qMin(size,bytesAvailable())/frameSize*frameSize;
+qint64 Equalizer::bytesAvailable() const {
+    return m_monitorPcm.size()+(m_onAir?0:inputBytes());
+}
+
+qint64 Equalizer::render(char *data,qint64 size) {
+    const qint64 bytes=qMin(size,inputBytes())/frameSize*frameSize;
     if (!bytes) return 0;
     std::memcpy(data,m_data.constData(),bytes);
     m_data.remove(0,bytes);
@@ -354,6 +459,49 @@ qint64 Equalizer::readData(char *data,qint64 size) {
     if (receivers(SIGNAL(programAudio(QByteArray)))) emit programAudio(QByteArray(data,bytes));
     m_frames+=bytes/frameSize;
     if (m_visualize) m_spectrum->receive(QAudioBuffer(QByteArray(data,bytes),m_format));
+    return bytes;
+}
+
+void Equalizer::startClock() {
+    m_origin=m_frames;
+    m_clock.start();
+    m_pace.start();
+}
+
+void Equalizer::advance() {
+    if(!m_onAir || !m_running || m_held)return;
+    // Count elapsed samples, not timer callbacks. A slow or disconnected
+    // monitor may only discard its own copy, never pace the program.
+    const auto elapsed=m_clock.elapsed()*(ToneFilter::rate/1000);
+    auto due=m_origin+elapsed-m_frames;
+    constexpr int maximum=ToneFilter::rate/5;
+    if(due>maximum) {
+        m_origin-=due-maximum;
+        due=maximum;
+    }
+    if(due>0 && inputBytes()) {
+        QByteArray block(qMin(due*frameSize,inputBytes()),Qt::Uninitialized);
+        render(block.data(),block.size());
+        if(m_sink) {
+            constexpr int cap=ToneFilter::rate*frameSize/8;
+            m_monitorPcm.append(block);
+            if(m_monitorPcm.size()>cap)m_monitorPcm.remove(0,m_monitorPcm.size()-cap);
+            emit readyRead();
+        }
+    }
+    pump();
+}
+
+qint64 Equalizer::readData(char *data,qint64 size) {
+    // Drain any queued monitor samples before returning to normal playback.
+    qint64 bytes=qMin(size,qint64(m_monitorPcm.size()))/frameSize*frameSize;
+    if(bytes) {
+        std::memcpy(data,m_monitorPcm.constData(),bytes);
+        m_monitorPcm.remove(0,bytes);
+    }
+    if(m_onAir)return bytes;
+    bytes+=render(data+bytes,size-bytes);
+    if(!bytes)return 0;
     // An audio backend can call readData while pumping its ring buffer.
     // Notify QML after that stack unwinds so a track change is safe.
     if (!m_pending) {
@@ -365,10 +513,10 @@ qint64 Equalizer::readData(char *data,qint64 size) {
 
 void Equalizer::pump() {
     m_pending=false;
-    if (!m_sink || !m_running) return;
+    if (!m_running || m_held || (!m_sink && !m_onAir)) return;
     if (m_notifier && !m_notifier->isEnabled() && m_data.size()<cacheBytes/2)
         m_notifier->setEnabled(true);
-    const qint64 pending=qMax<qint64>(0,m_sink->bufferSize()-m_sink->bytesFree())/frameSize;
+    const qint64 pending=m_onAir?0:qMax<qint64>(0,m_sink->bufferSize()-m_sink->bytesFree()+m_monitorPcm.size())/frameSize;
     const auto played=qMax<qint64>(0,m_frames-pending);
     if(m_mixing) deliverEvents(played);
     const double pos=m_start+double(played)*m_speed/ToneFilter::rate;
@@ -380,8 +528,8 @@ void Equalizer::pump() {
 }
 
 void Equalizer::complete() {
-    if (!m_decoded || m_fd>=0 || bytesAvailable() || !m_sink) return;
-    if (m_running && m_sink->state()!=QAudio::IdleState) return;
+    if (!m_decoded || m_fd>=0 || inputBytes() || m_held) return;
+    if (!m_onAir && (!m_sink || bytesAvailable() || (m_running && m_sink->state()!=QAudio::IdleState))) return;
     if (!m_frames) { fail(tr("Could not decode this recording.")); return; }
     if(m_mixing) deliverEvents(m_frames);
     m_position=m_start+double(m_frames)*m_speed/ToneFilter::rate;

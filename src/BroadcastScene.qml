@@ -6,15 +6,14 @@ import QtQuick
 Rectangle {
     id:film
     required property var desk
-    readonly property var track:player.current
-    readonly property var meta:track?.meta||null
+    readonly property var meta:desk.programMeta
     readonly property bool radio:desk.feed.mode==="radio"
     readonly property bool poster:radio&&!!desk.skinSpec.poster
     readonly property bool artwork:desk.feed.mode==="cover"
-    readonly property bool animate:player.playing&&win.motion
-    readonly property var levels:animate&&!poster&&(radio||desk.titles)?backend.spectrum.levels:[]
-    readonly property string title:meta?.title||qsTr("Nothing playing")
-    readonly property string subtitle:[meta?.artist,meta?.genre].filter(Boolean).join("   ·   ")
+    readonly property bool animate:desk.animate
+    readonly property var levels:animate&&!poster&&(radio||desk.titles)?desk.air.spectrum.levels:[]
+    readonly property string title:desk.programTitle
+    readonly property string subtitle:desk.programDetail
     readonly property color accent:radio?desk.radioColors[1]:artwork?"#eff3ff":desk.scene.color
     color:"#090a11"
     LayoutMirroring.enabled:false
@@ -28,7 +27,7 @@ Rectangle {
     Loader {
         anchors.fill:parent
         active:!film.radio&&!film.artwork
-        sourceComponent:PartyCanvas { scene:film.desk.scene;live:film.animate }
+        sourceComponent:PartyCanvas { scene:film.desk.scene;live:film.animate;analyzer:film.desk.air.spectrum }
     }
     Loader {
         anchors.fill:parent
@@ -45,7 +44,7 @@ Rectangle {
             }
             Cover {
                 visible:!film.desk.hasCover
-                meta:film.meta
+                meta:film.meta;station:true
                 edge:Math.round(film.desk.fillCover?parent.width:parent.height)
                 anchors.centerIn:parent
                 rounding:0
@@ -94,6 +93,7 @@ Rectangle {
                 DeckFace {
                     x:68;y:140;width:644;height:486
                     spec:film.desk.skinSpec
+                    program:film.desk
                 }
                 Column {
                     x:773;width:440
@@ -109,7 +109,7 @@ Rectangle {
                     }
                     Txt {
                         width:parent.width
-                        text:qsTr("Now playing").toUpperCase()
+                        text:(film.desk.inputsOnly?qsTr("On air"):qsTr("Now playing")).toUpperCase()
                         color:film.accent
                         font.pixelSize:21;font.weight:Font.Bold;font.letterSpacing:3
                     }
@@ -157,7 +157,7 @@ Rectangle {
             x:62;y:550;width:1156;height:108
             Cover {
                 visible:!film.artwork&&!film.desk.hasCover
-                edge:108;meta:film.meta;rounding:12
+                edge:108;meta:film.meta;station:true;rounding:12
             }
             Image {
                 visible:!film.artwork&&film.desk.hasCover

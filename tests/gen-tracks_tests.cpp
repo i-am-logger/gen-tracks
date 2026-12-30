@@ -16,6 +16,7 @@
 #include <QtTest>
 
 #include "backend.h"
+#include "airmix.h"
 #include "theme.h"
 #include "artwork.h"
 #include "translator.h"
@@ -179,6 +180,202 @@ class GenTracksTests : public QObject {
 
 private slots:
     void initTestCase() { Q_INIT_RESOURCE(studio); QQuickStyle::setStyle("Material"); }
+
+    void streamMixIsIndependentAndLockable() {
+        Spectrum spectrum;
+        Equalizer eq(&spectrum);
+        Broadcast desk(&spectrum,&eq);
+        QCOMPARE(desk.streamGain(),0.);
+        QVERIFY(!desk.locked() && !desk.streamMuted() && !desk.autoLevel());
+        desk.setStreamGain(-9.6);
+        QCOMPARE(desk.streamGain(),-9.5);
+        desk.setLocked(true);
+        desk.setStreamGain(2);
+        desk.setStreamMuted(true);
+        desk.setAutoLevel(true);
+        eq.setLevel(0.);
+        QCOMPARE(desk.streamGain(),-9.5);
+        QVERIFY(!desk.streamMuted() && !desk.autoLevel());
+        desk.setLocked(false);
+        desk.setStreamGain(200);
+        QCOMPARE(desk.streamGain(),AirSettings::maximum);
+        desk.setStreamGain(-200);
+        desk.setStreamGain(NAN);
+        QCOMPARE(desk.streamGain(),AirSettings::minimum);
+    }
+
+    void airFaderRampsAndWarnsOnSilence() {
+        AirMix mix;
+        AirSettings settings;
+        std::array<float,AirMix::frames*2> pcm;
+        const auto block=[&](float value) {
+            pcm.fill(value);
+            mix.process(pcm.data(),settings);
+            return mix.takeMeter();
+        };
+        block(.5f);
+        QCOMPARE(block(.5f).left,.5);
+        settings.gain=-6;
+        block(.5f);
+        // The meter includes the last 5 ms of the fader ramp held by
+        // the limiter's lookahead, even after the fader reaches its target.
+        block(.5f);
+        const double target=.5*std::pow(10.,-.3);
+        QVERIFY(std::abs(block(.5f).right-target)<1.e-6);
+        settings.muted=true;
+        block(.5f);
+        for(int i=2;i<int(pcm.size());i+=2) {
+            QVERIFY(pcm[i]<=pcm[i-2]);
+            QVERIFY(pcm[i-2]-pcm[i]<.001);
+        }
+        block(.5f);
+        for(int i=0;i<605;++i) {
+            auto m=block(.5f);
+            QVERIFY(m.left==0 && m.right==0 && !m.silent);
+        }
+        settings.muted=false;
+        for(int i=0;i<599;++i)QVERIFY(!block(0).silent);
+        QVERIFY(block(0).silent);
+        QVERIFY(!block(.5f).silent);
+        QVERIFY(std::abs(block(.5f).left-target)<1.e-6);
+    }
+
+    void limiterCatchesPeaksAcrossBlocksWithoutMovingStereo() {
+        AirMix mix;
+        AirSettings settings;
+        settings.gain=6;
+        std::array<float,AirMix::frames*2> pcm;
+        for(int n=0;n<4;++n) {
+            for(int i=0;i<AirMix::frames;++i) {
+                pcm[2*i]=(n==1 && (i==0 || i==239 || i==479))?-1.f:.15f;
+                pcm[2*i+1]=-.25f*pcm[2*i];
+            }
+            mix.process(pcm.data(),settings);
+            const auto meter=mix.takeMeter();
+            QCOMPARE(meter.overloaded,n==1);
+            if(n==1) {
+                QVERIFY(meter.reduction>6.9);
+                QVERIFY(meter.left>.891 && meter.left<.892);
+            }
+            for(int i=0;i<AirMix::frames;++i) {
+                QVERIFY(std::abs(pcm[2*i])<.891252);
+                QCOMPARE(pcm[2*i+1],-.25f*pcm[2*i]);
+            }
+        }
+        pcm.fill(NAN);
+        mix.process(pcm.data(),settings);
+        for(float value:pcm)QVERIFY(std::isfinite(value));
+    }
+
+    void autoLevelFollowsLoudnessAndPreservesManualTrim() {
+        AirMix mix;
+        AirSettings settings;
+        settings.autoLevel=true;
+        const auto tone=[&](double level,int blocks) {
+            std::array<float,AirMix::frames*2> pcm;
+            AirMeter meter;
+            for(int n=0;n<blocks;++n) {
+                for(int i=0;i<AirMix::frames;++i)
+                    pcm[2*i]=pcm[2*i+1]=float(level*std::sin(i*6.283185307179586/48));
+                mix.process(pcm.data(),settings);
+                meter=mix.takeMeter();
+            }
+            return meter;
+        };
+        const auto quiet=tone(.055,600);
+        const auto loud=tone(.5,600);
+        QVERIFY(quiet.adjustment>8 && loud.adjustment<-9);
+        QVERIFY(std::abs(quiet.left-loud.left)<.002);
+        QVERIFY(std::abs(20*std::log10(loud.left)+16.)<.1);
+        settings.gain=-6;
+        const auto trimmed=tone(.5,100);
+        QVERIFY(std::abs(20*std::log10(trimmed.left/loud.left)+6.)<.01);
+        const auto silence=tone(0,800);
+        QVERIFY(silence.silent && silence.adjustment<0);
+        settings.autoLevel=false;
+        const auto manual=tone(.5,5);
+        QVERIFY(manual.adjustment==0 && manual.left>.25 && manual.left<.251);
+    }
+
+    void voiceDucksMusicWithoutAttenuatingTheHost() {
+        AirMix mix;
+        AirSettings s;
+        std::array<float,AirMix::frames*2> song{},mic{},desktop{};
+        // Put the voice and music on opposite sides to measure each path.
+        const auto block=[&](float host,float app=0.f) {
+            for(int i=0;i<AirMix::frames;++i) {
+                song[2*i]=.4f;song[2*i+1]=0;
+                mic[2*i+1]=host;
+                desktop[2*i+1]=app;
+            }
+            mix.process(song.data(),s,mic.data(),desktop.data());
+            return mix.takeMeter();
+        };
+        for(int i=0;i<60;++i)QCOMPARE(block(.002f).ducking,0.);
+        QCOMPARE(block(.25f).ducking,0.);
+        QCOMPARE(block(0).ducking,0.);
+        for(int i=0;i<8;++i)block(.25f);
+        auto meter=block(.25f);
+        QCOMPARE(meter.ducking,12.);
+        QVERIFY(std::abs(meter.left-.4*std::pow(10.,-.6))<1.e-6);
+        QCOMPARE(meter.right,.25);
+        QCOMPARE(meter.mic,.25);
+        for(int i=0;i<30;++i)QCOMPARE(block(0).ducking,12.);
+        for(int i=0;i<12;++i)block(0);
+        const auto returning=block(0);
+        QVERIFY(returning.ducking>8 && returning.ducking<12);
+        for(int i=0;i<65;++i)block(0);
+        QVERIFY(std::abs(block(0).left-.4)<1.e-6);
+        s.autoDuck=false;
+        for(int i=0;i<10;++i)QCOMPARE(block(.25f).ducking,0.);
+        s.lowerMusic=true;
+        s.duckAmount=18;
+        for(int i=0;i<10;++i)block(.25f,.125f);
+        meter=block(.25f,.125f);
+        QCOMPARE(meter.ducking,18.);
+        QCOMPARE(meter.right,.375);
+        s.autoDuck=true;
+        s.duckDesktop=true;
+        for(int i=0;i<10;++i)block(.25f,.125f);
+        meter=block(.25f,.125f);
+        QCOMPARE(meter.ducking,18.);
+        QVERIFY(std::abs(meter.right-(.25+.125*std::pow(10.,-.9)))<1.e-6);
+        s.musicMuted=true;
+        s.micGain=-6;
+        for(int i=0;i<3;++i)meter=block(.25f);
+        QCOMPARE(meter.left,0.);
+        QVERIFY(std::abs(meter.right-.25*std::pow(10.,-.3))<1.e-6);
+        s.muted=true;
+        for(int i=0;i<3;++i)meter=block(.25f,.25f);
+        QVERIFY(meter.right==0 && meter.left==0 && meter.mic>0 && meter.desktop>0);
+    }
+
+    void inputMixProtectsPeaksAndBoundsStaleAudio() {
+        AirMix mix;
+        AirSettings s;
+        std::array<float,AirMix::frames*2> signal,extra;
+        signal.fill(.7f);extra.fill(.7f);
+        extra[0]=NAN;extra[1]=INFINITY;
+        mix.process(signal.data(),s,extra.data(),extra.data());
+        auto levels=mix.takeMeter();
+        QVERIFY(levels.overloaded && levels.reduction>7);
+        for(const auto x:signal)QVERIFY(std::isfinite(x) && std::abs(x)<.891252);
+        AirBuffer buffer;
+        signal.fill(.5f);
+        for(int i=0;i<5;++i)buffer.push(signal.data(),sizeof(signal));
+        extra.fill(0);
+        buffer.add(extra.data());
+        QCOMPARE(extra[0],0.f);
+        signal.fill(.2f);
+        for(int i=0;i<21;++i)buffer.push(signal.data(),sizeof(signal));
+        buffer.add(extra.data());
+        QCOMPARE(extra[0],.2f);
+        buffer.add(extra.data());
+        QCOMPARE(extra[0],.4f);
+        buffer.clear();
+        buffer.add(extra.data());
+        QCOMPARE(extra[0],.4f);
+    }
 
     void everyBandAdjustsOnlyItsRange() {
         ToneFilter filter;

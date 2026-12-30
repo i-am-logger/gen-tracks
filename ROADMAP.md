@@ -106,6 +106,8 @@
 - [x] Stream the main player to Icecast, YouTube or X. Simulcast to any combination of destinations with independent status, retries and stop controls.
 - [x] Preview party effects, radio designs and custom cover art. Choose a screen or draw a region before going live.
 - [x] Keep credentials in memory or the desktop keyring. Review the destinations and source before connecting.
+- [x] Control [monitor and audience volume](docs/broadcast.md#set-your-levels) independently, preview stereo levels, protect peaks and keep the broadcast running through device changes.
+- [x] [Talk over music](docs/broadcast.md#talk-over-music) with opt-in mic and desktop channels, independent levels and automatic or manual music ducking.
 
 ## 11 · Auto DJ
 

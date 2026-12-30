@@ -2,8 +2,11 @@
 
 #include <array>
 #include <QIODevice>
+#include <QAudioDevice>
 #include <QAudioFormat>
+#include <QElapsedTimer>
 #include <QPointer>
+#include <QTimer>
 #include <QVariantList>
 #include <QVariantMap>
 
@@ -38,18 +41,27 @@ private:
     bool m_flat=true;
 };
 
-// FFmpeg writes to a bounded OS pipe. The sound card pulls PCM through
-// readData, so scrolling the library cannot let an hour-long mix accumulate
-// in a QProcess buffer. Only the library player may open this device.
+// FFmpeg writes to a bounded OS pipe. Off air the sound card pulls from
+// the decoder. On air a monotonic clock drives the program and the sound
+// card pulls from a separate bounded monitor queue.
 class Equalizer final : public QIODevice {
     Q_OBJECT
     Q_PROPERTY(double position READ position NOTIFY positionChanged)
     Q_PROPERTY(QVariantMap dj READ dj NOTIFY djChanged)
+    Q_PROPERTY(QVariantList monitors READ monitors NOTIFY monitorsChanged)
+    Q_PROPERTY(QString monitorId READ monitorId WRITE setMonitorId NOTIFY monitorIdChanged)
+    Q_PROPERTY(bool monitorAvailable READ monitorAvailable NOTIFY monitorsChanged)
 public:
     explicit Equalizer(Spectrum *spectrum, QObject *parent=nullptr);
     ~Equalizer() override;
     Q_INVOKABLE void configure(const QVariantList &gains, double preamp, bool enabled);
     Q_INVOKABLE bool supported() const;
+    Q_INVOKABLE void watchMonitors();
+    QVariantList monitors() const {return m_monitors;}
+    QString monitorId() const {return m_monitorId;}
+    bool monitorAvailable() const {return m_available;}
+    void setMonitorId(const QString &id);
+    void setOnAir(bool active);
     Q_INVOKABLE void setLevel(double volume);
     Q_INVOKABLE bool playFile(const QString &path, double seconds);
     Q_INVOKABLE bool playDj(const QString &path, double seconds, const QVariantMap &request);
@@ -66,6 +78,8 @@ public:
 signals:
     void programAudio(QByteArray samples);
     void positionChanged();
+    void monitorsChanged();
+    void monitorIdChanged();
     void djChanged();
     void handoff(qint64 id, bool newPass, bool initial);
     void started();
@@ -77,6 +91,15 @@ protected:
 private:
     void fill();
     void pump();
+    qint64 inputBytes() const;
+    qint64 render(char *data,qint64 size);
+    void startClock();
+    void advance();
+    void refreshMonitor();
+    void startMonitor();
+    void closeMonitor();
+    void monitorError();
+    QAudioDevice selectedDevice() const;
     void readEvents();
     void deliverEvents(qint64 played);
     void releasePipe();
@@ -85,6 +108,13 @@ private:
     Spectrum *m_spectrum;
     QMediaDevices *m_devices=nullptr;
     QAudioSink *m_sink=nullptr;
+    QVariantList m_monitors;
+    QString m_monitorId;
+    QByteArray m_monitorPcm,m_connectedId;
+    QElapsedTimer m_clock;
+    QTimer m_pace,m_retry;
+    qint64 m_origin=0;
+    bool m_onAir=false,m_available=false,m_held=false;
     QProcess *m_process=nullptr;
     QSocketNotifier *m_notifier=nullptr;
     int m_fd=-1;
