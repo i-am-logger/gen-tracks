@@ -8,6 +8,7 @@ Each tested push to `main` gets a unique build number. Multiple builds can share
 
 ### Local models
 
+- Tempo analysis checks for beats between strong accents to reduce half-time readings.
 - Added [devenv build, run and test commands](docs/install.md#nix-with-devenv).
 
 ## 0.14.0 · 2026-12-27

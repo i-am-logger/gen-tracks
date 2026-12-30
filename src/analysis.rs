@@ -18,7 +18,7 @@ const RATE: usize = 12000;
 const WINDOW: usize = 4096;
 const FRAMES: usize = 96;
 const BANDS: usize = 12;
-const CACHE_VERSION: u8 = 1;
+const CACHE_VERSION: u8 = 2;
 
 #[derive(Debug, Serialize, Deserialize)]
 struct Profile {
@@ -84,6 +84,34 @@ fn tonality(mut chroma: [f32; 12]) -> Option<String> {
     (best > 0.5 && best - runner > 0.025).then_some(name)
 }
 
+/// Track low-frequency attacks separately so that a bright clap on alternate
+/// beats doesn't obscure the kick. Average down to 400 Hz, then measure the
+/// energy in overlapping 30 ms windows every 10 ms.
+fn bass_onsets(pcm: &[f32]) -> Vec<f32> {
+    let power: Vec<_> = pcm
+        .as_chunks::<{ RATE / 100 }>()
+        .0
+        .iter()
+        .map(|frame| {
+            frame
+                .as_chunks::<{ RATE / 400 }>()
+                .0
+                .iter()
+                .map(|chunk| chunk.iter().sum::<f32>().powi(2))
+                .sum::<f32>()
+        })
+        .collect();
+    let mut previous = None;
+    power
+        .windows(3)
+        .map(|window| {
+            let level = window.iter().sum::<f32>().sqrt();
+            let last = previous.replace(level).unwrap_or(level);
+            (level - last).max(0.)
+        })
+        .collect()
+}
+
 /// Autocorrelate positive changes in energy at 100 Hz. Compare repeated
 /// periods, then refine the lag around the strongest regular pulse.
 fn tempo(pcm: &[f32]) -> Option<u16> {
@@ -116,40 +144,62 @@ fn tempo(pcm: &[f32]) -> Option<u16> {
     if max < 0.08 || onset.iter().filter(|&&v| v > max * 0.18).count() < 5 {
         return None;
     }
+    // Normalize each band separately to keep their influence independent of
+    // the recording level and the relative volume of bass and percussion.
+    let mut bass = bass_onsets(pcm);
     center(&mut onset);
+    center(&mut bass);
     let mut ac = [0.; 335];
     for (lag, v) in ac.iter_mut().enumerate().skip(1) {
-        let mut sum = 0.;
-        for i in lag..onset.len() {
-            sum += onset[i] * onset[i - lag];
-        }
-        *v = sum;
+        *v = 0.5 * (dot(&onset[lag..], &onset) + dot(&bass[lag..], &bass));
     }
+    // A beat rarely falls on an exact 10 ms boundary. Average the linearly
+    // interpolated correlation over +/- one frame so the pulse doesn't
+    // lose to a multiple just because that multiple lands on a whole frame.
     let at = |lag: f32| {
         let i = lag.floor() as usize;
-        ac[i] + (ac[i + 1] - ac[i]) * (lag - i as f32)
+        let x = lag - i as f32;
+        let left = (1. - x).powi(2);
+        let right = x * x;
+        0.25 * (left * ac[i - 1]
+            + (2. - right) * ac[i]
+            + (2. - left) * ac[i + 1]
+            + right * ac[i + 2])
     };
+    let strength = |lag: f32| at(lag) + 0.5 * at(lag * 2.) + 0.23 * at(lag * 3.);
+    let score = |lag: f32| strength(lag) * (1. - 0.13 * (6000. / lag / 112.).log2().abs());
     let mut best = (0., 0.);
     for bpm in 60..=200 {
         let lag = 6000. / bpm as f32;
-        let pulse = at(lag);
-        let preference = 1. - 0.13 * (bpm as f32 / 112.).log2().abs();
-        let score = (pulse + 0.5 * at(lag * 2.) + 0.23 * at(lag * 3.)) * preference;
-        if score > best.0 && pulse > 0.055 {
-            best = (score, lag);
+        let value = score(lag);
+        if value > best.0 && at(lag) > 0.055 {
+            best = (value, lag);
         }
     }
     if best.0 < 0.105 {
         return None;
     }
-    let mut lag = best.1;
-    let mut best_score = 0.;
-    for step in -16..=16 {
-        let pos = best.1 + step as f32 * 0.05;
-        let score = at(pos) + 0.5 * at(pos * 2.) + 0.23 * at(pos * 3.);
-        if score > best_score {
-            best_score = score;
-            lag = pos;
+    let refine = |start: f32| {
+        let mut peak = start;
+        let mut strongest = strength(start);
+        for step in -16..=16 {
+            let pos = start + step as f32 * 0.05;
+            let candidate = strength(pos);
+            if candidate > strongest {
+                peak = pos;
+                strongest = candidate;
+            }
+        }
+        peak
+    };
+    let mut lag = refine(best.1);
+    // A backbeat can be a little stronger than the underlying beat.
+    // Only take double time when the intervening beats are strong in
+    // their own right and the full pattern is nearly as regular.
+    if lag >= 60. {
+        let half = refine(lag / 2.);
+        if at(half) > 0.055 && at(half) >= 0.6 * at(lag) && score(half) >= 0.8 * score(lag) {
+            lag = half;
         }
     }
     Some((6000. / lag).round().clamp(60., 200.) as u16)
@@ -438,6 +488,45 @@ pub fn analyze(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn strong_claps_and_offbeat_hats_do_not_set_the_tempo() {
+        for bpm in [62, 72, 90, 122, 124, 132] {
+            let mut audio = vec![0.; RATE * 22];
+            for (i, v) in audio.iter_mut().enumerate() {
+                let phase = i * bpm;
+                let t = (phase % (RATE * 60)) as f32 / (bpm * RATE) as f32;
+                let pulse = |time: f32, hz: f32, duration: f32| {
+                    if time < 0. {
+                        return 0.;
+                    }
+                    (1. - time / duration).max(0.) * (TAU * hz * time).sin()
+                };
+                *v = 0.08 * pulse(t, 72., 0.16) + 0.08 * pulse(t - 30. / bpm as f32, 2130., 0.045);
+                if (phase / (RATE * 60)).is_multiple_of(2) {
+                    *v += 0.70 * pulse(t, 2130., 0.045);
+                }
+            }
+            assert_eq!(tempo(&audio), Some(bpm as u16), "{bpm} BPM");
+        }
+    }
+
+    #[test]
+    fn distinguishes_alternating_accents_from_slow_beats() {
+        for bpm in [
+            60, 62, 66, 72, 78, 90, 120, 123, 124, 127, 128, 132, 138, 150, 180,
+        ] {
+            let mut audio = vec![0.; RATE * 22];
+            for (i, v) in audio.iter_mut().enumerate() {
+                let phase = i * bpm;
+                let beat = phase / (RATE * 60);
+                if phase % (RATE * 60) < bpm * (RATE / 100) {
+                    *v = if beat.is_multiple_of(2) { 0.8 } else { 0.32 };
+                }
+            }
+            assert_eq!(tempo(&audio), Some(bpm as u16), "{bpm} BPM");
+        }
+    }
+
     #[test]
     fn steady_tones_and_a_clock_pulse() {
         let mut audio = vec![0.; RATE * 10];
