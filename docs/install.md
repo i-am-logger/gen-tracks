@@ -1,6 +1,6 @@
-# Install and uninstall on Omarchy
+# Install and uninstall Gen Tracks
 
-[Gen Tracks](../README.md) · [User guide](help.md) · [Build from source](#build-from-source) · [Updates](#updates) · [Uninstall](#uninstall)
+[Gen Tracks](../README.md) · [User guide](help.md) · [NixOS and Nix](#nixos-and-nix) · [Build from source](#build-from-source) · [Updates](#updates) · [Uninstall](#uninstall)
 
 The signed build targets current **Omarchy on x86_64**. Use a normal desktop account. Only the package installation step may ask for administrator access. Gen Tracks installs in your home folder. No global desktop rules, system service or model downloads are required.
 
@@ -39,6 +39,49 @@ The final line should print `gen-tracks` and a version number. Press **Super + S
 ### For agents and scripts
 
 Append `--json` to setup, verification and removal commands for a single result on stdout. A successful install returns `ok`, `action`, `tag` and `path`. Removal returns `data_kept` in place of the tag. On a setup failure check for a nonzero exit and an `error` message. Confirm the installed version and build with `~/.local/bin/gen-tracks --json update status`. Follow the [agent guide](install-agent.txt) for the exact sequence.
+
+## NixOS and Nix
+
+Use Nix on **x86_64 Linux** with `nix-command` and `flakes` enabled. To enable them for one command, replace `nix` with `nix --extra-experimental-features 'nix-command flakes'`. Run Studio from any folder without installing it into your profile.
+
+```sh
+nix run github:marcho78/gen-tracks
+```
+
+The GitHub URL uses the default branch. For a fork or a branch under review, use `github:OWNER/gen-tracks/BRANCH` wherever the guide uses `github:marcho78/gen-tracks`. Inside a checkout with `flake.nix`, use `nix run .`.
+
+The first run downloads build dependencies and compiles Gen Tracks. Later runs reuse the Nix store. The package includes Qt, FFmpeg and the built-in CPU and Vulkan engines. Your desktop supplies audio, graphics drivers and an optional Secret Service keyring. Choose a model in **Local models** to download and verify its weights. To check hardware compatibility offline after the build, run `nix run github:marcho78/gen-tracks -- models list --compatible`.
+
+### Install for your user
+
+```sh
+nix profile add github:marcho78/gen-tracks#gen-tracks
+gen-tracks
+```
+
+From a checkout, use `nix profile add .#gen-tracks`. Older Nix versions call [`nix profile add`](https://nix.dev/manual/nix/stable/command-ref/new-cli/nix3-profile-add.html) `nix profile install`.
+
+Use `nix profile upgrade gen-tracks` to update or `nix profile remove gen-tracks` to uninstall. For a checkout, pull new changes first. The in-app updater stays disabled for Nix packages. Removing the package keeps your library, recordings and downloaded models.
+
+### Add to a NixOS configuration
+
+Add this input to your system flake and include `gen-tracks` in the arguments to `outputs`.
+
+```nix
+inputs.gen-tracks.url = "github:marcho78/gen-tracks";
+```
+
+Add the following module to your `nixpkgs.lib.nixosSystem` modules list. If you use Home Manager, the same package expression works in `home.packages`.
+
+```nix
+({ pkgs, ... }: {
+  environment.systemPackages = [
+    gen-tracks.packages.${pkgs.stdenv.hostPlatform.system}.default
+  ];
+})
+```
+
+Rebuild your configuration as usual. To update, run `nix flake update gen-tracks` in your configuration repository and rebuild. To uninstall, remove the package and input and rebuild.
 
 ## Your first session
 
@@ -105,6 +148,19 @@ If the installed app cannot run at all, use the installer with a known good [rel
 
 ## Build from source
 
+### Nix development
+
+From the repository root, `nix run .` opens Studio and `nix run . -- --version` checks the version. Use `nix develop` or `devenv shell` for the development tools. The flake and devenv share [one package definition](../nix/package.nix). Both commands below build the same store path for the same source and locked inputs.
+
+```sh
+nix build --no-link --print-out-paths .
+devenv build outputs.gen-tracks
+```
+
+`nix flake check` checks the locked nixpkgs pins, the installed command, CPU backend and an offscreen Studio launch. `devenv test` also compares the package paths. Run `nix build --rebuild --no-link .` after the first build to compare a fresh build with the stored result.
+
+When updating dependencies, run `nix flake update nixpkgs` and `devenv update nixpkgs` together and commit both lockfiles.
+
 ### Arch and Omarchy
 
 Install the runtime packages above and clone the repository. Add a C++17 compiler, CMake 3.21 or later, current Rust (at least 1.89), and the audio test tools. If rustup already supplies Rust, omit `rust` from the package command.
@@ -129,6 +185,8 @@ The standard built-in inference kernels use SSE4.2, AVX, AVX2, BMI2, FMA and F16
 A source build installed at the standard user path can receive official releases. Run `~/.local/bin/gen-tracks update disable` before opening it if you want to manage your own builds. The [development guide](manual.md#development) describes additional checks.
 
 ## Uninstall
+
+For a [Nix installation](#nixos-and-nix), remove the package from your profile or configuration. The following steps apply to the signed Omarchy installer.
 
 If you want to remove saved provider credentials, clear them in **Settings → Cloud** before removing the application. Remove saved broadcast credentials from the destination settings as well. Finish any renders or broadcasts and quit the app, including the mini player. Run the following as the same desktop user.
 

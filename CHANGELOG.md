@@ -4,6 +4,10 @@
 
 Each tested push to `main` gets a unique build number. Multiple builds can share a version. The entries before 0.12.0 describe local development milestones.
 
+## Unreleased
+
+- [Run or install Gen Tracks with Nix](docs/install.md#nixos-and-nix) on x86_64 Linux. The flake and devenv share the same CPU and Vulkan package.
+
 ## 0.15.0 · 2026-12-30
 
 Thanks to [Logger (@i-am-logger)](https://github.com/i-am-logger) for [PR #1](https://github.com/marcho78/gen-tracks/pull/1). Find contributor credits in **Settings → About**.
