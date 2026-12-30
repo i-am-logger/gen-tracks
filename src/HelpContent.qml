@@ -149,6 +149,9 @@ QtObject {
         [qsTr("Settings and help"),[
             [qsTr("Settings"),"Ctrl+,"],
             [qsTr("Appearance"),"Ctrl+."],
+            [qsTr("Zoom out"),"Ctrl+-"],
+            [qsTr("Zoom in"),"Ctrl++ / Ctrl+="],
+            [qsTr("Automatic interface size"),"Ctrl+Alt+0"],
             [qsTr("Local models"),"Ctrl+Alt+M"],
             [qsTr("Cloud API keys"),"Ctrl+Alt+K"],
             [qsTr("API usage"),"Ctrl+Alt+U"],

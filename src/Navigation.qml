@@ -6,14 +6,27 @@ import QtQuick.Layouts
 Rectangle {
     id: nav
     color: ui.side
-    property int inset: win.rail ? 10 : ui.px(14)
+    property int inset: win.narrowWindow ? 7 : win.rail ? 10 : ui.px(14)
     readonly property bool tight:win.height<ui.px(815)
+    // Reserve space for playlists and the footer before adding library shortcuts.
+    readonly property int direct:height>=ui.px(680)?7:height>=ui.px(600)?5:
+                                height>=ui.px(530)?3:height>=ui.px(470)?1:0
+    readonly property bool separateHelp:height>=ui.px(428)
+    readonly property var libraryLinks:[
+        {key:"media",name:"navMedia",icon:"files",label:qsTr("Media manager")},
+        {key:"review",name:"navReview",icon:"star",label:qsTr("Review")},
+        {key:"favorites",name:"navFavorites",icon:"heart",label:qsTr("Favorites")},
+        {key:"albums",name:"navAlbums",icon:"disc-album",label:qsTr("Albums")},
+        {key:"history",name:"navHistory",icon:"history",label:qsTr("Recently played")},
+        {key:"prompts",name:"navPrompts",icon:"bookmark",label:qsTr("Saved prompts")},
+        {key:"trash",name:"navTrash",icon:"trash-2",label:qsTr("Trash")}
+    ]
+    readonly property string currentPage:win.page==="album"?"albums":win.page
     readonly property string installPercent:win.installProgress.total?
         Math.floor(100*win.installProgress.received/win.installProgress.total)+"%":""
     Divider { anchors.right: parent.right; height: parent.height }
     component Link:NavRow {
-        // Keep the footer clear of the player and leave room for playlists.
-        implicitHeight:Math.min(ui.px(nav.tight?32:38),Math.floor(nav.height/(nav.tight?21:26)))
+        implicitHeight:Math.max(ui.barHeight(30),Math.min(ui.px(nav.tight?32:38),Math.floor(nav.height/(nav.tight?18:25))))
     }
     ColumnLayout {
         anchors.fill: parent
@@ -58,7 +71,7 @@ Rectangle {
         }
         Item { Layout.preferredHeight: nav.tight ? 5 : 16 }
         Tagline {
-            visible: !win.rail
+            visible: !win.rail&&nav.direct===nav.libraryLinks.length
             Layout.leftMargin: 12
             Layout.bottomMargin: 6
             text: qsTr("Library")
@@ -73,35 +86,32 @@ Rectangle {
             current: win.page==="all"; badge: String(win.activeTracks.length)
             onClicked: win.go("all")
         }
-        Link {
-            objectName: "navMedia"; Layout.fillWidth: true; text: qsTr("Media manager"); symbol: "files"
-            current: win.page==="media"; onClicked: win.go("media")
+        Repeater {
+            model:nav.libraryLinks
+            delegate:Link {
+                required property var modelData
+                required property int index
+                visible:index<nav.direct
+                objectName:modelData.name
+                Layout.fillWidth:true
+                text:modelData.label;symbol:modelData.icon
+                current:nav.currentPage===modelData.key
+                badge:modelData.key==="favorites"&&win.favoriteCount?String(win.favoriteCount):""
+                onClicked:win.go(modelData.key)
+            }
         }
         Link {
-            objectName: "navReview"; Layout.fillWidth: true; text: qsTr("Review"); symbol: "star"
-            current: win.page==="review"; onClicked: win.go("review")
-        }
-        Link {
-            objectName: "navFavorites"; Layout.fillWidth: true; text: qsTr("Favorites"); symbol: "heart"
-            current: win.page==="favorites"
-            badge: win.favoriteCount ? String(win.favoriteCount) : ""
-            onClicked: win.go("favorites")
-        }
-        Link {
-            objectName: "navAlbums"; Layout.fillWidth: true; text: qsTr("Albums"); symbol: "disc-album"
-            current: win.page==="albums"||win.page==="album"; onClicked: win.go("albums")
-        }
-        Link {
-            Layout.fillWidth: true; text: qsTr("Recently played"); symbol: "history"
-            current: win.page==="history"; onClicked: win.go("history")
-        }
-        Link {
-            objectName: "navPrompts"; Layout.fillWidth: true; text: qsTr("Saved prompts"); symbol: "bookmark"
-            current: win.page==="prompts"; onClicked: win.go("prompts")
-        }
-        Link {
-            Layout.fillWidth: true; text: qsTr("Trash"); symbol: "trash-2"
-            current: win.page==="trash"; onClicked: win.go("trash")
+            objectName:"navMore"
+            Layout.fillWidth:true
+            visible:nav.direct<nav.libraryLinks.length
+            text:qsTr("Library")
+            symbol:"ellipsis"
+            current:nav.libraryLinks.slice(nav.direct).some(row=>nav.currentPage===row.key)
+            onClicked:{
+                const rows=nav.libraryLinks.slice(nav.direct).map(row=>Object.assign({},row,{selected:nav.currentPage===row.key}))
+                if(!nav.separateHelp)rows.push({line:true},{key:"help",icon:"info",label:qsTr("Help")})
+                options.show(this,rows,k=>{if(k==="help")help.show();else win.go(k)},ui.px(225))
+            }
         }
         Divider { Layout.fillWidth: true; Layout.margins: nav.tight ? 4 : 8 }
         RowLayout {
@@ -176,7 +186,8 @@ Rectangle {
         }
         RowLayout {
             id:localSummary
-            readonly property int count:win.modelCount+win.artModels.filter(m=>m.enabled).length
+            readonly property int count:win.modelCount+win.artModels.filter(m=>ui.usableLocal(m)).length
+                +(backend.status.podcast?.engines||[]).filter(m=>ui.usableLocal(m)).length
             visible: !nav.tight && !win.rail
             Layout.fillWidth: true
             spacing: 0
@@ -216,6 +227,7 @@ Rectangle {
         }
         Link {
             objectName:"navHelp";Layout.fillWidth:true
+            visible:nav.separateHelp
             text:qsTr("Help");symbol:"info";badge:"F1"
             onClicked:help.show()
         }

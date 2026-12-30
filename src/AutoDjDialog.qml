@@ -7,7 +7,7 @@ Modal {
     objectName:"autoDjDialog"
     heading:qsTr("Auto DJ")
     targetWidth:ui.px(784)
-    gap:ui.px(11)
+    gap:ui.barHeight(win.compactHeight?7:11)
     property int sourceId:0
     property var pending:null
     readonly property var sources:[{key:0,label:qsTr("Current queue"),icon:"list-music"}].concat(
@@ -76,8 +76,8 @@ Modal {
             visible:desk.canPrepare
             symbol:"wand-sparkles";arrow:true
             objectName:"autoDjPrep"
-            text:qsTr("Prepare track")
-            hint:desk.first?.meta.title||""
+            text:desk.width<ui.px(520)?"":qsTr("Prepare track")
+            hint:text?desk.first?.meta.title||"":qsTr("Prepare track")
             onClicked:desk.prepareTrack(this)
         }
         Btn {
@@ -128,8 +128,8 @@ Modal {
     }
     GridLayout {
         Layout.fillWidth:true
-        columns:4
-        rowSpacing:ui.px(8);columnSpacing:ui.px(8)
+        columns:desk.width<ui.px(500)?2:4
+        rowSpacing:ui.px(win.compactHeight?6:8);columnSpacing:ui.px(8)
         Repeater {
             model:autoDj.profiles
             delegate:AutoDjTile {
@@ -147,7 +147,7 @@ Modal {
     Divider{Layout.fillWidth:true}
     GridLayout {
         Layout.fillWidth:true
-        columns:2;columnSpacing:ui.px(34);rowSpacing:ui.px(7)
+        columns:desk.width<ui.px(570)?1:2;columnSpacing:ui.px(24);rowSpacing:ui.px(7)
         RowLayout {
             Layout.fillWidth:true;Layout.preferredWidth:1
             Txt {Layout.fillWidth:true;text:qsTr("Crossfade (seconds)");color:ui.soft}

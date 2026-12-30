@@ -13,7 +13,7 @@ Rectangle {
         leftTrack?leftTrack.duration/3:32,rightTrack?rightTrack.duration/3:32)
     readonly property color leftColor:"#72e5cb"
     readonly property color rightColor:"#ffac85"
-    implicitHeight:ui.px(158)
+    implicitHeight:ui.px(win.compactHeight?112:158)
     radius:Math.max(ui.panel,ui.px(9))
     gradient:Gradient {
         orientation:Gradient.Horizontal
@@ -34,11 +34,11 @@ Rectangle {
         readonly property int layers:(incoming?meter.info.nextLayers:meter.info.layers)||0
         Layout.fillWidth:true
         Layout.preferredWidth:1
-        spacing:ui.px(11)
-        Cover {edge:ui.px(59);rounding:ui.px(7);meta:side.meta||null;visible:!!side.track}
+        spacing:ui.px(win.compactHeight?7:11)
+        Cover {edge:ui.px(win.compactHeight?42:59);rounding:ui.px(7);meta:side.meta||null;visible:!!side.track&&meter.width>=ui.px(470)}
         ColumnLayout {
             Layout.fillWidth:true
-            spacing:ui.px(3)
+            spacing:ui.px(win.compactHeight?1:3)
             RowLayout {
                 Layout.fillWidth:true
                 spacing:ui.px(6)
@@ -59,7 +59,7 @@ Rectangle {
             Txt {
                 objectName:side.incoming?"autoDjNextTitle":"autoDjCurrentTitle"
                 Layout.fillWidth:true
-                font.pixelSize:ui.px(17);font.weight:Font.Bold;color:"white"
+                font.pixelSize:ui.px(win.compactHeight?14:17);font.weight:Font.Bold;color:"white"
                 text:side.meta?.title||(side.incoming?(meter.info.waiting?qsTr("Finding the next track…"):
                     meter.live?qsTr("End of queue"):qsTr("Add another song")):qsTr("Choose a playlist"))
             }
@@ -74,9 +74,9 @@ Rectangle {
     }
     ColumnLayout {
         anchors.fill:parent
-        anchors.leftMargin:ui.px(16);anchors.rightMargin:ui.px(16)
-        anchors.topMargin:ui.px(14);anchors.bottomMargin:ui.px(10)
-        spacing:ui.px(7)
+        anchors.leftMargin:ui.px(win.compactHeight?10:16);anchors.rightMargin:anchors.leftMargin
+        anchors.topMargin:ui.px(win.compactHeight?8:14);anchors.bottomMargin:ui.px(win.compactHeight?6:10)
+        spacing:ui.px(win.compactHeight?4:7)
         RowLayout {
             Layout.fillWidth:true
             spacing:ui.px(12)

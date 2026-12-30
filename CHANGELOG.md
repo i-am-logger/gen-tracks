@@ -8,6 +8,7 @@ Each tested push to `main` gets a unique build number. Multiple builds can share
 
 ### Studio
 
+- Studio now scales to fit windows as small as 600 × 440. Set [Interface size](docs/manual.md#appearance) in Appearance or zoom with Ctrl + − and Ctrl + +. The model picker follows window resizing, and track notifications wait until you close the menu. Compact menus keep library and playback actions within reach.
 - [Broadcast setup](docs/broadcast.md) shows when the desktop keyring is unavailable. Save credentials for this session or retry after connecting a keyring.
 - The [DJ set planner](docs/dj-sets.md#how-timing-works) shows the planned length of individual tracks alongside the total mix length before you start rendering.
 - [Extend a short track to five minutes](docs/manual.md#extend-or-regenerate-a-section) with Stable Audio 3. Insert new music before an existing fade and keep the original ending in a separate version.

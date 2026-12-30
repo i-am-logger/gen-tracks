@@ -25,7 +25,7 @@ Window {
     readonly property bool gallery:page==="themes"
     readonly property int designWidth:face?spec.w:gallery?584:460
     readonly property int designHeight:face?spec.h:gallery?384:page==="equalizer"?258:212
-    readonly property real zoom:Math.min(ui.scale,(screen.width-16)/designWidth,(screen.height-28)/designHeight)
+    readonly property real zoom:Math.min(ui.fontScale,(screen.width-16)/designWidth,(screen.height-28)/designHeight)
     readonly property int panelWidth:Math.round(designWidth*zoom)
     readonly property int panelHeight:Math.round(designHeight*zoom)
     // Fixed geometry keeps the player floating on tiling window managers.

@@ -24,10 +24,13 @@ Rectangle {
     property alias prompt: promptBox.text
     property bool submitting: false
     property int suggestion: 0
-    readonly property bool compact: width<ui.px(815)
-    readonly property bool mini: width<ui.px(635)
-    readonly property int inset: ui.px(compact ? 15 : 21)
-    readonly property int toolsHeight: ui.px(win.shortWindow ? 62 : 72)
+    readonly property bool compact: win.narrowWindow||width<ui.px(815)
+    readonly property bool mini: width<ui.px(700)
+    readonly property bool tight: width<ui.px(550)
+    readonly property int inset: ui.px(mini?12:compact?15:21)
+    readonly property int toolsHeight: ui.barHeight(win.compactHeight?50:win.shortWindow?62:72)
+    readonly property int toolSize: Math.min(toolsHeight-10,ui.px(win.compactHeight||mini?34:39))
+    readonly property int actionSize: ui.barHeight(win.compactHeight?28:32)
     readonly property var modelInfo: win.allModels.find(m=>m.id===creator.modelId)
     readonly property bool cloud: !!modelInfo?.provider
     readonly property bool usable: cloud || ui.usableLocal(modelInfo)
@@ -44,7 +47,7 @@ Rectangle {
     readonly property bool activeDetails: !!keyName || !!seed || !!bpm
     signal edited()
     onDraftChanged: edited()
-    implicitHeight: toolsHeight + ui.px(win.shortWindow ? 134 : win.tallWindow ? 198 : 164)
+    implicitHeight: toolsHeight + (win.compactHeight?2*actionSize+20+ui.px(36):ui.px(win.shortWindow?134:win.tallWindow?198:164))
     radius: ui.panel
     color: ui.light ? "#ffffff" : ui.mix(ui.raised,ui.accent,0.035)
     border.color: titleInput.activeFocus || promptBox.editor.activeFocus ? ui.alpha(ui.active,0.76) : ui.alpha(ui.active,ui.light?0.41:0.29)
@@ -214,8 +217,8 @@ Rectangle {
             anchors.fill:parent
             anchors.leftMargin: creator.inset
             anchors.rightMargin: creator.inset
-            anchors.topMargin: win.shortWindow ? 10 : ui.px(16)
-            anchors.bottomMargin: win.shortWindow ? 7 : ui.px(12)
+            anchors.topMargin: win.compactHeight ? 7 : win.shortWindow ? 10 : ui.px(16)
+            anchors.bottomMargin: win.compactHeight ? 4 : win.shortWindow ? 7 : ui.px(12)
             spacing: win.shortWindow ? 4 : 7
             RowLayout {
                 Layout.fillWidth:true; spacing: 6
@@ -224,12 +227,12 @@ Rectangle {
                     objectName: "titleInput"
                     placeholderText: qsTr("Untitled track")
                     maximumLength: 160
-                    font.pixelSize: ui.px(21)
+                    font.pixelSize: ui.px(win.compactHeight?18:21)
                     font.weight: Font.DemiBold
                     font.letterSpacing: -0.36
                     leftPadding:0
                     rightPadding:0
-                    implicitHeight: ui.px(32)
+                    implicitHeight: creator.actionSize
                     Layout.maximumWidth: composeTop.width*0.75
                     Layout.fillWidth: true
                     onAccepted: creator.focusPrompt()
@@ -250,7 +253,7 @@ Rectangle {
                     value:creator.destination
                     items:win.destinations.concat([{line:true},{key:"new",label:qsTr("New playlist"),icon:"plus"}])
                     hint:qsTr("Add finished tracks to")+"  ·  "+text
-                    implicitHeight:ui.px(32);textSize:ui.px(13);pad:ui.px(10)
+                    implicitHeight:creator.actionSize;textSize:ui.px(13);pad:ui.px(10)
                     menuWidth:ui.px(286)
                     Layout.maximumWidth:Math.min(ui.px(264),creator.width*(creator.sourceId?0.26:0.39))
                     active:!!creator.destination
@@ -265,7 +268,7 @@ Rectangle {
                     visible:!!creator.sourceId
                     objectName:"unlinkSource"
                     symbol:"git-branch";active:true
-                    implicitHeight:ui.px(30)
+                    implicitHeight:creator.actionSize
                     text:creator.mini?qsTr("Variation"):creator.sourceTrack?qsTr("From %1").arg(creator.sourceTrack.meta.title):qsTr("Source removed")
                     textSize:ui.sm
                     Layout.maximumWidth:creator.mini?ui.px(121):Math.min(ui.px(250),creator.width*0.32)
@@ -276,7 +279,7 @@ Rectangle {
                     visible: creator.changed
                     objectName:"resetDraft"
                     hint: qsTr("Clear draft"); symbol:"rotate-ccw"
-                    implicitHeight:ui.px(30)
+                    implicitHeight:creator.actionSize
                     onClicked: win.ask(qsTr("Clear this draft?"),qsTr("This clears the prompt, lyrics and track details."),qsTr("Clear draft"),()=>creator.reset())
                 }
             }
@@ -285,7 +288,7 @@ Rectangle {
                 objectName: "prompt"
                 Layout.fillWidth:true; Layout.fillHeight:true
                 Layout.preferredHeight: 40
-                textSize: ui.px(16)
+                textSize: ui.px(win.compactHeight?14:16)
                 emptyColor: ui.muted
                 framed: false
                 placeholder: qsTr("Describe the sound, mood, and instruments…")
@@ -296,7 +299,7 @@ Rectangle {
                 Btn {
                     objectName: "inspire"
                     symbol: "dices"; text: creator.mini?"":qsTr("Inspire me");hint:qsTr("Inspire me")
-                    implicitHeight: ui.px(32);textSize:ui.px(13)
+                    implicitHeight: creator.actionSize;textSize:ui.px(13)
                     iconColor: ui.active
                     pad:9;Layout.leftMargin: -9
                     onClicked:creator.inspire()
@@ -305,14 +308,14 @@ Rectangle {
                     objectName:"enhance"
                     symbol:"wand-sparkles";text:creator.compact?"":qsTr("Enhance")
                     hint:qsTr("Enhance prompt");iconColor:ui.active
-                    implicitHeight:ui.px(32);textSize:ui.px(13);pad:7
+                    implicitHeight:creator.actionSize;textSize:ui.px(13);pad:7
                     onClicked:assistDialog.show("prompt")
                 }
                 Divider { implicitHeight: 15; color: ui.border }
                 Btn {
                     objectName:"lyrics"
                     symbol:creator.instrumental?"music-2":"mic-2"; text:creator.instrumental?qsTr("Instrumental"):qsTr("Lyrics")
-                    implicitHeight:ui.px(32);textSize:ui.px(13);pad:9
+                    implicitHeight:creator.actionSize;textSize:ui.px(13);pad:9
                     active: !creator.instrumental
                     hint: qsTr("Instrumental or vocals")
                     onClicked: lyricsDialog.show()
@@ -320,16 +323,16 @@ Rectangle {
                 Btn {
                     objectName: "details"
                     symbol:"settings-2";text:creator.compact ? qsTr("Details") : qsTr("Track details")
-                    implicitHeight:ui.px(32);textSize:ui.px(13);pad:9
+                    implicitHeight:creator.actionSize;textSize:ui.px(13);pad:9
                     hint:qsTr("Duration, tempo, key, seed and playlist")
                     active:creator.activeDetails
                     onClicked:detailsDialog.show()
                 }
                 Btn {
                     objectName:"reference"
-                    symbol:"audio-waveform";text:creator.reference?creator.reference.title:qsTr("Reference")
+                    symbol:"audio-waveform";text:creator.width<ui.px(475)?"":creator.reference?creator.reference.title:qsTr("Reference")
                     Layout.maximumWidth:Math.min(ui.px(185),creator.width*0.25)
-                    implicitHeight:ui.px(32);textSize:ui.px(13);pad:9
+                    implicitHeight:creator.actionSize;textSize:ui.px(13);pad:9
                     active:!!creator.reference
                     hint:creator.reference?creator.reference.title:qsTr("Add reference audio")
                     onClicked:referenceDialog.show(null)
@@ -338,7 +341,7 @@ Rectangle {
                 Btn {
                     symbol: "bookmark"; hint:qsTr("Save prompt")
                     objectName:"savePrompt"
-                    implicitHeight:ui.px(32);pad:9
+                    implicitHeight:creator.actionSize;pad:9
                     fill: creator.prompt ? ui.hover : "transparent"
                     onClicked: {if(creator.prompt.trim())nameDialog.preset();else {creator.focusPrompt();win.notice(qsTr("Enter a prompt to save it."))}}
                 }
@@ -355,35 +358,44 @@ Rectangle {
         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
         anchors.leftMargin:creator.inset;anchors.rightMargin:creator.inset
         height: creator.toolsHeight
-        spacing: ui.px(creator.compact?6:10)
+        spacing: ui.px(creator.mini?5:creator.compact?6:10)
         Btn {
             id:modelButton
             objectName: "model"
             text: creator.usable?ui.model(creator.modelId):qsTr("Models")
-            symbol: creator.usable?ui.modelIcon(creator.modelId):"layers"
+            symbol: creator.tight?"":creator.usable?ui.modelIcon(creator.modelId):"layers"
             iconColor: creator.usable?ui.modelColor(creator.modelId):ui.active
-            arrow:true;kind:"outline"; pad:creator.mini?8:12
+            arrow:creator.width>=ui.px(475);kind:"outline"; pad:creator.mini?8:12
             hint: creator.usable ? creator.modelInfo.name : qsTr("Select model")
-            implicitHeight: ui.px(39)
+            implicitHeight: creator.toolSize
+            textSize:creator.mini?ui.px(13):ui.body
+            Layout.fillWidth:true
+            Layout.minimumWidth:Math.min(implicitWidth,ui.px(creator.tight?120:144))
+            Layout.maximumWidth:Math.min(implicitWidth,ui.px(creator.tight?122:creator.mini?154:194))
             onClicked: creator.showModel(modelButton)
         }
         Btn {
             id:genreButton
-            hint:creator.genre?creator.genre+" · "+qsTr("This genre is included in the music prompt."):qsTr("Use the style in your prompt")
             objectName: "genre"
-            text:creator.genre||qsTr("Genre");symbol: creator.compact?"":"guitar"
-            Layout.maximumWidth: ui.px(creator.compact?111:188)
-            implicitHeight: ui.px(39)
-            kind:"outline";arrow:true; pad:creator.mini?7:12
+            readonly property bool iconOnly:creator.width<ui.px(500)
+            text:iconOnly?"":creator.genre||qsTr("Genre");symbol:creator.compact&&!iconOnly?"":"guitar"
+            hint:creator.genre?creator.genre+" · "+qsTr("This genre is included in the music prompt."):qsTr("Use the style in your prompt")
+            active:iconOnly&&!!creator.genre
+            Layout.fillWidth:true
+            Layout.minimumWidth:implicitHeight
+            Layout.maximumWidth:Math.min(implicitWidth,ui.px(creator.mini?156:creator.compact?204:235))
+            implicitHeight:creator.toolSize
+            textSize:creator.mini?ui.px(13):ui.body
+            kind:"outline";arrow:!creator.tight;pad:iconOnly?0:creator.mini?7:12
             onClicked: creator.showGenre(genreButton)
         }
         Btn {
             id:timeButton
             objectName: "duration"
-            symbol: creator.mini?"":"clock-3"
-            text:ui.time(creator.seconds);kind:"outline";arrow:!creator.mini
+            symbol: creator.compact?"":"clock-3"
+            text:ui.time(creator.seconds);kind:"outline";arrow:!creator.compact
             hint:qsTr("Duration")
-            implicitHeight:ui.px(39);pad:creator.mini?8:12
+            implicitHeight:creator.toolSize;pad:creator.tight?5:creator.compact?8:12
             onClicked:creator.showDuration(timeButton)
         }
         Btn {
@@ -392,7 +404,7 @@ Rectangle {
             symbol:"sliders-horizontal"
             hint:qsTr("Model settings")
             kind:"outline";active:!!creator.overrideOptions
-            implicitHeight:ui.px(39)
+            implicitHeight:creator.toolSize
             onClicked:tuningDialog.show()
         }
         Item {Layout.fillWidth:true}
@@ -405,19 +417,20 @@ Rectangle {
             objectName:"count"
             label: qsTr("Tracks")
             value:creator.count
-            implicitWidth:ui.px(creator.compact ? 88 : 102)
-            implicitHeight:ui.px(39)
+            implicitWidth:creator.compact?Math.min(58,ui.px(58))+ui.px(30):ui.px(102)
+            implicitHeight:creator.toolSize
             onEdited: n=>creator.count=n
         }
         Btn {
             objectName:"generate"
-            text: creator.mini ? "" : !creator.usable?qsTr("Choose model"):creator.submitting ? qsTr("Queuing…") : qsTr("Generate")
+            text: creator.width<ui.px(440) ? "" : !creator.usable?qsTr("Choose model"):creator.submitting ? qsTr("Queuing…") : qsTr("Generate")
             symbol:!creator.usable?"layers":creator.cloud?"cloud":"sparkles"
             hint:creator.usable?qsTr("Generate %Ln tracks","",creator.count) + "  ·  Ctrl+Enter":qsTr("Local models")
             enabled:!creator.submitting
             kind:"primary"
-            implicitHeight:ui.px(41)
-            pad: creator.mini ? 0 : creator.compact ? 12 : 20
+            implicitHeight:creator.toolSize+ui.px(2)
+            textSize:creator.mini?ui.px(13):ui.body
+            pad: !text ? 0 : creator.mini?10:creator.compact?12:20
             onClicked:creator.generate()
         }
     }

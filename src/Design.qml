@@ -3,11 +3,18 @@ import QtQuick
 QtObject {
     readonly property bool light: theme.light
     readonly property string family: "Adwaita Sans"
-    readonly property real scale: Math.max(0.88, Math.min(1.35, theme.textSize / 12)) * (win.width >= 1840 ? 1.12 : 1)
-    readonly property int sm: px(12)
-    readonly property int body: px(14)
-    readonly property int radius: win.rounded ? 9 : Math.min(theme.radius, 16)
-    readonly property int panel: win.rounded ? 15 : theme.radius
+    // Qt already accounts for display scaling. Fit the interface to the
+    // logical window, preserving the desktop's font preference at every size.
+    readonly property real fontScale: Math.max(0.88, Math.min(1.35, theme.textSize / 12))
+    readonly property int fitPercent: win.width>=1840 && win.height>=900 ? 112 :
+        Math.round(Math.max(80,Math.min(100,50+50*Math.min(win.width/1050,win.height/760))))
+    // Leave room for the transport and at least one row when both the
+    // desktop font and the in-app zoom are enlarged in a small tile.
+    readonly property real scale: Math.max(0.7,Math.min(1.52,win.width/500,win.height/365,fontScale*win.interfaceZoom/100))
+    readonly property int sm: Math.max(10,px(12))
+    readonly property int body: Math.max(11,px(14))
+    readonly property int radius: win.rounded ? px(9) : Math.min(theme.radius,px(16))
+    readonly property int panel: win.rounded ? px(15) : Math.min(theme.radius,px(22))
     readonly property color base: mix(light ? "#f7f8fb" : "#101115", theme.background, 0.32)
     readonly property color side: mix(light ? "#eceef3" : "#16171c", theme.background, 0.35)
     readonly property color ink: mix(light ? "#161724" : "#f9f9fc", theme.foreground, 0.10)
@@ -48,8 +55,8 @@ QtObject {
         if(text.includes(chosen))return ""
         return (backend.status.genres||[]).find(g=>g!=="Instrumental"&&text.includes(genreWords(g))&&!chosen.includes(genreWords(g)))||""
     }
-    readonly property int rowHeight: px((win.shortWindow?60:win.tallWindow?82:72)+win.density*(win.shortWindow?7:12))
-    readonly property int rowArt: px((win.shortWindow?42:win.tallWindow?56:48)+win.density*(win.shortWindow?5:8))
+    readonly property int rowHeight: px((win.compactHeight?50:win.shortWindow?60:win.tallWindow?82:72)+win.density*(win.shortWindow?7:12))
+    readonly property int rowArt: Math.min(rowHeight-6,px((win.compactHeight?38:win.shortWindow?42:win.tallWindow?56:48)+win.density*(win.shortWindow?5:8)))
     readonly property color accentText: lum(accent) > 0.53 ? "#191426" : "#ffffff"
     readonly property color active: light ? mix(accent, "#17142d", 0.13) : mix(accent, "#ffffff", 0.12)
     readonly property color selected: alpha(accent, light ? 0.105 : 0.145)
@@ -66,6 +73,9 @@ QtObject {
     ]
     function decision(value) {return decisions.find(d=>d.key===value)||decisions[3]}
     function px(n) { return Math.round(n * scale) }
+    // In a short tile, scale the text first. Only expand vertical padding
+    // with the theme when there is space left for the track list.
+    function barHeight(n) { return Math.round(n * Math.min(scale, Math.max(1,win.height/440))) }
     function alpha(c, opacity) { return Qt.rgba(c.r, c.g, c.b, opacity) }
     function mix(a, b, ratio) {
         const x = Qt.tint(a,"transparent"), y = Qt.tint(b,"transparent")

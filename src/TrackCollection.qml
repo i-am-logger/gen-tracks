@@ -120,6 +120,7 @@ ColumnLayout {
     readonly property bool inPlaylist: win.page==="playlist" && !!win.playlist
     readonly property bool bin: win.page==="trash"||(managing&&manager.scope==="trash")
     readonly property bool compact: width<ui.px(832)
+    readonly property bool tight: width<ui.px(510)
     readonly property bool hasFilter: !!query || !!genreFilter || !!modelFilter
     readonly property var sorts: [{key:"newest",label:qsTr("Newest first")},{key:"oldest",label:qsTr("Oldest first")},
          {key:"title",label:qsTr("Title A–Z")},{key:"artist",label:qsTr("Artist")},{key:"genre",label:qsTr("Genre")},
@@ -178,7 +179,7 @@ ColumnLayout {
     }
     function playFromStart() { if(rows.length)player.play(rows[0],0,rows) }
     spacing:0
-    readonly property int barHeight: ui.px(studio?(win.shortWindow?56:74):58)
+    readonly property int barHeight: ui.barHeight(win.compactHeight?42:studio?(win.shortWindow?56:74):58)
     readonly property int mixBatch:mixBar.visible?mixBar.master?.batch||0:0
     MixBar {
         id:mixBar
@@ -200,7 +201,7 @@ ColumnLayout {
         visible:shelf.choosing&&!shelf.managing
         Layout.fillWidth:true
         Layout.preferredHeight:shelf.barHeight
-        spacing:ui.px(10)
+        spacing:ui.px(shelf.tight?4:10)
         Btn {
             objectName:"selectionDone"
             symbol:"x";hint:qsTr("Exit selection")
@@ -209,7 +210,10 @@ ColumnLayout {
         Txt { text:qsTr("%Ln tracks selected","",shelf.chosen.length);font.weight:Font.DemiBold;Layout.fillWidth:true }
         Btn {
             objectName:"selectAll"
-            text:shelf.chosen.length===shelf.rows.length?qsTr("Clear selection"):qsTr("Select all")
+            readonly property bool all:shelf.chosen.length===shelf.rows.length
+            hint:all?qsTr("Clear selection"):qsTr("Select all")
+            symbol:shelf.tight?(all?"square":"square-check-big"):""
+            text:shelf.tight?"":hint
             onClicked:if(shelf.chosen.length===shelf.rows.length)shelf.marked=[];else shelf.selectAll()
         }
         Btn {
@@ -222,7 +226,7 @@ ColumnLayout {
             objectName:"selectionPlaylist"
             visible:!shelf.bin
             enabled:shelf.chosen.length>0
-            text:qsTr("Add to playlist");symbol:"list-plus";kind:"primary"
+            hint:qsTr("Add to playlist");text:shelf.tight?"":hint;symbol:"list-plus";kind:"primary"
             onClicked:addDialog.showMany(shelf.chosen)
         }
         Btn {
@@ -242,11 +246,12 @@ ColumnLayout {
         visible:!shelf.choosing&&!shelf.managing
         Layout.fillWidth:true
         Layout.preferredHeight:shelf.barHeight
-        spacing:ui.px(shelf.compact?6:10)
+        spacing:ui.px(shelf.tight?4:shelf.compact?6:10)
         Txt {
             visible:shelf.studio
             text:shelf.query?qsTr("Search results"):qsTr("Recent tracks")
-            font.pixelSize:ui.px(20);font.weight:Font.DemiBold;font.letterSpacing:-0.4
+            font.pixelSize:ui.px(win.compactHeight?17:20);font.weight:Font.DemiBold;font.letterSpacing:-0.4
+            Layout.fillWidth:shelf.tight
             Layout.maximumWidth:Math.max(112,win.width*0.32)
         }
         Btn {
@@ -260,6 +265,8 @@ ColumnLayout {
         Txt {
             visible:!shelf.studio
             text:qsTr("%Ln tracks","",shelf.rows.length)
+            Layout.fillWidth:shelf.tight
+            Layout.maximumWidth:implicitWidth
             color:ui.muted;font.pixelSize:ui.px(13)
         }
         Btn {
@@ -294,6 +301,10 @@ ColumnLayout {
             objectName:"genreFilter"
             value:shelf.genreFilter
             items:[{key:"",label:qsTr("All genres")}].concat(win.genres.map(g=>({key:g,label:g})))
+            hint:chosen?.label||qsTr("All genres")
+            text:shelf.tight?"":hint
+            arrow:!shelf.tight
+            symbol:shelf.tight?"guitar":""
             textSize:ui.px(13)
             Layout.maximumWidth:ui.px(shelf.compact?118:178)
             implicitHeight:ui.px(34)
@@ -331,17 +342,19 @@ ColumnLayout {
             implicitHeight:ui.px(34);enabled:shelf.rows.length>0
             onClicked:shelf.choosing=true
         }
-        Divider {implicitHeight:19; color:ui.border}
+        Divider {visible:!shelf.tight;implicitHeight:19; color:ui.border}
         RowLayout{
             spacing:2
             Btn {
                 objectName:"listMode"
+                visible:!shelf.tight||win.gridMode
                 symbol:"list";active:!win.gridMode;iconSize:18
                 hint:qsTr("List view");implicitHeight:ui.px(32)
                 onClicked:win.gridMode=false
             }
             Btn {
                 objectName:"gridMode"
+                visible:!shelf.tight||!win.gridMode
                 symbol:"layout-grid";active:win.gridMode;iconSize:16
                 hint:qsTr("Grid view");implicitHeight:ui.px(32)
                 onClicked:win.gridMode=true

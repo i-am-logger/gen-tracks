@@ -171,19 +171,25 @@ Modal {
         else details=true
     }
 
-    RowLayout {
+    GridLayout {
+        id:setup
+        readonly property bool stacked:dialog.width<ui.px(650)
         visible:dialog.form
-        Layout.fillWidth:true; spacing:ui.px(8)
+        Layout.fillWidth:true
+        columns:stacked?3:4
+        columnSpacing:ui.px(8);rowSpacing:ui.px(6)
         Field {
             id:nameField
             objectName:"setName"
             Layout.fillWidth:true
+            Layout.columnSpan:setup.stacked?3:1
             symbol:"list-music"
             maximumLength:90
             placeholderText:dialog.plan?.brief?.title||qsTr("Set name · optional")
         }
         Pick {
             objectName:"setDestination"
+            Layout.fillWidth:setup.stacked
             Layout.preferredWidth:ui.px(174)
             implicitHeight:ui.px(42);menuWidth:ui.px(264)
             placeholder:qsTr("Choose playlist")
@@ -193,7 +199,10 @@ Modal {
         }
         Pick {
             objectName:"setModel"
+            Layout.fillWidth:setup.stacked
             Layout.preferredWidth:ui.px(218)
+            text:(setup.stacked||dialog.compact)&&dialog.model?ui.model(dialog.modelId):chosen?.label||placeholder
+            hint:chosen?.label||placeholder
             implicitHeight:ui.px(42); menuWidth:ui.px(300)
             placeholder:qsTr("Choose model")
             items:dialog.choices;value:dialog.modelId
@@ -239,7 +248,7 @@ Modal {
         }
         Memo {
             id:idea;objectName:"setIdea"
-            Layout.fillWidth:true;Layout.preferredHeight:ui.px(dialog.compact?54:72)
+            Layout.fillWidth:true;Layout.preferredHeight:dialog.compact?ui.px(36)+2*inset:ui.px(72)
             placeholder:qsTr("Describe the sound and mood. Try “90 minutes of warm, rolling house at sunset.”")
         }
     }

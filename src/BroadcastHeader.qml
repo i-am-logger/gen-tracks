@@ -6,7 +6,8 @@ RowLayout {
     id:tray
     required property var desk
     readonly property var air:desk.air
-    spacing:ui.px(14)
+    readonly property bool compact:desk.width<ui.px(490)
+    spacing:ui.px(compact?6:14)
     Btn {
         objectName:"broadcastJump"
         visible:tray.desk.stacked
@@ -42,14 +43,16 @@ RowLayout {
         items:tray.desk.qualities
         value:tray.desk.quality
         onSelected:key=>tray.desk.quality=key
-        hint:qsTr("Video quality")
+        text:tray.compact?tray.desk.preset.height+"p":chosen?.label||""
+        hint:qsTr("Video quality")+(tray.compact?" · "+tray.desk.preset.label:"")
+        pad:tray.compact?7:13
         implicitHeight:ui.px(38)
     }
     Btn {
         objectName:"broadcastAction"
         symbol:tray.air.active?"square":"radio"
         solid:tray.air.active
-        kind:"primary";pad:ui.px(18)
+        kind:"primary";pad:ui.px(tray.compact?9:18)
         ink:tray.air.active?"#ffffff":ui.accentText
         fill:tray.air.active?"#c5314f":ui.accent
         text:tray.air.active?qsTr("End broadcast"):qsTr("Go live")

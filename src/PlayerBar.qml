@@ -32,11 +32,19 @@ Rectangle {
     readonly property bool playing: !!sound && sound.playing
     readonly property real position: sound && current && sound.trackId===current.id ? sound.position : 0
     readonly property real fraction: current && current.duration>0 ? position/current.duration : 0
-    readonly property bool compact: width<ui.px(1050)
-    readonly property bool narrow: width<ui.px(830)
+    readonly property bool compact: width<ui.px(1150)
+    readonly property bool narrow: win.narrowWindow||width<ui.px(920)
+    readonly property bool tight: width<ui.px(720)
     readonly property bool hasSong: !!current
     color: ui.light ? "#ffffff" : ui.mix(ui.side,ui.ink,0.032)
-    implicitHeight: ui.px(win.shortWindow ? 74 : 88)
+    implicitHeight: ui.barHeight(win.compactHeight ? 62 : win.shortWindow ? 74 : 88)
+    function showMore(anchor) {
+        const buttons=[shuffleButton,repeatButton,eqButton,partyButton,fullButton,miniButton,infoButton]
+        const entries=buttons.filter(b=>!b.visible).map(b=>({
+            key:b,label:b.hint,icon:b.symbol,disabled:!b.enabled,selected:b.active
+        }))
+        options.show(anchor,entries,button=>button.click(),ui.px(228),true)
+    }
     readonly property var mediaStatus: ({
         id:current && idNow===current.id && !failed ? idNow : 0,
         playing:playing,available:hasSong,duration:current?current.duration:0,
@@ -223,11 +231,11 @@ Rectangle {
     Divider {width:parent.width}
     RowLayout {
         anchors.fill:parent
-        anchors.leftMargin: ui.px(playerBar.narrow?12:24)
-        anchors.rightMargin: ui.px(playerBar.narrow?12:24)
-        spacing:ui.px(playerBar.compact?6:12)
+        anchors.leftMargin: ui.px(playerBar.narrow?10:24)
+        anchors.rightMargin: ui.px(playerBar.narrow?10:24)
+        spacing:ui.px(playerBar.tight?4:playerBar.compact?6:12)
         Item {
-            implicitWidth: ui.px(win.shortWindow ? 46:54); implicitHeight:implicitWidth
+            implicitWidth: ui.px(win.compactHeight||playerBar.tight?40:win.shortWindow?46:54); implicitHeight:implicitWidth
             Cover { visible:playerBar.hasSong; meta:playerBar.current?playerBar.current.meta:null;edge:parent.width }
             Rectangle {
                 anchors.fill:parent;radius:ui.radius;visible:!playerBar.hasSong;color:ui.raised
@@ -237,9 +245,10 @@ Rectangle {
             HoverHandler {cursorShape:Qt.PointingHandCursor}
         }
         ColumnLayout {
-            Layout.preferredWidth:Math.min(ui.px(264),Math.max(ui.px(98),playerBar.width*0.144))
-            Layout.minimumWidth:74
-            spacing:5
+            Layout.preferredWidth:Math.min(ui.px(264),playerBar.width*(playerBar.narrow?0.21:0.144))
+            Layout.minimumWidth:ui.px(65)
+            Layout.leftMargin:playerBar.tight?ui.px(4):0
+            spacing:win.compactHeight?2:5
             Txt {
                 objectName:"nowTitle"
                 Layout.fillWidth:true
@@ -264,11 +273,12 @@ Rectangle {
             onClicked:win.favorite(playerBar.current)
         }
         RowLayout {
-            spacing:ui.px(3)
+            spacing:ui.px(playerBar.tight?1:3)
             enabled:playerBar.hasSong
             LayoutMirroring.enabled:false
             LayoutMirroring.childrenInherit:true
             Btn {
+                id:shuffleButton
                 objectName:"shuffle";visible:!playerBar.narrow
                 symbol:"shuffle";hint:qsTr("Shuffle")
                 ink:playerBar.shuffle?ui.active:ui.muted;active:playerBar.shuffle
@@ -276,6 +286,7 @@ Rectangle {
             }
             Btn {
                 objectName:"previous";symbol:"skip-back";solid:true
+                implicitHeight:ui.px(playerBar.tight?31:36)
                 hint:qsTr("Previous track");onClicked:playerBar.skip(-1,false)
                 iconSize:ui.px(18)
             }
@@ -284,15 +295,17 @@ Rectangle {
                 symbol:playerBar.playing?"pause":"play";solid:true
                 hint:playerBar.playing?qsTr("Pause"):qsTr("Play")
                 fill:ui.ink;ink:ui.base
-                iconSize:ui.px(19);implicitHeight:ui.px(42);corners:width/2
+                iconSize:ui.px(19);implicitHeight:ui.px(playerBar.tight?38:42);corners:width/2
                 onClicked:playerBar.toggleCurrent()
             }
             Btn {
                 objectName:"next";symbol:"skip-forward";solid:true
+                implicitHeight:ui.px(playerBar.tight?31:36)
                 hint:qsTr("Next track");onClicked:playerBar.skip(1,false)
                 iconSize:ui.px(18)
             }
             Btn {
+                id:repeatButton
                 objectName:"repeat"; visible:!playerBar.narrow
                 symbol:playerBar.repeatMode===2?"repeat-1":"repeat"
                 hint:[qsTr("Repeat off"),qsTr("Repeat all"),qsTr("Repeat one")][playerBar.repeatMode]
@@ -304,7 +317,7 @@ Rectangle {
             Layout.fillWidth:true
             LayoutMirroring.enabled:false
             LayoutMirroring.childrenInherit:true
-            spacing:ui.px(12)
+            spacing:ui.px(playerBar.narrow?7:12)
             PlaybackTime {
                 objectName:"playerElapsed"
                 text:ui.time(playerBar.position);widthSample:totalTime.text
@@ -326,6 +339,7 @@ Rectangle {
             }
             PlaybackTime {
                 id:totalTime
+                visible:playerBar.width>=ui.px(565)
                 text:ui.time(Math.round(playerBar.current?.duration||0))
                 font.pixelSize:ui.sm;color:ui.muted
             }
@@ -339,7 +353,7 @@ Rectangle {
             }
             VolumeControl {
                 objectName:"volume"
-                visible:!playerBar.narrow
+                visible:!playerBar.tight
                 implicitWidth:playerBar.compact?68:98
                 value:playerBar.volume
                 onMoved:playerBar.volume=value
@@ -354,34 +368,49 @@ Rectangle {
             onClicked:autoDjDialog.show()
         }
         Btn {
+            id:eqButton
+            visible:playerBar.width>=ui.px(580)
             objectName:"playerEq";symbol:"sliders-horizontal"
             hint:qsTr("Equalizer");active:listening.enabled
             onClicked:equalizerDialog.open()
         }
         Btn {
+            id:partyButton
+            visible:!playerBar.narrow
             objectName:"playerParty";symbol:"sparkles"
             hint:qsTr("Party mode");enabled:playerBar.hasSong
             onClicked:win.toggleParty()
         }
         Btn {
+            id:fullButton
+            visible:!playerBar.narrow
             objectName:"fullScreen";symbol:"maximize-2"
             hint:qsTr("Full-screen player")
             enabled:playerBar.hasSong
             onClicked:win.showStage()
         }
         Btn {
+            id:miniButton
+            visible:!playerBar.narrow
             objectName:"popPlayer";symbol:"picture-in-picture-2"
             active:miniPlayer.visible;hint:qsTr("Mini player")
             enabled:playerBar.hasSong
             onClicked:miniPlayer.toggle()
         }
         Btn {
+            id:infoButton
             visible:!playerBar.narrow
             symbol:"panel-right"
             active:win.inspectorVisible
             hint:qsTr("Track info")
             enabled:playerBar.hasSong
             onClicked:win.toggleInspector()
+        }
+        Btn {
+            objectName:"playerMore"
+            visible:playerBar.narrow
+            symbol:"ellipsis";hint:qsTr("More options")
+            onClicked:playerBar.showMore(this)
         }
     }
 }

@@ -24,6 +24,7 @@ ColumnLayout {
     property var onError:null
     readonly property bool busy:!!action
     readonly property bool narrow:width<ui.px(780)
+    readonly property bool tight:width<ui.px(535)
     readonly property var enginesList:backend.status.podcast?.engines||[]
     readonly property var available:backend.status.podcast?.writers||{}
     readonly property var localWriters:backend.status.podcast?.localWriters||[]
@@ -344,8 +345,9 @@ ColumnLayout {
                 objectName:"podcastTab"+index
                 active:workspace.step===index
                 symbol:["text","mic-2","list-music"][index]
-                text:modelData+(index===2&&workspace.parts.length?"  "+workspace.parts.length:"")
-                font.weight:Font.DemiBold;pad:ui.px(13);implicitHeight:ui.px(36)
+                hint:modelData+(index===2&&workspace.parts.length?"  "+workspace.parts.length:"")
+                text:workspace.tight&&!active?"":hint
+                font.weight:Font.DemiBold;pad:workspace.tight?ui.px(6):ui.px(13);implicitHeight:ui.px(36)
                 onClicked:workspace.step=index
             }
         }
@@ -356,8 +358,9 @@ ColumnLayout {
             text:workspace.dirty?qsTr("Saving…"):workspace.hasInput?qsTr("Draft saved locally"):""
         }
         Btn {
-            objectName:"podcastSources";symbol:"files";text:workspace.sourceLabel
-            hint:qsTr("Sources");textSize:ui.sm;pad:ui.px(9);implicitHeight:ui.px(36)
+            objectName:"podcastSources";symbol:"files";text:workspace.tight?"":workspace.sourceLabel
+            hint:workspace.tight?qsTr("Sources")+" · "+workspace.sourceLabel:qsTr("Sources")
+            textSize:ui.sm;pad:ui.px(9);implicitHeight:ui.px(36)
             active:workspace.project.lookup!=="none";enabled:!workspace.busy
             onClicked:workspace.sources()
         }

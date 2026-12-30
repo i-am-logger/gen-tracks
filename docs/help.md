@@ -259,6 +259,9 @@ Start in the main window unless a row names a player or dialog. Select a track t
 | --- | --- |
 | Settings | `Ctrl+,` |
 | Appearance | `Ctrl+.` |
+| Zoom out | `Ctrl+-` |
+| Zoom in | `Ctrl++` / `Ctrl+=` |
+| Automatic interface size | `Ctrl+Alt+0` |
 | Local models | `Ctrl+Alt+M` |
 | Cloud API keys | `Ctrl+Alt+K` |
 | API usage | `Ctrl+Alt+U` |

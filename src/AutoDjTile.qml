@@ -9,7 +9,7 @@ AbstractButton {
     readonly property color ink:profile.color
     readonly property int seconds:autoDj.edits[profile.id]?.fade??profile.fade
     objectName:"autoDjProfile"+profile.id
-    implicitHeight:ui.px(64)
+    implicitHeight:ui.px(win.compactHeight?50:64)
     implicitWidth:ui.px(148)
     hoverEnabled:true
     Accessible.name:profile.label
@@ -70,8 +70,8 @@ AbstractButton {
         Column {
             anchors.left:parent.left;anchors.leftMargin:ui.px(12)
             anchors.verticalCenter:parent.verticalCenter
-            spacing:ui.px(4)
-            Txt {text:tile.profile.label;color:"#ffffff";font.pixelSize:ui.px(15);font.weight:Font.Bold}
+            spacing:ui.px(win.compactHeight?2:4)
+            Txt {text:tile.profile.label;color:"#ffffff";font.pixelSize:ui.px(win.compactHeight?13:15);font.weight:Font.Bold}
             Txt {text:qsTr("%1 s").arg(tile.seconds);color:tile.ink;font.pixelSize:ui.px(12);font.weight:Font.DemiBold}
         }
         Rectangle {

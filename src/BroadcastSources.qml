@@ -39,6 +39,9 @@ ColumnLayout {
         id:preview
         objectName:"broadcastPreview"
         Layout.fillWidth:true
+        Layout.alignment:Qt.AlignHCenter
+        Layout.maximumWidth:panel.desk.stacked&&win.compactHeight?
+            Math.max(ui.px(300),Math.round(panel.desk.height*.6*16/9)):Infinity
         Layout.preferredHeight:Math.round(width*9/16)
         color:"#090a11"
         Item { anchors.fill:parent;Component.onCompleted:panel.feed.display(this,false) }

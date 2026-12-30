@@ -18,6 +18,8 @@
 
 Start with the [seven-step setup tour](install.md#your-first-session). It opens automatically for new libraries. Skip it, come back with **Ctrl+Shift+F1**, or import your own music with **Ctrl+O**. The **Podcast** chapter opens the script writer and speech settings for spoken shows.
 
+In a short window, open **Library** (•••) in the sidebar for shortcuts such as **Saved prompts** and **Trash**. In a narrow window, **More options** (•••) on the player bar holds **Shuffle**, **Repeat**, **Mini player** and other playback controls. Hover over a model in the compact picker to see its details.
+
 To generate music on your computer, press **Ctrl + Alt + M** to open **Local models**. Choose a model, review its download size and terms, then select **Download and enable**. Gen Tracks checks your existing files first. You can also [connect a cloud provider](#connect-a-cloud-provider).
 
 1. Launch **Gen Tracks** from **Super + Space**. Press **Ctrl + N** and describe the music. For example, try *Soft electric piano, a loose halftime beat and brushed cymbals. Let the bass enter after a sparse intro.* Choose a title and genre, or leave them open.
@@ -271,7 +273,9 @@ Gen Tracks accepts timestamps like `[00:14.2]`, `[00:14.25]` or `[00:14.250]`. I
 
 ### Appearance
 
-Press **Ctrl + .** or choose **Settings → General → Appearance**. Try a custom accent color or keep Omarchy’s live accent. **Compact**, **Balanced** and **Spacious** adjust list height, covers and grid spacing. The preview follows the selected track. You can also round the corners or reduce interface motion. **Save** applies these choices to this library. **Cancel** restores the previous look. **Reset** previews the desktop defaults.
+Press **Ctrl + .** or choose **Settings → General → Appearance**. **Interface size** defaults to **Automatic** and adjusts as you resize the window. Choose 70% to 120% to set a preferred size for this library. **Ctrl + −** shrinks the interface, **Ctrl + +** or **Ctrl + =** enlarges it, and **Ctrl + Alt + 0** restores automatic sizing. Small windows limit enlargement to keep the player and track list usable.
+
+Try a custom accent color or keep Omarchy’s live accent. **Compact**, **Balanced** and **Spacious** adjust list height, covers and grid spacing. The preview follows the selected track. You can also round the corners or reduce interface motion. **Save** applies these choices to this library. **Cancel** restores the previous look. **Reset** previews the desktop defaults.
 
 ## Shortcuts
 

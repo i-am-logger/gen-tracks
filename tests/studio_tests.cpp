@@ -2318,9 +2318,129 @@ private slots:
         QVERIFY(last("edit").value("fields").toMap().value("trashed").toBool());
     }
 
+    void resizeStudioDuringRender() {
+        QVariantList models;
+        const auto add=[&](QString id,QString name){
+            models<<QVariantMap{{"id",id},{"name",name},{"enabled",true},{"ready",true},
+                {"bundled",true},{"min",10},{"max",300},{"device",QVariantMap{{"backend","Vulkan"}}}};
+        };
+        add("minimax-gguf","MiniMax Music 3 GGUF");
+        add("gguf-turbo","ACE-Step Turbo GGUF");
+        add("gguf-sft","ACE-Step SFT GGUF");
+        add("gguf-xl-sft","ACE-Step XL SFT GGUF");
+        add("sa3-small","Stable Audio 3 Small Music");
+        add("sa3-medium","Stable Audio 3 Medium");
+        status["models"]=models;
+        enableCloud();
+        auto draft=recipe;
+        draft["model"]="sa3-medium";
+        draft["seconds"]=300;
+        draft["genre"]="Progressive House";
+        draft["prompt"]="122 BPM. Melodic progressive house instrumental with a warm, rolling bassline, airy shakers and a glassy arpeggio.";
+        receive("draft",QVariantMap{{"recipe",draft},{"destination",7},{"count",10}});
+        const QVariantMap job{{"id",201},{"state","running"},{"total",72},{"number",40},
+            {"stage","diffusion"},{"progress",0.61},{"recipe",draft}};
+        receive("queue",QVariantMap{{"jobs",QVariantList{job}},{"paused",false}});
+        window->resize(646,458);
+        QTest::qWait(60);
+        QCOMPARE(window->property("interfaceZoom").toInt(),80);
+        QVERIFY(item("trackList")->height()>=4*item("track0")->height());
+        QVERIFY(item("genre")->width()>=item("genre")->implicitWidth()-1);
+        capture("responsive-studio");
+        QVERIFY(click("model"));
+        QTRY_VERIFY(popup("options"));
+        backend->receive({{"event","rendered"},{"title","A finished track"},{"track",1}});
+        const QList<QSize> sizes{{646,458},{1280,800},{740,580},{760,745},{1024,640},{600,440}};
+        for (const auto &size:sizes) {
+            window->resize(size);
+            QTest::qWait(80);
+            QCOMPARE(window->size(),size);
+            QVERIFY(popup("options"));
+            QVERIFY(!popup("notice"));
+            const QRectF bounds(QPointF(),size);
+            for (const auto name:{"prompt","model","count","generate","trackList","track0More","play","timeline","playerAutoDj","choice5"}) {
+                auto *control=item(name);
+                QVERIFY2(control,name);
+                const auto rect=control->mapRectToScene(control->boundingRect());
+                QVERIFY2(!rect.isEmpty() && bounds.contains(rect),name);
+            }
+            auto *studio=item("studio");
+            auto *generate=item("generate");
+            QVERIFY(studio && studio->boundingRect().contains(generate->mapRectToItem(studio,generate->boundingRect())));
+            QVERIFY(item("trackList")->height()>=50);
+            auto *menu=window->findChild<QObject *>("options");
+            const QRectF rect(menu->property("x").toReal(),menu->property("y").toReal(),
+                              menu->property("width").toReal(),menu->property("height").toReal());
+            QVERIFY(bounds.contains(rect));
+            QVERIFY(rect.contains(item("choice5")->mapRectToScene(item("choice5")->boundingRect())));
+            capture(QString("responsive-picker-%1x%2").arg(size.width()).arg(size.height()));
+        }
+        QVERIFY(clickOption("Stable Audio 3 Small Music"));
+        QTRY_COMPARE(item("studio")->property("modelId").toString(),"sa3-small");
+        QTRY_VERIFY(popup("notice"));
+        QVERIFY(click("model"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(!popup("notice"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(popup("notice"));
+    }
+
+    void interfaceSize() {
+        window->resize(646,458);
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),80);
+        const auto height=item("track0")->height();
+        control(Qt::Key_Minus);
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),70);
+        QTRY_VERIFY(item("track0")->height()<height);
+        QCOMPARE(last("draft").value("value").toMap().value("zoom").toInt(),70);
+        control(Qt::Key_Equal);
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),80);
+        control(Qt::Key_Period);
+        QTRY_VERIFY(popup("appearanceDialog"));
+        QVERIFY(click("interfaceSize"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("90%"));
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),90);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),80);
+        window->resize(1380,900);
+        QTest::qWait(60);
+        QCOMPARE(window->property("interfaceZoom").toInt(),80);
+        QTest::keyClick(window,Qt::Key_0,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),100);
+        QCOMPARE(last("draft").value("value").toMap().value("zoom").toInt(),0);
+        window->resize(600,440);
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),80);
+        receive("draft",QVariantMap{{"zoom",85}});
+        QCOMPARE(window->property("interfaceZoom").toInt(),80);
+        receive("draft",QVariantMap{{"zoom",120}});
+        QCOMPARE(window->property("interfaceZoom").toInt(),120);
+        QTest::qWait(60);
+        QVERIFY(item("studio")->boundingRect().contains(item("generate")->mapRectToItem(item("studio"),item("generate")->boundingRect())));
+        QVERIFY(item("trackList")->height()>=item("track0")->height());
+    }
+
+    void compactPlayerAndLibraryActions() {
+        window->resize(646,458);
+        QTest::qWait(60);
+        QVERIFY(click("playerMore"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Shuffle"));
+        QTRY_VERIFY(item("player")->property("shuffle").toBool());
+        QVERIFY(click("navMore"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Favorites"));
+        page("favorites");
+        window->resize(1380,900);
+        QTRY_VERIFY(item("navFavorites") && item("shuffle"));
+        QVERIFY(item("shuffle")->property("active").toBool());
+    }
+
     void sidebarKeepsPlaylistAndSettingsReachable() {
-        const QList<QSize> sizes{{740,580},{1100,580},{1100,745},{1120,815},
-                                 {1300,860},{1380,900},{1650,1024}};
+        const QList<QSize> sizes{{600,440},{646,458},{640,920},{740,580},{1100,460},
+                                 {1100,580},{1100,745},{1120,815},
+                                 {1300,860},{1380,900},{1650,1024},{1920,1080}};
         for(const auto &size:sizes){
             window->resize(size);
             QTest::qWait(55);
@@ -4728,6 +4848,10 @@ private slots:
         QVERIFY(click("swatch-sky"));
         QVERIFY(click("appearanceSkinvinyl"));
         QVERIFY(click("density2"));
+        QVERIFY(click("interfaceSize"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("110%"));
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),110);
         QTRY_VERIFY(item("track0")->height()>oldHeight);
         QVERIFY(click("appearanceDialogAccept"));
         QTRY_VERIFY(!popup("appearanceDialog"));
@@ -4736,6 +4860,7 @@ private slots:
         QTRY_VERIFY(!modal());
         const auto saved=last("draft").value("value").toMap();
         QCOMPARE(saved.value("density").toInt(),1);
+        QCOMPARE(saved.value("zoom").toInt(),110);
         QCOMPARE(saved.value("accentStyle").toString(),"sky");
         QCOMPARE(saved.value("listening").toMap().value("skin").toString(),"vinyl");
         QVERIFY(saved.value("rounded").toBool());
@@ -4746,6 +4871,7 @@ private slots:
         QVERIFY(window->property("motion").toBool());
         backend->receive({{"event","draft"},{"value",saved}});
         QTRY_COMPARE(window->property("density").toInt(),1);
+        QCOMPARE(window->property("interfaceZoom").toInt(),110);
         QTRY_COMPARE(window->property("accentStyle").toString(),"sky");
         QVERIFY(!window->property("motion").toBool());
     }

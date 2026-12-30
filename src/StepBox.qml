@@ -30,8 +30,8 @@ Rectangle {
         spacing: 0
         Btn {
             objectName: box.objectName + "Minus"
-            symbol: "minus"; iconSize: 14
-            Layout.preferredWidth: 28; Layout.fillHeight: true
+            symbol: "minus"; iconSize: ui.px(14)
+            Layout.preferredWidth: Math.min(28,ui.px(28)); Layout.fillHeight: true
             enabled: box.value > box.low
             hint: qsTr("Decrease %1").arg(box.label)
             onClicked: box.set(box.value - box.step)
@@ -61,8 +61,8 @@ Rectangle {
         }
         Btn {
             objectName: box.objectName + "Plus"
-            symbol: "plus"; iconSize: 14
-            Layout.preferredWidth: 28; Layout.fillHeight: true
+            symbol: "plus"; iconSize: ui.px(14)
+            Layout.preferredWidth: Math.min(28,ui.px(28)); Layout.fillHeight: true
             enabled: box.value < box.high
             hint: qsTr("Increase %1").arg(box.label)
             onClicked: box.set(box.value + box.step)
