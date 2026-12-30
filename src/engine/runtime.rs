@@ -299,7 +299,7 @@ mod tests {
         let bin = path.join("bin/acemusic");
         fs::write(
             &bin,
-            r#"#!/usr/bin/python
+            r#"#!/usr/bin/env python3
 import http.server,os,sys
 from pathlib import Path
 mode=Path("mode").read_text() if Path("mode").exists() else "ready"

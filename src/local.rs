@@ -176,6 +176,12 @@ impl Helper {
         let script = root.path().join("process.py");
         std::fs::write(&script, code)?;
         let mut cmd = Command::new(python);
+        if let Some(libs) = std::env::var_os("GEN_TRACKS_PYTHON_LIBS") {
+            let existing = std::env::var_os("LD_LIBRARY_PATH");
+            let paths =
+                std::env::split_paths(&libs).chain(existing.iter().flat_map(std::env::split_paths));
+            cmd.env("LD_LIBRARY_PATH", std::env::join_paths(paths)?);
+        }
         cmd.current_dir(project)
             .args(["-I", "-B", "-u"])
             .arg(script)

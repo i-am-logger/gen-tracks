@@ -49,7 +49,7 @@ pub(super) fn run(
     );
     let probe = request["probe"] == true;
     let mut child = Bridge(
-        Command::new("/usr/bin/ssh")
+        Command::new(crate::config::system_tool("ssh"))
             .args([
                 "-T",
                 "-oBatchMode=yes",

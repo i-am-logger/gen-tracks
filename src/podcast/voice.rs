@@ -148,7 +148,7 @@ pub fn install(lib: &Library, id: &str, report: &mut Report<'_>) -> Result<()> {
     local::script(
         &lib.dir,
         &dir,
-        Path::new("/usr/bin/python"),
+        &crate::config::system_tool("python"),
         None,
         include_str!("../models/setup.py"),
         request,

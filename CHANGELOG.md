@@ -4,6 +4,12 @@
 
 Each tested push to `main` gets a unique build number. Multiple builds can share a version. The entries before 0.12.0 describe local development milestones.
 
+## Unreleased
+
+### Local models
+
+- Added [devenv build, run and test commands](docs/install.md#nix-with-devenv).
+
 ## 0.14.0 · 2026-12-27
 
 ### Installation

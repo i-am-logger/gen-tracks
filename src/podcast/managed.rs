@@ -59,6 +59,14 @@ fn writer(id: &str) -> Result<&'static Writer> {
         .context("Choose a local model in Script writer.")
 }
 fn llama_server(dir: &Path) -> Option<PathBuf> {
+    // Nix supplies a native server, so a pre-built ELF for a different
+    // distribution is neither downloaded nor started on this system.
+    if option_env!("GEN_TRACKS_SYSTEM_BIN").is_some() {
+        let executable = crate::config::system_tool("llama-server");
+        if is_executable(&executable) {
+            return Some(executable);
+        }
+    }
     let folder = dir.join(LLAMA);
     let binary = folder.join("llama-server");
     if !folder.is_symlink()
@@ -202,7 +210,7 @@ pub fn install(lib: &Library, id: &str, report: &mut Report<'_>) -> Result<()> {
     local::script(
         &lib.dir,
         &dir,
-        Path::new("/usr/bin/python"),
+        &crate::config::system_tool("python"),
         None,
         include_str!("../models/setup.py"),
         job,
@@ -701,7 +709,7 @@ mod tests {
         let engine = tmp.path().join("writer");
         fs::write(
             &engine,
-            r#"#!/usr/bin/python3 -I
+            r#"#!@PYTHON@ -I
 import http.server, json, os, signal, socketserver, sys
 assert "--offline" in sys.argv and "--no-mmproj" in sys.argv
 address = sys.argv[sys.argv.index("--host") + 1]
@@ -723,7 +731,11 @@ class Request(http.server.BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b'{"choices":[{"message":{"content":"script"}}]}')
 socketserver.UnixStreamServer(address, Request).serve_forever()
-"#,
+"#
+            .replace(
+                "@PYTHON@",
+                &crate::config::system_tool("python").to_string_lossy(),
+            ),
         )?;
         fs::set_permissions(&engine, fs::Permissions::from_mode(0o700))?;
         let w = writer("gemma-4-e4b")?;

@@ -73,8 +73,10 @@ pub(crate) fn run_named(
         matches!(operation, "lookup" | "store" | "clear"),
         "Unknown keyring operation."
     );
-    let mut cmd = Command::new("/usr/bin/timeout");
-    cmd.args(["--kill-after=2", "20", "/usr/bin/secret-tool", operation]);
+    let mut cmd = Command::new(crate::config::system_tool("timeout"));
+    cmd.args(["--kill-after=2", "20"])
+        .arg(crate::config::system_tool("secret-tool"))
+        .arg(operation);
     if operation == "store" {
         cmd.arg(format!("--label=Gen Tracks · {name}"));
     }

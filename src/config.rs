@@ -65,6 +65,12 @@ pub fn is_executable(path: &Path) -> bool {
         .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
 }
 
+// Credential helpers and private script runners must not be substituted
+// through PATH. Nix builds bind the equivalent immutable tool directory.
+pub(crate) fn system_tool(name: &str) -> PathBuf {
+    Path::new(option_env!("GEN_TRACKS_SYSTEM_BIN").unwrap_or("/usr/bin")).join(name)
+}
+
 pub fn installed(name: &str) -> bool {
     env::var_os("PATH")
         .is_some_and(|paths| env::split_paths(&paths).any(|p| is_executable(&p.join(name))))

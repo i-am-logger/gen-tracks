@@ -2,5 +2,8 @@
 set -euo pipefail
 
 root="$(cd "$(dirname "$0")/.." && pwd)"
-cmake -S "$root" -B "$root/build" -DCMAKE_BUILD_TYPE=Release >/dev/null
-cmake --build "$root/build" -j"$(nproc)"
+cmake -S "$root" -B "$root/build" -DCMAKE_BUILD_TYPE=Release "$@" >/dev/null
+# Bound concurrent compiler jobs on many-core hosts with limited memory.
+jobs="$(nproc)"
+if ((jobs > 12)); then jobs=12; fi
+cmake --build "$root/build" --parallel "${CMAKE_BUILD_PARALLEL_LEVEL:-$jobs}"

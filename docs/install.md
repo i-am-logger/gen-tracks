@@ -117,6 +117,22 @@ If the installed app cannot run at all, use the installer with a known good [rel
 
 ## Build from source
 
+### Nix with devenv
+
+From the checkout, run the following commands.
+
+```sh
+devenv shell -- build-gen-tracks
+devenv shell -- gen-tracks open
+devenv shell -- test-gen-tracks -j1
+```
+
+The test command runs the project’s suites with a temporary audio server and an isolated session bus. The environment supplies Qt, FFmpeg, llama.cpp and the tools for managed downloads.
+
+The Nix build includes the `secret-tool` client. Saving credentials across launches also requires a desktop service that provides `org.freedesktop.secrets` on the user session bus. If you use GPG and `pass` without that service, leave **Save in desktop keyring** off in [Broadcast setup](broadcast.md). You can still broadcast and enter the key again the next time you open Gen Tracks.
+
+### Arch and Omarchy
+
 Install the runtime packages above and clone the repository. Add a C++17 compiler, CMake 3.21 or later, current Rust (at least 1.89), and the audio test tools. If rustup already supplies Rust, omit `rust` from the package command.
 
 ```sh
