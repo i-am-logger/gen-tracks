@@ -127,9 +127,11 @@ devenv shell -- gen-tracks open
 devenv shell -- test-gen-tracks -j1
 ```
 
-The build enables CPU optimizations for the local machine. Use `devenv shell -- build-gen-tracks -DGGML_NATIVE=OFF` for a portable build. The test command runs the project’s suites with a temporary audio server and an isolated session bus. The environment supplies Qt, FFmpeg, llama.cpp and the tools for managed downloads. To use Vulkan, the host needs a compatible graphics driver. See [Local models](local-models.md) for setup.
+The build enables CPU optimizations for the local machine. Use `devenv shell -- build-gen-tracks -DGGML_NATIVE=OFF` for a portable build. The test command runs the project’s suites with a temporary audio server and an isolated session bus. The environment supplies Qt, FFmpeg, llama.cpp and the tools for managed downloads. To use Vulkan, the host needs a compatible graphics driver. Run `devenv shell -- gen-tracks models list --compatible` for an offline check. See [Local models](local-models.md) for setup.
 
 The Nix build includes the `secret-tool` client. Saving credentials across launches also requires a desktop service that provides `org.freedesktop.secrets` on the user session bus. If you use GPG and `pass` without that service, leave **Save in desktop keyring** off in [Broadcast setup](broadcast.md). You can still broadcast and enter the key again the next time you open Gen Tracks.
+
+For [stem separation](manual.md#separate-vocals-and-instruments), devenv supplies a separate CPU Python environment with NumPy, PyTorch and TorchAudio. Select a song, press **Ctrl+Shift+S** and choose **Download 335 MB**, or run `devenv shell -- gen-tracks models install htdemucs`. The app verifies the weights and reuses them offline.
 
 ### Arch and Omarchy
 
@@ -168,7 +170,8 @@ This removes the user executable, saved previous executable, staged download, la
 | --- | --- |
 | Library database, settings, artwork and snapshots | `~/.local/share/gen-tracks/` or `$XDG_DATA_HOME/gen-tracks/` |
 | Generated recordings and mixes | `~/Music/Gen Tracks/` |
-| Managed model runtimes and weights | `~/Models/Gen-Tracks/` |
+| GGUF music, artwork and speech downloads | `~/.cache/gen-tracks/models/` or `$XDG_CACHE_HOME/gen-tracks/models/` |
+| Other managed runtimes, custom folders and older installations | `~/Models/Gen-Tracks/` or the selected models folder |
 | Managed script writers and their private runtimes | `~/Models/Gen-Tracks/writers/` |
 | Original imports, references and exported files | Folders you selected |
 

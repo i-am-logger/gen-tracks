@@ -132,6 +132,55 @@ with target.open('ab') as out:
                 installer.setup(req)
             self.assertEqual((Path(prefix) / name).read_bytes(), self.content)
 
+    def test_stem_setup_resumes_verifies_and_reuses_only_the_checkpoint(self):
+        name = "hdemucs_high_trained.pt"
+        req = dict(family="htdemucs", file=name, size=len(self.content),
+                   sha256=self.digest, extraBins=[])
+        Path(name + ".part").write_bytes(self.content[:7])
+        modules = {"torch": SimpleNamespace(), "numpy": SimpleNamespace(),
+                   "torchaudio.models": SimpleNamespace(hdemucs_high=object())}
+        with patch.dict(sys.modules, dict(modules, torch=None)):
+            with self.assertRaises(ImportError):
+                installer.setup(req)
+        self.assertFalse(Path("attempts").exists())
+        with patch.dict(sys.modules, modules), patch.object(installer, "download", wraps=installer.download) as fetch:
+            installer.setup(req)
+            self.assertEqual(fetch.call_args.args[0], "https://download.pytorch.org/torchaudio/models/" + name)
+            installer.setup(req)
+            self.assertEqual(Path("attempts").read_text().splitlines(), ["7"])
+            self.assertFalse(Path(name + ".part").exists())
+            self.assertEqual(Path(name).read_bytes(), self.content)
+            with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
+                installer.setup(dict(req, sha256="0" * 64))
+            self.assertEqual(Path(name).read_bytes(), self.content)
+
+    def test_speech_cpu_keeps_pinned_versions_and_reuses_only_valid_content(self):
+        req = dict(family="speech", id="qwen", extraBins=[], cpu=True, runtimeBytes=0,
+                   requirements="nvidia-cudnn-cu12==9.1.0.70\ntorch==2.6.0+cu124\n"
+                                "torchaudio==2.6.0+cu124\ntriton==3.2.0\nqwen-tts==0.1.1\n",
+                   files={"voice": ["https://example.invalid/file", len(self.content), self.digest]},
+                   cached={"voice": str(Path("origin").resolve())})
+        with patch.object(installer, "find_uv", return_value="uv"), patch.object(installer, "run") as run:
+            installer.setup(req)
+            pip = run.call_args_list[1]
+            self.assertIn("https://download.pytorch.org/whl/cpu", pip.args[0])
+            self.assertEqual(pip.kwargs["data"], b"torch==2.6.0+cpu\ntorchaudio==2.6.0+cpu\nqwen-tts==0.1.1\n")
+            self.assertTrue(Path(".cpu-only").exists())
+            self.assertFalse(Path("attempts").exists())
+            self.assertEqual(Path(".voice-v1").read_text(), "qwen")
+            self.assertEqual(Path("weights/voice").read_bytes(), self.content)
+            self.assertFalse(Path("weights/voice").samefile("origin"))
+            run.reset_mock()
+            installer.setup(dict(req, cpu=False))
+            pip = run.call_args_list[1]
+            self.assertIn("https://download.pytorch.org/whl/cu124", pip.args[0])
+            self.assertEqual(pip.kwargs["data"], req["requirements"].encode())
+            self.assertFalse(Path(".cpu-only").exists())
+            req["files"]["voice"][2] = "0" * 64
+            with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
+                installer.setup(req)
+            self.assertFalse(Path(".voice-v1").exists())
+
     def test_native_ace_runs_only_the_selected_verified_files(self):
         names = ["encoder.gguf", "turbo.gguf", "decoder.gguf", "vae.gguf"]
         files = {name: [len(self.content), self.digest] for name in names}

@@ -282,6 +282,15 @@ def setup_environment(extra_bins):
                       GIT_CONFIG_NOSYSTEM="1", UV_NO_PROGRESS="1", GIT_LFS_SKIP_SMUDGE="1")
 
 
+def speech_requirements(requirements, cpu):
+    if not cpu:
+        return requirements
+    # Only replace the two explicitly pinned PyTorch wheels. Their CPU builds
+    # do not depend on the CUDA libraries or Triton.
+    return "\n".join(line.replace("+cu124", "+cpu") for line in requirements.splitlines()
+                     if not line.startswith(("nvidia-", "triton=="))) + "\n"
+
+
 def speech_runtime(request):
     """Use separate environments because the engines require different Transformers."""
     model = request["id"]
@@ -292,8 +301,12 @@ def speech_runtime(request):
     }
     files = request["files"]
     total = sum(item[1] for item in files.values())
-    need = sum(size for name, (_, size, _) in files.items()
-               if not (Path("weights") / name).is_file())
+    need = 0
+    for name, (_, size, _) in files.items():
+        path = safe(Path("weights") / name)
+        if not path.is_file() or path.stat().st_size != size:
+            part = partial_file(path)
+            need += size - min(size, part.stat().st_size if part.is_file() else 0)
     if shutil.disk_usage(".").free < need + request["runtimeBytes"]:
         raise RuntimeError("Make more space in the models folder and try again.")
     uv = find_uv()
@@ -305,18 +318,26 @@ def speech_runtime(request):
         run([uv, "--no-config", "venv", "--python", "3.12", ".venv"])
     args = [uv, "--no-config", "pip", "install", "--python", python, "--no-progress"]
     os.environ["UV_HTTP_TIMEOUT"] = "400"
+    cpu = request["cpu"]
     if model != "kokoro":
-        args += ["--index", "https://download.pytorch.org/whl/cu124",
+        flavor = "cpu" if cpu else "cu124"
+        args += ["--index", "https://download.pytorch.org/whl/" + flavor,
                  "--index-strategy", "unsafe-best-match"]
-    run([*args, "-r", "-"], data=request["requirements"].encode())
+    run([*args, "-r", "-"], data=speech_requirements(request["requirements"], cpu).encode())
     progress("checking", model)
     run([python, "-I", "-B", "-c", "import soundfile; " + probes[model]], timeout=180)
     received = 0
     for name, (url, size, sha) in files.items():
-        download(url, safe(Path("weights") / name), size, sha, received, total)
+        download(url, safe(Path("weights") / name), size, sha, received, total,
+                 request["cached"].get(name))
         received += size
-    with marker.open("x") as f:
+    flag = safe(Path(".cpu-only"))
+    flag.unlink(missing_ok=True)
+    if cpu:
+        flag.touch(exist_ok=False)
+    with tempfile.NamedTemporaryFile(dir=".", mode="w", delete=False) as f:
         f.write(model)
+    os.replace(f.name, marker)
     progress("checking", model, received=total, total=total)
 
 
@@ -397,6 +418,22 @@ def setup(request):
         return
     if family == "speech":
         speech_runtime(request)
+        return
+    if family == "htdemucs":
+        # Setup runs under the very interpreter used to separate the tracks.
+        # Fail before downloading if it is missing a required module.
+        import numpy
+        import torch
+        from torchaudio.models import hdemucs_high
+        name, size = request["file"], request["size"]
+        path = safe(Path(name))
+        part = partial_file(path)
+        received = part.stat().st_size if part.exists() and part.stat().st_size <= size else 0
+        if not path.is_file() and shutil.disk_usage(".").free < size - received:
+            raise RuntimeError("Make more space for Hybrid Demucs and try again.")
+        download("https://download.pytorch.org/torchaudio/models/" + name, path, size,
+                 request["sha256"], 0, size)
+        progress("checking", name, received=size, total=size)
         return
     if family not in ("artwork", "minimax-gguf", "ace-gguf", "stable-audio") and not run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], timeout=15).strip():
         raise RuntimeError("No NVIDIA GPU detected. Check the driver before installing.")

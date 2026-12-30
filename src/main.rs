@@ -80,7 +80,7 @@ enum Cloud {
 
 #[derive(Subcommand)]
 enum LocalModels {
-    /// Search local music and artwork models offline.
+    /// Search local music, artwork, speech and stem models offline.
     List(models::hardware::Query),
     /// Download, verify and enable a local model. Reuses existing installations.
     Install { model: String },
@@ -104,7 +104,7 @@ enum Command {
         #[command(subcommand)]
         action: Option<updates::Request>,
     },
-    /// Manage optional local music and artwork models.
+    /// Manage optional local models, including Hybrid Demucs for stem separation.
     Models {
         #[command(subcommand)]
         action: LocalModels,
@@ -498,6 +498,12 @@ fn execute(action: Command) -> Result<Value> {
         Command::Models { action } => {
             match action {
                 LocalModels::List(query) => return Ok(query.list(&lib.config()?)),
+                LocalModels::Install { model } if podcast::voice::known(&model) => {
+                    podcast::voice::install(&lib, &model, &mut |stage, progress| {
+                        eprintln!("{}", json!({"stage":stage,"progress":progress}));
+                        Ok(())
+                    })?;
+                }
                 LocalModels::Install { model } => {
                     lib.install_model(&model, &mut |event| {
                         if !event.is_null() {

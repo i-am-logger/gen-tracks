@@ -1,8 +1,8 @@
 //! Catalog capabilities describe the runners shipped or installed by this app.
 //! A supported target is independent of the device available on the current host.
 use super::{ARTWORK_MODELS, bundled, gguf, is_artwork};
-use crate::{config::Config, domain::MODELS};
-use anyhow::Context;
+use crate::{config::Config, domain::MODELS, podcast::voice, process::memory};
+use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
 
 #[derive(Clone, Copy, clap::ValueEnum, Debug, PartialEq, Eq, serde::Serialize)]
@@ -30,9 +30,9 @@ pub struct Query {
     #[arg(long)]
     compatible: bool,
     /// Limit results to a single catalog.
-    #[arg(long, value_parser = ["music", "artwork"], ignore_case = true)]
+    #[arg(long, value_parser = ["music", "artwork", "speech", "stems"], ignore_case = true)]
     kind: Option<String>,
-    /// Search names, IDs, devices and backends.
+    /// Search names, IDs, devices, backends and built-in voice names.
     #[arg(long, short = 'q', default_value = "")]
     query: String,
 }
@@ -50,6 +50,12 @@ impl Query {
         }
         if include("artwork") {
             entries.extend(ARTWORK_MODELS.map(|(id, name)| cfg.model_info(id, name)));
+        }
+        if include("speech") {
+            entries.extend(voice::entries(cfg));
+        }
+        if include("stems") {
+            entries.push(crate::stems::info(cfg));
         }
         let words = self.query.to_lowercase();
         entries.retain(|entry| {
@@ -70,6 +76,37 @@ impl Query {
     }
 }
 
+pub(crate) fn audio_device(id: &str, cpu_only: bool) -> Result<gguf::Device> {
+    // Keep these GPU thresholds in sync with the PyTorch worker in speech.py.
+    let (ram_gib, vram_mib) = match id {
+        "kokoro" => (1, None),
+        "qwen" => (6, Some(3300)),
+        "chatterbox" => (8, Some(4000)),
+        crate::stems::ID => (3, Some(2048)),
+        _ => anyhow::bail!("Unknown audio engine."),
+    };
+    if !cpu_only
+        && let Some(min) = vram_mib
+        && let Some(gpu) = gguf::nvidia()
+        && gpu.free >= min << 20
+    {
+        return Ok(gpu);
+    }
+    let free = memory::available().context("Could not check available system memory.")?;
+    ensure!(
+        free >= ram_gib << 30,
+        "Free at least {ram_gib} GiB of system memory for CPU audio processing."
+    );
+    Ok(gguf::Device {
+        backend: "CPU",
+        id: "CPU".into(),
+        name: "CPU".into(),
+        free,
+        total: memory::total().unwrap_or(free),
+        pci: String::new(),
+    })
+}
+
 pub(crate) fn describe(cfg: &Config, id: &str, info: &mut Value) {
     use Target::*;
     let (kind, targets, device): (_, &[Target], _) = match id {
@@ -81,6 +118,17 @@ pub(crate) fn describe(cfg: &Config, id: &str, info: &mut Value) {
                 &[Cpu]
             },
             gguf::device(cfg, id, false),
+        ),
+        "kokoro" => ("speech", &[Cpu], audio_device(id, false)),
+        "qwen" | "chatterbox" => (
+            "speech",
+            &[Cpu, Nvidia, Cuda],
+            audio_device(id, info["cpuOnly"] == true),
+        ),
+        crate::stems::ID => (
+            "stems",
+            &[Cpu, Nvidia, Cuda],
+            audio_device(id, info["cpuOnly"] == true),
         ),
         _ => (
             "music",

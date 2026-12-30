@@ -28,7 +28,7 @@ class DesktopCommands(unittest.TestCase):
                         GEN_TRACKS_MODELS=str(self.models),
                         HF_HUB_CACHE=str(self.root / "hub"),
                         GEN_TRACKS_AUDIO=str(self.root / "music"))
-        for key in ("WAYLAND_DISPLAY", "DISPLAY", "QT_QPA_PLATFORM"):
+        for key in ("WAYLAND_DISPLAY", "DISPLAY", "QT_QPA_PLATFORM", "TORCH_HOME", "GEN_TRACKS_DEMUCS"):
             self.env.pop(key, None)
 
     def command(self, *arguments, fails=False):
@@ -306,6 +306,50 @@ class DesktopCommands(unittest.TestCase):
         self.assertIn("two or four",self.command("stems",row,"--count",3,fails=True))
         self.assertEqual(len(self.command("list")),1)
         self.assertFalse((self.root/"missing.pt").exists())
+
+    def test_stem_model_cache_and_integrity_are_independent_of_ace_step(self):
+        self.env.pop("GEN_TRACKS_MODELS")
+        self.env["GEN_TRACKS_DEMUCS_PYTHON"] = sys.executable
+        def status():
+            return self.command("models", "list", "--kind", "stems")[0]
+
+        model = status()
+        path = self.root / "cache/gen-tracks/models/htdemucs/hdemucs_high_trained.pt"
+        self.assertEqual(Path(model["path"]), path)
+        self.assertTrue(model["managed"] and model["runtimeReady"] and model["cpuOnly"])
+        self.assertFalse(model["ready"])
+        self.assertEqual(model["downloadBytes"], 334697255)
+        self.assertFalse(path.parent.exists())
+
+        external = self.root / "external.pt"
+        external.write_bytes(b"wrong checkpoint")
+        self.env["GEN_TRACKS_DEMUCS"] = str(external)
+        self.assertFalse(status()["managed"])
+        self.assertIn("checkpoint", self.command("models", "install", "htdemucs", fails=True))
+        self.assertEqual(external.read_bytes(), b"wrong checkpoint")
+        self.assertFalse(path.parent.exists())
+        self.env.pop("GEN_TRACKS_DEMUCS")
+
+        path.parent.mkdir(parents=True)
+        (path.parent / ".gen-tracks").write_text("gen-tracks-v1\n")
+        part = path.with_suffix(".pt.part")
+        part.write_bytes(b"partial")
+        self.assertEqual(status()["downloadBytes"], model["downloadBytes"] - part.stat().st_size)
+        part.rename(path)
+        # A full-sized replacement can fool discovery but must never reach torch.load.
+        with path.open("r+b") as output:
+            output.truncate(model["weightBytes"])
+        stamp = path.parent / ".ready-htdemucs-v1"
+        stamp.write_text("htdemucs")
+        self.assertTrue(status()["ready"])
+        row = self.command("import", self.recording())["ids"][0]
+        self.assertIn("SHA-256", self.command("stems", row, fails=True))
+        self.assertFalse(status()["ready"])
+        self.assertTrue(status()["repair"])
+        self.assertEqual(len(self.command("list")), 1)
+        self.env["GEN_TRACKS_DEMUCS_PYTHON"] = str(self.root / "missing")
+        self.assertFalse(status()["runtimeReady"])
+        self.assertIn("runtime", self.command("models", "install", "htdemucs", fails=True))
 
     def test_terms_across_metadata_and_timed_lyrics(self):
         song = self.recording(seconds=8)
@@ -631,6 +675,109 @@ class DesktopCommands(unittest.TestCase):
         self.assertFalse((self.models / "Gen-Tracks").exists())
         self.assertEqual(self.command("resources")["workers"], [])
         self.assertEqual(self.command("cloud", "usage")["models"], [])
+
+    def test_hardware_catalog_search_and_selection_are_offline(self):
+        self.env.update(GEN_TRACKS_BACKEND="auto", GGML_DISABLE_VULKAN="1")
+        gpu = self.root / "nvidia-smi"
+        gpu.write_text("#!/bin/sh\nexit 1\n")
+        gpu.chmod(0o700)
+        self.env["PATH"] = str(self.root) + os.pathsep + self.env["PATH"]
+
+        def query(*args):
+            return {m["id"]: m for m in self.command("models", "list", *args)}
+
+        native = {"minimax-gguf", "gguf-turbo", "gguf-sft", "gguf-xl-sft", "sa3-medium", "sa3-small", "flux", "qwen-image"}
+        vulkan = native if os.environ.get("GEN_TRACKS_TEST_VULKAN", "1") == "1" else set()
+        voices = {"kokoro", "qwen", "chatterbox"}
+        stems = {"htdemucs"}
+        all_models = query()
+        self.assertEqual(len(all_models), 18)
+        self.assertEqual(set(query("--kind", "music", "-q", "Stable Audio")), {"sa3-small", "sa3-medium"})
+        self.assertEqual(set(query("--kind", "speech")), voices)
+        self.assertEqual(set(query("--kind", "stems", "-q", "Hybrid Demucs")), stems)
+        self.assertEqual(set(query("--device", "cpu")), native | voices | stems)
+        self.assertEqual(set(query("--device", "AMD")), vulkan)
+        self.assertEqual(set(query("--device", "vulkan")), vulkan)
+        self.assertEqual(set(query("--hardware", "cpu,amd")), native | voices | stems)
+        self.assertEqual(set(query("--device", "nvidia")), (set(all_models) - native - {"kokoro"}) | vulkan)
+        self.assertEqual(set(query("--device", "cuda")), set(all_models) - native - {"kokoro"})
+        self.assertEqual(set(query("--kind", "Music", "-q", "Turbo  GGUF")), {"gguf-turbo"})
+        self.assertEqual(set(query("--kind", "speech", "--query", "SERENA")), {"qwen"})
+        self.assertEqual(set(query("--device", "amd", "-q", "Qwen")), vulkan & {"qwen-image"})
+        self.assertEqual(query("--device", "amd", "--kind", "speech"), {})
+        self.assertEqual(query("-q", "unknown script"), {})
+        compatible = query("--compatible")
+        self.assertEqual(set(compatible), {k for k,v in all_models.items() if v["compatible"]})
+        self.assertTrue(set(compatible).issubset(native | voices | stems))
+        self.assertTrue(all(m["device"]["backend"] == "CPU" for m in compatible.values()))
+        self.assertFalse(any(m["ready"] for m in all_models.values()))
+        self.assertIn("NVIDIA", all_models["turbo"]["deviceError"])
+        self.assertTrue(all(m["weightBytes"] == m["downloadBytes"] for m in all_models.values()))
+        self.command("models", "list", "--device", "unknown", fails=True)
+        self.assertFalse((self.models / "Gen-Tracks").exists())
+        gpu.write_text("#!/bin/sh\necho 'Example NVIDIA, 7100, 8192'\n")
+        gpu.chmod(0o700)
+        nvidia = query()
+        self.assertEqual(nvidia["turbo"]["device"]["backend"], "CUDA")
+        self.assertEqual(nvidia["qwen"]["device"]["backend"], "CUDA")
+        self.assertEqual(nvidia["chatterbox"]["device"]["backend"], "CUDA")
+        self.assertEqual(nvidia["kokoro"]["device"]["backend"], "CPU")
+        self.assertGreater(nvidia["qwen"]["spaceNeeded"], all_models["qwen"]["spaceNeeded"])
+        self.assertTrue(all(not nvidia[voice]["enabled"] for voice in voices))
+        self.assertTrue(all(nvidia[voice]["runtimeBytes"] > 0 for voice in voices))
+        gpu.write_text("#!/bin/sh\necho 'Example NVIDIA, 3600, 8192'\n")
+        limited = query("--kind", "speech")
+        self.assertEqual(limited["qwen"]["device"]["backend"], "CUDA")
+        self.assertNotEqual(limited["chatterbox"].get("device", {}).get("backend"), "CUDA")
+        self.assertEqual(limited["chatterbox"]["spaceNeeded"], all_models["chatterbox"]["spaceNeeded"])
+        self.assertFalse((self.models / "Gen-Tracks").exists())
+
+    def test_native_ace_shared_files_and_default_art_and_voice_cache(self):
+        self.env.pop("GEN_TRACKS_MODELS")
+        self.env.update(GEN_TRACKS_BACKEND="cpu", GGML_DISABLE_VULKAN="1")
+        base = self.root / "cache/gen-tracks/models"
+
+        def entries():
+            return {m["id"]: m for m in self.command("models", "list")}
+
+        before = entries()
+        self.assertEqual(Path(before["flux"]["path"]), base / "artwork")
+        self.assertEqual(Path(before["qwen"]["path"]), base / "speech/qwen")
+        self.assertEqual(Path(before["gguf-sft"]["path"]), base / "ace-gguf")
+        for model, size in [("sa3-small", 2276948512), ("sa3-medium", 5754163808)]:
+            self.assertEqual(Path(before[model]["path"]), base / "stable-audio")
+            self.assertEqual(before[model]["weightBytes"], size)
+            self.assertFalse(before[model]["reference"])
+            self.assertTrue(before[model]["section"])
+            self.assertEqual((before[model]["min"], before[model]["max"]), (10, 300))
+        self.assertFalse(before["minimax-gguf"]["section"])
+        self.assertTrue(before["gguf-sft"]["section"])
+        self.assertFalse(base.exists())
+        self.assertEqual(before["gguf-turbo"]["weightBytes"], 4380940544)
+        self.assertEqual(before["gguf-sft"]["weightBytes"], 4380940480)
+        catalog = json.loads((Path(__file__).resolve().parents[1] / "src/models/catalog.json").read_text())
+        common = base / "ace-gguf/weights"
+        common.mkdir(parents=True)
+        for name, (size, _) in (catalog["ace-gguf"]["files"] | catalog["ace-lm-small"]["files"]).items():
+            with (common / name).open("wb") as stream:
+                stream.truncate(size)
+        shared = base / "stable-audio/weights"
+        shared.mkdir(parents=True)
+        for name, (size, _) in catalog["sa3-text"]["files"].items():
+            with (shared / name).open("wb") as stream:
+                stream.truncate(size)
+        after = entries()
+        self.assertEqual(after["gguf-turbo"]["downloadBytes"], 2549528000)
+        self.assertEqual(after["gguf-sft"]["downloadBytes"], 2549527936)
+        self.assertEqual(after["gguf-xl-sft"]["downloadBytes"], 9763152352)
+        self.assertEqual(after["sa3-small"]["downloadBytes"], 1136780896)
+        self.assertEqual(after["sa3-medium"]["downloadBytes"], 4613996192)
+        for name in ("gguf-turbo", "gguf-sft", "gguf-xl-sft"):
+            self.assertTrue(after[name]["reference"])
+        self.env["GEN_TRACKS_BACKEND"] = "vulkan"
+        for name in ("gguf-turbo", "gguf-sft", "gguf-xl-sft", "sa3-small", "sa3-medium", "flux", "qwen-image"):
+            self.assertIn("Vulkan", self.command("models", "install", name, fails=True))
+        self.assertFalse((base / "artwork").exists())
 
     def test_embedded_gguf_preflight_and_cache(self):
         def gguf():

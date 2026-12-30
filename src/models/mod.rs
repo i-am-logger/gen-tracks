@@ -590,6 +590,9 @@ impl Library {
         id: &str,
         report: &mut dyn FnMut(&Value) -> Result<()>,
     ) -> Result<()> {
+        if id == crate::stems::ID {
+            return crate::stems::install(self, report);
+        }
         ensure!(
             is_artwork(id) || MODELS.iter().any(|m| m.0 == id),
             "Unknown local model."

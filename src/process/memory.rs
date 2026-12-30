@@ -117,6 +117,10 @@ pub fn available() -> Option<u64> {
     kb(&fs::read_to_string("/proc/meminfo").ok()?, "MemAvailable:")
 }
 
+pub fn total() -> Option<u64> {
+    kb(&fs::read_to_string("/proc/meminfo").ok()?, "MemTotal:")
+}
+
 fn ram(pid: u32) -> Option<u64> {
     // Proportional set size accounts for shared pages only once across helpers.
     kb(
