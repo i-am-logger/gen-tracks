@@ -42,6 +42,10 @@ let
   };
 in
 {
+  imports = [
+    ./nix/codex.nix
+  ];
+
   languages.rust.enable = true;
   env.GEN_TRACKS_SYSTEM_BIN = "${systemTools}";
 
