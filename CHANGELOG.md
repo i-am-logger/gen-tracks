@@ -1,6 +1,6 @@
 # Changelog
 
-[Gen Tracks](README.md) · [Signed builds](https://github.com/marcho78/gen-tracks/releases) · [Installation and updates](docs/install.md)
+[Gen Tracks](README.md) · [Signed builds](https://github.com/marcho78/gen-tracks/releases) · [Installation and updates](docs/install.md) · [Contributors](README.md#contributors)
 
 Each tested push to `main` gets a unique build number. Multiple builds can share a version. The entries before 0.12.0 describe local development milestones.
 

@@ -102,3 +102,9 @@ We welcome reproducible functional bugs, security reports through a private chan
 [Roadmap](ROADMAP.md) · [Release process](docs/releases.md) · [MIT license](LICENSE) · [Artwork, fonts and credits](docs/player-art.md)
 
 The [studio manual](docs/manual.md#development) lists the desktop and icon credits. Model weights and provider services have their own terms.
+
+## Contributors
+
+Thanks to [Logger (@i-am-logger)](https://github.com/i-am-logger) for [pull request #1](https://github.com/marcho78/gen-tracks/pull/1), which proposes local CPU and Vulkan support with verified model downloads.
+
+Find contributor credits in **Settings → About** or press **Ctrl+Shift+P** and search for **Contributors**.

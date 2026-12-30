@@ -5,6 +5,7 @@
 #include <QDBusConnectionInterface>
 #include <QDBusInterface>
 #include <QDBusMessage>
+#include <QDesktopServices>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFile>
@@ -20,6 +21,7 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -192,6 +194,9 @@ class StudioTests : public QObject {
         backend->receive({{"event","localResult"},{"token",last("local")["token"]},{"value",sampleCover(model)}});
         QTest::qWait(45);
     }
+
+signals:
+    void creditLinkOpened(const QUrl &url);
 
 private slots:
     void initTestCase() {
@@ -925,6 +930,52 @@ private slots:
         QVERIFY(click("skipTour"));
         QTRY_VERIFY(!modal());
         QVERIFY(last("local").isEmpty());
+    }
+
+    void findAndOpenContributorLinks() {
+        window->resize(970,720);
+        receive("updates",QVariantMap{{"version","0.14.0"},{"phase","current"},{"managed",true},{"automatic",true}});
+        QTest::keyClick(window,Qt::Key_P,Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_VERIFY(popup("commandPalette"));
+        type("contributors");
+        QTRY_COMPARE(item("commands")->property("count").toInt(),1);
+        QTest::keyClick(window,Qt::Key_Return);
+        QTRY_VERIFY(popup("settingsDialog"));
+        auto *name=item("contributorName-i-am-logger");
+        auto *profile=item("contributorProfile-i-am-logger");
+        QVERIFY(name && profile);
+        QCOMPARE(name->property("heading").toString(),"Contributors");
+        QCOMPARE(name->property("name").toString(),"Logger");
+        QCOMPARE(profile->property("text").toString(),"@i-am-logger");
+        capture("contributors");
+        window->resize(740,580);
+        QTRY_VERIFY(name->width()>=name->implicitWidth());
+        capture("about-small");
+
+        // Intercept the real desktop actions without launching a browser.
+        QSignalSpy links(this,&StudioTests::creditLinkOpened);
+        QDesktopServices::setUrlHandler("https",this,"creditLinkOpened");
+        const auto reset=qScopeGuard([] { QDesktopServices::unsetUrlHandler("https"); });
+        profile->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window,Qt::Key_Return);
+        QTRY_COMPARE(links.size(),1);
+        QCOMPARE(links.takeFirst().at(0).toUrl(),QUrl("https://github.com/i-am-logger"));
+        QVERIFY(click("contributorPull-i-am-logger"));
+        QTRY_COMPARE(links.size(),1);
+        QCOMPARE(links.takeFirst().at(0).toUrl(),QUrl("https://github.com/marcho78/gen-tracks/pull/1"));
+
+        connect(translator.get(), &Translator::changed, engine.get(), &QQmlEngine::retranslate);
+        QFile language(temp.filePath("language"));
+        for (const auto &code:QStringList{"da","ar","en"}) {
+            QVERIFY(language.open(QIODevice::WriteOnly|QIODevice::Truncate));
+            language.write(code.toLatin1());
+            language.close();
+            QTRY_COMPARE(translator->language(),code);
+            QTRY_COMPARE(name->property("heading").toString(),QCoreApplication::translate("AboutPanel","Contributors"));
+            QVERIFY(profile->width()>=profile->implicitWidth());
+            capture("contributors-"+code);
+        }
+        QVERIFY(language.remove());
     }
 
     void helpAndUpdates() {
