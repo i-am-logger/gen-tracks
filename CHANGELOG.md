@@ -6,6 +6,10 @@ Each tested push to `main` gets a unique build number. Multiple builds can share
 
 ## Unreleased
 
+### Studio
+
+- [Broadcast setup](docs/broadcast.md) shows when the desktop keyring is unavailable. Save credentials for this session or retry after connecting a keyring.
+
 ### Local models
 
 - Tempo analysis checks for beats between strong accents to reduce half-time readings.

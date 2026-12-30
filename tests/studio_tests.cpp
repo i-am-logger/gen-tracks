@@ -3265,10 +3265,19 @@ private slots:
         QTRY_VERIFY(feed->ready());
         QVERIFY(click("broadcastSetupyoutube"));
         QTRY_VERIFY(popup("broadcastSetup"));
+        // The private test bus has no Secret Service. Retrying must leave the
+        // form usable without writing any broadcast credentials to disk.
+        QVERIFY(air->keyringUnavailable());
+        QVERIFY(!item("broadcastRemember")->isEnabled());
+        QVERIFY(!item("broadcastRemember")->property("on").toBool());
         QCOMPARE(item("broadcastUrl")->property("text").toString(),"rtmps://a.rtmps.youtube.com:443/live2");
         item("broadcastUrl")->setProperty("text","rtmps://127.0.0.1:4443/live");
         QVERIFY(click("broadcastSecret"));
         type("onlyfortesting");
+        QVERIFY(click("broadcastRetryKeyring"));
+        QTRY_VERIFY(!air->loading());
+        QVERIFY(air->keyringUnavailable());
+        QVERIFY(item("broadcastSetupAccept")->isEnabled());
         capture("broadcastSetup");
         QVERIFY(click("broadcastSetupAccept"));
         QTRY_VERIFY(!modal());
