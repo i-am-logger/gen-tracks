@@ -11,6 +11,10 @@ use std::{
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Config {
     pub models: PathBuf,
+    #[serde(default)]
+    pub gguf_backend: crate::models::gguf::Backend,
+    #[serde(default)]
+    pub gguf_gpu: String,
     #[serde(skip)]
     pub disabled: std::collections::BTreeSet<String>,
     pub music: PathBuf,
@@ -74,6 +78,8 @@ impl Config {
     pub fn defaults() -> Result<Self> {
         Ok(Self {
             disabled: Default::default(),
+            gguf_backend: Default::default(),
+            gguf_gpu: String::new(),
             automatic_backups: true,
             notifications: false,
             models: env::var_os("GEN_TRACKS_MODELS")
@@ -181,6 +187,6 @@ impl Config {
             .map(|(id, name)| self.model_info(id, name))
             .collect();
         let artwork = crate::models::ARTWORK_MODELS.map(|(id, name)| self.model_info(id, name));
-        json!({"models":models, "artworkModels":artwork, "cloud":crate::cloud::usage::catalog(), "config":self, "ffmpeg":installed("ffmpeg"),"ffprobe":installed("ffprobe"),"canNotify":installed("notify-send"),"stems":crate::stems::info(self),"assistant":crate::assist::info(self)})
+        json!({"models":models, "artworkModels":artwork, "gpuDevices":crate::models::gguf::devices(), "genres":crate::assist::GENRES, "cloud":crate::cloud::usage::catalog(), "config":self, "ffmpeg":installed("ffmpeg"),"ffprobe":installed("ffprobe"),"canNotify":installed("notify-send"),"stems":crate::stems::info(self),"assistant":crate::assist::info(self)})
     }
 }

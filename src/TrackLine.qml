@@ -45,7 +45,7 @@ Item {
         anchors.fill:parent
         anchors.leftMargin:ui.px(8)
         anchors.rightMargin:ui.px(8)
-        spacing:ui.px(lineItem.narrow?10:15)
+        spacing:ui.px(lineItem.width<ui.px(480)?5:lineItem.narrow?10:15)
         Btn {
             objectName:lineItem.objectName+"Select"
             visible:collection.choosing
@@ -116,7 +116,7 @@ Item {
         }
         ColumnLayout {
             Layout.fillWidth:true;Layout.minimumWidth:95
-            Layout.preferredWidth:ui.px(lineItem.narrow?195:278)
+            Layout.preferredWidth:ui.px(lineItem.narrow?260:305)
             spacing:ui.px(5)
             Txt {
                 Layout.fillWidth:true
@@ -159,6 +159,7 @@ Item {
             color:ui.soft;font.pixelSize:ui.px(13);text:ui.time(Math.round(lineItem.track.duration))
         }
         RowLayout {
+            visible:lineItem.width>=Math.max(700,ui.px(800))
             Layout.leftMargin:lineItem.narrow?0:ui.px(13)
             Layout.preferredWidth:ui.px(105)
             spacing:7

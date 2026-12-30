@@ -18,8 +18,6 @@ import zipfile
 # training corpora, desktop applications, pretrained weights or extra git modules.
 SOURCES = {
     "minimax": ("Comfy-Org/ComfyUI", "908b255d84823bcd8449ce149bdd1ef3706a6490"),
-    "minimax-gguf": ("ServeurpersoCom/minimaxmusic.cpp", "9054773550ab25dd37fd80c1016b195abe966546"),
-    "ggml": ("ggml-org/ggml", "9b044a1dabb929ba14444fab3fdff5ddebe067ee"),
     "ace-step": ("ACE-Music/ACE-Step-1.5", "2e59c9d00d62c86ddb3d3b779203a20663f001f7"),
     "ace-flash": ("ACE-Music/ACE-Music-V1-Flash", "9ceb015365da1b90dbeaab9e64f8e75ca6db1e83"),
 }
@@ -85,9 +83,7 @@ def selected(family, name):
             return name in ("pyproject.toml", "uv.lock", "README.md", "Cargo.toml", "Cargo.lock")
         return name.startswith(("acemusic/", "src/crates/acemusic/") if family == "ace-flash"
                                else ("acestep/", "openrouter/"))
-    if family == "minimax-gguf" and name.startswith("tests/"):
-        return name.endswith((".txt", ".cpp", ".h"))
-    return not name.startswith((".github/", "examples/", "tests/", "docs/", "assets/", "samples/"))
+    return False
 
 
 def checkout(family, dest):
@@ -227,33 +223,6 @@ def prepare_long_tracks():
           ])
 
 
-def prepare_gguf():
-    # Keep F16 for small contexts. For long tracks, use ggml's native cache
-    # types and their actual tensor strides, including both guidance branches.
-    tweak("mm/src/qwen3-lm.h",
-          "9184ec614162efd5d710deaa35705a3f5f5268366a399e0a5c0ffa20ff16923c",
-          "987652a919b23e6b03476fc1655ad945ccf964f419c3f6449251c928be913fb4", [
-              ("m->n_kv_sets = n_sets;", """m->n_kv_sets = n_sets;
-    const char *gt_cache = std::getenv("GEN_TRACKS_KV");
-    auto cache_type = gt_cache && gt_cache[0] == '4' ? GGML_TYPE_Q4_0 :
-                      gt_cache && gt_cache[0] == '8' ? GGML_TYPE_Q8_0 : GGML_TYPE_F16;"""),
-              ("m->kv_ctx, GGML_TYPE_F16, D, S, Nkv, n_sets", "m->kv_ctx, cache_type, D, S, Nkv, n_sets"),
-              ("s * D * S * Nkv * ggml_type_size(GGML_TYPE_F16)", "s * m->kv_k4[l]->nb[3]"),
-              ("n_sets * L * 2 * D * S * Nkv * ggml_type_size(GGML_TYPE_F16)",
-               "n_sets * L * 2 * m->kv_k4[0]->nb[3]"),
-              ("size_t nb1 = (size_t) D * ggml_type_size(GGML_TYPE_F16);", "size_t nb1 = cache_k->nb[1];"),
-              ("size_t nb2 = (size_t) D * c.max_seq_len * ggml_type_size(GGML_TYPE_F16);",
-               "size_t nb2 = cache_k->nb[2];"),
-          ])
-    tweak("mm/src/pipeline.cpp",
-          "70c85845edc776c8fc8a8cf28857ea530c5c5121e8065163841f6763eab16582",
-          "1cefed302740d0fda93ba9dfc4f51c074a9fbb929a2b03045f2aabec589d0f1b", [
-              ("#include <cstdio>", "#include <cstdio>\n#include <cstdlib>"),
-              ("allowed.push_back(MM3_AUDIO_END);",
-               'if (!std::getenv("GEN_TRACKS_FILL")) allowed.push_back(MM3_AUDIO_END);'),
-          ])
-
-
 def find_uv():
     candidate = shutil.which("uv")
     if candidate:
@@ -297,20 +266,6 @@ def prepare_python(family, requirements):
     return python
 
 
-def compile_gguf():
-    progress("build", "GGUF · CUDA")
-    nvcc = Path(shutil.which("nvcc")).resolve()
-    cap = run(["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader"]).decode().splitlines()[0]
-    if not re.fullmatch(r"\d+\.\d+", cap.strip()):
-        raise RuntimeError("Cannot determine CUDA compute capability.")
-    run(["cmake", "-S", "mm", "-B", "build-mm", "-DCMAKE_BUILD_TYPE=Release",
-         "-DGGML_CUDA=ON", f"-DCMAKE_CUDA_COMPILER={nvcc}",
-         "-DCMAKE_CUDA_ARCHITECTURES=" + cap.strip().replace(".", "") + "-real",
-         f"-DCUDAToolkit_ROOT={nvcc.parent.parent}", "-DGGML_CUDA_FA_ALL_QUANTS=OFF",
-         "-DGGML_BUILD_EXAMPLES=OFF", "-DGGML_BUILD_TESTS=OFF", "-DGGML_CCACHE=OFF"])
-    run(["cmake", "--build", "build-mm", "--target", "mm-synth", "-j", "5"], timeout=5400)
-
-
 def setup_environment(extra_bins):
     # A caller may launch us inside an unrelated Git checkout or Python
     # project. Never redirect writes to the caller's index or environment.
@@ -327,54 +282,13 @@ def setup_environment(extra_bins):
                       GIT_CONFIG_NOSYSTEM="1", UV_NO_PROGRESS="1", GIT_LFS_SKIP_SMUDGE="1")
 
 
-def artwork_runtime(spec, allowance, weights_needed):
-    """Verify the exact distribution, including the libraries loaded by sd-cli."""
-    if sys.platform != "linux" or os.uname().machine != "x86_64":
-        raise RuntimeError("The bundled artwork engine requires Linux x86-64.")
-    folder = safe(Path("engine") / spec["version"])
-    marker = safe(Path(".runtime-v1"))
-    progress("checking", "stable-diffusion.cpp")
-
-    def matches(path, expected):
-        size, checksum = expected
-        return path.is_file() and path.stat().st_size == size and digest(path) == checksum
-
-    ready = all(matches(safe(folder / name), expected) for name, expected in spec["files"].items())
-    if shutil.disk_usage(".").free < weights_needed + (0 if ready else allowance):
-        raise RuntimeError("Free more space in the models directory before installing artwork.")
-    if not ready:
-        archive = safe(Path("engine") / (spec["version"] + ".zip"))
-        download(spec["url"], archive, spec["size"], spec["sha256"], 0, spec["size"])
-        # Never unpack arbitrary ZIP members or execute anything unverified.
-        # Keep the old engine available until all replacement files pass.
-        with tempfile.TemporaryDirectory(dir=archive.parent) as stage, zipfile.ZipFile(archive) as bundle:
-            for name, expected in spec["files"].items():
-                if Path(name).name != name or bundle.getinfo(name).file_size != expected[0]:
-                    raise RuntimeError("Unexpected file in the artwork engine package.")
-                dst = Path(stage) / name
-                with bundle.open(name) as src, dst.open("xb") as out:
-                    shutil.copyfileobj(src, out, 4 << 20)
-                if not matches(dst, expected):
-                    raise RuntimeError(f"Invalid artwork engine file: {name}.")
-            folder.mkdir(exist_ok=True)
-            for name in spec["files"]:
-                (Path(stage) / name).replace(safe(folder / name))
-        archive.unlink()
-    binary = safe(folder / "sd-cli")
-    if not os.access(binary, os.X_OK):
-        if binary.stat().st_nlink != 1:
-            raise RuntimeError("Expected a private artwork engine executable.")
-        binary.chmod(0o700)
-    os.environ["LD_LIBRARY_PATH"] = str(folder.absolute())
-    nvidia = "/usr/share/vulkan/icd.d/nvidia_icd.json"
-    if "VK_DRIVER_FILES" not in os.environ and Path(nvidia).is_file() and shutil.which("nvidia-smi"):
-        os.environ["VK_DRIVER_FILES"] = nvidia
-    devices = run([str(binary.absolute()), "--list-devices"], timeout=40)
-    if not any(line.lower().startswith(b"vulkan0\t") for line in devices.splitlines()):
-        raise RuntimeError("No Vulkan device found. Check the graphics driver and Vulkan loader.")
-    with tempfile.NamedTemporaryFile(dir=".", mode="w", delete=False) as temp:
-        temp.write(spec["sha256"])
-    os.replace(temp.name, marker)
+def speech_requirements(requirements, cpu):
+    if not cpu:
+        return requirements
+    # Only replace the two explicitly pinned PyTorch wheels. Their CPU builds
+    # do not depend on the CUDA libraries or Triton.
+    return "\n".join(line.replace("+cu124", "+cpu") for line in requirements.splitlines()
+                     if not line.startswith(("nvidia-", "triton=="))) + "\n"
 
 
 def speech_runtime(request):
@@ -387,8 +301,12 @@ def speech_runtime(request):
     }
     files = request["files"]
     total = sum(item[1] for item in files.values())
-    need = sum(size for name, (_, size, _) in files.items()
-               if not (Path("weights") / name).is_file())
+    need = 0
+    for name, (_, size, _) in files.items():
+        path = safe(Path("weights") / name)
+        if not path.is_file() or path.stat().st_size != size:
+            part = partial_file(path)
+            need += size - min(size, part.stat().st_size if part.is_file() else 0)
     if shutil.disk_usage(".").free < need + request["runtimeBytes"]:
         raise RuntimeError("Make more space in the models folder and try again.")
     uv = find_uv()
@@ -400,18 +318,26 @@ def speech_runtime(request):
         run([uv, "--no-config", "venv", "--python", "3.12", ".venv"])
     args = [uv, "--no-config", "pip", "install", "--python", python, "--no-progress"]
     os.environ["UV_HTTP_TIMEOUT"] = "400"
+    cpu = request["cpu"]
     if model != "kokoro":
-        args += ["--index", "https://download.pytorch.org/whl/cu124",
+        flavor = "cpu" if cpu else "cu124"
+        args += ["--index", "https://download.pytorch.org/whl/" + flavor,
                  "--index-strategy", "unsafe-best-match"]
-    run([*args, "-r", "-"], data=request["requirements"].encode())
+    run([*args, "-r", "-"], data=speech_requirements(request["requirements"], cpu).encode())
     progress("checking", model)
     run([python, "-I", "-B", "-c", "import soundfile; " + probes[model]], timeout=180)
     received = 0
     for name, (url, size, sha) in files.items():
-        download(url, safe(Path("weights") / name), size, sha, received, total)
+        download(url, safe(Path("weights") / name), size, sha, received, total,
+                 request["cached"].get(name))
         received += size
-    with marker.open("x") as f:
+    flag = safe(Path(".cpu-only"))
+    flag.unlink(missing_ok=True)
+    if cpu:
+        flag.touch(exist_ok=False)
+    with tempfile.NamedTemporaryFile(dir=".", mode="w", delete=False) as f:
         f.write(model)
+    os.replace(f.name, marker)
     progress("checking", model, received=total, total=total)
 
 
@@ -493,7 +419,42 @@ def setup(request):
     if family == "speech":
         speech_runtime(request)
         return
-    if family != "artwork" and not run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], timeout=15).strip():
+    if family == "htdemucs-runtime":
+        if shutil.disk_usage(".").free < request["runtimeBytes"]:
+            raise RuntimeError("Make more space for the Hybrid Demucs runtime and try again.")
+        marker = safe(Path(".demucs-cpu-v1"))
+        marker.unlink(missing_ok=True)
+        progress("dependencies", "Hybrid Demucs")
+        uv = find_uv()
+        python = ".venv/bin/python"
+        if not safe(Path(".venv")).is_dir() or not os.access(python, os.X_OK):
+            run([uv, "--no-config", "venv", "--python", "3.12", ".venv"])
+        os.environ["UV_HTTP_TIMEOUT"] = "400"
+        run([uv, "--no-config", "pip", "install", "--python", python, "--only-binary", ":all:",
+             "--require-hashes", "--index", "https://download.pytorch.org/whl/cpu",
+             "--index-strategy", "unsafe-best-match", "-r", "-"], data=request["requirements"].encode())
+        run([python, "-I", "-B", "-c", "import numpy, torch; from torchaudio.models import hdemucs_high"], timeout=180)
+        with tempfile.NamedTemporaryFile(dir=".", mode="w", delete=False) as stamp:
+            stamp.write("htdemucs")
+        os.replace(stamp.name, marker)
+        return
+    if family == "htdemucs":
+        # Setup runs under the very interpreter used to separate the tracks.
+        # Fail before downloading if it is missing a required module.
+        import numpy
+        import torch
+        from torchaudio.models import hdemucs_high
+        name, size = request["file"], request["size"]
+        path = safe(Path(name))
+        part = partial_file(path)
+        received = part.stat().st_size if part.exists() and part.stat().st_size <= size else 0
+        if not path.is_file() and shutil.disk_usage(".").free < size - received:
+            raise RuntimeError("Make more space for Hybrid Demucs and try again.")
+        download("https://download.pytorch.org/torchaudio/models/" + name, path, size,
+                 request["sha256"], 0, size)
+        progress("checking", name, received=size, total=size)
+        return
+    if family not in ("artwork", "minimax-gguf", "ace-gguf", "stable-audio") and not run(["nvidia-smi", "--query-gpu=name", "--format=csv,noheader"], timeout=15).strip():
         raise RuntimeError("No NVIDIA GPU detected. Check the driver before installing.")
     model = request["id"]
     files = []
@@ -508,8 +469,9 @@ def setup(request):
         if not path.is_file() or path.stat().st_size != size:
             partial = partial_file(path)
             need += size - min(size, partial.stat().st_size if partial.is_file() else 0)
-    if family == "artwork":
-        artwork_runtime(request["imageEngine"], request["runtimeBytes"], need)
+    if family in ("artwork", "minimax-gguf", "ace-gguf", "stable-audio"):
+        if shutil.disk_usage(".").free < need:
+            raise RuntimeError(f"Free at least {need/1e9:.1f} GB in the model cache.")
         completed = 0
         for url, path, size, sha256 in files:
             download(url, path, size, sha256, completed, total, request["cached"].get(str(path)))
@@ -518,8 +480,7 @@ def setup(request):
         return
     marker = safe(Path(".runtime-v1"))
     runtime_ready = (marker.is_file() and marker.read_text() == SOURCES[family][1]
-                     and os.access("build-mm/mm-synth" if family == "minimax-gguf"
-                                   else ".venv/bin/python", os.X_OK))
+                     and os.access(".venv/bin/python", os.X_OK))
     if family == "ace-flash":
         runtime_ready &= os.access("target/release/acemusic", os.X_OK)
     elif family == "ace-step":
@@ -527,35 +488,19 @@ def setup(request):
     elif family == "minimax":
         runtime_ready &= (Path("ui/comfy_extras/nodes_minimax_music.py").is_file()
                           and Path("ui/comfy/ldm/minimax_music/ar.py").is_file())
-    if family == "minimax-gguf":
-        runtime_ready &= safe(Path(".cache-types-v1")).is_file()
     extra = 0 if runtime_ready else request["runtimeBytes"]
     if shutil.disk_usage(".").free < need + extra:
         raise RuntimeError(f"Free at least {(need+extra)/1e9:.1f} GB in the models directory.")
     if not runtime_ready:
-        if family == "minimax-gguf":
-            checkout(family, Path("mm"))
-            checkout("ggml", Path("mm/ggml"))
-            prepare_gguf()
-            compile_gguf()
-        else:
-            checkout(family, Path("ui" if family == "minimax" else "."))
-            prepare_python(family, request.get("requirements", ""))
+        checkout(family, Path("ui" if family == "minimax" else "."))
+        prepare_python(family, request.get("requirements", ""))
         progress("checking", "Runtime")
         if family == "minimax":
             run([".venv/bin/python", "-I", "-B", "-c", request["probe"], "--probe"], timeout=160)
-        elif family == "minimax-gguf":
-            # This CLI prints usage on stderr and returns 1 without a request.
-            probe = subprocess.run(["./build-mm/mm-synth"], stdin=subprocess.DEVNULL,
-                                   capture_output=True, timeout=20)
-            if probe.returncode != 1 or b"minimaxmusic.cpp" not in probe.stderr:
-                raise RuntimeError("Could not start the GGUF runner. Check CUDA and its libraries.")
         elif family.startswith("ace-"):
             run([".venv/bin/python", "-I", "-B", "-c",
                  "import torch, " + ("acemusic" if family == "ace-flash" else "acestep.inference")
                  + "; assert torch.cuda.is_available(), 'Check the NVIDIA driver'"], timeout=160)
-        if family == "minimax-gguf":
-            safe(Path(".cache-types-v1")).write_text("1")
         marker.write_text(SOURCES[family][1])
     if family == "minimax":
         prepare_long_tracks()

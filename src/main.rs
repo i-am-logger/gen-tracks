@@ -80,8 +80,8 @@ enum Cloud {
 
 #[derive(Subcommand)]
 enum LocalModels {
-    /// Check installed runtimes and weights without using the network.
-    List,
+    /// Search local music, artwork, speech and stem models offline.
+    List(models::hardware::Query),
     /// Download, verify and enable a local model. Reuses existing installations.
     Install { model: String },
     /// Switch on an installed model without downloading anything.
@@ -104,7 +104,7 @@ enum Command {
         #[command(subcommand)]
         action: Option<updates::Request>,
     },
-    /// Manage optional local music and artwork models.
+    /// Manage optional local models, including Hybrid Demucs for stem separation.
     Models {
         #[command(subcommand)]
         action: LocalModels,
@@ -165,7 +165,7 @@ enum Command {
         /// Permit sending this text to OpenRouter and potential charges.
         #[arg(long)]
         allow_cloud: bool,
-        /// Load the 1.7B language model.
+        /// Use the 4B planner from XL SFT GGUF or the 1.7B Python model.
         #[arg(long)]
         large: bool,
     },
@@ -293,12 +293,8 @@ enum Command {
         /// Link generated takes to this track as variations.
         #[arg(long)]
         parent: Option<i64>,
-        /// Continue the parent recording by 3 to 90 seconds (ACE-Step).
-        #[arg(long,requires="parent",conflicts_with_all=["replace","reference","seconds"])]
-        extend: Option<f64>,
-        /// Regenerate one section of the parent recording (start and end seconds).
-        #[arg(long,num_args=2,value_names=["START","END"],requires="parent",conflicts_with_all=["reference","seconds"])]
-        replace: Vec<f64>,
+        #[command(flatten)]
+        section: Box<rework::Options>,
         /// Sequential takes per model, up to 100 tracks total.
         #[arg(long, default_value_t = 1)]
         count: u32,
@@ -497,7 +493,13 @@ fn execute(action: Command) -> Result<Value> {
         Command::Backup => json!({"file":backup::manual(&lib)?}),
         Command::Models { action } => {
             match action {
-                LocalModels::List => {}
+                LocalModels::List(query) => return Ok(query.list(&lib.config()?)),
+                LocalModels::Install { model } if podcast::voice::known(&model) => {
+                    podcast::voice::install(&lib, &model, &mut |stage, progress| {
+                        eprintln!("{}", json!({"stage":stage,"progress":progress}));
+                        Ok(())
+                    })?;
+                }
                 LocalModels::Install { model } => {
                     lib.install_model(&model, &mut |event| {
                         if !event.is_null() {
@@ -522,14 +524,7 @@ fn execute(action: Command) -> Result<Value> {
                     return Ok(json!(prefs));
                 }
             }
-            let cfg = lib.config()?;
-            Value::Array(
-                domain::MODELS
-                    .into_iter()
-                    .chain(models::ARTWORK_MODELS)
-                    .map(|(id, name)| cfg.model_info(id, name))
-                    .collect(),
-            )
+            models::hardware::Query::default().list(&lib.config()?)
         }
         Command::Cover {
             track,
@@ -786,8 +781,7 @@ fn execute(action: Command) -> Result<Value> {
             allow_reference_upload,
             compare,
             parent,
-            extend,
-            replace,
+            section,
             count,
             seconds,
             title,
@@ -838,15 +832,7 @@ fn execute(action: Command) -> Result<Value> {
             };
             let recipe = Recipe {
                 prompt,
-                change: extend
-                    .map(|seconds| rework::Change::Extend { seconds })
-                    .or(match replace.as_slice() {
-                        [start, end] => Some(rework::Change::Replace {
-                            start: *start,
-                            end: *end,
-                        }),
-                        _ => None,
-                    }),
+                change: section.change(),
                 parent,
                 model,
                 title,
@@ -887,7 +873,7 @@ fn execute(action: Command) -> Result<Value> {
                 json!(wait_batch(&lib, ids[0])?)
             }
         }
-        Command::Resources => session::resources(&lib.dir, &lib.config()?),
+        Command::Resources => session::resources(&lib.dir, &lib.config()?, None),
         Command::Queue => lib.snapshot()?,
         Command::Clear { targets } => lib.cleanup(&targets)?,
         Command::Pause => {
@@ -942,6 +928,9 @@ fn execute(action: Command) -> Result<Value> {
 }
 
 fn main() {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--gguf-worker")) {
+        std::process::exit(models::gguf::worker());
+    }
     if std::env::args_os()
         .skip(1)
         .eq([std::ffi::OsStr::new("--auto-dj-worker")])

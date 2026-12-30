@@ -29,27 +29,30 @@ Rectangle {
     readonly property bool current:!!mix && player.idNow===mix.id
     readonly property bool active:current && player.playing
     readonly property bool compact:width<ui.px(655)
-    implicitHeight:ui.px(78)
+    implicitHeight:win.compactHeight?ui.barHeight(master?46:54):ui.px(78)
     color:ui.mix(ui.raised,ui.active,0.055)
     border.color:ui.alpha(ui.active,0.22)
     radius:ui.panel
     visible:!!master||(!!mix&&!mix.meta.trashed)
     RowLayout {
         visible:!!bar.master
-        anchors.fill:parent;anchors.margins:ui.px(14);spacing:ui.px(14)
-        Glyph {name:"disc-3";tint:bar.blocked?ui.orange:ui.active;edge:ui.px(24)}
+        anchors.fill:parent;anchors.margins:win.compactHeight?5:ui.px(14)
+        spacing:ui.px(bar.compact?7:14)
+        Glyph {name:"disc-3";tint:bar.blocked?ui.orange:ui.active;edge:ui.px(win.compactHeight?18:24)}
         ColumnLayout {
-            Layout.fillWidth:true;spacing:ui.px(9)
+            Layout.fillWidth:true;spacing:win.compactHeight?4:ui.px(9)
             RowLayout {
                 Layout.fillWidth:true;spacing:ui.px(8)
                 Txt {
                     objectName:"mixStatus"
                     font.weight:Font.DemiBold
+                    Layout.fillWidth:bar.compact
                     text:bar.sources.length?qsTr("%1 of %2 tracks ready").arg(bar.ready).arg(bar.sources.length):qsTr("Continuous mix")
                 }
                 Txt {
+                    visible:!bar.compact
                     Layout.fillWidth:true;color:ui.muted;font.pixelSize:ui.sm
-                    text:!bar.compact&&bar.running?"  ·  "+bar.running.recipe.title:""
+                    text:bar.running?"  ·  "+bar.running.recipe.title:""
                 }
                 Txt {
                     font.pixelSize:ui.sm;color:bar.blocked?ui.orange:ui.muted
@@ -57,7 +60,7 @@ Rectangle {
                         bar.blocked?ui.stage(bar.master.stage==="needsTracks"||bar.master.stage==="shortSet"?bar.master.stage:bar.master.state):
                         win.paused?qsTr("Paused"):ui.stage("queued")
                 }
-                Txt {font.weight:Font.DemiBold;color:ui.active;text:ui.time(bar.master?.recipe.seconds)}
+                Txt {visible:bar.width>=ui.px(460);font.weight:Font.DemiBold;color:ui.active;text:ui.time(bar.master?.recipe.seconds)}
             }
             Rectangle {
                 Layout.fillWidth:true;implicitHeight:ui.px(5);radius:height/2;color:ui.border
@@ -67,13 +70,15 @@ Rectangle {
         LiveButton {objectName:"mixPreview";jobId:bar.running?.id||0;compact:bar.compact}
         Btn {
             objectName:"mixQueue";symbol:"layers";kind:"outline"
+            implicitHeight:ui.barHeight(36)
             text:bar.compact?"":hint;hint:qsTr("View queue")
             onClicked:win.go("queue")
         }
     }
     RowLayout {
         visible:!!bar.mix&&!bar.master
-        anchors.fill:parent;anchors.margins:ui.px(12);spacing:ui.px(12)
+        anchors.fill:parent;anchors.margins:win.compactHeight?4:ui.px(12)
+        spacing:ui.px(bar.compact?6:12)
         Btn {
             objectName:"playMix"
             kind:"primary";solid:true
@@ -95,7 +100,7 @@ Rectangle {
                 }
             }
             Wave {
-                Layout.fillWidth:true;implicitHeight:ui.px(29)
+                Layout.fillWidth:true;implicitHeight:win.compactHeight?ui.barHeight(16):ui.px(29)
                 samples:bar.mix?.wave||"";progress:bar.current?player.fraction:0
                 onSeek:at=>player.seekTrack(bar.mix,at,[bar.mix])
             }

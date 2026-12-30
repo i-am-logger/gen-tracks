@@ -58,7 +58,9 @@ pub enum Action {
     CancelCovers {
         track: Option<i64>,
     },
-    Resources,
+    Resources {
+        model: Option<String>,
+    },
     Measure {
         id: i64,
         similar: bool,
@@ -345,7 +347,7 @@ struct Desk<'a> {
     epoch: Arc<AtomicU64>,
     prepared: Option<String>,
     media: Sender<Action>,
-    resources: mpsc::SyncSender<()>,
+    resources: mpsc::SyncSender<Option<String>>,
     measurement: Arc<AtomicU64>,
     local: Arc<AtomicU64>,
     podcast: Arc<AtomicU64>,
@@ -465,7 +467,10 @@ impl Desk<'_> {
     fn command(&mut self, a: Action) -> Result<()> {
         use Action::*;
         match a {
-            ScanModels => return self.status(),
+            ScanModels => {
+                crate::models::gguf::rescan();
+                return self.status();
+            }
             RunModel {
                 model,
                 operation,
@@ -571,10 +576,10 @@ impl Desk<'_> {
                 );
                 return Ok(());
             }
-            Resources => {
+            Resources { model } => {
                 // Coalesce refreshes. Sampling must remain responsive while
                 // a writing or stem model is busy on the media thread.
-                let _ = self.resources.try_send(());
+                let _ = self.resources.try_send(model);
                 return Ok(());
             }
             Refresh => {
@@ -713,8 +718,13 @@ impl Desk<'_> {
                     "Wait for setup to finish or cancel it before changing the models folder."
                 );
                 config.validate()?;
-                if self.lib.config()?.models != config.models {
+                let previous = self.lib.config()?;
+                if previous.models != config.models
+                    || previous.gguf_backend != config.gguf_backend
+                    || previous.gguf_gpu != config.gguf_gpu
+                {
                     self.release_prepared()?;
+                    crate::models::gguf::rescan();
                 }
                 self.lib.set("config", &config)?;
                 self.status()?;
@@ -978,11 +988,11 @@ fn run(
     let folder = dir.clone();
     let tx = sender.clone();
     let sampler = thread::spawn(move || {
-        while samples.recv().is_ok() {
+        while let Ok(model) = samples.recv() {
             let data = Library::open(&folder)
                 .and_then(|lib| lib.config())
                 .ok()
-                .map(|cfg| crate::session::resources(&folder, &cfg));
+                .map(|cfg| crate::session::resources(&folder, &cfg, model.as_deref()));
             let _ = tx.send(Message::Update(json!({"event":"resources","value":data})));
         }
     });

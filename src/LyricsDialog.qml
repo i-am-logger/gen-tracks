@@ -43,7 +43,7 @@ Modal {
     }
     protect:instrumental!==compose.instrumental||language!==compose.language||words.text!==compose.lyrics
     confirmText:qsTr("Apply")
-    canAccept:instrumental || (words.text.trim().length>0 && words.text.length<4096)
+    canAccept:instrumental || (!compose.stableAudio&&words.text.trim().length>0 && words.text.length<4096)
     onAccepted:{
         compose.instrumental=instrumental
         compose.language=language
@@ -54,12 +54,12 @@ Modal {
     RowLayout {
         Layout.fillWidth:true
         Btn {Layout.fillWidth:true;symbol:"music-2";text:qsTr("Instrumental");active:dialog.instrumental;kind:"outline";onClicked:dialog.instrumental=true}
-        Btn {objectName:"withVocals";Layout.fillWidth:true;symbol:"mic";text:qsTr("With vocals");active:!dialog.instrumental;kind:"outline";onClicked:{dialog.instrumental=false;words.editor.forceActiveFocus()}}
+        Btn {objectName:"withVocals";enabled:!compose.stableAudio;Layout.fillWidth:true;symbol:"mic";text:qsTr("With vocals");active:!dialog.instrumental;kind:"outline";onClicked:{dialog.instrumental=false;words.editor.forceActiveFocus()}}
     }
     Txt {
-        visible:dialog.instrumental
+        visible:dialog.instrumental||compose.stableAudio
         Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.muted
-        text:qsTr("Generate music without vocals. Your lyrics stay in the draft.")
+        text:compose.stableAudio?qsTr("Stable Audio 3 is instrumental only. Choose a different model for vocals. Your lyrics stay in the draft."):qsTr("Generate music without vocals. Your lyrics stay in the draft.")
     }
     RowLayout {
         visible:!dialog.instrumental

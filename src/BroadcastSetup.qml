@@ -9,14 +9,16 @@ Modal {
     property var channel:null
     readonly property bool ice:channel?.service==="icecast"
     readonly property bool youtube:channel?.service==="youtube"
-    readonly property bool busy:!!channel?.busy
+    readonly property bool checking:desk.air.loading
+    readonly property bool busy:!!channel?.busy||checking
+    readonly property bool keyringUnavailable:desk.air.keyringUnavailable
     readonly property bool cleartext:address.text.trim().startsWith("http:")||address.text.trim().startsWith("rtmp:")
     readonly property string service:channel?desk.serviceName(channel.service):""
     property bool remember:false
     property bool submitted:false
     heading:qsTr("Set up %1").arg(service)
     targetWidth:ui.px(526)
-    confirmText:busy?qsTr("Saving…"):qsTr("Save")
+    confirmText:checking?qsTr("Checking…"):busy?qsTr("Saving…"):qsTr("Save")
     extraText:channel?.configured?qsTr("Remove"):""
     extraIcon:"trash-2"
     protect:busy
@@ -98,19 +100,30 @@ Modal {
     }
     ColumnLayout {
         spacing:2;Layout.fillWidth:true
-        Flip {
-            objectName:"broadcastRemember"
+        RowLayout {
             Layout.fillWidth:true
-            enabled:!dialog.busy
-            text:qsTr("Save in desktop keyring")
-            on:dialog.remember
-            onToggledTo:enabled=>dialog.remember=enabled
+            Flip {
+                objectName:"broadcastRemember"
+                Layout.fillWidth:true
+                enabled:!dialog.busy&&!dialog.keyringUnavailable
+                text:qsTr("Save in desktop keyring")
+                on:dialog.remember
+                onToggledTo:enabled=>{dialog.remember=enabled;dialog.submitted=false}
+            }
+            Btn {
+                objectName:"broadcastRetryKeyring"
+                visible:dialog.keyringUnavailable
+                enabled:!dialog.busy
+                symbol:"refresh-cw";text:qsTr("Retry");textSize:ui.sm
+                onClicked:dialog.desk.air.loadProfiles(true)
+            }
         }
         Txt {
             Layout.fillWidth:true;wrapMode:Text.Wrap
             visible:!dialog.remember
             font.pixelSize:ui.sm;color:ui.muted
-            text:dialog.channel?.remembered?qsTr("For this session only. The saved connection will return next time."):
+            text:dialog.keyringUnavailable?qsTr("The desktop keyring is unavailable. Save will keep these credentials only until you close Gen Tracks."):
+                dialog.channel?.remembered?qsTr("For this session only. The saved connection will return next time."):
                 qsTr("For this session only. Closing Gen Tracks clears these credentials.")
         }
     }

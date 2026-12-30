@@ -12,7 +12,8 @@ jobs:
   test:
     name: Build and test on Arch
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # The clean release build also compiles the pinned CPU kernels and Vulkan shaders.
+    timeout-minutes: 60
     container: archlinux:latest
     defaults:
       run:
@@ -20,7 +21,7 @@ jobs:
     steps:
       - name: Install Git and the Omarchy build and test dependencies
         run: |
-          pacman -Syu --noconfirm --needed git base-devel cmake rust sqlite dbus python curl libsecret \
+          pacman -Syu --noconfirm --needed git base-devel cmake shaderc spirv-headers vulkan-headers vulkan-icd-loader rust sqlite dbus python curl libsecret \
             openssl openssh qt6-base qt6-declarative qt6-svg qt6-multimedia qt6-multimedia-ffmpeg \
             qt6-wayland qt6-imageformats ffmpeg adwaita-fonts ttf-dejavu libpulse pipewire pipewire-pulse wireplumber
 

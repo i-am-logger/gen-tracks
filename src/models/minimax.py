@@ -125,9 +125,9 @@ def render(job):
         peak = float(array.abs().max())
         if peak < 1e-6:
             raise RuntimeError("MiniMax returned silence. Try a different seed.")
-        if job["normalize"]:
-            array.mul_(0.98 / peak)
-        sf.write(job["output"], array.T.numpy(), rate, format="FLAC", subtype="PCM_16")
+        if job["normalize"] or peak > 0.84:
+            array.mul_(0.84 / peak)
+        sf.write(job["output"], array.T.numpy(), rate, format="FLAC", subtype="PCM_24")
         emit(done=True, value={"seconds": array.shape[1]/rate})
 
 

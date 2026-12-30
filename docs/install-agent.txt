@@ -6,20 +6,17 @@ source uses the MIT license. Models, provider accounts and music are separate.
 Use the official marcho78/gen-tracks repository. Never ask for tokens in chat.
 
 Preflight
-Run uname -m and id -u. Stop on any architecture other than x86_64 or UID 0.
+Run uname -m and id -u. Stop if the architecture is not x86_64 or the UID is 0.
 Use a current Omarchy desktop. Let playback, renders and broadcasts finish.
 Close Gen Tracks, including the mini player. If the app reports it is busy,
 stop and let the operator close it. Do not kill jobs or remove lock files.
 
-Access
-While the repository is private, only invited testers can install. For a public
-install, confirm the repository is public before installing packages.
+Release check
+The repository and signed builds are public. No GitHub login is needed. Check
+the latest release first. If it is unavailable, report the network or release
+error before making changes.
 
-  curl -q -fsS https://api.github.com/repos/marcho78/gen-tracks >/dev/null
-
-If unavailable, stop and report the access or network problem. For an authorized
-private install, use an existing GitHub CLI login instead. Check gh auth status
-and gh repo view marcho78/gen-tracks. No login is needed for public releases.
+  curl -q -fsS https://api.github.com/repos/marcho78/gen-tracks/releases/latest >/dev/null
 
 Install
 1. Run in a shell as the desktop user. Only Omarchy may ask to elevate for
@@ -27,17 +24,13 @@ Install
 
 omarchy pkg add git python openssl curl sqlite dbus libsecret desktop-file-utils \
   qt6-base qt6-declarative qt6-svg qt6-imageformats qt6-multimedia \
-  qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts
+  qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts vulkan-icd-loader
 
 2. Use a fresh directory for the trusted checkout. If it already exists, check
    its origin and local changes first. Reuse a known trusted checkout, or stop
    if unsure. Never overwrite a user's source directory.
 
 git clone --depth 1 https://github.com/marcho78/gen-tracks.git "$HOME/.local/src/gen-tracks"
-
-For a private checkout only, replace the git clone line above with this command.
-
-gh repo clone marcho78/gen-tracks "$HOME/.local/src/gen-tracks" -- --depth 1
 
 3. Install the verified release. Run without sudo.
 
@@ -54,6 +47,13 @@ installed path and version. Keep the checkout for repair and uninstall.
 Use Super + Space and search for Gen Tracks, or run ~/.local/bin/gen-tracks open.
 Opening the studio, installing models, spending credits and going on air are
 separate user choices.
+
+Optional offline checks
+Run "$HOME/.local/bin/gen-tracks" check --json and inspect status.gpuDevices.
+Run "$HOME/.local/bin/gen-tracks" models list --kind music --compatible --json
+for current device options. Neither command installs a model. Keep device names,
+library paths and diagnostics local. For a requested model, confirm its terms
+and disk space before using gen-tracks models install ID. See docs/agent.md.
 
 Uninstall
 Only on a removal request, let work finish and close the app first. Run as

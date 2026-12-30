@@ -8,13 +8,15 @@ Modal {
     property var entry:({})
     readonly property bool miniMax:ui.miniMax(entry.id)
     readonly property bool gguf:entry.id==="minimax-gguf"
+    readonly property bool bundled:gguf||!!entry.bundled||!!entry.artwork
     readonly property bool missing:!!entry.requires?.length
     readonly property bool shortOnSpace:entry.spaceFree!==null&&entry.spaceFree!==undefined&&entry.spaceFree<entry.spaceNeeded
     function show(model) { entry=model;open() }
-    heading:qsTr("Set up %1").arg(entry.name||"")
+    heading:bundled?entry.name:qsTr("Set up %1").arg(entry.name||"")
     targetWidth:ui.px(520)
-    canAccept:!missing&&!shortOnSpace&&!win.installingId
-    confirmText:entry.repair?qsTr("Repair and enable"):entry.downloadBytes?qsTr("Download and enable"):qsTr("Set up and enable")
+    canAccept:!missing&&!shortOnSpace&&!entry.deviceError&&!win.installingId
+    confirmText:entry.repair?qsTr("Repair and enable"):entry.downloadBytes?qsTr("Download and enable"):
+        bundled?qsTr("Check files"):qsTr("Set up and enable")
     confirmIcon:"download"
     extraText:qsTr("Model terms")
     extraIcon:"external-link"
@@ -44,7 +46,7 @@ Modal {
         }
     }
     Txt {
-        visible:!!dialog.entry.spaceNeeded
+        visible:!!dialog.entry.spaceNeeded&&(!dialog.bundled||dialog.shortOnSpace||dialog.entry.spaceNeeded!==dialog.entry.downloadBytes)
         Layout.fillWidth:true;wrapMode:Text.Wrap;elide:Text.ElideNone
         color:dialog.shortOnSpace?ui.orange:ui.soft;font.weight:Font.Medium
         text:qsTr("Allow %1 for setup").arg(ui.modelSize(dialog.entry.spaceNeeded||0))
@@ -61,16 +63,21 @@ Modal {
         text:qsTr("Found %1 on disk. Setup reuses verified files and downloads replacements if needed.").arg(ui.modelSize(dialog.entry.cachedBytes||0))
     }
     Txt {
-        Layout.fillWidth:true;wrapMode:Text.Wrap;elide:Text.ElideNone;color:ui.soft
-        text:dialog.entry.artwork?(dialog.entry.runtimeBytes?
-             qsTr("Setup adds a shared Vulkan engine (%1). Artwork runs locally on Linux x86-64.").arg(ui.modelSize(dialog.entry.runtimeBytes)):
-             qsTr("Gen Tracks will reuse the local Vulkan engine. Artwork stays on this computer.")):
-            dialog.gguf?qsTr("Gen Tracks will build the CUDA runner for your GPU. The first build can take several minutes. Long tracks can use system memory."):
-            qsTr("Gen Tracks will set up a private Python environment for your NVIDIA GPU. New runtimes need additional disk space.")
+        Layout.fillWidth:true;wrapMode:Text.Wrap;elide:Text.ElideNone;color:dialog.entry.deviceError?ui.orange:ui.soft
+        text:dialog.entry.deviceError||(dialog.bundled?
+            (dialog.entry.device?.backend==="CPU"?qsTr("On CPU, long tracks can take hours. Try a 10-second clip first."):
+                qsTr("%1 on %2").arg(dialog.entry.device?.backend||"Vulkan").arg(dialog.entry.device?.name||"")):
+            qsTr("Gen Tracks will set up a private Python environment for your NVIDIA GPU. New runtimes need additional disk space."))
     }
     Txt {
         Layout.fillWidth:true;wrapMode:Text.Wrap;elide:Text.ElideNone;color:ui.soft
-        text:qsTr("Setup downloads code and dependencies, then checks each model file. Your prompts and audio stay on this computer.")
+        text:dialog.bundled?qsTr("Only the weights are downloaded. Gen Tracks verifies each file with SHA-256 before use."):
+            qsTr("Setup downloads code and dependencies, then checks each model file. Your prompts and audio stay on this computer.")
+    }
+    Txt {
+        visible:ui.stableAudio(dialog.entry.id)
+        Layout.fillWidth:true;wrapMode:Text.Wrap;elide:Text.ElideNone;font.pixelSize:ui.sm;color:ui.muted
+        text:"Stable Audio 3 · Stability AI Community License\nT5Gemma · Gemma Terms of Use"
     }
     Txt {
         visible:dialog.miniMax;Layout.fillWidth:true;wrapMode:Text.Wrap;elide:Text.ElideNone;font.pixelSize:ui.sm;color:ui.muted

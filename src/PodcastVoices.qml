@@ -143,7 +143,7 @@ Flickable {
             Layout.fillWidth:true
             Txt{
                 Layout.fillWidth:true;wrapMode:Text.Wrap;elide:Text.ElideNone;color:ui.muted;font.pixelSize:ui.sm
-                text:qsTr("Kokoro runs on CPU. Qwen and Chatterbox can use the GPU. Each engine exits as soon as its lines are ready.")
+                text:qsTr("All three engines run on CPU. Qwen and Chatterbox can also use NVIDIA CUDA. Each engine exits as soon as its lines are ready.")
             }
             Btn{
                 objectName:"voicesNext";kind:"primary";symbol:"arrow-right"

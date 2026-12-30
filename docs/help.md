@@ -10,7 +10,7 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Get started with local models
 
-**Ctrl+Alt+M** · In Settings → Local models, choose a trusted folder and rescan it. Enable an existing model or review the size and terms before downloading. Flash, ACE-Step and MiniMax Music 3 have different hardware needs. You can import and play music without installing any model.
+**Ctrl+Alt+M** · In Settings → Local models, use Works on this device to find compatible models offline. The built-in engines use Vulkan or CPU. Try Stable Audio 3 for instrumentals or ACE-Step GGUF for references and lyrics. Both support section edits. Review the size and terms before downloading.
 
 ## Connect a cloud service
 
@@ -74,7 +74,7 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Edit audio and stems
 
-**Ctrl+T** · Trim, split, loop or master a track. Select two tracks to join them. Preview before saving a linked edit. For supported local setups, use Demucs to separate stems or ACE-Step to extend a track or replace a section.
+**Ctrl+T** · Trim, split, loop or master a track. Select two tracks to join them. Preview before saving a linked edit. In Separate stems, download the Hybrid Demucs weights once. Use Stable Audio 3 for instrumental edits or ACE-Step for sections with lyrics.
 
 ## Time lyrics
 
@@ -90,7 +90,7 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Auto DJ
 
-**Ctrl+Shift+D** · Choose a playlist or the current queue, then select a profile such as Festival, House or Lounge. Preview the transition and enable Auto DJ for live mixing. Existing stems can help with transitions. Original files stay intact.
+**Ctrl+Shift+D** · Choose a playlist or queue with at least two playable songs. Select a profile such as Festival, House or Lounge. Preview the transition and start Auto DJ for live mixing. Existing stems can help with transitions. Original files stay intact.
 
 ## Create DJ set
 
@@ -106,7 +106,7 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Appearance and updates
 
-**Ctrl+,** · Change the accent, spacing and motion under Settings → General. About shows the version and update controls. A verified update takes effect after you close all Gen Tracks windows and launch again.
+**Ctrl+,** · Press Ctrl+. to choose Classic, Compact or Adaptive, then set zoom, spacing, accent and motion. About shows your version and update controls. After a verified update, close all Gen Tracks windows and launch again.
 
 ## Keyboard shortcuts
 
@@ -259,6 +259,9 @@ Start in the main window unless a row names a player or dialog. Select a track t
 | --- | --- |
 | Settings | `Ctrl+,` |
 | Appearance | `Ctrl+.` |
+| Zoom out | `Ctrl+-` |
+| Zoom in | `Ctrl++` / `Ctrl+=` |
+| Automatic interface size | `Ctrl+Alt+0` |
 | Local models | `Ctrl+Alt+M` |
 | Cloud API keys | `Ctrl+Alt+K` |
 | API usage | `Ctrl+Alt+U` |

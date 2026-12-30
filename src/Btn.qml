@@ -11,7 +11,7 @@ AbstractButton {
     property bool solid: false
     property bool arrow: false
     property string hint: ""
-    property int pad: text.length ? 13 : 0
+    property int pad: text.length ? Math.min(13,ui.px(13)) : 0
     property int textSize: ui.body
     property color ink: kind === "primary" ? ui.accentText : kind === "danger" ? ui.danger : active ? ui.active : (hovered || kind === "subtle" || kind === "outline") ? ui.ink : ui.soft
     property color iconColor: ink
@@ -30,7 +30,7 @@ AbstractButton {
     Accessible.name: text || hint
     Keys.onReturnPressed: click()
     Keys.onEnterPressed: click()
-    ToolTip.visible: hovered && !!hint
+    ToolTip.visible: hovered && !!hint && !options.visible
     ToolTip.delay: 540
     ToolTip.text: hint
     HoverHandler { cursorShape: Qt.PointingHandCursor }

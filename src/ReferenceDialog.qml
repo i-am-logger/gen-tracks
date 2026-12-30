@@ -16,7 +16,8 @@ Modal {
     property string pendingPath:""
     property bool restoring:false
     property bool returnToPrompt:false
-    readonly property var compatible:win.models.filter(m=>ui.supportsReference(m)).concat(win.cloudModels.filter(m=>m.reference))
+    readonly property var compatible:win.referenceModels.concat(win.cloudModels.filter(m=>m.reference))
+    onCompatibleChanged:if(visible&&!compatible.some(m=>m.id===modelId))modelId=win.referenceModels[0]?.id||""
     readonly property var choices:win.activeTracks.filter(t=>!find.text||[t.meta.title,t.meta.genre,t.meta.artist].join(" ").toLowerCase().includes(find.text.toLowerCase()))
     readonly property real length:selectedTrack?selectedTrack.duration:0
     readonly property var sound:preview.item
@@ -113,8 +114,20 @@ Modal {
             onSelected:k=>dialog.modelId=k
         }
     }
+    RowLayout {
+        visible:!win.referenceModels.length
+        Layout.fillWidth:true
+        Txt {
+            Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:ui.sm;color:ui.soft
+            text:qsTr("Enable an ACE-Step model to use reference audio locally.")
+        }
+        Btn {
+            objectName:"referenceModels";symbol:"layers";text:qsTr("Local models")
+            onClicked:settingsDialog.showAce()
+        }
+    }
     Txt {
-        visible:!ui.supportsReference(compose.modelInfo)||dialog.modelId==="lyria-4"||compose.cloud
+        visible:!!dialog.modelId&&(!ui.supportsReference(compose.modelInfo)||dialog.modelId==="lyria-4"||compose.cloud)
         Layout.fillWidth:true;color:ui.orange;wrapMode:Text.Wrap;font.pixelSize:ui.sm
         text:dialog.modelId==="lyria-4"&&dialog.selectedTrack&&dialog.length<3?qsTr("Lyria 4 needs at least three seconds of instrumental audio."):
             dialog.modelId==="lyria-4"?qsTr("Choose instrumental audio only. Lyria 4 uses up to 30 seconds from the selected start. You will confirm before uploading."):
@@ -183,6 +196,7 @@ Modal {
             Txt {text:qsTr("sec");color:ui.muted}
         }
         Txt {
+            visible:dialog.excerpt||win.referenceModels.some(m=>m.id===dialog.modelId)
             Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:ui.sm;color:ui.muted
             text:dialog.excerpt?qsTr("Click the waveform to choose the start of your excerpt."):qsTr("ACE-Step samples three parts of the track to guide its sound.")
         }

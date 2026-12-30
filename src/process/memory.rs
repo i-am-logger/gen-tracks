@@ -10,6 +10,8 @@ pub struct Profile {
     model: String,
     language_model: Option<String>,
     architecture: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    device: Option<Value>,
 }
 
 impl Profile {
@@ -18,7 +20,14 @@ impl Profile {
             model: model.into(),
             language_model: None,
             architecture: None,
+            device: None,
         }
+    }
+    pub fn with_device(mut self, d: &crate::models::gguf::Device) -> Self {
+        self.device = Some(
+            json!({"backend": d.backend, "name": d.name, "id":d.id, "pci":d.pci, "shared":d.shared, "total":d.total}),
+        );
+        self
     }
     pub fn with_encoder(mut self, name: &str) -> Self {
         self.language_model = Some(name.to_owned());
@@ -117,6 +126,10 @@ pub fn available() -> Option<u64> {
     kb(&fs::read_to_string("/proc/meminfo").ok()?, "MemAvailable:")
 }
 
+pub fn total() -> Option<u64> {
+    kb(&fs::read_to_string("/proc/meminfo").ok()?, "MemTotal:")
+}
+
 fn ram(pid: u32) -> Option<u64> {
     // Proportional set size accounts for shared pages only once across helpers.
     kb(
@@ -134,6 +147,40 @@ fn vram(data: &str, pid: u32) -> Option<u64> {
         }
     }
     total.checked_mul(1024 * 1024)
+}
+
+// A Vulkan process can own several file descriptors for the same DRM
+// client. Count resident VRAM only once per client and device.
+fn drm_vram(infos: impl Iterator<Item = String>) -> Option<u64> {
+    let mut seen = std::collections::HashSet::new();
+    let mut total = 0_u64;
+    for info in infos {
+        let field = |key: &str| {
+            info.lines()
+                .find_map(|line| line.strip_prefix(key))
+                .map(str::trim)
+        };
+        let Some(memory) = field("drm-resident-vram:") else {
+            continue;
+        };
+        let key = (
+            field("drm-pdev:").unwrap_or_default().to_owned(),
+            field("drm-client-id:")?.to_owned(),
+        );
+        if !seen.insert(key) {
+            continue;
+        }
+        let mut parts = memory.split_ascii_whitespace();
+        let size = parts.next()?.parse::<u64>().ok()?;
+        let unit = match parts.next() {
+            Some("KiB") => 1024,
+            Some("MiB") => 1024 * 1024,
+            Some("B") | None => 1,
+            _ => return None,
+        };
+        total = total.checked_add(size.checked_mul(unit)?)?;
+    }
+    (!seen.is_empty()).then_some(total)
 }
 
 impl Record {
@@ -158,7 +205,19 @@ fn usage(session: u32, pid: u32, gpu: Option<&str>) -> Option<Usage> {
         .trim()
         .to_owned();
     let ram = ram(pid);
-    let vram = gpu.and_then(|s| vram(s, pid));
+    let vram = if let Some(data) = gpu {
+        vram(data, pid)
+    } else {
+        fs::read_dir(format!("/proc/{pid}/fdinfo"))
+            .ok()
+            .and_then(|files| {
+                drm_vram(
+                    files
+                        .flatten()
+                        .filter_map(|f| fs::read_to_string(f.path()).ok()),
+                )
+            })
+    };
     // A short-lived helper may be gone by the time the sample is ready.
     let current = process(pid)?;
     (current.live && current.session == session).then_some(Usage {
@@ -200,16 +259,33 @@ pub fn workers(dir: &Path, gpu_sample: impl FnOnce() -> Option<String>) -> Optio
     };
     let mut result = vec![];
     for r in records {
+        let device = r.profile.device.as_ref();
+        let gpu = gpu.as_deref().filter(|_| {
+            device.is_none_or(|d| {
+                d["backend"] == "CUDA"
+                    || d["name"]
+                        .as_str()
+                        .is_some_and(|name| name.to_ascii_lowercase().contains("nvidia"))
+            })
+        });
         let processes: Vec<_> = members(r.pid)
             .ok()?
             .into_iter()
-            .filter_map(|pid| usage(r.pid, pid, gpu.as_deref()))
+            .filter_map(|pid| usage(r.pid, pid, gpu))
             .collect();
         let ram: Option<u64> = processes.iter().map(|p| p.ram).sum();
-        let vram: Option<u64> = processes.iter().map(|p| p.vram).sum();
+        let vram: Option<u64> = if gpu.is_some() {
+            processes.iter().map(|p| p.vram).sum()
+        } else {
+            // Helpers without a DRM client do not own any allocations.
+            processes
+                .iter()
+                .filter_map(|p| p.vram)
+                .reduce(u64::saturating_add)
+        };
         if !processes.is_empty() && r.current() {
             result.push(
-                json!({"model":r.profile.model,"language_model":r.profile.language_model,
+                json!({"model":r.profile.model,"device":device,"language_model":r.profile.language_model,
                 "architecture":r.profile.architecture,"pid":r.pid,
                 "processes":processes,"ram":ram,"vram":vram}),
             );
@@ -247,8 +323,25 @@ mod tests {
             Some(43 * 1024)
         );
         assert_eq!(vram("567, 19\n568, 1234\n", 567), Some(19 * 1024 * 1024));
+        assert_eq!(
+            vram("567, 19\n568, 1234\n567, 42\n", 567),
+            Some(61 * 1024 * 1024)
+        );
         assert_eq!(vram("568, 1234\n", 567), Some(0));
         assert_eq!(vram("567, [N/A]", 567), None);
+    }
+
+    #[test]
+    fn drm_vram_deduplicates_clients_on_the_same_card() {
+        let client = "drm-pdev: 0000:c3:00.0\ndrm-client-id: 57\ndrm-resident-vram: 420 KiB\n";
+        let infos = [
+            client.into(),
+            client.into(),
+            client.replace("c3", "c4"),
+            "pos: 0".into(),
+        ];
+        assert_eq!(drm_vram(infos.into_iter()), Some(840 * 1024));
+        assert_eq!(drm_vram(std::iter::empty()), None);
     }
 
     #[test]

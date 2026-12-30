@@ -18,6 +18,8 @@
 
 Start with the [seven-step setup tour](install.md#your-first-session). It opens automatically for new libraries. Skip it, come back with **Ctrl+Shift+F1**, or import your own music with **Ctrl+O**. The **Podcast** chapter opens the script writer and speech settings for spoken shows.
 
+In a short window, open **Library** (•••) in the sidebar for shortcuts such as **Saved prompts** and **Trash**. In a narrow window, **More options** (•••) on the player bar holds **Shuffle**, **Repeat**, **Mini player** and other playback controls. Hover over a model in the compact picker to see its details.
+
 To generate music on your computer, press **Ctrl + Alt + M** to open **Local models**. Choose a model, review its download size and terms, then select **Download and enable**. Gen Tracks checks your existing files first. You can also [connect a cloud provider](#connect-a-cloud-provider).
 
 1. Launch **Gen Tracks** from **Super + Space**. Press **Ctrl + N** and describe the music. For example, try *Soft electric piano, a loose halftime beat and brushed cymbals. Let the bass enter after a sparse intro.* Choose a title and genre, or leave them open.
@@ -98,11 +100,13 @@ The [cloud guide](cloud.md) covers setup, model limits, what gets sent, retrying
 
 ### Write a prompt or draft lyrics
 
-**Enhance** (**Ctrl + J**) turns a short idea into an editable description. Pick either installed ACE-Step 5Hz language model. You can choose to use the suggested tempo or key, shorten an overlong description with **Fit prompt**, or keep your draft. The first request loads the tokenizer and weights, which can take a minute.
+**Enhance** (**Ctrl + J**) turns a short idea into an editable description. ACE-Step Turbo and SFT GGUF include a 0.6B 5Hz language model. XL SFT GGUF includes the 4B model. Gen Tracks can also use the 0.6B and 1.7B models in existing Python setups. You can choose to use the suggested tempo or key, shorten an overlong description with **Fit prompt**, or keep your draft. The first request loads the tokenizer and weights, which can take a minute.
+
+If a local suggestion changes a single explicit tempo such as `124 BPM`, Gen Tracks restores it. Check the warning if the suggestion leaves out a recognized genre. Before generation, Studio also flags a genre selection that conflicts with a style in the prompt. Pick the intended genre or keep both. A fixed seed helps compare prompts at the same duration. Changing the length can change the composition.
 
 For vocals, choose **Ctrl + L → With vocals → Draft lyrics**. Describe the story and mood. Apply a draft, then use **Section** to insert headings and the arrows to move the current section. Existing words are kept by default when adding another draft. The lyric editor only updates Studio when you press **Apply**.
 
-**Ctrl + Shift + J** opens **Suggest tags** for the selected recording. ACE-Step Turbo encodes the central minute of audio or the whole file if shorter. The 5Hz model describes the recording. Gen Tracks looks for genre, mood and instrument names in that description. Suggestions can vary. Choose a genre, edit the suggested tags, then save in **Edit track**. Existing tags are merged and an existing genre stays selected by default. The local tools share the queue’s render lock. Audio tag suggestions always run locally.
+**Ctrl + Shift + J** opens **Suggest tags** for the selected recording. An installed ACE-Step GGUF model or the Python Turbo model encodes the central minute of audio or the whole file if shorter. The 5Hz model describes the recording. Gen Tracks looks for genre, mood and instrument names in that description. Suggestions can vary. Choose a genre, edit the suggested tags, then save in **Edit track**. Existing tags are merged and an existing genre stays selected by default. The local tools share the queue’s render lock. Audio tag suggestions always run locally.
 
 For text help from **OpenRouter**, open **Enhance** or **Draft lyrics**, select **OpenRouter** and choose a text model. Search the catalog, filter for free models or type a model ID. **Send to OpenRouter** shares your idea and the writing instructions. Review and edit its response before pressing **Apply**. Generating the music is a separate step.
 
@@ -118,14 +122,19 @@ Use recordings you own or have permission to use. Keep the source file available
 
 ### Local models
 
-Open **Settings → Local models → Music models** to see what is available on this computer. Choose **Use** to switch the Studio draft. Each switch controls whether a music model is available for new jobs. Turning it off keeps the model files, your music and queued songs. Local setup runs in the background. You can stop it and resume incomplete downloads.
+Press **Ctrl + Alt + M** to open **Settings → Local models**. **Works on this device** checks local hardware and tools. Pick **All models**, a hardware vendor or a backend to browse other options. Search uses the built-in catalog and works offline. Choose **Use** to switch the Studio draft. Each switch controls whether a music model is available for new jobs. Turning it off keeps the model files, your music and queued songs. Local setup runs in the background. You can stop it and resume incomplete downloads.
 
 ![Local models showing the MiniMax Music 3 selection, GGUF download and five ACE switches](local-models.png)
 
 | Selection | CLI ID | Default steps | Style reference | Best starting point |
 |---|---|---:|---|---|
 | MiniMax Music 3 | `minimax` | 30 | No | W4A8 text encoder and INT8 diffusion, up to 5 minutes |
-| MiniMax Music 3 GGUF | `minimax-gguf` | 30 | No | Native CUDA runner with adaptive cache precision, up to 5 minutes |
+| MiniMax Music 3 GGUF | `minimax-gguf` | 30 | No | Built-in Vulkan and CPU engine with adaptive cache precision, up to 5 minutes |
+| Stable Audio 3 Small Music | `sa3-small` | 8 | No | Instrumental sketches and section edits on Vulkan or CPU |
+| Stable Audio 3 Medium | `sa3-medium` | 8 | No | Instrumental tracks and section edits on Vulkan or CPU |
+| ACE-Step Turbo GGUF | `gguf-turbo` | 8 | Yes | Quick takes and section edits on Vulkan or CPU |
+| ACE-Step SFT GGUF | `gguf-sft` | 50 | Yes | Adjustable guidance with Vulkan or CPU |
+| ACE-Step XL SFT GGUF | `gguf-xl-sft` | 50 | Yes | Larger diffusion model and 4B planner on Vulkan or CPU |
 | ACE Music Flash | `flash` | 16 | No | Sketching from text and previewing during a render |
 | ACE-Step Turbo | `turbo` | 8 | Yes | Quick iterations with or without a recording |
 | ACE-Step XL SFT | `xl-sft` | 50 | Yes | Higher-quality passes with adjustable guidance |
@@ -134,7 +143,7 @@ Open **Settings → Local models → Music models** to see what is available on 
 
 MiniMax accepts prompts, instrumentals and lyrics for tracks from 10 to 300 seconds. **Fill requested duration** is on by default for instrumentals. Turn it off to let the model end a take early. A vocal take can finish before its target. See the [local setup guide](local-models.md) for requirements, file sizes and model sources.
 
-For a local audio reference, select one of the enabled ACE-Step models in the reference dialog. Remove the reference to return to Flash or MiniMax. With streaming enabled and a requested length of at least 30 seconds, Flash offers a short preview if it produces enough audio before completion.
+For a local audio reference, select an enabled ACE-Step model with style reference support. Remove the reference to return to Flash, MiniMax or Stable Audio 3. With streaming enabled and a requested length of at least 30 seconds, Flash offers a short preview if it produces enough audio before completion.
 
 The available controls depend on the model. They include steps, sampler, guidance, timestep shift, temperature, top P, top K, meter, language model planning, normalization and Flash streaming. Turbo's guidance is fixed. ACE accepts requested durations of 10 to 600 seconds. Rendered durations can vary slightly. Long tracks need more GPU memory and time.
 
@@ -160,7 +169,7 @@ The queue shows elapsed times and approximate time remaining. A speed of 2× mea
 
 Look for **Local models idle** in **Queue** to confirm this library has released its model processes. During a render the same row shows the model, its process ID and the RAM and VRAM used by the model and all its helpers. Select the information button for a breakdown by process. **Pause queue** lets the current take finish and releases the worker. You can also run `gen-tracks resources --json` in a terminal. See [Checking model memory](local-models.md#checking-model-memory).
 
-The panel also shows available RAM when idle and free space on the output drive. With NVIDIA’s `nvidia-smi` available it shows overall GPU memory, load and temperature on the first device. It refreshes while the queue is in focus and a job is active. Turn on **Notify me when a batch finishes** in Settings for on-device desktop notifications via `notify-send`. Notices include only counts.
+During a render, the panel follows the worker’s GPU. Integrated graphics share system memory. The panel also shows available RAM when idle and free space on the output drive. GPU memory, load and temperature depend on the driver. Gen Tracks reads NVIDIA metrics from `nvidia-smi` and can query Vulkan memory and AMDGPU load. It refreshes while the queue is in focus and a job is active. Turn on **Notify me when a batch finishes** in Settings for on-device desktop notifications via `notify-send`. Notices include only counts.
 
 When you close the window during a render, **Finish and quit** lets the background process finish active work and any unpaused queue. Keep the computer signed in. Opening Gen Tracks again follows the current render. A killed render is marked interrupted on recovery and can be retried. Waiting jobs persist in SQLite.
 
@@ -196,15 +205,21 @@ The editor creates 48 kHz stereo FLAC files under **Edits** in the output folder
 
 ### Extend or regenerate a section
 
-Select an original recording you can use and press **Ctrl + Shift + T**. Choose **Extend ending** or **Replace section**. Enter a prompt for the new part, audition the source, pick an installed ACE-Step model and set the number of takes. The settings button overrides the model for this batch. Studio drafts and saved defaults stay intact.
+Select an original recording you can use and press **Ctrl + Shift + T**. Choose **Extend ending** or **Replace section**. Enter a prompt for the new part, audition the source, choose a model and set the number of takes. Stable Audio 3 and ACE-Step GGUF can edit sections on CPU or Vulkan. Choose ACE-Step for lyrics. If no suitable model is enabled, **Local models** opens setup. The settings button overrides the model for this batch. Studio drafts and saved defaults stay intact.
 
-Based on the [ACE-Step repaint workflow](https://github.com/ACE-Music/ACE-Step-1.5/blob/main/docs/en/Tutorial.md), edits span 3–90 seconds. Leave a second or more of musical context when replacing a section. The app passes up to 20 seconds of audio on either side to the model, with language planning disabled. Keep the completed track within ten minutes. On a 48 kHz stereo source, the 40 ms crossfades are inside the selection, or overlap the last 40 ms for an extension. The source file stays untouched. **Versions** links the new results.
+Choose 3–90 seconds for ACE-Step or 3–260 seconds for Stable Audio 3. To bring a short recording to five minutes, choose **Extend ending → 5:00** when available. With Stable Audio 3 this also selects **Keep original ending**. Click the waveform or adjust **Insert at (s)** to place new music before an existing fade. Preview the cut and leave at least one second on each side. Turn off **Keep original ending** to continue from the end instead.
+
+For a 1:59 recording, inserting 181 seconds at 1:37 preserves the first 97 seconds and the last 22 seconds. The result is a separate 5:00 version. You can do the same from the terminal with `gen-tracks generate "Continue the groove" --model sa3-medium --parent 1 --extend 181 --insert-at 97`. Substitute your track ID.
+
+Leave a second or more of musical context when replacing a section. The app passes up to 20 seconds of audio on either side to the model, with language planning disabled. Keep the completed track within ten minutes. The 40 ms crossfades stay inside a replacement or insertion, or overlap the last 40 ms for an extension. Stable Audio 3 keeps 44.1 kHz sources at their native rate. Other edits use 48 kHz. The source file stays untouched. **Versions** links the new results.
 
 ### Separate vocals and instruments
 
 Press **Ctrl + Shift + S** to preview either vocals with a backing track or vocals, drums, bass and other instruments. Switch between stems at the same playback position. **Save stems** writes the selected set to the **Stems** directory as linked 44.1 kHz stereo FLACs. The process can use the CPU while the generation queue owns the GPU. Results are estimates and can contain sound from other instruments.
 
-The separator uses the Python environment in ACE-Step and the [TorchAudio Hybrid Demucs model](https://docs.pytorch.org/audio/stable/tutorials/hybrid_demucs_tutorial.html). Gen Tracks does not download weights. Put the [official 335 MB checkpoint](https://download.pytorch.org/torchaudio/models/hdemucs_high_trained.pt) at `~/.cache/torch/hub/torchaudio/models/hdemucs_high_trained.pt`, or point `GEN_TRACKS_DEMUCS` to it. The app checks its SHA-256 before loading. The cache also respects `TORCH_HOME` and `XDG_CACHE_HOME`.
+[Hybrid Demucs](https://docs.pytorch.org/audio/stable/tutorials/hybrid_demucs_tutorial.html) can run without ACE-Step. Click **Set up** to install a private CPU runtime if needed. Allow about 2 GB for dependencies. Setup also downloads and verifies the [official TorchAudio weights](https://download.pytorch.org/torchaudio/models/hdemucs_high_trained.pt). You can stop and resume a download. Gen Tracks checks the SHA-256 digest before publishing the file and again before separation. Choose **Separate** to preview the results. The CLI equivalent for setup is `gen-tracks models install htdemucs`.
+
+By default the checkpoint lives in `~/.cache/gen-tracks/models/htdemucs/`. The app respects `XDG_CACHE_HOME` and custom model folders. It also accepts an existing `hdemucs_high_trained.pt` under `$TORCH_HOME/hub/torchaudio/models/` (normally `~/.cache/torch/hub/torchaudio/models/`) or a file set with `GEN_TRACKS_DEMUCS`. Those files stay read-only. To use a custom interpreter, set `GEN_TRACKS_DEMUCS_PYTHON` to a Python executable with NumPy, PyTorch and TorchAudio. An existing ACE-Step environment can still provide CUDA on NVIDIA.
 
 ## Broadcast a set
 
@@ -258,7 +273,19 @@ Gen Tracks accepts timestamps like `[00:14.2]`, `[00:14.25]` or `[00:14.250]`. I
 
 ### Appearance
 
-Press **Ctrl + .** or choose **Settings → General → Appearance**. Try a custom accent color or keep Omarchy’s live accent. **Compact**, **Balanced** and **Spacious** adjust list height, covers and grid spacing. The preview follows the selected track. You can also round the corners or reduce interface motion. **Save** applies these choices to this library. **Cancel** restores the previous look. **Reset** previews the desktop defaults.
+Press **Ctrl + .** or choose **Settings → General → Appearance**. Preview a **Studio layout** and press **Save** to remember it in this library. **Cancel** restores your previous layout.
+
+| Layout | When to use it |
+| --- | --- |
+| **Classic** (default) | Keep the original scale and spacing when you have room. |
+| **Compact** | Keep an icon sidebar, shorter composer and smaller rows, even in a large window. |
+| **Adaptive** | Scale the controls automatically as you resize or tile the window. |
+
+![Choose a Studio layout and adjust zoom independently](appearance-layouts.png)
+
+**Interface size** defaults to **Automatic**. Choose 70% to 120% for a preferred zoom. **Ctrl + −** shrinks the interface, **Ctrl + +** or **Ctrl + =** enlarges it, and **Ctrl + Alt + 0** restores automatic sizing. Small windows limit enlargement to keep the player and track list usable. Library spacing is a separate setting.
+
+Try a custom accent color or keep Omarchy’s live accent. **Compact**, **Balanced** and **Spacious** adjust list height, covers and grid spacing. The preview follows the selected track. You can also round the corners or reduce interface motion. **Save** applies these choices to this library. **Cancel** restores the previous look. **Reset** previews the desktop defaults.
 
 ## Shortcuts
 
@@ -270,18 +297,25 @@ Follow the [Omarchy setup guide](install.md) for signed builds, compiling from s
 
 ## Local models and storage
 
-Choose a folder in **Settings → Local models**. The default is `~/Models`. Gen Tracks can set up one model at a time in `Gen-Tracks/` or use a compatible existing ACE installation. It only creates the chosen model families. Use trusted folders because Gen Tracks runs local programs from them.
+Choose a folder in **Settings → Local models**. The default is `~/Models`. Gen Tracks can set up one model at a time or use a compatible existing ACE installation. It only creates the chosen model families. Use trusted folders because Gen Tracks runs local programs from them.
 
-The default layout supports the following folders.
+New GGUF music, artwork and speech downloads use the [user cache](local-models.md#setup-and-storage). Existing installations and custom models folders keep their paths under `Gen-Tracks/`.
 
 ```text
+~/.cache/gen-tracks/models/        or $XDG_CACHE_HOME/gen-tracks/models/
+  minimax-gguf/weights/
+  ace-gguf/weights/                Turbo, SFT and XL SFT share the encoder and decoder
+  stable-audio/weights/            Small Music and Medium share the text encoder and vocabulary
+  htdemucs/
+  artwork/sd.cpp/
+  speech/{kokoro,qwen,chatterbox}/
 ~/Models/
   Gen-Tracks/                      managed installations
     minimax/
-    minimax-gguf/
+    minimax-gguf/                  existing installs or a custom models folder
     ace-step/                      shared by the four ACE-Step variants
     ace-flash/
-    artwork/                       FLUX and Qwen-Image share a Vulkan runtime
+    ace-gguf/, stable-audio/, artwork/, speech/, htdemucs/
   ACE-Music-V1-Flash/              optional existing installation
     bin/acemusic
     .venv/bin/python
@@ -301,7 +335,7 @@ The default layout supports the following folders.
 ~/.local/share/gen-tracks/         SQLite library, artwork and private working files
 ```
 
-The [local model guide](local-models.md) covers NVIDIA drivers, build tools, space estimates, reuse and repair. `check` checks the files and tools without loading checkpoints. It cannot validate available VRAM or all Python packages. Local generation uses a CUDA-capable NVIDIA GPU on this setup. Cloud models work without local checkpoints. The [ACE-Step 1.5](https://github.com/ACE-Music/ACE-Step-1.5) adapter uses int8 weights and CPU offload. The Flash adapter starts a temporary local service on loopback. Rendering sets the Hugging Face and Transformers offline flags. Model installations and weights are separate from this project.
+The [local model guide](local-models.md) covers drivers, build tools, space estimates, reuse and repair. `models list --compatible` checks devices and tools without loading checkpoints. Memory checks are estimates. The Python music models need a CUDA-capable NVIDIA GPU. Cloud models work without local checkpoints. The [ACE-Step 1.5](https://github.com/ACE-Music/ACE-Step-1.5) adapter uses int8 weights and CPU offload. The Flash adapter starts a temporary local service on loopback. Rendering sets the Hugging Face and Transformers offline flags. Model installations and weights are separate from this project.
 
 The first launch indexes audio in `test_outputs` when present, using the adjacent ACE reports for available prompts, genres, settings and seeds. Use **Settings → General → Rescan audio** after adding more files. Duplicate paths are skipped. The default data directory respects `XDG_DATA_HOME`. Override it with `GEN_TRACKS_HOME` for an independent library. `GEN_TRACKS_MODELS` and `GEN_TRACKS_AUDIO` set defaults until folders are saved in Settings.
 
@@ -369,16 +403,22 @@ cargo clippy --locked --all-targets -- -D warnings
 /usr/lib/qt6/bin/qmllint --unqualified disable src/*.qml
 ```
 
-The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. The [Auto DJ test](../tests/test_autodj.py) checks audio levels, pitch, transitions, saved parts and recovery with synthetic signals. The [broadcast test](../tests/test_broadcast.py) connects real encoders to three local receivers, decodes each signal and checks reconnection after a disconnect. These tests require no account or provider credits. To verify migration and recovery with a v0.1 through v0.12 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.12 ./build/gen-tracks`. The optional render checks run the actual local GPU models. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
+The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. The [Auto DJ test](../tests/test_autodj.py) checks audio levels, pitch, transitions, saved parts and recovery with synthetic signals. The [broadcast test](../tests/test_broadcast.py) connects real encoders to three local receivers, decodes each signal and checks reconnection after a disconnect. These tests require no account or provider credits. To verify migration and recovery with a v0.1 through v0.14 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.14 ./build/gen-tracks`. The optional render checks use installed local models in isolated libraries. The speech check uses Kokoro on CPU. The artwork check defaults to FLUX. Add `--both` if Qwen-Image is installed too. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
 
 ```sh
 cargo test --locked engine::tests::local_render -- --ignored --nocapture
 python tests/render_studio.py ./build/gen-tracks /path/to/my-own-recording.flac
-python tests/render_artwork.py ./build/gen-tracks --both
+python tests/render_speech.py ./build/gen-tracks
+python tests/render_artwork.py ./build/gen-tracks
 python tests/worker_memory.py ./build/gen-tracks
 python tests/render_dj_set.py ./build/gen-tracks --minutes 2 --render
 python tests/render_compare.py ./build/gen-tracks
-python tests/render_minimax.py ./build/gen-tracks --model minimax-gguf --seconds 10
+GEN_TRACKS_BACKEND=vulkan python tests/render_minimax.py ./build/gen-tracks --model sa3-medium
+GEN_TRACKS_BACKEND=cpu python tests/render_minimax.py ./build/gen-tracks --model sa3-small
+GEN_TRACKS_BACKEND=vulkan python tests/render_minimax.py ./build/gen-tracks --model gguf-turbo
+GEN_TRACKS_BACKEND=cpu python tests/render_minimax.py ./build/gen-tracks --model gguf-sft --no-planning
+GEN_TRACKS_BACKEND=vulkan python tests/render_minimax.py ./build/gen-tracks --model minimax-gguf --seconds 10
+GEN_TRACKS_BACKEND=cpu python tests/render_minimax.py ./build/gen-tracks --model minimax-gguf --seconds 10
 python tests/render_changes.py ./build/gen-tracks /path/to/my-own-48khz-stereo.flac
 ```
 

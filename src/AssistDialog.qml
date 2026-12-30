@@ -30,20 +30,30 @@ Modal {
     readonly property bool has:!!result
     readonly property var track:tags?win.findTrack(editor.trackId):null
     readonly property var installed:backend.status.assistant||{}
-    readonly property bool ready:router?!!connection.configured:(large?!!installed.large:!!installed.small)&&(!tags||!!win.models.find(m=>m.id==="turbo"&&m.ready))
+    readonly property bool nativeModel:large?!!installed.nativeLarge:!!installed.nativeSmall
+    readonly property bool ready:router?!!connection.configured:(large?!!installed.large:!!installed.small)
+        &&(!tags||nativeModel||win.models.some(m=>m.id==="turbo"&&m.ready))
+    readonly property bool needsModel:!router&&!has&&!ready
+    readonly property string missingGenre:{
+        if(!has||mode!=="prompt")return ""
+        const before=ui.genreWords(idea.text)
+        const after=ui.genreWords(output.text)
+        const style=(backend.status.genres||[]).find(g=>g!=="Instrumental"&&before.includes(ui.genreWords(g)))
+        return style&&!after.includes(ui.genreWords(style))?style:""
+    }
     readonly property string combined:!has?"":drafting&&append&&lyricsDialog.draftLyrics.trim()?lyricsDialog.draftLyrics.trim()+"\n\n"+output.text.trim():output.text.trim()
-    readonly property int limit:drafting?4095:compose.modelId==="flash"||compose.miniMax||compose.cloud?2000:511
+    readonly property int limit:drafting?4095:compose.modelId==="flash"||compose.miniMax||compose.stableAudio||compose.cloud?2000:511
     readonly property int size:{
         const genre=compose.genre.trim()
-        const prefix=!drafting&&compose.modelId!=="flash"&&!compose.miniMax&&genre&&!combined.toLowerCase().includes(genre.toLowerCase())?genre+", ":""
-        return Array.from(prefix+combined).length
+        const caption=!drafting&&compose.modelId!=="flash"&&!compose.miniMax&&!compose.stableAudio?ui.musicCaption(combined,genre):combined
+        return Array.from(caption).length
     }
     function show(kind) {
         mode=kind
         if(router)accounts.check("openrouter")
         token=0;busy=false;result=null;issue="";tempo=false;key=false;genre=false
         append=drafting&&!!lyricsDialog.draftLyrics.trim()
-        large=!installed.small&&!!installed.large
+        large=!!installed.large&&(!installed.small||compose.modelId==="gguf-xl-sft"||tags&&!!installed.nativeLarge&&!installed.nativeSmall)
         idea.text=compose.prompt
         output.text="";initial="";tagField.text="";initialTags=""
         open()
@@ -99,12 +109,12 @@ Modal {
     onClosed:mode="prompt"
     protect:!busy&&has&&(tags?initialTags!==tagField.text:initial!==output.text)
     onDismiss:win.ask(qsTr("Discard edits?"),qsTr("Your unsaved changes will be lost."),qsTr("Discard"),()=>dialog.close())
-    confirmText:busy?qsTr("Working…"):needsKey?qsTr("Add API key"):has?qsTr("Apply"):router?qsTr("Send to OpenRouter"):heading
-    confirmIcon:has?"check":"wand-sparkles"
+    confirmText:busy?qsTr("Working…"):needsModel?qsTr("Local models"):needsKey?qsTr("Add API key"):missingGenre?qsTr("Use new style"):has?qsTr("Apply"):router?qsTr("Send to OpenRouter"):heading
+    confirmIcon:needsModel?"layers":has?"check":"wand-sparkles"
     cancelText:busy?qsTr("Stop"):qsTr("Cancel")
-    canAccept:needsKey||(!busy&&(has||ready)&&(has?(tags?genre||!!tagField.text.trim():!!output.text.trim()&&size<=limit):
+    canAccept:needsKey||(!busy&&needsModel)||(!busy&&(has||ready)&&(has?(tags?genre||!!tagField.text.trim():!!output.text.trim()&&size<=limit):
         tags?!!track:!!idea.text.trim()&&idea.text.length<=2000))
-    onAccepted:if(needsKey)settingsDialog.show(3);else if(has)use();else run()
+    onAccepted:if(needsModel)settingsDialog.showAce();else if(needsKey)settingsDialog.show(3);else if(has)use();else run()
     extraText:has&&!busy&&ready?(router?qsTr("Send again"):qsTr("Try again")):""
     extraIcon:"rotate-ccw"
     onExtra:if(protect)win.ask(qsTr("Discard edits?"),qsTr("Your unsaved changes will be lost."),qsTr("Discard"),()=>dialog.run());else run()
@@ -132,7 +142,7 @@ Modal {
             enabled:!dialog.busy
             value:dialog.router?"router":dialog.large?"large":"small"
             menuWidth:ui.px(227)
-            items:[{key:"small",label:"5Hz · 0.6B",disabled:!dialog.installed.small},{key:"large",label:"5Hz · 1.7B",disabled:!dialog.installed.large}]
+            items:[{key:"small",label:"5Hz · 0.6B",disabled:!dialog.installed.small},{key:"large",label:dialog.installed.nativeLarge?"5Hz · 4B":"5Hz · 1.7B",disabled:!dialog.installed.large}]
                 .concat(dialog.tags?[]:[{key:"router",label:"OpenRouter",icon:"cloud",color:ui.pink}])
             onSelected:k=>{
                 dialog.useRouter=k==="router"
@@ -183,10 +193,16 @@ Modal {
     Txt{
         visible:!!text;Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.orange;font.pixelSize:ui.sm
         text:dialog.issue||(dialog.router?(dialog.connection.error||(dialog.needsKey?qsTr("Add your OpenRouter key in Settings → Cloud."):"")):
-                !dialog.ready?qsTr("Check the local ACE-Step and 5Hz model files in Settings."):"")
+                !dialog.ready?qsTr("Set up an ACE-Step GGUF model to use local suggestions."):"")
     }
     ColumnLayout {
         Layout.fillWidth:true;visible:dialog.has&&!dialog.busy;spacing:ui.px(10)
+        Txt {
+            objectName:"styleChange"
+            visible:!!dialog.missingGenre
+            Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.orange;font.pixelSize:ui.sm
+            text:qsTr("This suggestion leaves out %1. Edit the text or try again to keep that style.").arg(dialog.missingGenre)
+        }
         RowLayout{
             Layout.fillWidth:true
             Tagline{Layout.fillWidth:true;text:dialog.tags?qsTr("Audio description"):qsTr("Suggestion")}

@@ -4,17 +4,17 @@ import hashlib
 import io
 import os
 from pathlib import Path
+import subprocess
 import sys
 import tarfile
 import tempfile
+from types import SimpleNamespace
 import unittest
-import wave
-import zipfile
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src/models"))
 import setup as installer
-from gguf import cache_type, check_audio, frame_budget
+from gguf import cache_type, check_audio, frame_budget, render_ace, render_stable, verify_weights
 
 
 class Downloads(unittest.TestCase):
@@ -23,6 +23,7 @@ class Downloads(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.enterContext(contextlib.chdir(directory.name))
         self.enterContext(contextlib.redirect_stdout(io.StringIO()))
+        self.system_path = os.environ["PATH"]
         self.enterContext(patch.dict(os.environ, PATH=directory.name))
         self.content = b"fixture weights for a local test"
         self.digest = hashlib.sha256(self.content).hexdigest()
@@ -114,51 +115,172 @@ with target.open('ab') as out:
         self.assertEqual(Path("server.weights").read_bytes(), self.content)
         self.assertFalse(Path("server.weights").samefile("origin"))
 
-    def image_engine(self, device=True):
-        executable = b'#!/bin/sh\n[ "$1" = "--list-devices" ] || exit 3\n'
-        executable += b'printf "Vulkan0\\tTest device\\n"\n' if device else b'echo CPU\n'
-        files = {"sd-cli": executable, "libengine.so": b"example"}
-        with zipfile.ZipFile("origin", "w") as archive:
-            for name, content in files.items():
-                archive.writestr(name, content)
-            archive.writestr("../outside", b"unexpected")
-            archive.writestr("sd-server", b"unused")
-        content = Path("origin").read_bytes()
-        return dict(version="pinned", url="https://example.invalid/engine.zip",
-                    size=len(content), sha256=hashlib.sha256(content).hexdigest(),
-                    files={k: (len(v), hashlib.sha256(v).hexdigest()) for k, v in files.items()})
+    def test_bundled_engines_only_fetch_verified_weights(self):
+        for family, prefix in [("artwork", "sd.cpp"), ("ace-gguf", "weights"), ("stable-audio", "weights")]:
+            name = family + ".gguf"
+            files = {name: [len(self.content), self.digest]}
+            group = dict(repo="local/test", rev="test", prefix=prefix, files=files)
+            req = dict(family=family, id=family, groups=[group], cached={}, extraBins=[], runtimeBytes=0)
+            with patch.object(installer, "run", side_effect=AssertionError("unexpected installer")):
+                installer.setup(req)
+                installer.setup(req)
+            self.assertEqual((Path(prefix) / name).read_bytes(), self.content)
+            self.assertFalse(Path("engine").exists())
+            self.assertFalse(Path(".runtime-v1").exists())
+            files[name][1] = "0" * 64
+            with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
+                installer.setup(req)
+            self.assertEqual((Path(prefix) / name).read_bytes(), self.content)
 
-    def test_artwork_engine_verified_extraction_and_reuse(self):
-        spec = self.image_engine()
-        for _ in range(2):
-            installer.artwork_runtime(spec, 4096, 0)
-        self.assertEqual(Path(".runtime-v1").read_text(), spec["sha256"])
-        self.assertEqual(Path("attempts").read_text().splitlines(), ["0"])
-        root = Path("engine/pinned")
-        self.assertEqual({p.name for p in root.iterdir()}, set(spec["files"]))
-        self.assertTrue(os.access(root / "sd-cli", os.X_OK))
-        self.assertFalse(Path("engine/outside").exists())
-        self.assertFalse(Path("outside").exists())
-        (root / "libengine.so").write_bytes(b"changed")
-        installer.artwork_runtime(spec, 4096, 0)
-        self.assertEqual((root / "libengine.so").read_bytes(), b"example")
+    def test_stem_setup_resumes_verifies_and_reuses_only_the_checkpoint(self):
+        name = "hdemucs_high_trained.pt"
+        req = dict(family="htdemucs", file=name, size=len(self.content),
+                   sha256=self.digest, extraBins=[])
+        Path(name + ".part").write_bytes(self.content[:7])
+        modules = {"torch": SimpleNamespace(), "numpy": SimpleNamespace(),
+                   "torchaudio.models": SimpleNamespace(hdemucs_high=object())}
+        with patch.dict(sys.modules, dict(modules, torch=None)):
+            with self.assertRaises(ImportError):
+                installer.setup(req)
+        self.assertFalse(Path("attempts").exists())
+        with patch.dict(sys.modules, modules), patch.object(installer, "download", wraps=installer.download) as fetch:
+            installer.setup(req)
+            self.assertEqual(fetch.call_args.args[0], "https://download.pytorch.org/torchaudio/models/" + name)
+            installer.setup(req)
+            self.assertEqual(Path("attempts").read_text().splitlines(), ["7"])
+            self.assertFalse(Path(name + ".part").exists())
+            self.assertEqual(Path(name).read_bytes(), self.content)
+            with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
+                installer.setup(dict(req, sha256="0" * 64))
+            self.assertEqual(Path(name).read_bytes(), self.content)
 
-    def test_reject_unverified_engine_and_unavailable_device(self):
-        spec = self.image_engine(device=False)
-        valid = spec["files"]["sd-cli"]
-        spec["files"]["sd-cli"] = (valid[0], "0" * 64)
-        with self.assertRaisesRegex(RuntimeError, "Invalid artwork"):
-            installer.artwork_runtime(spec, 4096, 0)
-        self.assertFalse(Path("engine/pinned/sd-cli").exists())
-        spec["files"]["sd-cli"] = valid
-        with self.assertRaisesRegex(RuntimeError, "No Vulkan device"):
-            installer.artwork_runtime(spec, 4096, 0)
-        self.assertFalse(Path(".runtime-v1").exists())
-        runner = Path("engine/pinned/sd-cli")
-        runner.unlink()
-        runner.symlink_to(Path("origin").resolve())
-        with self.assertRaisesRegex(RuntimeError, "link"):
-            installer.artwork_runtime(spec, 4096, 0)
+    def test_private_stem_runtime_requires_hashes_and_a_successful_import(self):
+        req = dict(family="htdemucs-runtime", extraBins=[], runtimeBytes=0,
+                   requirements="torch==2.6.0+cpu --hash=sha256:" + "0"*64 + "\n")
+        marker = Path(".demucs-cpu-v1")
+        with patch.object(installer, "find_uv", return_value="uv"), patch.object(installer, "run") as run:
+            installer.setup(req)
+            self.assertEqual(marker.read_text(), "htdemucs")
+            pip = run.call_args_list[1]
+            self.assertIn("--require-hashes", pip.args[0])
+            self.assertIn("https://download.pytorch.org/whl/cpu", pip.args[0])
+            self.assertEqual(pip.kwargs["data"], req["requirements"].encode())
+            self.assertIn("hdemucs_high", run.call_args.args[0][-1])
+            run.side_effect = [None, None, RuntimeError("import failed")]
+            with self.assertRaisesRegex(RuntimeError, "import failed"):
+                installer.setup(req)
+            self.assertFalse(marker.exists())
+
+    def test_speech_cpu_keeps_pinned_versions_and_reuses_only_valid_content(self):
+        req = dict(family="speech", id="qwen", extraBins=[], cpu=True, runtimeBytes=0,
+                   requirements="nvidia-cudnn-cu12==9.1.0.70\ntorch==2.6.0+cu124\n"
+                                "torchaudio==2.6.0+cu124\ntriton==3.2.0\nqwen-tts==0.1.1\n",
+                   files={"voice": ["https://example.invalid/file", len(self.content), self.digest]},
+                   cached={"voice": str(Path("origin").resolve())})
+        with patch.object(installer, "find_uv", return_value="uv"), patch.object(installer, "run") as run:
+            installer.setup(req)
+            pip = run.call_args_list[1]
+            self.assertIn("https://download.pytorch.org/whl/cpu", pip.args[0])
+            self.assertEqual(pip.kwargs["data"], b"torch==2.6.0+cpu\ntorchaudio==2.6.0+cpu\nqwen-tts==0.1.1\n")
+            self.assertTrue(Path(".cpu-only").exists())
+            self.assertFalse(Path("attempts").exists())
+            self.assertEqual(Path(".voice-v1").read_text(), "qwen")
+            self.assertEqual(Path("weights/voice").read_bytes(), self.content)
+            self.assertFalse(Path("weights/voice").samefile("origin"))
+            run.reset_mock()
+            installer.setup(dict(req, cpu=False))
+            pip = run.call_args_list[1]
+            self.assertIn("https://download.pytorch.org/whl/cu124", pip.args[0])
+            self.assertEqual(pip.kwargs["data"], req["requirements"].encode())
+            self.assertFalse(Path(".cpu-only").exists())
+            req["files"]["voice"][2] = "0" * 64
+            with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
+                installer.setup(req)
+            self.assertFalse(Path(".voice-v1").exists())
+
+    def test_native_ace_runs_only_the_selected_verified_files(self):
+        names = ["encoder.gguf", "turbo.gguf", "decoder.gguf", "vae.gguf"]
+        files = {name: [len(self.content), self.digest] for name in names}
+        for name in [*names, "other.gguf"]:
+            (Path("weights") / name).write_bytes(self.content)
+        stamp = Path(".ready")
+        stamp.touch()
+        verify_weights(files, stamp, shared=True)
+        runner = Path("worker.py").resolve()
+        runner.write_text("""import json, os, sys, subprocess
+from pathlib import Path
+assert {p.name for p in Path("models").iterdir()} == {"encoder.gguf","turbo.gguf","decoder.gguf","vae.gguf"}
+assert sys.argv[sys.argv.index("--device")+1] == "CPU" and os.environ["GGML_DISABLE_VULKAN"] == "1"
+request=Path(sys.argv[sys.argv.index("--request")+1])
+data=json.loads(request.read_text())
+assert data["output_format"] == "wav32"
+if sys.argv[1]=="--ace-lm":
+    assert request.name=="take.json"
+    Path("take0.json").write_text(json.dumps(dict(data, audio_codes="1", bpm=90)))
+else:
+    assert sys.argv[1]=="--ace-synth"
+    assert ("audio_codes" in data)==(request.name=="take0.json")
+    path=request.with_name(request.stem+"0.wav")
+    subprocess.run(["ffmpeg","-nostdin","-loglevel","error","-f","lavfi","-i",
+                    "sine=frequency=317:sample_rate=48000:duration=1","-ac","2","-c:a","pcm_f32le",path],check=True)
+""")
+        os.environ["PATH"] = self.system_path
+        runtime = dict(files=files, device={"id":"CPU"},runner=[sys.executable, str(runner)])
+        for thinking in (False,True):
+            parent = Path(str(thinking)).absolute()
+            parent.mkdir()
+            dest = parent / "result.flac"
+            job = dict(params={"duration":1, "output_format":"wav32"}, thinking=thinking, normalize=True, output=str(dest))
+            with patch("gguf.emit") as emit:
+                render_ace(job, runtime)
+            self.assertTrue(dest.is_file())
+            probe = subprocess.check_output(["ffprobe", "-v", "error", "-select_streams", "a:0",
+                                             "-show_entries", "stream=bits_per_raw_sample", "-of", "csv=p=0", dest])
+            self.assertEqual(probe.strip(), b"24")
+            samples = subprocess.check_output(["ffmpeg", "-nostdin", "-v", "error", "-i", dest, "-f", "s24le", "-"])
+            self.assertEqual(len(samples), 48000*2*3)
+            self.assertGreater(len(set(samples[::3])), 32)
+            self.assertEqual(emit.call_args.kwargs["value"]["bpm"], 90 if thinking else None)
+
+    def test_stable_audio_passes_only_verified_files_and_requires_the_selected_backend(self):
+        names = ["text-vocab.gguf", "text-encoder-f32.gguf", "music-conditioner-f32.gguf",
+                 "music-dit-f16.gguf", "music-same-f16.gguf"]
+        files = {name: [len(self.content), self.digest] for name in reversed(names)}
+        for name in [*names, "other-dit-f16.gguf"]:
+            (Path("weights") / name).write_bytes(self.content)
+        stamp = Path(".ready")
+        stamp.touch()
+        verify_weights(files, stamp, shared=True)
+        runner = Path("worker.py").resolve()
+        runner.write_text("""import os, sys, subprocess
+from pathlib import Path
+assert sys.argv[1] == "--sa3" and sys.argv[3:6] == ["1", "0", "8"]
+assert Path("prompt.txt").read_text(encoding="utf-8") == "124 BPM, instrumental"
+assert sys.argv[6:] == [str(Path.cwd().parent / "weights" / f) for f in %r]
+print("[sa3] backend: CPU (test)", file=sys.stderr, flush=True)
+assert os.environ["GGML_DISABLE_VULKAN"] == "1"
+subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
+                "sine=frequency=317:sample_rate=44100:duration=1", "-ac", "2", "-f", "f32le", "take.f32"],
+               check=True)
+""" % names)
+        os.environ["PATH"] = self.system_path
+        runtime = dict(files=files, device={"id": "CPU"}, runner=[sys.executable, str(runner)])
+        for device in ("CPU", "Vulkan0"):
+            parent = Path(device).absolute()
+            parent.mkdir()
+            dest = parent / "result.flac"
+            job = dict(params=dict(caption="124 BPM, instrumental", duration=1, seed=0, steps=8),
+                       normalize=True, output=str(dest))
+            runtime["device"]["id"] = device
+            if device != "CPU":
+                with self.assertRaisesRegex(RuntimeError, "Vulkan0"):
+                    render_stable(job, runtime)
+                self.assertFalse(dest.exists())
+                continue
+            render_stable(job, runtime)
+            pcm = subprocess.check_output(["ffmpeg", "-nostdin", "-v", "error", "-i", dest, "-f", "s24le", "-"])
+            self.assertEqual(len(pcm), 44100 * 6)
+            self.assertGreater(len(set(pcm[::3])), 32)
 
     def test_resume_and_reuse(self):
         self.part.write_bytes(self.content[:7])
@@ -229,7 +351,40 @@ with target.open('ab') as out:
                          "src/web/example.ogg", "acemusic/intro.MID", "acestep/test.opus"):
                 self.assertFalse(installer.selected(family, path))
         self.assertTrue(installer.selected("ace-flash", "src/web/logo.jpg"))
-        self.assertTrue(installer.selected("minimax-gguf", "tests/CMakeLists.txt"))
+        self.assertNotIn("minimax-gguf", installer.SOURCES)
+
+    def test_gguf_setup_only_downloads_verified_weights(self):
+        files = {"music.gguf": [len(self.content), self.digest]}
+        group = dict(repo="local/test", rev="fake", prefix="weights", files=files)
+        request = dict(family="minimax-gguf", id="minimax-gguf", groups=[group],
+                       cached={}, extraBins=[], runtimeBytes=0)
+        stamp = Path(".ready-minimax-gguf-v1")
+        stamp.write_text("minimax-gguf\n")
+        with patch.object(installer, "run", side_effect=AssertionError("unexpected build")), \
+             patch.object(installer, "checkout", side_effect=AssertionError("unexpected checkout")):
+            installer.setup(request)
+            prepared = verify_weights(files, stamp)
+            verify_weights(files, stamp, prepared)
+            installer.setup(request)
+            self.assertEqual(Path("attempts").read_text().splitlines(), ["0"])
+            model = Path("weights/music.gguf")
+            old = model.stat()
+            model.write_bytes(b"x" * len(self.content))
+            os.utime(model, ns=(old.st_atime_ns, old.st_mtime_ns))
+            with self.assertRaisesRegex(RuntimeError, "SHA-256 mismatch"):
+                verify_weights(files, stamp, prepared)
+            self.assertEqual(stamp.read_bytes(), b"")
+            installer.setup(request)
+            verify_weights(files, stamp)
+            self.assertEqual(Path("attempts").read_text().splitlines(), ["0", "0"])
+        Path("weights/other.gguf").write_bytes(self.content)
+        with self.assertRaisesRegex(RuntimeError, "Unexpected GGUF"):
+            verify_weights(files, stamp)
+        Path("weights/other.gguf").unlink()
+        model.unlink()
+        model.symlink_to("../origin")
+        with self.assertRaisesRegex(RuntimeError, "incomplete"):
+            verify_weights(files, stamp)
 
     def test_fill_covers_every_duration_without_padding(self):
         for seconds in range(10, 301):
@@ -242,16 +397,18 @@ with target.open('ab') as out:
             self.assertLessEqual(frames, 7500)
 
     def test_invalid_or_short_audio_cannot_pass_silently(self):
+        os.environ["PATH"] = self.system_path
         path = Path("out.wav")
-        for value in (1, 0):
-            with wave.open(str(path), "wb") as stream:
-                stream.setparams((2, 2, 44100, 0, "NONE", ""))
-                stream.writeframes(bytes([value, 0, value, 0])*44100)
-            if value:
-                self.assertEqual(check_audio(path, 1, True), 1)
-                self.assertEqual(check_audio(path, 2, False), 1)
+        for signal in ("sine=frequency=440:sample_rate=44100", "anullsrc=r=44100"):
+            subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", signal,
+                            "-t", "1", "-ac", "2", "-c:a", "pcm_f32le", path], check=True)
+            if signal.startswith("sine"):
+                self.assertLess(check_audio(path, 1, True), 0)
+                self.assertEqual(check_audio(path, 2, False), check_audio(path, 1, True))
                 with self.assertRaisesRegex(RuntimeError, "duration"):
                     check_audio(path, 2, True)
+                with self.assertRaisesRegex(RuntimeError, "48000"):
+                    check_audio(path, 1, True, 48000)
             else:
                 with self.assertRaisesRegex(RuntimeError, "silence"):
                     check_audio(path, 1, False)

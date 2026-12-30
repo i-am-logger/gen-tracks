@@ -70,6 +70,7 @@ class Broadcast final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QList<Destination*> channels READ channels CONSTANT)
     Q_PROPERTY(bool loading READ loading NOTIFY changed)
+    Q_PROPERTY(bool keyringUnavailable READ keyringUnavailable NOTIFY changed)
     Q_PROPERTY(bool active READ active NOTIFY changed)
     Q_PROPERTY(bool video READ video NOTIFY changed)
     Q_PROPERTY(int liveCount READ liveCount NOTIFY changed)
@@ -85,6 +86,7 @@ public:
     ~Broadcast() override;
     QList<Destination *> channels()const{return m_channels;}
     bool loading()const{return m_loading;}
+    bool keyringUnavailable()const{return m_keyringUnavailable;}
     bool active()const{return m_encoder!=nullptr;}
     bool video()const{return active() && m_height;}
     int liveCount()const;
@@ -94,7 +96,7 @@ public:
     double right()const{return m_right;}
     QString error()const{return m_error;}
     ProgramFeed *feed()const{return m_feed;}
-    Q_INVOKABLE void loadProfiles();
+    Q_INVOKABLE void loadProfiles(bool retry=false);
     Q_INVOKABLE bool start(int height,int bitrate,const QString &station);
     Q_INVOKABLE void stop();
     Q_INVOKABLE void clearError();
@@ -120,5 +122,5 @@ private:
     QElapsedTimer m_clock;
     int m_height=0,m_drops=0;
     double m_left=0,m_right=0;
-    bool m_loading=false,m_loaded=false;
+    bool m_loading=false,m_loaded=false,m_keyringUnavailable=false;
 };

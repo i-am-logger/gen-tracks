@@ -5,14 +5,29 @@ import QtQuick.Layouts
 ColumnLayout {
     id: panel
     required property bool pathChanged
+    property string ggufBackend:"auto"
+    property string gpuKey:""
+    readonly property bool deviceChanged:ggufBackend!==(backend.status.config?.gguf_backend||"auto")
+        ||gpuKey!==(backend.status.config?.gguf_gpu||"")
+    readonly property var gpuChoices:(backend.status.gpuDevices||[]).map(d=>({
+        key:"gpu:"+(d.pci||d.id),label:d.id+" · "+d.name+" · "+(d.shared?qsTr("Shared memory"):qsTr("Dedicated memory"))
+    }))
+    readonly property var builtIn:modelFilter.entries.filter(m=>m.bundled||m.id==="minimax-gguf")
+    readonly property var device:builtIn.find(m=>m.device?.backend==="Vulkan")?.device||builtIn.find(m=>m.device)?.device
     property bool artwork:false
     readonly property bool images:artwork&&win.artModels.length>0
+    readonly property var musicTarget:referenceDialog.visible?referenceDialog:changeDialog.visible?changeDialog:djDialog.visible?djDialog:compose
+    readonly property bool needsReference:referenceDialog.visible||(musicTarget===compose&&!!compose.reference)
     readonly property var info:win.installProgress
     readonly property var progress:info.total?Math.min(1,info.received/info.total):0
-    readonly property var ordered:win.localCatalog.filter(m=>ui.miniMax(m.id))
-        .concat(win.localCatalog.filter(m=>!ui.miniMax(m.id)))
+    // Keep compatible options together even when browsing the full list.
+    readonly property var ordered:win.localCatalog.slice().sort((a,b)=>
+        Number(a.compatible===false)-Number(b.compatible===false)
+        ||Number(!ui.miniMax(a.id))-Number(!ui.miniMax(b.id))
+        ||Number(!!a.requires?.length)-Number(!!b.requires?.length))
     spacing:ui.px(3)
 
+    function resetFilter(search) {modelFilter.reset("compatible",search)}
     function currentStage() {
         if(win.cancelingInstall)return qsTr("Stopping…")
         switch(info.stage) {
@@ -48,8 +63,45 @@ ColumnLayout {
             text:qsTr("%1 active").arg(panel.images?win.artModels.filter(m=>m.enabled).length:win.modelCount)
         }
     }
+    ModelFilter {
+        id:modelFilter
+        prefix:"model"
+        Layout.fillWidth:true;Layout.topMargin:ui.px(4);Layout.bottomMargin:ui.px(3)
+        entries:panel.images?win.artModels:changeDialog.visible?panel.ordered.filter(m=>ui.supportsSection(m)):panel.ordered
+        installing:win.installingId
+    }
+    RowLayout {
+        visible:panel.builtIn.length>0
+        Layout.fillWidth:true;Layout.leftMargin:ui.px(3)
+        Txt {
+            font.pixelSize:ui.sm;color:ui.soft
+            text:qsTr("Built-in engines")
+        }
+        Txt {
+            Layout.fillWidth:true;elide:Text.ElideRight
+            font.pixelSize:ui.sm;color:panel.deviceChanged?ui.orange:ui.muted
+            text:panel.deviceChanged?qsTr("Save to check this device."):panel.device?.name||""
+        }
+        Pick {
+            objectName:"ggufBackend"
+            enabled:!win.installingId&&!panel.builtIn.some(m=>m.id===win.running?.recipe.model)
+            Accessible.name:qsTr("Device for built-in engines")
+            Layout.maximumWidth:Math.min(panel.width*0.48,ui.px(345))
+            menuWidth:ui.px(530)
+            items:[{key:"auto",label:qsTr("Automatic")},{key:"vulkan",label:"Vulkan"},{key:"cpu",label:"CPU"}]
+                .concat(panel.gpuChoices)
+            value:panel.ggufBackend==="vulkan"&&panel.gpuKey?"gpu:"+panel.gpuKey:panel.ggufBackend
+            placeholder:qsTr("GPU unavailable")
+            hint:text
+            onSelected:key=>{
+                panel.gpuKey=key.startsWith("gpu:")?key.slice(4):""
+                panel.ggufBackend=panel.gpuKey?"vulkan":key
+            }
+            textSize:ui.sm;pad:8
+        }
+    }
     Repeater {
-        model:panel.images?win.artModels:panel.ordered
+        model:modelFilter.results
         delegate: ModelRow {}
     }
     Divider {Layout.fillWidth:true; Layout.topMargin:ui.px(7);visible:panel.images}
@@ -58,7 +110,7 @@ ColumnLayout {
         Layout.fillWidth:true;Layout.topMargin:ui.px(5)
         visible:panel.images
         on:!!win.artPrefs.automatic
-        enabled:!panel.pathChanged && (on||(!!win.defaultArt?.ready&&win.defaultArt.enabled!==false))
+        enabled:!panel.pathChanged && (on||ui.usableLocal(win.defaultArt))
         text:qsTr("Generate covers for new tracks")
         onToggledTo:b=>win.configureArt(win.artPrefs.model,b)
     }
@@ -71,10 +123,12 @@ ColumnLayout {
             id:row
             required property var modelData
             readonly property string key:modelData.id
+            readonly property bool gguf:!!modelData.bundled||key==="minimax-gguf"
+            readonly property bool pending:panel.pathChanged||(gguf&&panel.deviceChanged)
             readonly property bool art:!!modelData.artwork
-            readonly property bool active:modelData.ready&&modelData.enabled!==false
+            readonly property bool active:ui.usableLocal(modelData)
             readonly property bool working:win.installingId===key
-            readonly property bool current:art?win.artPrefs.model===key:active&&(djDialog.visible?djDialog.modelId:compose.modelId)===key
+            readonly property bool current:art?win.artPrefs.model===key:active&&panel.musicTarget.modelId===key
             readonly property color tone:ui.modelColor(key)
             Layout.fillWidth:true
             implicitHeight:ui.px(55)
@@ -93,19 +147,21 @@ ColumnLayout {
                     Layout.fillWidth:true;spacing:ui.px(3)
                     Txt {Layout.fillWidth:true;text:row.modelData.name;font.weight:Font.DemiBold}
                     Txt {
-                        Layout.fillWidth:true; font.pixelSize:ui.sm;color:row.working?ui.active:ui.muted
-                        text:row.working?panel.currentStage():win.warm.model===row.key?
+                        Layout.fillWidth:true; font.pixelSize:ui.sm;color:row.working?ui.active:row.modelData.compatible===false?ui.orange:ui.muted
+                        text:row.working?panel.currentStage():row.gguf&&panel.deviceChanged?qsTr("Save to check this device."):win.warm.model===row.key?
                             (win.warm.state==="ready"?qsTr("Ready for the next take"):qsTr("Starting…")):
-                            win.running?.recipe.model===row.key?ui.stage(win.running.stage):ui.modelDescription(row.modelData)
+                            win.running?.recipe.model===row.key?ui.stage(win.running.stage):ui.modelDescription(row.modelData,modelFilter.target!=="compatible")
                     }
                 }
                 Txt {visible:row.art&&row.current; text:qsTr("Default");font.pixelSize:ui.sm;color:ui.active}
                 Glyph {visible:row.current&&!row.art;name:"circle-check";edge:ui.px(17);tint:row.tone;Layout.rightMargin:ui.px(9)}
                 Btn {
                     objectName:"use"+row.key
-                    visible:row.active&&!row.current&&(row.art||djDialog.visible||!compose.reference||ui.supportsReference(row.modelData))
-                    text:row.art?qsTr("Make default"):qsTr("Use");textSize:ui.sm;pad:8;hint:row.art?qsTr("Default artwork model"):qsTr("Use model")
-                    enabled:!panel.pathChanged
+                    visible:row.active&&!row.current&&(row.art||!panel.needsReference||ui.supportsReference(row.modelData))
+                    readonly property bool needsInstrumental:panel.musicTarget===compose&&!compose.instrumental&&ui.stableAudio(row.key)
+                    text:row.art?qsTr("Make default"):qsTr("Use");textSize:ui.sm;pad:8
+                    hint:needsInstrumental?qsTr("Switch to Instrumental to use this model"):row.art?qsTr("Default artwork model"):qsTr("Use model")
+                    enabled:!row.pending&&!needsInstrumental
                     onClicked:if(row.art)win.configureArt(row.key,!!win.artPrefs.automatic);else win.useLocal(row.key)
                 }
                 Btn {
@@ -116,14 +172,14 @@ ColumnLayout {
                 Btn {
                     objectName:"controls"+row.key
                     visible:!row.art&&row.active
-                    enabled:!panel.pathChanged
+                    enabled:!row.pending
                     symbol:"activity";active:win.warm.model===row.key||win.running?.recipe.model===row.key
                     hint:qsTr("Start, stop or restart %1").arg(row.modelData.name)
                     onClicked:modelControls.show(row.key)
                 }
                 Flip {
                     objectName:"enable"+row.key
-                    visible:row.modelData.ready;enabled:!panel.pathChanged
+                    visible:row.modelData.ready;enabled:!row.pending&&(row.active||!row.modelData.deviceError)
                     Accessible.name:row.modelData.name
                     on:row.active
                     onToggledTo:b=>backend.request({op:"setModelEnabled",model:row.key,enabled:b})
@@ -133,9 +189,9 @@ ColumnLayout {
                     visible:!row.modelData.ready&&!row.working
                     symbol:"download";kind:"outline";textSize:ui.sm;iconSize:ui.px(15)
                     text:row.modelData.repair?qsTr("Repair"):row.modelData.partial?qsTr("Resume"):row.modelData.downloadBytes?ui.modelSize(row.modelData.downloadBytes):qsTr("Set up")
-                    hint:qsTr("Set up %1").arg(row.modelData.name)
+                    hint:row.gguf&&row.modelData.downloadBytes?qsTr("Download %1").arg(row.modelData.name):qsTr("Set up %1").arg(row.modelData.name)
                     Accessible.name:hint
-                    enabled:!win.installingId&&!panel.pathChanged
+                    enabled:!win.installingId&&!row.pending
                     onClicked:modelInstallDialog.show(row.modelData)
                 }
                 Txt {

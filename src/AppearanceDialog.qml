@@ -33,14 +33,49 @@ Modal {
         close()
     }
 
-    RowLayout {
+    GridLayout {
         Layout.fillWidth:true
-        spacing:ui.px(dialog.width<ui.px(860)?14:22)
+        columns:dialog.width<ui.px(680)?1:3
+        columnSpacing:ui.px(dialog.width<ui.px(860)?14:22)
+        rowSpacing:ui.px(18)
         ColumnLayout {
             Layout.fillWidth:true;Layout.preferredWidth:47
             Layout.alignment:Qt.AlignTop
             spacing:ui.px(dialog.compact?12:18)
-            Tagline{text:qsTr("Studio")}
+            RowLayout {
+                Layout.fillWidth:true
+                Tagline {Layout.fillWidth:true;text:qsTr("Studio layout")}
+                Pick {
+                    objectName:"studioLayout"
+                    Accessible.name:qsTr("Studio layout")
+                    value:win.layoutMode
+                    items:[{key:"classic",label:qsTr("Classic")},
+                           {key:"compact",label:qsTr("Compact")},
+                           {key:"adaptive",label:qsTr("Adaptive")}]
+                    implicitHeight:ui.px(34)
+                    onSelected:mode=>dialog.revise({layout:mode})
+                }
+            }
+            RowLayout {
+                Layout.fillWidth:true
+                Tagline {Layout.fillWidth:true;text:qsTr("Interface size")}
+                Pick {
+                    objectName:"interfaceSize"
+                    value:win.appearance.zoom
+                    items:[{key:0,label:qsTr("Automatic")+" · "+ui.fitPercent+"%"}]
+                        .concat(win.zoomLevels.map(n=>({key:n,label:n+"%"})))
+                    implicitHeight:ui.px(34)
+                    onSelected:n=>dialog.revise({zoom:n})
+                }
+            }
+            Txt {
+                Layout.fillWidth:true;Layout.topMargin:-ui.px(6)
+                font.pixelSize:ui.sm;color:ui.muted
+                wrapMode:Text.Wrap;elide:Text.ElideNone
+                text:win.layoutMode==="adaptive"?qsTr("Scale the controls as the window changes."):
+                    win.compactLayout?qsTr("Use a slim sidebar and smaller controls to show more tracks."):
+                    qsTr("Keep the original spacing and scale in Studio.")
+            }
             Rectangle {
                 id: preview
                 Layout.fillWidth:true
@@ -161,7 +196,7 @@ Modal {
                 on:!win.motion;onToggledTo:b=>dialog.revise({motion:!b})
             }
         }
-        Rectangle{Layout.fillHeight:true;implicitWidth:1;color:ui.line}
+        Rectangle{visible:parent.columns>1;Layout.fillHeight:true;implicitWidth:1;color:ui.line}
         ColumnLayout {
             Layout.fillWidth:true;Layout.preferredWidth:53
             spacing:ui.px(10)

@@ -5,6 +5,7 @@ use crate::{
     config::{Config, is_executable},
     library::Library,
     local,
+    models::{self, gguf, hardware, verify},
     process::memory::Profile,
 };
 use anyhow::{Context, Result, ensure};
@@ -91,31 +92,144 @@ fn engine(id: &str) -> Result<&'static Engine> {
         .context("Choose Kokoro, Qwen3-TTS or Chatterbox.")
 }
 fn root(cfg: &Config, e: &Engine) -> PathBuf {
-    cfg.models.join("Gen-Tracks/speech").join(e.id)
+    cfg.managed_path("speech").join(e.id)
 }
+
 fn ready(cfg: &Config, e: &Engine) -> bool {
     let p = root(cfg, e);
-    !p.is_symlink()
-        && fs::read_to_string(p.join(".voice-v1")).is_ok_and(|v| v == e.id)
+    let marker = p.join(".voice-v1");
+    let Ok(checked) = marker.symlink_metadata().and_then(|m| m.modified()) else {
+        return false;
+    };
+    models::owned_directory(&p)
+        && !marker.is_symlink()
+        && !p.join(".venv").is_symlink()
+        && !p.join("weights").is_symlink()
+        && fs::read_to_string(marker).is_ok_and(|v| v == e.id)
         && is_executable(&p.join(".venv/bin/python"))
         && FILES[e.id].iter().all(|(name, (_, bytes, _))| {
             p.join("weights")
                 .join(name)
                 .symlink_metadata()
-                .is_ok_and(|m| m.is_file() && m.len() == *bytes)
+                .is_ok_and(|m| {
+                    m.is_file() && m.len() == *bytes && m.modified().is_ok_and(|t| t <= checked)
+                })
         })
 }
+
+fn cached(e: &Engine, dir: &Path) -> BTreeMap<String, PathBuf> {
+    let cache = models::model_cache("speech")
+        .map(|root| root.join(e.id))
+        .filter(|p| p != dir && models::owned_directory(p));
+    let hub = models::hub_cache().filter(|p| p.is_absolute() && p.is_dir());
+    FILES[e.id]
+        .iter()
+        .filter_map(|(name, (url, bytes, sha))| {
+            let mut candidates = Vec::new();
+            if let Some(root) = &cache {
+                candidates.push(root.join("weights").join(name));
+            }
+            if let Some(root) = &hub
+                && let Some((repo, rest)) = url
+                    .strip_prefix("https://huggingface.co/")
+                    .and_then(|path| path.split_once("/resolve/"))
+            {
+                let repo = root.join(format!("models--{}", repo.replace('/', "--")));
+                candidates.push(repo.join("blobs").join(sha));
+                candidates.push(repo.join("snapshots").join(rest));
+            }
+            candidates
+                .into_iter()
+                .find(|p| p.metadata().is_ok_and(|m| m.is_file() && m.len() == *bytes))
+                .map(|p| (name.clone(), p))
+        })
+        .collect()
+}
+
+fn runtime_bytes(e: &Engine, cpu: bool) -> u64 {
+    if cpu && e.id != "kokoro" {
+        3_000_000_000
+    } else {
+        e.allowance
+    }
+}
+
+pub fn known(id: &str) -> bool {
+    engine(id).is_ok()
+}
+
+fn entry(cfg: &Config, e: &Engine) -> Value {
+    let files = &FILES[e.id];
+    let bytes = files.values().map(|item| item.1).sum::<u64>();
+    let installed = ready(cfg, e);
+    let path = root(cfg, e);
+    let missing: Vec<_> = ["python3", "curl", "ffmpeg", "ffprobe"]
+        .into_iter()
+        .filter(|tool| (!installed || tool.starts_with("ff")) && !crate::config::installed(tool))
+        .collect();
+    let cached = if installed {
+        BTreeMap::new()
+    } else {
+        cached(e, &path)
+    };
+    let mut reuse = 0;
+    let mut download = 0;
+    let mut partial = false;
+    if !installed {
+        let weights = path.join("weights");
+        for (name, (_, size, _)) in files {
+            let file = weights.join(name);
+            if file
+                .symlink_metadata()
+                .is_ok_and(|m| m.is_file() && m.len() == *size)
+            {
+                continue;
+            }
+            if cached.contains_key(name) {
+                reuse += size;
+                continue;
+            }
+            let part = weights.join(format!("{name}.part"));
+            let received = part
+                .symlink_metadata()
+                .ok()
+                .filter(|m| m.is_file())
+                .map_or(0, |m| m.len().min(*size));
+            download += size - received;
+            partial |= received > 0;
+        }
+    }
+    let mut entry = json!({
+        "id": e.id, "name": e.name, "voices": e.voices, "ready": installed,
+        "bytes": bytes, "path": path, "weightBytes": bytes, "cachedBytes": reuse,
+        "downloadBytes": download, "partial": partial, "bundled": false,
+        "repair": !installed && path.join(".voice-v1").is_file(),
+        "spaceFree": crate::session::free(&path), "requires": missing,
+        "cpuOnly": e.id == "kokoro" || (installed && path.join(".cpu-only").is_file())
+    });
+    hardware::describe(cfg, e.id, &mut entry);
+    let cuda = hardware::cuda_runtime(e.id);
+    let upgrade = installed && entry["cpuOnly"] == true && cuda;
+    let allowance = runtime_bytes(e, !cuda);
+    entry["cudaUpgrade"] = json!(upgrade);
+    entry["setupBackend"] = json!(if cuda { "CUDA" } else { "CPU" });
+    entry["enabled"] = json!(installed && entry["compatible"] == true);
+    entry["runtimeBytes"] = json!(if installed && !upgrade { 0 } else { allowance });
+    entry["space"] = json!(bytes + allowance);
+    entry["spaceNeeded"] = json!(if installed && !upgrade {
+        0
+    } else {
+        download + reuse + allowance
+    });
+    entry
+}
+
+pub fn entries(cfg: &Config) -> impl Iterator<Item = Value> + '_ {
+    ENGINES.iter().map(|engine| entry(cfg, engine))
+}
+
 pub fn catalog(cfg: &Config) -> Value {
-    json!(
-        ENGINES
-            .iter()
-            .map(|e| {
-                let bytes = FILES[e.id].values().map(|item| item.1).sum::<u64>();
-                json!({"id":e.id,"name":e.name,"voices":e.voices,"ready":ready(cfg,e),
-               "bytes":bytes,"space":bytes+e.allowance})
-            })
-            .collect::<Vec<_>>()
-    )
+    Value::Array(entries(cfg).collect())
 }
 pub fn validate(host: &Host) -> Result<()> {
     let e = engine(&host.engine)?;
@@ -134,17 +248,19 @@ pub fn install(lib: &Library, id: &str, report: &mut Report<'_>) -> Result<()> {
     let e = engine(id)?;
     let cfg = lib.config()?;
     cfg.validate()?;
-    if ready(&cfg, e) {
+    gguf::rescan();
+    let cpu = !hardware::cuda_runtime(id);
+    let dir = root(&cfg, e);
+    if ready(&cfg, e) && (cpu || !dir.join(".cpu-only").is_file()) {
         return Ok(());
     }
-    let dir = root(&cfg, e);
     ensure!(
-        !cfg.models.join("Gen-Tracks").is_symlink(),
+        !cfg.models.join("Gen-Tracks").is_symlink() && !cfg.managed_path("speech").is_symlink(),
         "Choose a trusted models directory."
     );
     let _lock = crate::models::claim_directory(&dir)?;
     let request = json!({"family":"speech","id":id,"extraBins":[],"files":FILES[id],
-        "runtimeBytes":e.allowance,"requirements":e.requirements});
+        "runtimeBytes":runtime_bytes(e, cpu),"cpu":cpu, "cached":cached(e, &dir), "requirements":e.requirements});
     local::script(
         &lib.dir,
         &dir,
@@ -242,7 +358,16 @@ pub fn synthesize(
             continue;
         };
         let p = root(&cfg, e);
-        let mut job = json!({"lines":lines,"engine":e.id,"cpu":project.cpu});
+        gguf::rescan();
+        let device = hardware::audio_device(e.id, project.cpu || p.join(".cpu-only").is_file())?;
+        let cpu = device.backend == "CPU";
+        let files = FILES[e.id]
+            .iter()
+            .map(|(name, (_, size, sha))| (p.join("weights").join(name), *size, sha.as_str()));
+        verify::weights(&p.join(".voice-v1"), files, |f| {
+            report("verify", (done + 0.05 * f * lines.len() as f32) / total)
+        })?;
+        let mut job = json!({"lines":lines,"engine":e.id,"cpu":cpu});
         if e.id == "chatterbox" {
             job["condition"] = json!(refs);
         }
@@ -250,14 +375,14 @@ pub fn synthesize(
             &lib.dir,
             &p,
             &p.join(".venv/bin/python"),
-            Some(Profile::new(e.id)),
+            Some(Profile::new(e.id).with_device(&device)),
             include_str!("speech.py"),
             job,
             &mut |v| {
                 let pos = v["progress"].as_f64().unwrap_or_default() as f32;
                 report(
                     v["stage"].as_str().unwrap_or_default(),
-                    (done + pos * lines.len() as f32) / total,
+                    (done + (0.05 + 0.95 * pos) * lines.len() as f32) / total,
                 )
             },
         )?;

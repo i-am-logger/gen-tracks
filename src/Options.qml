@@ -11,9 +11,18 @@ Popup {
     property var pending: null
     property var parentItems: []
     property int parentIndex: -1
-    property int parentHeight: 0
     readonly property bool inGroup: parentIndex>=0
-    property int rowHeight: ui.px(37)
+    property Item anchorItem: null
+    property real requestedWidth: 0
+    property bool alignToEnd: false
+    readonly property bool compact: win.compactHeight
+    readonly property int rowHeight: ui.barHeight(compact?34:37)
+    function showSubtitle(entry) {
+        return !!entry.sub && !(compact && entry.summary!==undefined && !entry.disabled)
+    }
+    function heightFor(entry) {
+        return entry.line ? (compact?7:11) : showSubtitle(entry) ? ui.px(compact?46:56) : rowHeight
+    }
     parent: Overlay.overlay
     padding: 6
     modal: true
@@ -27,46 +36,87 @@ Popup {
     }
     exit: Transition {}
     onClosed: {
+        anchorItem=null
         const run=pending
         pending=null
         if(run)run()
     }
     function show(anchor, entries, callback, desired, alignEnd) {
         pending=null
-        const pt = anchor.mapToItem(Overlay.overlay,0,0)
+        anchorItem=anchor
+        requestedWidth=(desired||ui.px(210))/ui.scale
+        alignToEnd=!!alignEnd
         parentIndex=-1
         parentItems=[]
         choices=entries
         choose=callback
-        width=Math.min(win.width-24, Math.max(desired || ui.px(210), anchor.width))
-        let h=2*padding
-        let choice=0
-        for (let i=0;i<entries.length;i++) {
-            h += entries[i].line ? 11 : entries[i].sub ? ui.px(56) : rowHeight
-            if (entries[i].selected) choice=i
-        }
-        let below=win.height-pt.y-anchor.height-14
-        let above=pt.y-14
-        let openUp=below<h && above>below
-        const beside=entries.some(e=>e.items) && h>Math.max(below,above)
-        height=Math.min(h,beside?win.height-24:Math.max(below,above),ui.px(510))
-        const right=pt.x<win.width/2
-        const edge=beside?(right?anchor.width+6:-width-6):((!!alignEnd !== win.rtl)?anchor.width-width:0)
-        x=Math.max(12,Math.min(win.width-width-12,pt.x+edge))
-        y=beside?Math.max(12,Math.min(win.height-height-12,pt.y+anchor.height/2-height/2)):(openUp ? pt.y-height-6 : pt.y+anchor.height+6)
+        place()
         open()
-        list.currentIndex=choice
+        list.currentIndex=Math.max(0,entries.findIndex(entry=>entry.selected))
         list.forceActiveFocus()
-        list.positionViewAtIndex(choice,ListView.Contain)
+        reveal()
+    }
+    function reveal() {
+        if(list.currentIndex>=0)list.positionViewAtIndex(list.currentIndex,ListView.Contain)
+    }
+    function place() {
+        const anchor=anchorItem
+        if(!anchor||!anchor.visible){close();return}
+        const pt=anchor.mapToItem(Overlay.overlay,0,0)
+        const margin=compact?8:12
+        const gap=6
+        const below=win.height-pt.y-anchor.height-gap-margin
+        const above=pt.y-gap-margin
+        const right=win.width-pt.x-anchor.width-gap-margin
+        const left=pt.x-gap-margin
+        const h=choices.reduce((sum,entry)=>sum+heightFor(entry),2*padding)
+        width=Math.min(win.width-2*margin,Math.max(ui.px(requestedWidth),anchor.width))
+        // A long grouped menu can use the full height. When neither side
+        // fits at larger text sizes, center it instead of cropping the list.
+        const root=inGroup?parentItems:choices
+        const beside=h>Math.max(below,above)&&Math.max(left,right)>=width
+        const tall=beside||(h>Math.max(below,above)&&root.some(e=>e.items))
+        const limit=tall?win.height-2*margin:Math.max(above,below)
+        height=Math.min(h,Math.max(rowHeight+2*padding,limit),ui.px(560),win.height-2*margin)
+        if(tall&&!beside){
+            x=Math.round((win.width-width)/2)
+            y=Math.round((win.height-height)/2)
+            return
+        }
+        const edge=beside?(right>=left?anchor.width+gap:-width-gap):((alignToEnd!==win.rtl)?anchor.width-width:0)
+        const top=beside?pt.y+(anchor.height-height)/2:
+            below<height&&above>below?pt.y-height-gap:pt.y+anchor.height+gap
+        x=Math.max(margin,Math.min(win.width-width-margin,pt.x+edge))
+        y=Math.max(margin,Math.min(win.height-height-margin,top))
+    }
+    function reflow() {
+        if(!visible)return
+        place()
+        list.forceLayout()
+        Qt.callLater(reveal)
+    }
+    Connections {
+        target:win
+        enabled:menu.visible
+        function onWidthChanged(){menu.reflow()}
+        function onHeightChanged(){menu.reflow()}
+    }
+    Connections {
+        target:menu.anchorItem
+        enabled:menu.visible
+        function onXChanged(){Qt.callLater(menu.reflow)}
+        function onYChanged(){Qt.callLater(menu.reflow)}
+        function onWidthChanged(){Qt.callLater(menu.reflow)}
+        function onHeightChanged(){Qt.callLater(menu.reflow)}
+        function onVisibleChanged(){Qt.callLater(menu.reflow)}
     }
     function openGroup(index) {
         const entry=choices[index]
         if(!entry?.items||entry.disabled)return
         parentItems=choices
         parentIndex=index
-        parentHeight=height
         choices=[{back:true,label:entry.label,icon:win.rtl?"arrow-right":"arrow-left"},{line:true}].concat(entry.items)
-        height=Math.min(parentHeight,2*padding+11+rowHeight+entry.items.reduce((h,it)=>h+(it.line?11:it.sub?ui.px(56):rowHeight),0))
+        place()
         list.currentIndex=2
         list.positionViewAtBeginning()
         list.forceActiveFocus()
@@ -74,11 +124,11 @@ Popup {
     function back() {
         if(!inGroup){close();return}
         choices=parentItems
-        height=parentHeight
         list.currentIndex=parentIndex
-        list.positionViewAtIndex(parentIndex,ListView.Contain)
         parentItems=[]
         parentIndex=-1
+        place()
+        reveal()
         list.forceActiveFocus()
     }
     function step(offset){
@@ -122,18 +172,22 @@ Popup {
         Keys.onReturnPressed: menu.pick(currentIndex)
         Keys.onEnterPressed: menu.pick(currentIndex)
         Keys.onSpacePressed: menu.pick(currentIndex)
-        ScrollBar.vertical: ScrollBar {}
+        ScrollBar.vertical: ScrollBar { width:6;policy:list.contentHeight>list.height?ScrollBar.AlwaysOn:ScrollBar.AlwaysOff }
         delegate: AbstractButton {
             id: row
             required property var modelData
             required property int index
             objectName: modelData.back ? "menuBack" : "choice"+index
             width: list.width
-            height: modelData.line ? 11 : modelData.sub ? ui.px(56) : menu.rowHeight
+            height: menu.heightFor(modelData)
             padding: 0
             hoverEnabled: true
             opacity: modelData.disabled ? 0.4 : 1
             Accessible.name: modelData.label || ""
+            Accessible.description: modelData.sub || ""
+            ToolTip.visible: hovered && !!modelData.sub && !menu.showSubtitle(modelData)
+            ToolTip.text: modelData.sub || ""
+            ToolTip.delay: 650
             onClicked: menu.pick(index)
             onHoveredChanged: if (hovered && !modelData.disabled && !modelData.line) list.currentIndex=index
             HoverHandler { cursorShape: row.modelData.disabled || row.modelData.line ? Qt.ArrowCursor : Qt.PointingHandCursor }
@@ -163,12 +217,20 @@ Popup {
                     Txt {
                         Layout.fillWidth: true
                         text: row.modelData.sub||""
-                        visible: !!text
+                        visible: menu.showSubtitle(row.modelData)
                         font.pixelSize: ui.sm; color: ui.muted
                     }
                 }
+                Txt {
+                    visible:menu.compact&&!!text&&!menu.showSubtitle(row.modelData)
+                    text:row.modelData.summary||""
+                    color:ui.muted;font.pixelSize:ui.sm
+                }
                 Glyph { visible: !!row.modelData.items; name: win.rtl?"chevron-left":"chevron-right"; tint: ui.muted; edge: ui.px(16) }
-                Glyph { visible: !!row.modelData.selected; name: "check"; tint: ui.active; edge: 16 }
+                Glyph {
+                    visible:!!row.modelData.selected||(menu.compact&&!!row.modelData.summary)
+                    name:row.modelData.selected?"check":"";tint:ui.active;edge:ui.px(16)
+                }
                 Item { implicitWidth: 1 }
             }
         }

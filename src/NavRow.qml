@@ -17,7 +17,7 @@ AbstractButton {
     padding: 0
     Accessible.name: destination?qsTr("New tracks go to %1").arg(text):text
     Accessible.role: Accessible.Button
-    ToolTip.visible: hovered && (compact || label.truncated || destination)
+    ToolTip.visible: hovered && !options.visible && (compact || label.truncated || destination)
     ToolTip.text: Accessible.name
     ToolTip.delay: 360
     HoverHandler { cursorShape: Qt.PointingHandCursor }

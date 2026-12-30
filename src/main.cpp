@@ -29,7 +29,7 @@ extern "C" int gen_tracks_open(int argc, char *argv[], Hooks hooks, const char *
     if (qEnvironmentVariableIsSet("OMARCHY_LOOK_SCREENSHOT") && qgetenv("QT_QPA_PLATFORM")=="offscreen") {
         const auto size=qgetenv("OMARCHY_LOOK_SIZE").split('x');
         const int w=size.value(0).toInt(), h=size.value(1).toInt();
-        if (w>=740 && h>=580 && screen.open()) {
+        if (w>=600 && h>=440 && screen.open()) {
             screen.write(QByteArray(R"({"screens":[{"name":"preview","x":0,"y":0,"width":)")+
                 QByteArray::number(w)+",\"height\":"+QByteArray::number(h)+"}]}");
             screen.flush();

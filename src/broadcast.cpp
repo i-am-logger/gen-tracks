@@ -16,7 +16,7 @@ QString reason(const QString &code) {
     if(code=="user")return Q::tr("Enter your Icecast source username.");
     if(code=="key")return Q::tr("Enter a valid stream key or source password.");
     if(code=="station")return Q::tr("Enter a station name on one line.");
-    if(code=="keyring")return Q::tr("Unlock your keyring or turn off saving and enter the key for this session.");
+    if(code=="keyring")return Q::tr("Could not access the desktop keyring. Check Secret Service or turn off saving for this session.");
     if(code=="auth")return Q::tr("The server rejected the credentials.");
     if(code=="mount")return Q::tr("The Icecast mount is in use.");
     if(code=="format")return Q::tr("The receiver could not open the stream format.");
@@ -259,22 +259,26 @@ QProcess *Broadcast::newWorker(QObject *owner,const QJsonObject &request){
     return job;
 }
 
-void Broadcast::loadProfiles(){
-    if(m_loaded || m_loading || active())return;
+void Broadcast::loadProfiles(bool retry){
+    if((m_loaded && !(retry && m_keyringUnavailable)) || m_loading || active())return;
     m_loading=true;
     emit changed();
     auto *proc=newWorker(this,{{"op","profiles"}});
     timeout(proc,23000);
     connect(proc,&QProcess::errorOccurred,this,[this,proc](QProcess::ProcessError err){
         if(err!=QProcess::FailedToStart)return;
-        proc->deleteLater();m_loading=false;m_loaded=true;
+        proc->deleteLater();m_loading=false;m_loaded=true;m_keyringUnavailable=true;
         emit changed();
     });
     connect(proc,&QProcess::finished,this,[this,proc]{
         auto data=result(proc);
         proc->deleteLater();
         m_loading=false;m_loaded=true;
-        checkProfiles(data["profiles"].toArray());
+        const auto profiles=data["profiles"].toArray();
+        // A later lookup can fail after an earlier destination was loaded.
+        // Keep retry available, without replacing session-only credentials.
+        m_keyringUnavailable=data["unavailable"].toBool(true);
+        checkProfiles(profiles);
         emit changed();
     });
 }

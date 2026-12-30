@@ -8,8 +8,8 @@ ApplicationWindow {
     id: win
     width: 1380
     height: 900
-    minimumWidth: 740
-    minimumHeight: 580
+    minimumWidth: 600
+    minimumHeight: 440
     visible: true
     title: "Gen Tracks"
     font.family: ui.family
@@ -24,12 +24,16 @@ ApplicationWindow {
     AutoDj {id:autoDj}
     property int operation:10000
     readonly property bool rtl: translator.rtl
-    readonly property bool rail: width < ui.px(1010)
-    readonly property bool shortWindow: height < ui.px(745)
-    readonly property bool tallWindow: height >= ui.px(970)
+    readonly property string layoutMode: appearance.layout
+    readonly property bool compactLayout: layoutMode==="compact"
+    readonly property bool rail: compactLayout||width < ui.px(1010)
+    readonly property bool narrowWindow: width < Math.max(720,ui.px(720))
+    readonly property bool compactHeight: compactLayout||height < Math.max(610,ui.px(610))
+    readonly property bool shortWindow: compactHeight||height < Math.max(745,ui.px(745))
+    readonly property bool tallWindow: !compactLayout&&height >= ui.px(970)
     readonly property bool wide: width >= ui.px(1550)
-    readonly property int headerHeight: ui.px(shortWindow?66:tallWindow?96:84)
-    readonly property int gutter: ui.px(rail?20:wide?42:34)
+    readonly property int headerHeight: ui.barHeight(compactHeight?52:shortWindow?66:tallWindow?96:84)
+    readonly property int gutter: ui.px(narrowWindow?14:rail?20:wide?42:34)
     readonly property var tracks: backend.library.tracks || []
     readonly property var availableTracks: tracks.filter(t=>!t.meta.trashed)
     readonly property var activeTracks: availableTracks.filter(t=>t.meta.review!=="archive")
@@ -72,7 +76,8 @@ ApplicationWindow {
     function configureArt(id,automatic) {
         backend.request({op:"coverPreferences",preferences:{model:id,automatic:automatic}})
     }
-    readonly property var models: localCatalog.filter(m=>m.ready&&m.enabled!==false)
+    readonly property var models: localCatalog.filter(m=>ui.usableLocal(m))
+    readonly property var referenceModels: models.filter(m=>ui.supportsReference(m))
     property string installingId:""
     property var installProgress:({})
     property var installIssue:({})
@@ -96,17 +101,25 @@ ApplicationWindow {
         onTriggered:win.updateApp("download")
     }
     function useLocal(id) {
-        if(artModels.some(m=>m.id===id))return
         const item=models.find(m=>m.id===id)
-        if(item && djDialog.visible){djDialog.chooseModel(id);return}
-        if(item && (!compose.reference||ui.supportsReference(item)))compose.selectModel(id)
+        if(!item)return
+        if(referenceDialog.visible){
+            if(ui.supportsReference(item))referenceDialog.modelId=id
+            return
+        }
+        if(changeDialog.visible){
+            if(ui.supportsSection(item))changeDialog.selectModel(id)
+            return
+        }
+        if(djDialog.visible){djDialog.chooseModel(id);return}
+        if((!compose.reference||ui.supportsReference(item))&&(compose.instrumental||!ui.stableAudio(id)))compose.selectModel(id)
     }
     readonly property var cloudModels: backend.status.cloud||[]
     readonly property var allModels: localCatalog.concat(cloudModels)
     readonly property int modelCount: models.length
     CloudState {id:accounts}
     readonly property var genres: [...new Set(activeTracks.map(t=>t.meta.genre).filter(Boolean))].sort()
-    readonly property var genreChoices: [...new Set(genres.concat(["Acoustic Folk","Afrobeats","Ambient","Blues","Cinematic","Classical","Country","Dance","Disco","Drum & Bass","Electronic","Funk","Hip-Hop","House","Indie Rock","Jazz","Latin","Lo-Fi","Metal","Neo-Soul","Pop","R&B","Reggae","Rock","Soul","Synthwave","Techno","Trap"]))].sort()
+    readonly property var genreChoices: [...new Set(genres.concat(["Acoustic Folk","Afrobeats","Ambient","Blues","Cinematic","Classical","Country","Dance","Disco","Drum & Bass","EDM","Electronic","Funk","Hip-Hop","House","Indie Rock","Jazz","Latin","Lo-Fi","Metal","Neo-Soul","Pop","Progressive House","R&B","Reggae","Rock","Soul","Synthwave","Techno","Trance","Trap"]))].sort()
     readonly property var jobs: backend.queue.jobs || []
     readonly property var pending: jobs.filter(j=>j.state==="queued"||j.state==="running"||j.state==="canceling")
     readonly property var running: pending.find(j=>j.state!=="queued") || null
@@ -124,10 +137,12 @@ ApplicationWindow {
     property bool composingHere:false
     property int selectedId: 0
     property var recentPlays: ({})
-    readonly property var defaultAppearance: ({accentStyle:"system", density:0, rounded:false, motion:true})
+    readonly property var defaultAppearance: ({accentStyle:"system", layout:"classic", density:0, zoom:0, rounded:false, motion:true})
     property var savedAppearance: defaultAppearance
     property var previewAppearance: null
     readonly property var appearance: previewAppearance || savedAppearance
+    readonly property var zoomLevels: [70,80,90,100,110,120]
+    readonly property int interfaceZoom: appearance.zoom||ui.fitPercent
     readonly property string accentStyle: appearance.accentStyle
     readonly property int density: appearance.density
     readonly property bool rounded: appearance.rounded
@@ -309,8 +324,8 @@ ApplicationWindow {
         toast.message=message
         toast.action=action
         toast.fn=handler
-        toast.open()
-        toastTimer.restart()
+        toast.requested=true
+        if(toast.visible)toastTimer.restart()
     }
     property var errors:[]
     function error(message,model="",id=0) {
@@ -480,6 +495,13 @@ ApplicationWindow {
             ask(qsTr("Replace this draft?"),qsTr("The selected prompt and settings will replace your current draft."),qsTr("Replace"),load,false)
         else load()
     }
+    function changeZoom(direction) {
+        const zoom=direction>0?zoomLevels.find(n=>n>interfaceZoom):
+            direction<0?zoomLevels.slice().reverse().find(n=>n<interfaceZoom):0
+        if(zoom===undefined||zoom===savedAppearance.zoom)return
+        savedAppearance=Object.assign({},savedAppearance,{zoom})
+        saveDraft()
+    }
     function saveDraft() {
         if(!ready)return
         backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{djBrief:djDialog.draft,volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer,listening:listening.saved,broadcast:station.saved,autoDj:autoDj.saved})})
@@ -566,6 +588,14 @@ ApplicationWindow {
                 win.installingId=""
                 win.cancelingInstall=false
                 win.installProgress={}
+                if(e.model==="htdemucs"){
+                    if(e.error&&!e.canceled)win.installIssue={id:e.model,message:e.error}
+                    if(!stemsDialog.visible&&!settingsDialog.visible&&!e.canceled){
+                        if(e.error)win.notice(qsTr("Model setup failed"),qsTr("Details"),()=>win.error(e.error))
+                        else win.notice(qsTr("%1 is ready").arg(ui.model(e.model)))
+                    }
+                    break
+                }
                 if(e.canceled) {
                     if(!settingsDialog.visible)win.notice(qsTr("Setup stopped. You can resume it in Local models."))
                 } else if(e.error){
@@ -574,12 +604,12 @@ ApplicationWindow {
                 } else if(win.artModels.some(m=>m.id===e.model)){
                     if(!coverDialog.visible&&!settingsDialog.visible)win.notice(qsTr("%1 is ready").arg(ui.model(e.model)))
                 } else {
-                    if(djDialog.visible?!djDialog.usable:!compose.usable)win.useLocal(e.model)
+                    if(referenceDialog.visible||(djDialog.visible?!djDialog.usable:!compose.usable))win.useLocal(e.model)
                     if(!settingsDialog.visible)win.notice(qsTr("%1 is ready").arg(ui.model(e.model)),qsTr("Use model"),()=>win.useLocal(e.model))
                 }
                 break
             case "modelEnabled":
-                if(e.enabled&&(djDialog.visible?!djDialog.usable:!compose.usable))win.useLocal(e.model)
+                if(e.enabled&&(referenceDialog.visible||(djDialog.visible?!djDialog.usable:!compose.usable)))win.useLocal(e.model)
                 break
             case "coverFinished":
                 if(e.error)win.notice(qsTr("Cover skipped. Your audio is saved."),qsTr("Details"),()=>win.error(e.error))
@@ -603,7 +633,9 @@ ApplicationWindow {
                     win.gridMode=!!e.value.grid
                     win.savedAppearance={
                         accentStyle:ui.accents.some(c=>c.key===e.value.accentStyle)?e.value.accentStyle:"system",
+                        layout:["classic","compact","adaptive"].includes(e.value.layout)?e.value.layout:"classic",
                         density:[-1,0,1].includes(e.value.density)?e.value.density:0,
+                        zoom:win.zoomLevels.includes(e.value.zoom)?e.value.zoom:0,
                         rounded:!!e.value.rounded,
                         motion:e.value.motion!==false
                     }
@@ -721,7 +753,7 @@ ApplicationWindow {
             RowLayout {
                 Layout.fillWidth:true;Layout.fillHeight:true
                 spacing:0
-                Navigation { Layout.preferredWidth:win.rail?72:ui.px(win.wide?240:214);Layout.fillHeight:true }
+                Navigation { Layout.preferredWidth:win.narrowWindow?ui.px(56):win.rail?Math.min(72,ui.px(72)):ui.px(win.wide?240:214);Layout.fillHeight:true }
                 ColumnLayout {
                     id:pageBody
                     Layout.fillWidth:true;Layout.fillHeight:true
@@ -729,12 +761,12 @@ ApplicationWindow {
                     spacing:0
                     RowLayout {
                         Layout.fillWidth:true; Layout.preferredHeight:win.headerHeight
-                        spacing:12
+                        spacing:win.narrowWindow?6:12
                         Txt {
                             Layout.fillWidth:true
                             text:win.heading
                             font.weight:Font.Bold
-                            font.pixelSize:ui.px(29)
+                            font.pixelSize:ui.px(win.compactHeight||win.narrowWindow?23:29)
                             font.letterSpacing:-0.7
                         }
                         Txt {
@@ -755,9 +787,10 @@ ApplicationWindow {
                             id:search
                             objectName:"search"
                             visible:!win.workspacePage
-                            Layout.preferredWidth:Math.min(ui.px(330),Math.max(185,compose.width*0.29))
+                            readonly property bool collapsed:win.manualPage&&pageBody.width<ui.px(460)&&!activeFocus&&!text
+                            Layout.preferredWidth:collapsed?implicitHeight:Math.min(ui.px(330),Math.max(ui.px(win.narrowWindow?132:178),pageBody.width*0.29))
                             symbol:"search"
-                            implicitHeight:ui.px(38)
+                            implicitHeight:ui.px(win.compactHeight?34:38)
                             placeholderText:win.page==="prompts"?qsTr("Search saved prompts"):qsTr("Search tracks")
                             trailing:text?ui.px(65):activeFocus||width<ui.px(222)?12:62
                             onTextEdited:{
@@ -799,14 +832,14 @@ ApplicationWindow {
                         Btn {
                             objectName:"newDjSet"
                             visible:win.page==="studio"||win.manualPage
-                            symbol:"disc-3";text:win.rail&&win.manualPage?"":qsTr("DJ set");kind:"outline";implicitHeight:ui.px(38)
+                            symbol:"disc-3";text:(win.rail&&win.manualPage)||pageBody.width<ui.px(460)?"":qsTr("DJ set");kind:"outline";implicitHeight:ui.px(win.compactHeight?34:38)
                             ink:ui.active;hint:qsTr("Create DJ set")+"  ·  Ctrl+Alt+D"
                             onClicked:win.createSet()
                         }
                         Btn {
                             objectName:"import"
                             visible:!win.workspacePage
-                            symbol:"import";text:win.rail?"":qsTr("Import");kind:"outline";implicitHeight:ui.px(38)
+                            symbol:"import";text:win.rail?"":qsTr("Import");kind:"outline";implicitHeight:ui.px(win.compactHeight?34:38)
                             hint:qsTr("Import audio files")
                             onClicked:backend.importFiles()
                         }
@@ -843,7 +876,7 @@ ApplicationWindow {
                             }
                             Btn {
                                 objectName:"podcastNew";symbol:"plus";kind:"outline"
-                                text:qsTr("New episode");implicitHeight:ui.px(38)
+                                hint:qsTr("New episode");text:pageBody.width<ui.px(460)?"":hint;implicitHeight:ui.px(38)
                                 enabled:!podcast.busy
                                 onClicked:podcast.reset()
                             }
@@ -853,14 +886,14 @@ ApplicationWindow {
                         id:compose
                         Layout.fillWidth:true
                         visible:win.page==="studio"||(win.manualPage&&win.composingHere)
-                        Layout.bottomMargin:win.manualPage?ui.px(12):0
+                        Layout.bottomMargin:win.manualPage?ui.px(win.compactHeight?6:12):0
                         onEdited:if(win.ready)draftTimer.restart()
                     }
                     JobStrip {
                         visible:(win.pending.length>0||!!win.coverJob) && win.page!=="queue" && !win.workspacePage && (!collection.mixBatch||collection.mixBatch!==first?.batch)
-                        Layout.topMargin:win.page==="studio"?14:0
+                        Layout.topMargin:win.page==="studio"?(win.compactHeight?8:14):0
                         Layout.fillWidth:true
-                        Layout.bottomMargin:win.page==="studio"?0:12
+                        Layout.bottomMargin:win.page==="studio"?0:win.compactHeight?6:12
                     }
                     Item {
                         Layout.fillWidth:true;Layout.fillHeight:true
@@ -1009,29 +1042,67 @@ ApplicationWindow {
         Txt {Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.soft;text:confirm.message}
         onAccepted:{close(); if(run)run()}
     }
+    Modal {
+        id:genreReview;objectName:"genreReview"
+        property string selected:""
+        property string found:""
+        property var resolve:null
+        heading:qsTr("Check the genre")
+        confirmText:qsTr("Use prompt")
+        extraText:qsTr("Include both")
+        targetWidth:ui.px(520)
+        function check(prompt,genre,callback) {
+            const match=ui.otherGenre(prompt,genre)
+            if(!match){callback(genre);return}
+            selected=genre
+            found=match
+            resolve=callback
+            open()
+        }
+        Txt {
+            Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.soft
+            text:qsTr("Your prompt mentions %1. The genre selection adds %2. Use the prompt as written or include both styles.").arg(genreReview.found).arg(genreReview.selected)
+        }
+        function choose(value) {
+            const apply=resolve
+            close()
+            apply(value)
+        }
+        onAccepted:choose(found)
+        onExtra:choose(selected)
+        onClosed:resolve=null
+    }
     FailureDialog{id:errorPopup}
     Popup {
         id:toast
+        objectName:"notice"
+        // Only the most recent notice waits for a menu or dialog to close.
+        // A render completing must never replace a menu item under the cursor.
+        property bool requested:false
+        visible:requested&&!win.modalOpen
+        onVisibleChanged:if(visible)toastTimer.restart();else toastTimer.stop()
+        exit:Transition {}
         property string message:""
         property string action:""
         property var fn:null
         parent:Overlay.overlay
         x:(win.width-width)/2
-        y:win.height-player.height-height-20
-        padding:10
-        leftPadding:18
+        y:win.height-player.height-height-(win.compactHeight?6:20)
+        width:Math.min(win.width-24,implicitWidth)
+        padding:win.compactHeight?4:10
+        leftPadding:win.compactHeight?12:18
         focus:false
         closePolicy:Popup.NoAutoClose
         background:Rectangle{radius:ui.panel;color:ui.modal;border.color:ui.border}
         contentItem:RowLayout {
-            spacing:10
+            spacing:win.compactHeight?6:10
             Glyph{name:"circle-check";tint:ui.green}
-            Txt{text:toast.message;Layout.maximumWidth:win.width*0.48}
-            Btn{visible:!!toast.action;text:toast.action;ink:ui.active;onClicked:{toast.close();if(toast.fn)toast.fn()}}
-            Btn{symbol:"x";iconSize:15;hint:qsTr("Close");implicitHeight:28;onClicked:toast.close()}
+            Txt{text:toast.message;Layout.maximumWidth:win.width*0.48;Layout.fillWidth:true}
+            Btn{visible:!!toast.action;text:toast.action;ink:ui.active;implicitHeight:ui.px(win.compactHeight?30:36);onClicked:{toast.requested=false;if(toast.fn)toast.fn()}}
+            Btn{symbol:"x";iconSize:15;hint:qsTr("Close");implicitHeight:28;onClicked:toast.requested=false}
         }
     }
-    Timer{id:toastTimer;interval:4200;onTriggered:toast.close()}
+    Timer{id:toastTimer;interval:4200;onTriggered:toast.requested=false}
     Shortcut {sequence:"Ctrl+Shift+P";enabled:!win.modalOpen;onActivated:quickPalette.open()}
     Shortcut {sequence:"Ctrl+K";enabled:!win.modalOpen;onActivated:win.searchNow()}
     Shortcut {sequence:"Ctrl+F";enabled:!win.modalOpen;onActivated:win.searchNow()}
@@ -1088,6 +1159,9 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+Shift+L";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:timingDialog.show(win.findTrack(win.reviewTarget[0]))}
     Shortcut {sequence:"Ctrl+L";enabled:!win.modalOpen;onActivated:lyricsDialog.show()}
     Shortcut {sequence:"Ctrl+.";enabled:!win.modalOpen;onActivated:appearanceDialog.show()}
+    Shortcut {sequence:"Ctrl+-";enabled:!win.modalOpen;onActivated:win.changeZoom(-1)}
+    Shortcut {sequences:["Ctrl++","Ctrl+="];enabled:!win.modalOpen;onActivated:win.changeZoom(1)}
+    Shortcut {sequence:"Ctrl+Alt+0";enabled:!win.modalOpen;onActivated:win.changeZoom(0)}
     Shortcut {sequence:"Ctrl+Alt+M";enabled:!win.modalOpen;onActivated:settingsDialog.show(1)}
     Shortcut {sequence:"Ctrl+Alt+D";enabled:!win.modalOpen;onActivated:win.createSet()}
     Shortcut {sequence:"Ctrl+Shift+D";enabled:!win.modalOpen;onActivated:autoDjDialog.show(win.page==="playlist"?win.playlistId:0)}

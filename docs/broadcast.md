@@ -26,6 +26,8 @@ Gen Tracks is an encoder. It needs an existing Icecast host or an account with l
 
 Prefer HTTPS and RTMPS. With plain HTTP or RTMP the stream and credentials travel without encryption. Keep the password or key out of the server URL. By default, credentials last only until you close the app. **Save in desktop keyring** uses Secret Service through `secret-tool` and associates the credentials with this library, service and address. Re-enter the key to replace a connection. The settings button beside a service also lets you remove its saved entry. A saved service starts switched off on the next launch.
 
+If the desktop keyring is unavailable, **Save** still works for this session. To save across launches, start or unlock a Secret Service provider in your desktop session, then click **Retry** and enable **Save in desktop keyring**. A GPG PIN prompt alone does not provide Secret Service. Saving the connection does not start a broadcast.
+
 ## Choose the picture
 
 ![Broadcast with the Sleeve radio theme selected, the Pulse and Dusk previews and each destination's Set up button](broadcast-radio.png)

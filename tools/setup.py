@@ -22,6 +22,7 @@ FILES = {
     'share/applications/gen-tracks.desktop': 'share/gen-tracks.desktop',
     'share/icons/hicolor/scalable/apps/gen-tracks.svg': 'share/gen-tracks.svg',
     'share/licenses/gen-tracks/LICENSE': 'LICENSE',
+    'share/licenses/gen-tracks/LICENSE-gguf': 'share/LICENSE-gguf',
     'share/licenses/gen-tracks/LICENSE-lucide': 'share/icons/LICENSE',
     **{f'share/licenses/gen-tracks/{f.name}': f.relative_to(ROOT)
        for f in (ROOT / 'share/fonts').glob('*-OFL.txt')},
@@ -88,13 +89,12 @@ def download(folder):
         public_asset(folder, f'download/{tag}', ASSET, 96 * 1024**2)
         return
     if not shutil.which('gh'):
-        raise RuntimeError('No public release available. Private testers need GitHub CLI and repository access.')
+        raise RuntimeError('No public release could be fetched. Check https://github.com/marcho78/gen-tracks/releases/latest and try again later.')
     result = sp.run(['gh', 'release', 'download', '--repo', f'github.com/{REPO}', '--dir', folder,
                      '-p', 'release.json', '-p', 'release.sig', '-p', ASSET],
                     env={**os.environ, 'GH_PROMPT_DISABLED': '1'}, capture_output=True, timeout=240)
     if result.returncode:
-        raise RuntimeError('Cannot read the release. Check github.com access with gh auth status and '
-                           'gh repo view marcho78/gen-tracks, or wait for the public release.')
+        raise RuntimeError('Cannot read the signed release. Check https://github.com/marcho78/gen-tracks/releases/latest and try again later.')
 
 
 def replace(target, data, mode=0o644, version=None):

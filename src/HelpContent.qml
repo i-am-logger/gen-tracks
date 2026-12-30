@@ -5,7 +5,7 @@ import QtQuick
 QtObject {
     readonly property var guides: [
         ["sparkles",qsTr("Setup and tour"),qsTr("Reopen the first-run tour and pick any chapter. In Podcast, choose a script writer such as Neutrino-2, Gemma, Qwen or Llama. Set up voices separately with Kokoro, Qwen3-TTS or Chatterbox Turbo. Opening a chapter starts no downloads."),"Ctrl+Shift+F1"],
-        ["layers",qsTr("Get started with local models"),qsTr("In Settings → Local models, choose a trusted folder and rescan it. Enable an existing model or review the size and terms before downloading. Flash, ACE-Step and MiniMax Music 3 have different hardware needs. You can import and play music without installing any model."),"Ctrl+Alt+M"],
+        ["layers",qsTr("Get started with local models"),qsTr("In Settings → Local models, use Works on this device to find compatible models offline. The built-in engines use Vulkan or CPU. Try Stable Audio 3 for instrumentals or ACE-Step GGUF for references and lyrics. Both support section edits. Review the size and terms before downloading."),"Ctrl+Alt+M"],
         ["cloud",qsTr("Connect a cloud service"),qsTr("Open Settings → Cloud. Save your ACE Cloud, Google Lyria, ElevenLabs or OpenRouter key to the desktop keyring and test the connection. OpenRouter helps write text. Choose a music provider in Studio for audio. Check API usage for recorded requests and estimates."),"Ctrl+Alt+K"],
         ["audio-lines",qsTr("Make a track"),qsTr("In Studio, describe the sound and how it changes. Pick a model, genre and length. Set Tracks to generate up to 100 takes, one at a time. Use Track details for the tempo, key and destination. Review any cloud charges before confirming."),"Ctrl+Enter"],
         ["dices",qsTr("Repeat or vary a seed"),qsTr("Open Track details in Studio or Mix settings in a DJ set. Random picks a fresh number for each take. Fixed reuses one number, including zero. Sequence counts up from the first seed. Only local music models offer these controls."),"Ctrl+1"],
@@ -21,15 +21,15 @@ QtObject {
         ["files",qsTr("Manage files and metadata"),qsTr("Import files or a folder. Media manager lets you edit titles, genres and tags in bulk, find missing audio and relink it. Trash keeps files on disk. Export a selection to make separate copies."),"Ctrl+8"],
         ["star",qsTr("Review and compare"),qsTr("Rate a take, shortlist it, mark a winner or archive it. Select two takes and compare them with A and B. Use audio analysis to check loudness, tempo, key and similar recordings."),"Ctrl+B"],
         ["image",qsTr("Cover art"),qsTr("Press F2 to choose a custom cover or drop an image on the library and review the crop. For generated artwork, enable FLUX or Qwen-Image under Local models, describe the cover and choose Use cover."),"Ctrl+Alt+G"],
-        ["scissors",qsTr("Edit audio and stems"),qsTr("Trim, split, loop or master a track. Select two tracks to join them. Preview before saving a linked edit. For supported local setups, use Demucs to separate stems or ACE-Step to extend a track or replace a section."),"Ctrl+T"],
+        ["scissors",qsTr("Edit audio and stems"),qsTr("Trim, split, loop or master a track. Select two tracks to join them. Preview before saving a linked edit. In Separate stems, download the Hybrid Demucs weights once. Use Stable Audio 3 for instrumental edits or ACE-Step for sections with lyrics."),"Ctrl+T"],
         ["timer",qsTr("Time lyrics"),qsTr("Load an LRC file or enter one line at a time. Play the track, then press Ctrl+Enter at each line. Save and open the full-screen player to follow the words."),"Ctrl+Shift+L"],
         ["headphones",qsTr("Playback and the mini player"),qsTr("Click a cover to play, click the waveform to seek, or open the equalizer for listening presets. Float the mini player and use T to cycle skins or 1–6 to select one. Ctrl+Enter returns to Studio."),"Ctrl+Shift+Space"],
         ["sparkles",qsTr("Party mode"),qsTr("Start a track and open Party mode. Press G for the gallery, 1–8 to choose a scene or A to rotate automatically. Use H to hide the controls and Esc to return."),"F10"],
-        ["auto-dj",qsTr("Auto DJ"),qsTr("Choose a playlist or the current queue, then select a profile such as Festival, House or Lounge. Preview the transition and enable Auto DJ for live mixing. Existing stems can help with transitions. Original files stay intact."),"Ctrl+Shift+D"],
+        ["auto-dj",qsTr("Auto DJ"),qsTr("Choose a playlist or queue with at least two playable songs. Select a profile such as Festival, House or Lounge. Preview the transition and start Auto DJ for live mixing. Existing stems can help with transitions. Original files stay intact."),"Ctrl+Shift+D"],
         ["disc-3",qsTr("Create DJ set"),qsTr("Describe the opening, middle and ending, choose a target duration and review the plan. You get individual tracks and a continuous mix. To mix existing music, select a playlist with at least two tracks first."),"Ctrl+Alt+D"],
         ["radio",qsTr("Broadcast"),qsTr("Connect Icecast, YouTube or X. Choose one or several destinations. For video, pick a Party mode effect, radio theme, image, screen or region. Review the preview and streaming rights before going live. Stop all connections when finished."),"Ctrl+9"],
         ["database-backup",qsTr("Backups and recovery"),qsTr("Settings → Backups creates library and artwork snapshots. Keep a separate backup of your audio. To restore, close Gen Tracks and run gen-tracks restore-backup with a snapshot and a new destination folder."),"Ctrl+,"],
-        ["info",qsTr("Appearance and updates"),qsTr("Change the accent, spacing and motion under Settings → General. About shows the version and update controls. A verified update takes effect after you close all Gen Tracks windows and launch again."),"Ctrl+,"]
+        ["info",qsTr("Appearance and updates"),qsTr("Press Ctrl+. to choose Classic, Compact or Adaptive, then set zoom, spacing, accent and motion. About shows your version and update controls. After a verified update, close all Gen Tracks windows and launch again."),"Ctrl+,"]
     ]
     readonly property var groups: [
         [qsTr("Navigation"),[
@@ -149,6 +149,9 @@ QtObject {
         [qsTr("Settings and help"),[
             [qsTr("Settings"),"Ctrl+,"],
             [qsTr("Appearance"),"Ctrl+."],
+            [qsTr("Zoom out"),"Ctrl+-"],
+            [qsTr("Zoom in"),"Ctrl++ / Ctrl+="],
+            [qsTr("Automatic interface size"),"Ctrl+Alt+0"],
             [qsTr("Local models"),"Ctrl+Alt+M"],
             [qsTr("Cloud API keys"),"Ctrl+Alt+K"],
             [qsTr("API usage"),"Ctrl+Alt+U"],

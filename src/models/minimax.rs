@@ -1,6 +1,6 @@
 //! The two local MiniMax engines accept the same creative controls. Each
 //! process owns one take so VRAM is completely released between queued jobs.
-use crate::{config::Config, domain::Recipe, engine::Report, library::Library, local};
+use crate::domain::Recipe;
 use anyhow::{Context, Result};
 use serde_json::{Value, json};
 use std::path::Path;
@@ -56,7 +56,7 @@ fn parameters(r: &Recipe) -> Result<Value> {
     Ok(
         json!({"caption":caption,"lyrics":lyrics,"duration":r.seconds,"lm_seed":seed,
         "seed":seed+1,"steps":t.steps,"lm_cfg":t.lm_guidance,"lm_top_k":t.top_k,
-        "dit_cfg":t.guidance,"lm_batch_size":1,"synth_batch_size":1,"output_format":"wav16"}),
+        "dit_cfg":t.guidance,"lm_batch_size":1,"synth_batch_size":1,"output_format":"wav32"}),
     )
 }
 
@@ -68,46 +68,13 @@ fn planning_end(gguf: bool, steps: u16) -> f64 {
     0.06 + 0.85 * planning / (planning + f64::from(steps))
 }
 
-pub fn start(lib: &Library, cfg: &Config, id: &str) -> Result<local::Helper> {
-    let root = cfg.model_path(id);
-    let gguf = id == "minimax-gguf";
-    let python = if gguf {
-        "python3".into()
-    } else {
-        root.join(".venv/bin/python")
-    };
-    let worker = if gguf {
-        include_str!("gguf.py")
-    } else {
-        include_str!("minimax.py")
-    };
-    local::Helper::start(
-        &lib.dir,
-        &root,
-        &python,
-        Some(crate::process::memory::Profile::new(id)),
-        worker,
-    )
-}
-pub fn render(
-    ready: Option<local::Helper>,
-    lib: &Library,
-    cfg: &Config,
-    r: &Recipe,
-    output: &Path,
-    report: &mut Report<'_>,
-) -> Result<Value> {
+pub(super) fn request(r: &Recipe, output: &Path) -> Result<Value> {
     let gguf = r.model == "minimax-gguf";
     let tuning = r.tuning();
     let request = json!({"params":parameters(r)?, "output":output, "normalize":tuning.normalize,
               "fill":r.instrumental&&tuning.fill_duration,
               "planningEnd":planning_end(gguf,tuning.steps)});
-    let helper = if let Some(helper) = ready {
-        helper
-    } else {
-        start(lib, cfg, &r.model)?
-    };
-    helper.finish(request, &mut |v| local::forward(v, report))
+    Ok(request)
 }
 
 #[cfg(test)]

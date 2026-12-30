@@ -71,7 +71,7 @@ impl fmt::Display for Issue {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Login => {
-                "Release access unavailable. Check your GitHub CLI login and repository access."
+                "GitHub declined the release request. Try again later. Public updates need no login."
             }
             Self::Network => "Cannot reach the Gen Tracks release service.",
             Self::Invalid => "Update failed signature or integrity verification.",

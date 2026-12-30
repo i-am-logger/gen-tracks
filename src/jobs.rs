@@ -65,20 +65,28 @@ impl Library {
         if !cloud && recipe.settings.is_none() {
             recipe.settings = Some(self.saved_tuning(&recipe.model)?);
         }
+        if !cloud && recipe.bpm == 0 {
+            recipe.bpm = crate::dj::prompt_tempo(&recipe.prompt).unwrap_or_default();
+        }
         if let Some(change) = &recipe.change {
             let source = self.track(recipe.parent.context("Choose a source track.")?)?;
             ensure!(
                 source.path.is_file() && !source.meta.trashed,
                 "The source track is unavailable."
             );
-            let window = change.window(source.duration)?;
+            let window = change.window(source.duration, &recipe.model)?;
+            for id in compare {
+                change.window(source.duration, id)?;
+            }
             recipe.seconds = window.length().round().min(600.) as u32;
             let mut tuning = recipe.tuning();
             tuning.thinking = false;
             recipe.settings = Some(tuning);
             if recipe.title.trim().is_empty() {
                 let kind = match change {
-                    crate::rework::Change::Extend { .. } => "Extended",
+                    crate::rework::Change::Extend { .. } | crate::rework::Change::Insert { .. } => {
+                        "Extended"
+                    }
                     crate::rework::Change::Replace { .. } => "Reworked",
                 };
                 recipe.title = format!(
@@ -379,6 +387,38 @@ impl Library {
 mod tests {
     use super::*;
     use crate::tuning::Tuning;
+    #[test]
+    fn tempo_and_genre_in_local_prompts() -> Result<()> {
+        let folder = tempfile::tempdir()?;
+        let mut lib = Library::open(folder.path())?;
+        let mut recipe = Recipe {
+            model: "minimax-gguf".into(),
+            prompt: "EDM, melodic progressive house, trance, 132 BPM, 909 drum machine".into(),
+            genre: "Progressive House".into(),
+            ..Default::default()
+        };
+        let ids = lib.enqueue(
+            recipe.clone(),
+            1,
+            None,
+            &["gguf-turbo".into(), "gguf-sft".into()],
+        )?;
+        for id in ids {
+            let queued = lib.job(id)?.recipe;
+            assert_eq!(queued.caption(), recipe.prompt);
+            assert_eq!(queued.bpm, 132);
+        }
+        assert_eq!(crate::dj::prompt_tempo("909 kick, 124bpm"), Some(124));
+        assert_eq!(crate::dj::prompt_tempo("909 kick"), None);
+        assert_eq!(crate::dj::prompt_tempo("124 BPM to 132 BPM"), None);
+        assert_eq!(crate::dj::prompt_tempo("118–124 BPM"), None);
+        assert_eq!(crate::dj::prompt_tempo("Build from 115 to 122 bpm"), None);
+        assert_eq!(crate::dj::prompt_tempo("House - 122 BPM"), Some(122));
+        recipe.genre = "Rap".into();
+        recipe.prompt = "Trap beats".into();
+        assert_eq!(recipe.caption(), "Rap, Trap beats");
+        Ok(())
+    }
     #[test]
     fn fixed_and_random_seeds_survive_queueing_and_prompt_reuse() -> Result<()> {
         let folder = tempfile::tempdir()?;

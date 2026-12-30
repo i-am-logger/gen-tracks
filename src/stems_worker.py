@@ -1,11 +1,9 @@
 """Bounded-memory Hybrid Demucs inference using the installed TorchAudio runtime."""
-import hashlib
 import json
 import sys
 from contextlib import ExitStack
 from pathlib import Path
 
-EXPECTED = "a004b2790d73ffeaa535db458a1a79b539dfdbafbccc31f275d07e632ebd7816"
 RATE = 44100
 STEP = RATE * 7
 OVERLAP = RATE
@@ -18,9 +16,8 @@ def event(**values):
 
 def separate(request):
     path = Path(request["weights"])
-    with path.open("rb") as f:
-        if hashlib.file_digest(f, "sha256").hexdigest() != EXPECTED:
-            raise ValueError("Expected the official TorchAudio hdemucs_high_trained.pt weights.")
+    # Rust verifies the pinned checkpoint with the same cancellable SHA-256
+    # reader used for speech and artwork before launching this process.
     event(stage="loading", progress=.04)
     import numpy as np
     import torch

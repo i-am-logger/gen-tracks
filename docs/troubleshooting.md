@@ -48,7 +48,7 @@ Check the host, destination authorization and stream key privately. Start playba
 
 | What you see | What to do |
 | --- | --- |
-| Repository access or login | Run `gh auth status`, then `gh repo view marcho78/gen-tracks`. Sign in to the correct account with `gh auth login --hostname github.com`. A private repository requires read access. |
+| Release unavailable | Open the [latest signed release](https://github.com/marcho78/gen-tracks/releases/latest) and retry after any network or GitHub rate limit error. Public installs need no GitHub account. |
 | Managed separately | Check `command -v gen-tracks` and `gen-tracks update status`. The automatic updater works with the standard per-user installation. See [Updates](install.md#updates). |
 | Another check is running | Let it finish and close extra Gen Tracks windows. An active session can defer installation. |
 | Verification failed | Keep the current version. Discard the pending files with `gen-tracks update discard` and retry a fresh download. If the error repeats, [contact the maintainer privately](../SECURITY.md). |

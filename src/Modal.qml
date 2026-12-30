@@ -16,13 +16,14 @@ Popup {
     property bool protect: false
     property int targetWidth: ui.px(480)
     property int gap: ui.px(13)
-    property int inset: ui.px(23)
+    property int inset: win.compactHeight?ui.barHeight(14):ui.px(23)
+    readonly property int footerGap:win.compactHeight?8:ui.px(16)
     signal accepted()
     signal extra()
     signal dismiss()
     padding: 0
     width: Math.min(win.width-32,targetWidth)
-    height: Math.min(win.height-40, titleBar.implicitHeight + contents.implicitHeight + (footer.visible ? footer.implicitHeight + ui.px(16) : 0) + 2*inset + 10)
+    height: Math.min(win.height-(win.compactHeight?20:40), titleBar.implicitHeight + contents.implicitHeight + (footer.visible ? footer.implicitHeight + footerGap : 0) + 2*inset + 10)
     anchors.centerIn: Overlay.overlay
     parent: Overlay.overlay
     modal: true
@@ -50,7 +51,7 @@ Popup {
             Layout.leftMargin: dialog.inset
             Layout.rightMargin: dialog.inset-6
             Layout.topMargin: dialog.inset-5
-            Layout.bottomMargin: 12
+            Layout.bottomMargin: win.compactHeight?6:12
             Txt {
                 text: dialog.heading
                 font.pixelSize: ui.px(21)
@@ -67,7 +68,7 @@ Popup {
             boundsBehavior: Flickable.StopAtBounds
             contentWidth: width
             contentHeight: contents.implicitHeight + 2
-            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollBar.vertical: ScrollBar { width:6;policy:viewport.contentHeight>viewport.height?ScrollBar.AlwaysOn:ScrollBar.AlwaysOff }
             ColumnLayout {
                 id: contents
                 x: dialog.inset
@@ -80,7 +81,7 @@ Popup {
             Layout.fillWidth: true
             Layout.leftMargin: dialog.inset
             Layout.rightMargin: dialog.inset
-            Layout.topMargin: visible ? ui.px(16) : 0
+            Layout.topMargin: visible ? dialog.footerGap : 0
             Layout.bottomMargin: dialog.inset
             spacing: 8
             visible: !!dialog.confirmText || !!dialog.extraText

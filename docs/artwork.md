@@ -25,11 +25,13 @@ Local PNG, JPEG and WebP files up to 32 MiB are supported. Gen Tracks scales and
 | FLUX.2 klein 4B Q4_0, default | `flux` | 5.29 GB | 4 | 11.2 seconds |
 | Qwen-Image Q4_K_M | `qwen-image` | 18.00 GB | 20 | 206.5 seconds |
 
-These are individual Gen Tracks renders on an RTX 3070 Laptop with 8 GiB VRAM and about 62 GiB of usable system RAM. Results depend on the prompt, available memory and driver. Both models use CPU offloading, tiled decoding and one shared [stable-diffusion.cpp Vulkan runtime](https://github.com/leejet/stable-diffusion.cpp/releases/tag/master-1282-96eeca1) with a 48.7 MB download. Setup checks for a Vulkan device before downloading weights. Use Linux x86-64, a working Vulkan driver, Python 3, curl and FFmpeg. The tested machine uses NVIDIA. Other GPUs have not been verified.
+The table records individual renders on an RTX 3070 Laptop with 8 GiB VRAM and about 62 GiB of usable system RAM using the earlier standalone renderer. Results depend on the prompt, hardware and driver.
+
+Gen Tracks includes [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp/tree/96eeca11791fd14f30ef355706e9f9221aa99b4d) for both models. **Automatic** tries a Vulkan GPU with at least 3 GiB free, then the CPU. A CPU render needs an estimated 10 GiB of available RAM for FLUX or 24 GiB for Qwen-Image. GPU rendering can also use system RAM. Choose **Vulkan** or **CPU** under **Built-in engines** to require that backend for artwork and GGUF music. Run `gen-tracks models list --kind artwork --compatible` to check this computer offline.
 
 The default model uses a Qwen3-4B text encoder. The optional Qwen-Image model uses Qwen2.5-VL-7B. The encoder helps interpret the image prompt. Neither option changes the music model or calls a paid service.
 
-Review the terms for [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) and [Qwen-Image](https://huggingface.co/Qwen/Qwen-Image) before use. The pinned model repositories, file sizes and checksums are in [the catalog](../src/models/catalog.json). The [runtime manifest](../src/models/artwork-engine.json) lists the exact executable and libraries. The app does not bundle the model weights.
+Review the terms for [FLUX.2 klein 4B](https://huggingface.co/black-forest-labs/FLUX.2-klein-4B) and [Qwen-Image](https://huggingface.co/Qwen/Qwen-Image) before use. The pinned model repositories, file sizes and checksums are in [the catalog](../src/models/catalog.json). The [build configuration](../native/CMakeLists.txt) pins the engine source. Setup downloads missing weights into the [model cache](local-models.md#setup-and-storage) and verifies their SHA-256 hashes. The app checks the hashes again before rendering.
 
 ## Automatic artwork
 
@@ -41,7 +43,7 @@ Follow progress in **Queue**. You can skip one cover, cancel pending covers or p
 
 Every successful render saves a full-resolution PNG in **Artwork** under the selected music output folder, normally `~/Music/Gen Tracks/Artwork/`. This includes previews you decided against. Choose the folder button to find them. Prompts, seeds, model names and paths are saved in the library. Backups preserve the library and the square covers attached to tracks. Back up the original PNGs and music files separately. MP3 and FLAC exports embed the selected library cover. Applying a cover leaves the original audio untouched.
 
-If the renderer crashes during shutdown after confirming a successful save, Gen Tracks checks the PNG boundaries and size and asks FFmpeg to decode the full frame with strict error checking. A verified image gets a notice in the preview and `"recovered": true` in the JSON result. Canceled renders, failed writes and incomplete files do not qualify. If an image fails, keep the prompt, check the Vulkan driver and available memory, then retry just the cover.
+If the renderer crashes during shutdown after confirming a successful save, Gen Tracks checks the PNG boundaries and size and asks FFmpeg to decode the full frame with strict error checking. A verified image gets a notice in the preview and `"recovered": true` in the JSON result. Canceled renders, failed writes and incomplete files do not qualify. If an image fails, keep the prompt, check the selected device and available memory, then retry just the cover.
 
 ## Command line
 

@@ -22,7 +22,8 @@ RowLayout {
         return ui.model(id)
     }
     function label(worker){
-        return modelName(worker.model)+(worker.language_model?"  +  "+modelName(worker.language_model):"")
+        const name=modelName(worker.model)+(worker.language_model?"  +  "+modelName(worker.language_model):"")
+        return name+(worker.device?.backend?"  ·  "+(worker.device.backend==="Vulkan"?worker.device.id:worker.device.backend):"")
     }
     function architecture(worker){
         const kind=worker.architecture
@@ -72,7 +73,7 @@ RowLayout {
                 Txt {
                     objectName:"workerUsage"+worker.index
                     font.pixelSize:ui.sm;color:ui.soft
-                    text:"RAM  "+monitor.memory(worker.modelData.ram)+"     VRAM  "+monitor.memory(worker.modelData.vram)
+                    text:"RAM  "+monitor.memory(worker.modelData.ram)+(worker.modelData.device?.backend==="CPU"?"":"     VRAM  "+monitor.memory(worker.modelData.vram))
                 }
             }
         }
@@ -143,6 +144,10 @@ RowLayout {
                             text:monitor.architecture(group.modelData)
                         }
                     }
+                    Txt {
+                        Layout.fillWidth:true;visible:!!text;font.pixelSize:ui.sm;color:ui.soft
+                        text:group.modelData.device?.name||""
+                    }
                     RowLayout {
                         Layout.fillWidth:true;spacing:ui.px(10)
                         Tagline{Layout.fillWidth:true;text:qsTr("Process")}
@@ -185,7 +190,7 @@ RowLayout {
         }
         Txt {
             Layout.fillWidth:true;wrapMode:Text.Wrap;color:ui.muted;font.pixelSize:ui.sm
-            text:qsTr("RAM accounts for shared pages. VRAM shows the compute memory NVIDIA reports for each process on the first GPU. A dash means the reading is unavailable.")
+            text:qsTr("RAM accounts for shared pages. VRAM shows memory reported by the GPU driver for each process. A dash means the reading is unavailable.")
         }
     }
 }

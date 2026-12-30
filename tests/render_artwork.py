@@ -1,4 +1,4 @@
-"""Opt-in GPU test using installed models and an isolated library of silence.
+"""Opt-in CPU or Vulkan test using installed models and an isolated library of silence.
 
 python3 -B tests/render_artwork.py ./build/gen-tracks --both
 """
@@ -13,7 +13,7 @@ from tempfile import TemporaryDirectory
 from worker_memory import WorkerProbe
 
 
-def test_render(binary, both):
+def test_render(binary, both, output=None):
     binary = Path(binary).resolve(strict=True)
     with TemporaryDirectory(prefix="gen-tracks-cover-") as directory:
         root = Path(directory)
@@ -25,10 +25,14 @@ def test_render(binary, both):
 
         status = command("check")["status"]
         assert status["artwork"] == {"model": "flux", "automatic": False}
-        ready = {m["id"] for m in status["artworkModels"] if m["ready"] and m["enabled"]}
+        ready = {m["id"]: m for m in status["artworkModels"] if m["ready"] and m["enabled"]}
         models = ["flux", "qwen-image"] if both else ["flux"]
         for ident in models:
             assert ident in ready, f"Set up {ident} before running this test"
+            device = ready[ident]["device"]
+            print(device["backend"], device["name"], flush=True)
+            if env.get("GEN_TRACKS_BACKEND") in ("cpu", "vulkan"):
+                assert device["backend"].lower() == env["GEN_TRACKS_BACKEND"]
         blank = root / "Afterglow.flac"
         subprocess.run(["ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i",
                         "anullsrc=channel_layout=stereo:sample_rate=48000", "-t", "2", blank], check=True)
@@ -48,6 +52,12 @@ def test_render(binary, both):
             assert result["model"] == ident and result["seed"] == 1720945898
             assert result["prompt"] == prompt and result["steps"] == (4 if ident == "flux" else 20)
             assert prompt.encode() not in path.read_bytes()
+            pixels = subprocess.check_output(["ffmpeg", "-v", "error", "-i", path, "-vf",
+                "scale=32:32", "-pix_fmt", "gray", "-f", "rawvideo", "-"])
+            assert len(pixels) == 1024 and max(pixels) - min(pixels) > 10, "Blank cover"
+            if output:
+                output.mkdir(parents=True, exist_ok=True)
+                (output / (ident + ".png")).write_bytes(path.read_bytes())
             assert command("models", "artwork") == status["artwork"]
             assert command("show", track)["meta"]["artwork"] == result["id"]
             assert (data / "artwork" / (result["id"] + ".jpg")).is_file()
@@ -74,5 +84,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("binary")
     parser.add_argument("--both", action="store_true", help="Also run the slower Qwen-Image test")
+    parser.add_argument("--output", type=Path, help="Keep a copy of each test PNG in this folder")
     opts = parser.parse_args()
-    test_render(opts.binary, opts.both)
+    test_render(opts.binary, opts.both, opts.output)

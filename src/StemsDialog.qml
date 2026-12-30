@@ -22,7 +22,32 @@ Modal {
     readonly property var sound:engine.item
     readonly property bool playing:!!sound&&sound.playing
     readonly property real position:sound&&source?sound.position/source.duration:0
-    readonly property bool ready:!!backend.status.stems?.ready
+    readonly property var model:backend.status.stems||({})
+    readonly property bool ready:!!model.ready
+    readonly property bool installing:win.installingId==="htdemucs"
+    readonly property string installError:win.installIssue.id==="htdemucs"?win.installIssue.message:""
+    readonly property string blocked:{
+        if(model.managed===false&&!model.weightsReady)return qsTr("Check the Hybrid Demucs file at %1.").arg(model.path)
+        if(model.runtimeReady===false&&!model.runtimeBytes)return qsTr("Check GEN_TRACKS_DEMUCS_PYTHON. Use Python with PyTorch and TorchAudio or unset it for automatic setup.")
+        if(model.deviceError)return model.deviceError
+        if(model.requires?.length)return qsTr("Install these tools first, then rescan. %1").arg(model.requires.join(", "))
+        if(!ready&&model.spaceFree!=null&&model.spaceFree<model.spaceNeeded)return qsTr("Allow %1 for setup").arg(ui.modelSize(model.spaceNeeded))
+        if(!ready&&win.installingId&&!installing)return qsTr("Setting up %1").arg(ui.model(win.installingId))
+        return ""
+    }
+    readonly property real fraction:installing?(win.installProgress.total?
+        Math.min(1,win.installProgress.received/win.installProgress.total):0):progress
+    readonly property string progressText:{
+        if(installing){
+            if(win.cancelingInstall)return qsTr("Stopping…")
+            if(win.installProgress.stage==="dependencies")return qsTr("Installing dependencies")
+            if(win.installProgress.stage==="verify")return qsTr("Verifying files")
+            return win.installProgress.stage==="weights"?qsTr("Downloading weights"):qsTr("Checking installation")
+        }
+        if(stage==="verify")return qsTr("Verifying files")
+        if(stage==="cpu"||stage==="cuda")return qsTr("Separating…")+"  "+stage.toUpperCase()
+        return ui.stage(stage)
+    }
     readonly property bool processed:parts.length>0
     function show(track){
         win.stopMonitor()
@@ -46,11 +71,15 @@ Modal {
         parts=[];selected=0;busy=false
     }
     protect:saving
-    canAccept:ready&&!!source&&!saving&&!busy
-    confirmText:saving?qsTr("Saving"):processed?qsTr("Save stems"):busy?qsTr("Separating…"):qsTr("Separate")
-    confirmIcon:processed?"file-plus-2":"blend"
-    cancelText:busy?qsTr("Stop"):qsTr("Cancel")
+    canAccept:installing?!win.cancelingInstall:!!source&&!saving&&!busy&&(processed||(!blocked&&(ready||!!model.managed||!!model.runtimeBytes)))
+    confirmText:installing?qsTr("Stop"):saving?qsTr("Saving"):processed?qsTr("Save stems"):busy?qsTr("Separating…"):
+        model.runtimeBytes?qsTr("Set up"):ready||blocked||!model.downloadBytes?qsTr("Separate"):model.repair?qsTr("Repair"):
+        qsTr("Download %1").arg(qsTr("%1 MB").arg(Math.ceil(model.downloadBytes/1e6)))
+    confirmIcon:installing?"square":processed?"file-plus-2":ready?"blend":"download"
+    cancelText:installing?qsTr("Close"):busy?qsTr("Stop"):qsTr("Cancel")
     onAccepted:{
+        if(installing){win.cancelingInstall=true;backend.request({op:"cancelInstall"});return}
+        if(!ready&&!processed){issue="";backend.request({op:"installModel",model:"htdemucs"});return}
         if(sound)sound.stop()
         selected=0
         if(processed){
@@ -81,7 +110,7 @@ Modal {
                 dialog.stage=e.stage
             }else if(e.event==="localResult"){
                 dialog.busy=false
-                if(e.error)dialog.issue=e.error
+                if(e.error){dialog.issue=e.error;backend.request({op:"scanModels"})}
                 else dialog.parts=e.value.tracks
             }else if(e.event==="audioSaved"&&dialog.saving){
                 dialog.parts=[]
@@ -96,7 +125,8 @@ Modal {
         ColumnLayout {
             Layout.fillWidth:true
             Txt{Layout.fillWidth:true;text:dialog.source?dialog.source.meta.title:"";font.pixelSize:ui.px(17);font.weight:Font.DemiBold}
-            Txt{Layout.fillWidth:true;color:ui.muted;text:dialog.source?ui.time(dialog.source.duration)+"   ·   Hybrid Demucs":""}
+            Txt{Layout.fillWidth:true;color:ui.muted;text:dialog.source?ui.time(dialog.source.duration)+"   ·   Hybrid Demucs"+
+                (dialog.model.device?"   ·   "+dialog.model.device.backend:""):""}
         }
         VolumeControl{implicitWidth:ui.px(94);value:player.volume;onMoved:player.volume=value}
     }
@@ -146,20 +176,22 @@ Modal {
         }
     }
     ColumnLayout{
-        visible:dialog.busy;Layout.fillWidth:true
+        visible:dialog.busy||dialog.installing;Layout.fillWidth:true
         Rectangle {
             Layout.fillWidth:true;implicitHeight:ui.px(4);radius:2;color:ui.line
-            Rectangle{height:parent.height;width:parent.width*dialog.progress;color:ui.active;radius:2}
+            Rectangle{height:parent.height;width:parent.width*dialog.fraction;color:ui.active;radius:2}
         }
         Txt {
             Layout.fillWidth:true;color:ui.active
-            text:(dialog.stage==="cpu"||dialog.stage==="cuda"?qsTr("Separating…")+"  "+dialog.stage.toUpperCase():ui.stage(dialog.stage))+"   "+Math.round(dialog.progress*100)+"%"
+            text:dialog.progressText+"   "+Math.round(dialog.fraction*100)+"%"
         }
     }
     Txt {
         Layout.fillWidth:true;font.pixelSize:ui.sm;wrapMode:Text.Wrap
-        color:dialog.issue||!dialog.ready?ui.orange:ui.muted
-        text:dialog.issue||(!dialog.ready?qsTr("Install the ACE-Step runtime and add the TorchAudio weights at %1.").arg(backend.status.stems?.path||""):
+        color:dialog.issue||dialog.installError||dialog.blocked?ui.orange:ui.muted
+        text:dialog.issue||dialog.installError||dialog.blocked||(dialog.model.runtimeBytes?
+            qsTr("Set up a private CPU runtime and verify the model files. Allow %1 for setup.").arg(ui.modelSize(dialog.model.spaceNeeded)):
+            !dialog.ready?qsTr("Only the weights are downloaded. Gen Tracks verifies each file with SHA-256 before use."):
             dialog.processed?qsTr("Switch stems at the same position. Saving adds each part as a linked track."):
             dialog.count===4?qsTr("Separate vocals, drums, bass and other instruments. Preview each part before saving."):
             qsTr("Separate vocals from the accompaniment. Preview both parts before saving."))

@@ -24,6 +24,7 @@ ColumnLayout {
     property var onError:null
     readonly property bool busy:!!action
     readonly property bool narrow:width<ui.px(780)
+    readonly property bool tight:width<ui.px(535)
     readonly property var enginesList:backend.status.podcast?.engines||[]
     readonly property var available:backend.status.podcast?.writers||{}
     readonly property var localWriters:backend.status.podcast?.localWriters||[]
@@ -264,7 +265,8 @@ ColumnLayout {
             })
         }
         win.ask(qsTr("Set up %1?").arg(engine.name),
-            qsTr("Download %1 of voice files plus an isolated runtime. Allow up to %2 free in your models folder. Generation runs locally.").arg(ui.modelSize(engine.bytes)).arg(ui.modelSize(engine.space)),qsTr("Set up"),setup,false)
+            engine.cudaUpgrade?qsTr("Reuse the verified voice files and install CUDA support. Allow %1 for setup.").arg(ui.modelSize(engine.spaceNeeded)):
+            qsTr("Download %1 of voice files plus a private %2 runtime. Allow %3 for setup. Gen Tracks verifies the weights with SHA-256.").arg(ui.modelSize(engine.downloadBytes??engine.bytes)).arg(engine.setupBackend||engine.device?.backend||"CPU").arg(ui.modelSize(engine.spaceNeeded??engine.space)),qsTr("Set up"),setup,false)
     }
     function stopSample(){
         if(action==="sample")cancel()
@@ -344,8 +346,9 @@ ColumnLayout {
                 objectName:"podcastTab"+index
                 active:workspace.step===index
                 symbol:["text","mic-2","list-music"][index]
-                text:modelData+(index===2&&workspace.parts.length?"  "+workspace.parts.length:"")
-                font.weight:Font.DemiBold;pad:ui.px(13);implicitHeight:ui.px(36)
+                hint:modelData+(index===2&&workspace.parts.length?"  "+workspace.parts.length:"")
+                text:workspace.tight&&!active?"":hint
+                font.weight:Font.DemiBold;pad:workspace.tight?ui.px(6):ui.px(13);implicitHeight:ui.px(36)
                 onClicked:workspace.step=index
             }
         }
@@ -356,8 +359,9 @@ ColumnLayout {
             text:workspace.dirty?qsTr("Saving…"):workspace.hasInput?qsTr("Draft saved locally"):""
         }
         Btn {
-            objectName:"podcastSources";symbol:"files";text:workspace.sourceLabel
-            hint:qsTr("Sources");textSize:ui.sm;pad:ui.px(9);implicitHeight:ui.px(36)
+            objectName:"podcastSources";symbol:"files";text:workspace.tight?"":workspace.sourceLabel
+            hint:workspace.tight?qsTr("Sources")+" · "+workspace.sourceLabel:qsTr("Sources")
+            textSize:ui.sm;pad:ui.px(9);implicitHeight:ui.px(36)
             active:workspace.project.lookup!=="none";enabled:!workspace.busy
             onClicked:workspace.sources()
         }

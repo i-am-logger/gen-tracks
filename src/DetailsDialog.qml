@@ -65,9 +65,11 @@ Modal {
         Layout.fillWidth:true;visible:!compose.cloud
     }
     Txt {
-        visible:compose.miniMax||compose.cloud
+        visible:compose.miniMax||compose.cloud||compose.stableAudio
         text:compose.miniMax&&compose.instrumental&&compose.modelSettings?.fill_duration?qsTr("MiniMax will fill the selected duration, up to 5 minutes."):
-            compose.miniMax?qsTr("MiniMax may finish early. Set a limit between 10 seconds and 5 minutes."):compose.cloud?qsTr("The provider interprets tempo and key as suggestions. Actual duration may vary."):""
+            compose.miniMax?qsTr("MiniMax may finish early. Set a limit between 10 seconds and 5 minutes."):
+            compose.stableAudio?qsTr("Stable Audio 3 uses tempo and key as suggestions. Choose 10 seconds to 5 minutes.") :
+            compose.cloud?qsTr("The provider interprets tempo and key as suggestions. Actual duration may vary."):""
         Layout.fillWidth:true;wrapMode:Text.Wrap;font.pixelSize:ui.sm;color:ui.muted
     }
     Divider{Layout.fillWidth:true}

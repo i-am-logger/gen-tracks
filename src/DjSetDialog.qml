@@ -32,7 +32,7 @@ Modal {
     readonly property bool form: !details && !review
     readonly property var model: win.allModels.find(m=>m.id===modelId)
     readonly property bool cloud: !!model?.provider
-    readonly property bool usable: cloud || (!!model?.ready && model.enabled!==false)
+    readonly property bool usable: cloud || ui.usableLocal(model)
     readonly property bool described: [idea.text,opening.text,bodyNote.text,finish.text,style.text].some(s=>!!s.trim())
     readonly property var brief: ({
         title:nameField.text, prompt:idea.text, intro:opening.text, middle:bodyNote.text, ending:finish.text,
@@ -45,6 +45,12 @@ Modal {
     readonly property string problem: !usable ? qsTr("Choose an available model or set one up in Local models.") :
         issue || (!stale && duplicate ? qsTr("That playlist already exists. Give this set another name.") : "")
     readonly property var parts: plan?.parts || []
+    readonly property string plannedDuration: {
+        if(!parts.length)return ""
+        const times=parts.map(part=>part.recipe.seconds)
+        const shortest=Math.min(...times),longest=Math.max(...times)
+        return shortest===longest?ui.time(shortest):ui.time(shortest)+"–"+ui.time(longest)
+    }
     readonly property string modelName: model?.name||""
     readonly property var choices: win.models.concat(win.cloudModels.filter(m=>m.max>=60)).map(m=>({
         key:m.id,label:m.name,icon:ui.modelIcon(m.id),color:ui.modelColor(m.id),
@@ -119,10 +125,16 @@ Modal {
         if(!review){
             runtime.commit()
             cues.expandedRow=-1
-            if(stale){reviewWhenReady=true;return}
+        }
+        if(!review){
+            genreReview.check(idea.text,style.text,choice=>{
+                style.text=choice
+                if(stale)reviewWhenReady=true
+                else if(canAccept)review=true
+            })
+            return
         }
         if(!canAccept)return
-        if(!review){review=true;return}
         const data=Object.assign({},brief,{seed:plan.brief.seed,settings:plan.brief.settings})
         const count=parts.length
         const submit=()=>{
@@ -159,19 +171,25 @@ Modal {
         else details=true
     }
 
-    RowLayout {
+    GridLayout {
+        id:setup
+        readonly property bool stacked:dialog.width<ui.px(650)
         visible:dialog.form
-        Layout.fillWidth:true; spacing:ui.px(8)
+        Layout.fillWidth:true
+        columns:stacked?3:4
+        columnSpacing:ui.px(8);rowSpacing:ui.px(6)
         Field {
             id:nameField
             objectName:"setName"
             Layout.fillWidth:true
+            Layout.columnSpan:setup.stacked?3:1
             symbol:"list-music"
             maximumLength:90
             placeholderText:dialog.plan?.brief?.title||qsTr("Set name · optional")
         }
         Pick {
             objectName:"setDestination"
+            Layout.fillWidth:setup.stacked
             Layout.preferredWidth:ui.px(174)
             implicitHeight:ui.px(42);menuWidth:ui.px(264)
             placeholder:qsTr("Choose playlist")
@@ -181,7 +199,10 @@ Modal {
         }
         Pick {
             objectName:"setModel"
+            Layout.fillWidth:setup.stacked
             Layout.preferredWidth:ui.px(218)
+            text:(setup.stacked||dialog.compact)&&dialog.model?ui.model(dialog.modelId):chosen?.label||placeholder
+            hint:chosen?.label||placeholder
             implicitHeight:ui.px(42); menuWidth:ui.px(300)
             placeholder:qsTr("Choose model")
             items:dialog.choices;value:dialog.modelId
@@ -227,7 +248,7 @@ Modal {
         }
         Memo {
             id:idea;objectName:"setIdea"
-            Layout.fillWidth:true;Layout.preferredHeight:ui.px(dialog.compact?54:72)
+            Layout.fillWidth:true;Layout.preferredHeight:dialog.compact?ui.px(36)+2*inset:ui.px(72)
             placeholder:qsTr("Describe the sound and mood. Try “90 minutes of warm, rolling house at sunset.”")
         }
     }
@@ -343,7 +364,8 @@ Modal {
                 Txt {
                     objectName:"setSummary";Layout.fillWidth:true;font.weight:Font.DemiBold
                     text:dialog.review?dialog.plan?.brief.title||"":dialog.plan?
-                        qsTr("%Ln tracks","",dialog.parts.length)+"  ·  "+qsTr("1 continuous mix"):
+                        [qsTr("%Ln tracks","",dialog.parts.length),qsTr("%1 each").arg(dialog.plannedDuration),
+                         qsTr("1 continuous mix")].join("  ·  "):
                         qsTr("One playlist and a continuous mix")
                 }
                 Txt {
@@ -450,7 +472,7 @@ Modal {
                         Glyph{name:part.expanded?"chevron-down":win.rtl?"chevron-left":"chevron-right";edge:ui.px(14)}
                     }
                     Txt {
-                        visible:part.expanded;Layout.fillWidth:true;text:part.recipe.prompt
+                        visible:part.expanded;Layout.fillWidth:true;text:ui.musicCaption(part.recipe.prompt,part.recipe.genre)
                         wrapMode:Text.Wrap;color:ui.soft;font.pixelSize:ui.sm
                     }
                 }

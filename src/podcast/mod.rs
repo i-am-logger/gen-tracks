@@ -5,7 +5,7 @@ mod managed;
 mod mix;
 #[cfg(test)]
 mod tests;
-mod voice;
+pub(crate) mod voice;
 mod writer;
 
 use crate::{edit::Preview, engine::Report, library::Library};

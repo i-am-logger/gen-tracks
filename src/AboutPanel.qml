@@ -5,7 +5,8 @@ import QtQuick.Layouts
 ColumnLayout {
     id: panel
     objectName: "aboutPanel"
-    spacing: ui.px(13)
+    readonly property bool compact: win.height < ui.px(630)
+    spacing: ui.px(compact?9:13)
     readonly property var info: win.updates
     readonly property bool ready: info.phase==="ready"
     readonly property bool available: info.phase==="available"
@@ -18,7 +19,7 @@ ColumnLayout {
         if (info.phase==="unsupported") return qsTr("This copy is managed separately. Update it using the original installation method.")
         if (info.phase==="error") {
             switch (info.reason) {
-            case "login": return qsTr("Check repository access and run gh auth login in a terminal. Then try again.")
+            case "login": return qsTr("GitHub declined the release request. Try again later. Public updates need no login.")
             case "network": return qsTr("Could not reach GitHub. Check your connection and try again.")
             case "busy": return qsTr("Another window is checking for updates.")
             case "incompatible": return qsTr("The new build needs different system libraries. Update Omarchy, then check again.")
@@ -30,7 +31,7 @@ ColumnLayout {
     }
     Rectangle {
         Layout.fillWidth:true
-        implicitHeight:ui.px(100);color:"#0e0e21"
+        implicitHeight:ui.px(panel.compact?82:100);color:"#0e0e21"
         Image {
             anchors.fill:parent
             source:"qrc:/scenes/silk.jpg";fillMode:Image.PreserveAspectCrop
@@ -38,7 +39,7 @@ ColumnLayout {
             opacity:0.83
         }
         RowLayout {
-            anchors.fill:parent;anchors.margins:ui.px(23)
+            anchors.fill:parent;anchors.leftMargin:ui.px(23);anchors.rightMargin:ui.px(23)
             Brand {onPhoto:true}
             Item {Layout.fillWidth:true}
             ColumnLayout {
@@ -57,27 +58,68 @@ ColumnLayout {
             }
         }
     }
+    component CreditName: ColumnLayout {
+        property alias heading:roleLabel.text
+        property alias name:person.text
+        Layout.fillWidth:true
+        spacing:ui.px(1)
+        Txt {
+            id:roleLabel
+            visible:!!text
+            color:ui.muted;font.pixelSize:ui.sm
+            Accessible.role:Accessible.Heading
+        }
+        Txt {
+            id:person
+            Layout.fillWidth:true
+            horizontalAlignment:Text.AlignLeft
+            font.pixelSize:ui.px(17);font.weight:Font.DemiBold
+        }
+    }
+    component CreditLink: Btn {
+        symbol:"external-link";kind:"outline";iconSize:ui.px(15)
+        onClicked:Qt.openUrlExternally(hint)
+    }
     RowLayout {
         Layout.fillWidth:true
-        spacing:ui.px(5)
-        ColumnLayout {
-            Layout.fillWidth:true
-            spacing:ui.px(1)
-            Txt {text:qsTr("Built by");color:ui.muted;font.pixelSize:ui.sm}
-            Txt {text:"Martin M";font.pixelSize:ui.px(17);font.weight:Font.DemiBold}
-        }
-        Btn {
+        spacing:ui.px(6)
+        CreditName {heading:qsTr("Built by");name:"Martin M"}
+        CreditLink {
             objectName:"aboutWebsite"
-            text:"devsecai.sh";symbol:"external-link";kind:"outline";iconSize:ui.px(15)
+            text:"devsecai.sh"
             hint:"https://devsecai.sh"
-            onClicked:Qt.openUrlExternally(hint)
         }
-        Btn {
+        CreditLink {
             objectName:"aboutX"
             text:qsTr("Follow %1 on X").arg("@devsec_ai")
-            kind:"outline";symbol:"external-link";iconSize:ui.px(15)
             hint:"https://x.com/devsec_ai"
-            onClicked:Qt.openUrlExternally(hint)
+        }
+    }
+    Divider {Layout.fillWidth:true}
+    Repeater {
+        model:[{name:"Logger",login:"i-am-logger",pull:1}]
+        delegate:RowLayout {
+            id:credit
+            required property var modelData
+            required property int index
+            Layout.fillWidth:true
+            spacing:ui.px(6)
+            CreditName {
+                objectName:"contributorName-"+credit.modelData.login
+                heading:credit.index===0?qsTr("Contributors"):""
+                name:credit.modelData.name
+            }
+            CreditLink {
+                objectName:"contributorProfile-"+credit.modelData.login
+                text:"@"+credit.modelData.login
+                hint:"https://github.com/"+credit.modelData.login
+            }
+            CreditLink {
+                objectName:"contributorPull-"+credit.modelData.login
+                text:qsTr("Pull request #%1").arg(credit.modelData.pull)
+                symbol:"git-branch"
+                hint:"https://github.com/marcho78/gen-tracks/pull/"+credit.modelData.pull
+            }
         }
     }
     Divider {Layout.fillWidth:true}

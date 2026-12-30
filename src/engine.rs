@@ -20,7 +20,7 @@ pub type Notify<'a> = dyn Fn(Value) + 'a;
 
 enum Driver {
     Cloud,
-    MiniMax(Option<crate::local::Helper>),
+    SingleTake(Option<crate::local::Helper>),
     Flash(Box<Flash>),
     Step(Step),
 }
@@ -54,7 +54,7 @@ fn render(
             current.bytes == track.bytes && (current.duration - track.duration).abs() < 0.01,
             "Source audio changed. Import the recording again."
         );
-        let window = change.window(track.duration)?;
+        let window = change.window(track.duration, &r.model)?;
         Some((track, window))
     } else {
         None
@@ -68,8 +68,8 @@ fn render(
         config.available(&r.model)?;
         let driver = if crate::cloud::model(&r.model).is_some() {
             Driver::Cloud
-        } else if crate::models::is_minimax(&r.model) {
-            Driver::MiniMax(None)
+        } else if crate::models::single_take(&r.model) {
+            Driver::SingleTake(None)
         } else if r.model == "flash" {
             Driver::Flash(Box::new(Flash::launch(config, dir, report)?))
         } else {
@@ -78,30 +78,36 @@ fn render(
         *session = Some(Session { identity, driver });
     }
     report("", 0.0)?;
+    // Splice the rendered section into the source only after the worker succeeds.
+    let (target, region) = if let Some((track, window)) = &rework {
+        report("reference", 0.06)?;
+        (
+            crate::rework::Window::rendered(&output),
+            Some(window.prepare(
+                &track.path,
+                &output,
+                crate::models::is_stable_audio(&r.model),
+            )?),
+        )
+    } else {
+        (output.clone(), None)
+    };
     let metadata = match &mut session.as_mut().unwrap().driver {
         Driver::Cloud => crate::cloud::generate(lib, job, &output, report)?,
-        Driver::MiniMax(ready) => {
-            crate::models::minimax::render(ready.take(), lib, config, r, &output, report)?
+        Driver::SingleTake(ready) => {
+            let helper = match ready.take() {
+                Some(helper) => helper,
+                None => crate::models::music::start(lib, config, &r.model)?,
+            };
+            crate::models::music::render(helper, r, &target, region, report)?
         }
         Driver::Flash(model) => model.render(r, &output, report, preview)?,
-        Driver::Step(model) => {
-            if let Some((track, window)) = &rework {
-                report("reference", 0.06)?;
-                let context = window.prepare(&track.path, &output)?;
-                let metadata = model.render(
-                    r,
-                    &crate::rework::Window::rendered(&output),
-                    Some(context),
-                    report,
-                )?;
-                report("encoding", 0.95)?;
-                window.splice(track, &output)?;
-                metadata
-            } else {
-                model.render(r, &output, None, report)?
-            }
-        }
+        Driver::Step(model) => model.render(r, &target, region, report)?,
     };
+    if let Some((track, window)) = &rework {
+        report("encoding", 0.95)?;
+        window.splice(track, &output)?;
+    }
     report("encoding", 0.96)?;
     let mut track = audio::inspect(&output)?;
     let title = r.display_title();
@@ -154,14 +160,19 @@ fn run_one(
     let config = lib.config()?;
     fs::create_dir_all(&config.music)
         .with_context(|| format!("Cannot create {}", config.music.display()))?;
-    let started = Instant::now();
+    let mut last_activity = Instant::now();
+    let bundled = crate::models::bundled(&job.recipe.model);
     let mut last = (String::new(), -1.0);
     let mut report = |stage: &str, p: f32| -> Result<()> {
         ensure!(
-            started.elapsed() < Duration::from_secs(7200),
-            "Model timed out after two hours."
+            last_activity.elapsed() < Duration::from_secs(7200),
+            "Model timed out after two hours{}.",
+            if bundled { " without progress" } else { "" }
         );
         if !stage.is_empty() && (stage != last.0 || p > last.1 + 0.003) {
+            if bundled && p > last.1 {
+                last_activity = Instant::now();
+            }
             let value = p.max(last.1);
             ensure!(lib.progress(job.id, stage, value)?, "Canceled");
             notify(json!({"event":"progress","id":job.id,"stage":stage,"progress":value}));

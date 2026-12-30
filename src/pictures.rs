@@ -1,5 +1,5 @@
 //! The shared renderer for the cover editor, automatic artwork and the CLI.
-//! sd-cli lives for one image. It uses the same exclusive GPU lock as audio.
+//! The embedded renderer lives for one image. It uses the same exclusive GPU lock as audio.
 use crate::{
     artwork,
     domain::{Track, now, random_seed},
@@ -265,7 +265,8 @@ fn draw(lib: &Library, request: &Request, report: &mut Report<'_>) -> Result<Val
     cfg.check(model)?;
     report("artLoading", 0.01)?;
     let managed = cfg.managed(model);
-    let engine = models::image_engine(&managed);
+    let device = models::gguf::device(&cfg, model, true)?;
+    models::verify_images(model, &managed, report)?;
     let [diffusion, encoder, decoder] = models::image_weights(model, &managed)?;
     let flux = model == "flux";
     let steps = steps(model);
@@ -276,62 +277,23 @@ fn draw(lib: &Library, request: &Request, report: &mut Report<'_>) -> Result<Val
     let image = work.path().join("cover.png");
     let text = work.path().join("prompt.txt");
     fs::write(&text, prompt)?;
-    let mut cmd = Command::new(engine.join("sd-cli"));
+    let mut cmd = Command::new(std::env::current_exe()?);
+    let cpu = device.backend == "CPU";
+    if cpu {
+        cmd.env("GGML_DISABLE_VULKAN", "1");
+    }
     cmd.current_dir(work.path())
         .stdin(Stdio::null())
-        .env("LD_LIBRARY_PATH", &engine)
-        .arg("--diffusion-model")
+        .args(["--gguf-worker", "--cover", model, &device.id])
+        .arg(budget((!cpu).then_some((device.free >> 20) as u32))?)
         .arg(diffusion)
-        .arg("--llm")
         .arg(encoder)
-        .arg("--vae")
         .arg(decoder)
-        .args([
-            "--backend",
-            "vulkan0",
-            "--offload-to-cpu",
-            "--threads",
-            "8",
-            "--attn-type",
-            "flash",
-            "--vae-tiling",
-            "--vae-tile-size",
-            "512",
-            "--vae-tile-overlap",
-            "0.25",
-            "--width",
-            "1024",
-            "--height",
-            "1024",
-            "--sampling-method",
-            "euler",
-            "--disable-image-metadata",
-        ]);
-    let nvidia = "/usr/share/vulkan/icd.d/nvidia_icd.json";
-    let free = if std::env::var_os("VK_DRIVER_FILES").is_none() && Path::new(nvidia).is_file() {
-        crate::session::nvidia("--query-gpu=memory.free").and_then(|s| s.trim().parse().ok())
-    } else {
-        None
-    };
-    if free.is_some() {
-        cmd.env("VK_DRIVER_FILES", nvidia);
-    }
-    if flux {
-        cmd.args(["--cfg-scale", "1"]);
-    } else {
-        cmd.args(["--cfg-scale", "2.5", "--flow-shift", "3"]);
-    }
-    cmd.arg("--max-vram")
-        .arg(budget(free)?)
-        .arg("--steps")
         .arg(steps.to_string())
-        .arg("--seed")
-        .arg(seed.to_string())
-        .arg("--prompt-file")
-        .arg(text)
-        .arg("--output")
-        .arg(&image);
-    let profile = Profile::new(model).with_encoder(if flux { "Qwen3-4B" } else { "Qwen2.5-VL-7B" });
+        .arg(seed.to_string());
+    let profile = Profile::new(model)
+        .with_device(&device)
+        .with_encoder(if flux { "Qwen3-4B" } else { "Qwen2.5-VL-7B" });
     report("", 0.)?;
     let worker = Worker::logged(cmd, work, profile)?;
     let mut last = 0.;
@@ -378,21 +340,14 @@ fn draw(lib: &Library, request: &Request, report: &mut Report<'_>) -> Result<Val
     report("", 0.)?;
     let path = publish(&cfg.music, model, seed, &mut input)?;
     let value = json!({"id":id,"model":model,"prompt":prompt,"seed":seed,"steps":steps,
-        "width":1024,"height":1024,"path":path,"seconds":started.elapsed().as_secs_f64(),"recovered":recovered});
+        "width":1024,"height":1024,"device":device,"path":path,"seconds":started.elapsed().as_secs_f64(),"recovered":recovered});
     lib.set(&format!("cover.image.{id}"), &value)?;
     Ok(value)
 }
 
 fn saved_before_exit(signal: Option<i32>, log: &str) -> bool {
-    let mut lines = log.trim_end().lines().rev();
     signal == Some(libc::SIGSEGV)
-        && lines
-            .next()
-            .is_some_and(|line| line.starts_with("[I] 1/1 images saved --- main.cpp:"))
-        && lines.next().is_some_and(|line| {
-            line.starts_with("[I] save result image 0 to ")
-                && line.contains(" (success) --- main.cpp:")
-        })
+        && log.lines().next_back() == Some("Gen Tracks saved cover.png successfully.")
 }
 
 fn verify_recovery(path: &Path) -> Result<()> {
@@ -622,7 +577,7 @@ mod tests {
 
     #[test]
     fn accept_only_verified_png_after_shutdown_fault() -> Result<()> {
-        let success = "[I] save result image 0 to 'cover.png' (success) --- main.cpp:481\n[I] 1/1 images saved --- main.cpp:557\n";
+        let success = "Gen Tracks saved cover.png successfully.\n";
         assert!(saved_before_exit(Some(libc::SIGSEGV), success));
         assert!(!saved_before_exit(Some(libc::SIGTERM), success));
         assert!(!saved_before_exit(

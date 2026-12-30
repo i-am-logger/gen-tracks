@@ -43,10 +43,10 @@ Each profile remembers its crossfade, tempo limit and switches. **Reset profile*
 Mixing runs locally with FFmpeg and the Rust player. It requires a 48 kHz stereo output. It needs no API key, model or GPU.
 
 1. For more control over vocals, pause normal playback before starting Auto DJ. Choose **Prepare track → Separate stems** for the first song, or open **Audio tools → Separate stems** on any track.
-2. Choose **Vocals + backing** or **Four stems**, preview the parts, then click **Save stems**. Separation uses Hybrid Demucs with the local ACE-Step Python environment and TorchAudio weights. The separation dialog shows the required path if the model is missing.
+2. Choose **Vocals + backing** or **Four stems**. On first use, follow the setup prompt to verify the 335 MB [Hybrid Demucs weights](manual.md#separate-vocals-and-instruments) and install a private CPU runtime if needed. Click **Separate**, preview the parts, then click **Save stems**.
 3. Leave the original songs in the playlist and turn on **Use saved stems**. The monitor shows what each deck actually loaded. **Vocals** lets Auto DJ fade the first lead out before the next comes in. **Vocals + bass** also gives it an isolated low end. **Original** uses the complete recording with a filtered bass exchange. Missing or unreadable parts fall back to the remaining usable audio.
 
-For an extended intro or outro, choose **Prepare track → Extend or replace** before the show. This is a separate ACE-Step generation job. Listen to the new take, put it in the playlist and separate that take if needed. Each group of stems belongs to its source recording. Auto DJ never starts a separation or generation job on its own.
+For an extended intro or outro, choose **Prepare track → Extend or replace** before the show. This starts a separate generation job. The built-in ACE-Step GGUF and Stable Audio 3 models can run it on CPU or Vulkan. Choose ACE-Step for lyrics. If none is enabled, choose **Local models** in the edit dialog. Listen to the new take, put it in the playlist and separate that take if needed. Each group of stems belongs to its source recording. Auto DJ never starts a separation or generation job on its own.
 
 ## Play to an audience
 

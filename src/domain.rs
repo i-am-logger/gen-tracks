@@ -75,7 +75,7 @@ impl Default for Recipe {
     }
 }
 
-pub const MODELS: [(&str, &str); 7] = [
+pub const MODELS: [(&str, &str); 12] = [
     ("flash", "ACE Music Flash"),
     ("turbo", "ACE-Step Turbo"),
     ("xl-sft", "ACE-Step XL SFT"),
@@ -83,6 +83,11 @@ pub const MODELS: [(&str, &str); 7] = [
     ("sft", "ACE-Step SFT"),
     ("minimax", "MiniMax Music 3"),
     ("minimax-gguf", "MiniMax Music 3 GGUF"),
+    ("gguf-turbo", "ACE-Step Turbo GGUF"),
+    ("gguf-sft", "ACE-Step SFT GGUF"),
+    ("gguf-xl-sft", "ACE-Step XL SFT GGUF"),
+    ("sa3-small", "Stable Audio 3 Small Music"),
+    ("sa3-medium", "Stable Audio 3 Medium"),
 ];
 
 pub fn model_name(id: &str) -> &'static str {
@@ -106,6 +111,17 @@ impl Recipe {
             self.tuning().validate(&self.model)?;
         }
         let minimax = crate::models::is_minimax(&self.model);
+        let stable = crate::models::is_stable_audio(&self.model);
+        if stable {
+            ensure!(
+                self.instrumental,
+                "Stable Audio 3 supports instrumental prompts only. Choose a model with lyrics to sing these words."
+            );
+            ensure!(
+                self.change.is_some() || (10..=300).contains(&self.seconds),
+                "Choose 10 to 300 seconds for Stable Audio 3."
+            );
+        }
         if minimax {
             ensure!(
                 (10..=300).contains(&self.seconds),
@@ -114,8 +130,8 @@ impl Recipe {
         }
         if self.change.is_some() {
             ensure!(
-                self.model != "flash" && !minimax,
-                "Use an ACE-Step model to extend or replace a section."
+                self.model != "flash" && !minimax && cloud.is_none(),
+                "Use ACE-Step or Stable Audio 3 to extend or replace a section."
             );
             ensure!(
                 self.parent.is_some() && self.reference.is_none(),
@@ -128,8 +144,8 @@ impl Recipe {
         }
         if let Some(reference) = &self.reference {
             ensure!(
-                self.model != "flash" && !minimax,
-                "Choose an ACE-Step model for reference audio."
+                self.model != "flash" && !minimax && !stable,
+                "Choose an ACE-Step model for local reference audio."
             );
             ensure!(
                 reference.path.is_absolute()
@@ -141,6 +157,7 @@ impl Recipe {
         ensure!(
             cloud.is_some()
                 || minimax
+                || stable
                 || self.model == "flash"
                 || self.caption().chars().count() < 512,
             "ACE-Step prompts including genre must be under 512 characters."
@@ -220,7 +237,7 @@ impl Recipe {
     pub fn caption(&self) -> String {
         let prompt = self.prompt.trim();
         let genre = self.genre.trim();
-        if genre.is_empty() || prompt.to_lowercase().contains(&genre.to_lowercase()) {
+        if genre.is_empty() || crate::assist::mentions(prompt, genre) {
             prompt.to_owned()
         } else {
             format!("{genre}, {prompt}")

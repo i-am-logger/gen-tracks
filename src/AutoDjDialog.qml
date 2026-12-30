@@ -7,7 +7,7 @@ Modal {
     objectName:"autoDjDialog"
     heading:qsTr("Auto DJ")
     targetWidth:ui.px(784)
-    gap:ui.px(11)
+    gap:ui.barHeight(win.compactHeight?7:11)
     property int sourceId:0
     property var pending:null
     readonly property var sources:[{key:0,label:qsTr("Current queue"),icon:"list-music"}].concat(
@@ -76,8 +76,8 @@ Modal {
             visible:desk.canPrepare
             symbol:"wand-sparkles";arrow:true
             objectName:"autoDjPrep"
-            text:qsTr("Prepare track")
-            hint:desk.first?.meta.title||""
+            text:desk.width<ui.px(520)?"":qsTr("Prepare track")
+            hint:text?desk.first?.meta.title||"":qsTr("Prepare track")
             onClicked:desk.prepareTrack(this)
         }
         Btn {
@@ -95,6 +95,13 @@ Modal {
             text:qsTr("Mix now")
             onClicked:autoDj.mixNow()
         }
+    }
+    Txt {
+        objectName:"autoDjNeedsSongs"
+        visible:!desk.controlling&&desk.songs.length<2
+        Layout.fillWidth:true;wrapMode:Text.Wrap
+        color:ui.orange;font.pixelSize:ui.sm
+        text:qsTr("Choose at least two playable songs.")
     }
     AutoDjMonitor {
         Layout.fillWidth:true
@@ -121,8 +128,8 @@ Modal {
     }
     GridLayout {
         Layout.fillWidth:true
-        columns:4
-        rowSpacing:ui.px(8);columnSpacing:ui.px(8)
+        columns:desk.width<ui.px(500)?2:4
+        rowSpacing:ui.px(win.compactHeight?6:8);columnSpacing:ui.px(8)
         Repeater {
             model:autoDj.profiles
             delegate:AutoDjTile {
@@ -140,7 +147,7 @@ Modal {
     Divider{Layout.fillWidth:true}
     GridLayout {
         Layout.fillWidth:true
-        columns:2;columnSpacing:ui.px(34);rowSpacing:ui.px(7)
+        columns:desk.width<ui.px(570)?1:2;columnSpacing:ui.px(24);rowSpacing:ui.px(7)
         RowLayout {
             Layout.fillWidth:true;Layout.preferredWidth:1
             Txt {Layout.fillWidth:true;text:qsTr("Crossfade (seconds)");color:ui.soft}
@@ -208,8 +215,8 @@ Modal {
     Txt {
         Layout.fillWidth:true;wrapMode:Text.Wrap
         color:ui.muted;font.pixelSize:ui.sm
-        text:desk.songs.length<2?qsTr("Choose at least two playable songs."):
-            player.broadcasting?qsTr("You are broadcasting. Listeners will hear your changes."):
+        visible:desk.controlling||desk.songs.length>=2
+        text:player.broadcasting?qsTr("You are broadcasting. Listeners will hear your changes."):
             autoDj.status.fading?qsTr("This blend is in progress. Changes apply to the next transition."):
             autoDj.values.smart&&!player.shuffle?qsTr("Smart order matches tempo, key and energy without changing your playlist."):
             player.shuffle?qsTr("Shuffle sets the order. Turn on Smart order to match tempo, key and energy."):

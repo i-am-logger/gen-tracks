@@ -28,15 +28,30 @@ fn language_root(config: &Config, model: &str) -> Option<std::path::PathBuf> {
         })
 }
 
-pub fn info(config: &Config) -> Value {
-    json!({"small":language_root(config,step_lm("turbo")).is_some(),
-           "large":language_root(config,step_lm("xl-sft")).is_some()})
+fn native(config: &Config, large: bool) -> Option<&'static str> {
+    let choices: &[&str] = if large {
+        &["gguf-xl-sft"]
+    } else {
+        &["gguf-sft", "gguf-turbo"]
+    };
+    choices.iter().copied().find(|id| config.check(id).is_ok())
 }
 
-fn check(lib: &Library, large: bool) -> Result<(&'static str, std::path::PathBuf)> {
+pub fn info(config: &Config) -> Value {
+    let small = native(config, false).is_some();
+    let large = native(config, true).is_some();
+    json!({"small":small || language_root(config,step_lm("turbo")).is_some(),
+           "large":large || language_root(config,step_lm("xl-sft")).is_some(),
+           "nativeSmall":small, "nativeLarge":large})
+}
+
+fn check(config: &Config, large: bool) -> Result<(&'static str, std::path::PathBuf)> {
     let model = step_lm(if large { "xl-sft" } else { "turbo" });
-    let root = language_root(&lib.config()?, model)
-        .context("Install the selected ACE-Step 5Hz language model and Python runtime.")?;
+    let root = language_root(config, model).context(if large {
+        "Set up ACE-Step XL SFT GGUF for the 4B 5Hz model in Local models."
+    } else {
+        "Set up ACE-Step SFT GGUF or Turbo GGUF for the 0.6B 5Hz model in Local models."
+    })?;
     Ok((model, root))
 }
 
@@ -68,17 +83,47 @@ pub fn write(
                 .all(|c| c.is_ascii_alphabetic() || c == '-'),
         "Invalid language."
     );
-    let (model, root) = check(lib, large)?;
+    let cfg = lib.config()?;
     let _lock = lock(lib)?;
-    let result = local::run(
-        lib,
-        &root,
-        Profile::new(model).with_language(&root.join("checkpoints"), model),
-        WORKER,
-        json!({"kind":if draft {"lyrics"}else{"prompt"},"prompt":prompt.trim(),
-         "model":model,"lyrics":lyrics,"language":language}),
-        report,
-    )?;
+    let bpm = crate::dj::prompt_tempo(prompt);
+    let mut result = if let Some(id) = native(&cfg, large) {
+        let scratch = tempfile::Builder::new()
+            .prefix(".writing-")
+            .tempdir_in(&lib.dir)?;
+        // "format" conditions the caption on existing lyrics. For a short
+        // instrumental idea the native LM expects an "inspire" request.
+        let caption = if draft {
+            format!(
+                "Write an original song with sung verses and a chorus. {}",
+                prompt.trim()
+            )
+        } else {
+            prompt.trim().to_owned()
+        };
+        let params = json!({
+            "caption":caption, "lm_mode":if draft || lyrics.is_empty() {"inspire"} else {"format"},
+            "bpm":bpm.unwrap_or_default(),
+            "lyrics":if draft {""} else if lyrics.is_empty() {"[Instrumental]"} else {lyrics},
+            "vocal_language":if !draft && lyrics.is_empty() {"unknown"} else {language},
+            "lm_temperature":if draft {0.88} else {0.68}, "use_cot_caption":true,
+        });
+        crate::models::music::start(lib, &cfg, id)?.finish(
+            json!({"assistant":true, "draft":draft, "params":params,
+                   "output":scratch.path().join("suggestion.json")}),
+            &mut |v| local::forward(v, report),
+        )?
+    } else {
+        let (model, root) = check(&cfg, large)?;
+        local::run(
+            lib,
+            &root,
+            Profile::new(model).with_language(&root.join("checkpoints"), model),
+            WORKER,
+            json!({"kind":if draft {"lyrics"}else{"prompt"},"prompt":prompt.trim(),
+             "model":model,"lyrics":lyrics,"language":language}),
+            report,
+        )?
+    };
     let text = result[if draft { "lyrics" } else { "caption" }]
         .as_str()
         .unwrap_or("")
@@ -87,11 +132,75 @@ pub fn write(
         !text.is_empty() && text != "[Instrumental]",
         "The language model returned no text. Try a more specific description."
     );
+    if !draft && let Some(tempo) = bpm {
+        result["caption"] = json!(crate::dj::keep_tempo(text, tempo));
+        result["bpm"] = json!(tempo);
+    }
     Ok(result)
 }
 
 // Use the model's description as evidence for each suggestion. Whole words
 // and phrases avoid tagging "pop" from "popular", or "rap" from "trap".
+pub(crate) const GENRES: &[&str] = &[
+    "Drum and Bass",
+    "Drum & Bass",
+    "Deep House",
+    "Organic House",
+    "Afro House",
+    "Progressive House",
+    "Melodic Techno",
+    "Hard Techno",
+    "Amapiano",
+    "Garage",
+    "Jungle",
+    "Lo-Fi",
+    "Synthwave",
+    "Hip Hop",
+    "R&B",
+    "K-Pop",
+    "Indie Pop",
+    "Indie Rock",
+    "Folk Pop",
+    "Pop Rock",
+    "Bossa Nova",
+    "Reggaeton",
+    "Afrobeat",
+    "Downtempo",
+    "House",
+    "Techno",
+    "Trance",
+    "Dubstep",
+    "Trap",
+    "Disco",
+    "Gospel",
+    "Metal",
+    "Punk",
+    "Reggae",
+    "Latin",
+    "Blues",
+    "Jazz",
+    "Funk",
+    "Soul",
+    "Country",
+    "Folk",
+    "Rock",
+    "Classical",
+    "Orchestral",
+    "Cinematic",
+    "Ambient",
+    "Acoustic",
+    "Electronic",
+    "Dance",
+    "Pop",
+    "Rap",
+    "EDM",
+    "Instrumental",
+];
+
+pub(crate) fn mentions(text: &str, genre: &str) -> bool {
+    normalized(text).contains(&normalized(genre))
+}
+
 fn normalized(s: &str) -> String {
     format!(
         " {} ",
@@ -105,62 +214,7 @@ fn normalized(s: &str) -> String {
 pub(crate) fn labels(caption: &str) -> (&'static str, Vec<&'static str>) {
     let sentence = normalized(caption);
     let has = |label: &str| sentence.contains(&normalized(label));
-    let genres = [
-        "Drum and Bass",
-        "Drum & Bass",
-        "Deep House",
-        "Organic House",
-        "Afro House",
-        "Progressive House",
-        "Melodic Techno",
-        "Hard Techno",
-        "Amapiano",
-        "Garage",
-        "Jungle",
-        "Lo-Fi",
-        "Synthwave",
-        "Hip Hop",
-        "R&B",
-        "K-Pop",
-        "Indie Pop",
-        "Indie Rock",
-        "Folk Pop",
-        "Pop Rock",
-        "Bossa Nova",
-        "Reggaeton",
-        "Afrobeat",
-        "Downtempo",
-        "House",
-        "Techno",
-        "Trance",
-        "Dubstep",
-        "Trap",
-        "Disco",
-        "Gospel",
-        "Metal",
-        "Punk",
-        "Reggae",
-        "Latin",
-        "Blues",
-        "Jazz",
-        "Funk",
-        "Soul",
-        "Country",
-        "Folk",
-        "Rock",
-        "Classical",
-        "Orchestral",
-        "Cinematic",
-        "Ambient",
-        "Acoustic",
-        "Electronic",
-        "Dance",
-        "Pop",
-        "Rap",
-        "EDM",
-        "Instrumental",
-    ];
-    let genre = genres.into_iter().find(|g| has(g)).unwrap_or_default();
+    let genre = GENRES.iter().copied().find(|g| has(g)).unwrap_or_default();
     let mut labels = vec![];
     for candidates in [
         &[
@@ -241,8 +295,8 @@ pub(crate) fn labels(caption: &str) -> (&'static str, Vec<&'static str>) {
 
 pub fn tags(lib: &Library, id: i64, large: bool, report: &mut Report<'_>) -> Result<Value> {
     let source = lib.track(id)?;
-    let (model, root) = check(lib, large)?;
-    lib.config()?.check("turbo")?;
+    let cfg = lib.config()?;
+    let bundled = native(&cfg, large);
     ensure!(
         source.path.is_file() && !source.meta.trashed,
         "Select an available recording."
@@ -286,14 +340,24 @@ pub fn tags(lib: &Library, id: i64, large: bool, report: &mut Report<'_>) -> Res
         output.status.success(),
         "Could not decode audio for suggestions."
     );
-    let mut result = local::run(
-        lib,
-        &lib.config()?.model_path("turbo"),
-        Profile::new("turbo").with_language(&root.join("checkpoints"), model),
-        WORKER,
-        json!({"kind":"tags","clip":clip,"model":model,"lm_root":root.join("checkpoints")}),
-        report,
-    )?;
+    let mut result = if let Some(id) = bundled {
+        crate::models::music::start(lib, &cfg, id)?.finish(
+            json!({"assistant":true, "source":clip, "params":{"lm_temperature":0.45},
+                   "output":scratch.path().join("analysis.json")}),
+            &mut |v| local::forward(v, report),
+        )?
+    } else {
+        let (model, root) = check(&cfg, large)?;
+        cfg.check("turbo")?;
+        local::run(
+            lib,
+            &cfg.model_path("turbo"),
+            Profile::new("turbo").with_language(&root.join("checkpoints"), model),
+            WORKER,
+            json!({"kind":"tags","clip":clip,"model":model,"lm_root":root.join("checkpoints")}),
+            report,
+        )?
+    };
     let caption = result["caption"]
         .as_str()
         .context("No description returned for this track.")?;
@@ -310,6 +374,18 @@ pub fn tags(lib: &Library, id: i64, large: bool, report: &mut Report<'_>) -> Res
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn keep_the_requested_tempo_in_an_enhancement() {
+        assert_eq!(
+            crate::dj::keep_tempo("909 kick, 125bpm and bass", 124),
+            "909 kick, 124 BPM and bass"
+        );
+        assert_eq!(crate::dj::keep_tempo("909 kick", 124), "124 BPM. 909 kick");
+        assert_eq!(
+            crate::dj::keep_tempo("Café, 83 BPM to 91-bpm", 124),
+            "Café, 124 BPM to 124 BPM"
+        );
+    }
     #[test]
     fn labels_from_audio_description() {
         let (genre, tags) =

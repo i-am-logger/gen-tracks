@@ -33,7 +33,7 @@ Modal {
     readonly property string originalFile:take?.path||saved?.path||""
     readonly property var entry:win.artModels.find(m=>m.id===modelId)
     readonly property bool installing:win.installingId===modelId
-    readonly property bool ready:!!entry?.ready&&entry.enabled!==false
+    readonly property bool ready:ui.usableLocal(entry)
     readonly property int length:Array.from(idea.text.trim()).length
     readonly property bool valid:length>0&&length<=2000&&(!seed.text||(seed.acceptableInput&&Number(seed.text)<=4294967295))
     readonly property bool compact:width<ui.px(680)

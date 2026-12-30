@@ -5,6 +5,7 @@
 #include <QDBusConnectionInterface>
 #include <QDBusInterface>
 #include <QDBusMessage>
+#include <QDesktopServices>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFile>
@@ -20,6 +21,7 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QTcpServer>
 #include <QTcpSocket>
@@ -168,7 +170,9 @@ class StudioTests : public QObject {
         for (QString id : {QString("flux"),QString("qwen-image")}) {
             images << QVariantMap{{"id",id},{"artwork",true},{"ready",ready},{"enabled",ready},
                 {"name",id=="flux"?"FLUX.2 klein 4B":"Qwen-Image Q4"},{"path","~/Models/Gen-Tracks/artwork"},
-                {"downloadBytes",id=="flux"?5293871164LL:18002625734LL},{"runtimeBytes",48714199},
+                {"downloadBytes",id=="flux"?5293871164LL:18002625734LL},{"runtimeBytes",0},
+                {"hardware",QStringList{"cpu","amd","nvidia","vulkan"}},{"bundled",true},{"compatible",true},
+                {"device",QVariantMap{{"backend","Vulkan"},{"name","Example AMD GPU"}}},
                 {"spaceNeeded",5500000000LL},{"spaceFree",95000000000LL}};
         }
         status["artworkModels"]=images;
@@ -190,6 +194,9 @@ class StudioTests : public QObject {
         backend->receive({{"event","localResult"},{"token",last("local")["token"]},{"value",sampleCover(model)}});
         QTest::qWait(45);
     }
+
+signals:
+    void creditLinkOpened(const QUrl &url);
 
 private slots:
     void initTestCase() {
@@ -242,6 +249,7 @@ private slots:
         xl["guidance"] = 7.0;
         QVariantMap settings{{"flash", flash}, {"turbo", turbo}, {"xl-sft", xl}};
         status = {{"config", QVariantMap{{"models", temp.path()}, {"music", temp.path()}}},
+                  {"genres",QStringList{"Progressive House","House","Techno","Trance","EDM","Pop","Rap","Instrumental"}},
                   {"storage", temp.path()},
                   {"stems", QVariantMap{{"ready",true},{"path",temp.path()}}},
                   {"assistant",QVariantMap{{"small",true},{"large",true}}},
@@ -924,6 +932,52 @@ private slots:
         QVERIFY(last("local").isEmpty());
     }
 
+    void findAndOpenContributorLinks() {
+        window->resize(970,720);
+        receive("updates",QVariantMap{{"version","0.14.0"},{"phase","current"},{"managed",true},{"automatic",true}});
+        QTest::keyClick(window,Qt::Key_P,Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_VERIFY(popup("commandPalette"));
+        type("contributors");
+        QTRY_COMPARE(item("commands")->property("count").toInt(),1);
+        QTest::keyClick(window,Qt::Key_Return);
+        QTRY_VERIFY(popup("settingsDialog"));
+        auto *name=item("contributorName-i-am-logger");
+        auto *profile=item("contributorProfile-i-am-logger");
+        QVERIFY(name && profile);
+        QCOMPARE(name->property("heading").toString(),"Contributors");
+        QCOMPARE(name->property("name").toString(),"Logger");
+        QCOMPARE(profile->property("text").toString(),"@i-am-logger");
+        capture("contributors");
+        window->resize(740,580);
+        QTRY_VERIFY(name->width()>=name->implicitWidth());
+        capture("about-small");
+
+        // Intercept the real desktop actions without launching a browser.
+        QSignalSpy links(this,&StudioTests::creditLinkOpened);
+        QDesktopServices::setUrlHandler("https",this,"creditLinkOpened");
+        const auto reset=qScopeGuard([] { QDesktopServices::unsetUrlHandler("https"); });
+        profile->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window,Qt::Key_Return);
+        QTRY_COMPARE(links.size(),1);
+        QCOMPARE(links.takeFirst().at(0).toUrl(),QUrl("https://github.com/i-am-logger"));
+        QVERIFY(click("contributorPull-i-am-logger"));
+        QTRY_COMPARE(links.size(),1);
+        QCOMPARE(links.takeFirst().at(0).toUrl(),QUrl("https://github.com/marcho78/gen-tracks/pull/1"));
+
+        connect(translator.get(), &Translator::changed, engine.get(), &QQmlEngine::retranslate);
+        QFile language(temp.filePath("language"));
+        for (const auto &code:QStringList{"da","ar","en"}) {
+            QVERIFY(language.open(QIODevice::WriteOnly|QIODevice::Truncate));
+            language.write(code.toLatin1());
+            language.close();
+            QTRY_COMPARE(translator->language(),code);
+            QTRY_COMPARE(name->property("heading").toString(),QCoreApplication::translate("AboutPanel","Contributors"));
+            QVERIFY(profile->width()>=profile->implicitWidth());
+            capture("contributors-"+code);
+        }
+        QVERIFY(language.remove());
+    }
+
     void helpAndUpdates() {
         QTest::keyClick(window,Qt::Key_F1);
         QTRY_VERIFY(popup("help"));
@@ -1194,6 +1248,162 @@ private slots:
         QVERIFY(last("generate").isEmpty());
     }
 
+    void filterLocalModels() {
+        window->resize(1280,840);
+        const QStringList native{"cpu","amd","nvidia","vulkan"};
+        const QStringList cuda{"nvidia","cuda"};
+        const auto entry=[](const QString &id,const QString &name,const QStringList &hardware,bool compatible){
+            return QVariantMap{{"id",id},{"name",name},{"ready",false},{"enabled",false},
+                {"hardware",hardware},{"compatible",compatible},{"downloadBytes",4380940544LL},
+                {"bundled",hardware.contains("vulkan")},{"search",(name+" "+id+" "+hardware.join(" ")).toLower()}};
+        };
+        auto blocked=entry("flash","ACE Music Flash",cuda,false);
+        blocked["deviceError"]="An NVIDIA GPU is required.";
+        auto turbo=entry("gguf-turbo","ACE-Step Turbo GGUF",native,true);
+        turbo["device"]=QVariantMap{{"backend","Vulkan"},{"name","Example AMD GPU"}};
+        status["models"]=QVariantList{blocked,turbo,entry("gguf-sft","ACE-Step SFT GGUF",native,true)};
+        auto kokoro=entry("kokoro","Kokoro",{"cpu"},true);
+        kokoro["voices"]=QStringList{"af_heart"};
+        kokoro["bytes"]=353746785;
+        auto qwen=entry("qwen","Qwen3-TTS",{"cpu","nvidia","cuda"},true);
+        qwen["voices"]=QStringList{"serena"};
+        qwen["bytes"]=2498383610LL;
+        qwen["search"]="qwen3-tts serena";
+        status["podcast"]=QVariantMap{{"engines",QVariantList{kokoro,qwen}}};
+        artworkModels(false);
+        QTest::keyClick(window,Qt::Key_M,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_VERIFY(popup("settingsDialog"));
+        QTRY_VERIFY(item("installgguf-turbo"));
+        QVERIFY(item("installgguf-sft"));
+        QVERIFY(!item("installflash"));
+        QVERIFY(click("modelHardware"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("AMD"));
+        QTRY_COMPARE(item("modelHardware")->property("value").toString(),"amd");
+        QVERIFY(click("modelSearch"));
+        type("turbo");
+        QTRY_VERIFY(!item("installgguf-sft"));
+        QVERIFY(item("installgguf-turbo"));
+        capture("modelSearch");
+        QVERIFY(click("modelHardware"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("CUDA"));
+        QTRY_VERIFY(item("modelShowAll"));
+        QVERIFY(click("modelShowAll"));
+        QTRY_VERIFY(item("installflash"));
+        QVERIFY(item("installgguf-sft"));
+        QVERIFY(click("installflash"));
+        QTRY_VERIFY(popup("modelInstallDialog"));
+        QVERIFY(!item("modelInstallDialogAccept")->isEnabled());
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(click("artworkModels"));
+        QTRY_VERIFY(item("installflux"));
+        QVERIFY(click("modelSearch"));
+        type("qwen");
+        QTRY_VERIFY(!item("installflux"));
+        QVERIFY(item("installqwen-image"));
+        QVERIFY(click("speechModels"));
+        QTRY_VERIFY(popup("speechEngines"));
+        QVERIFY(click("speechSearch"));
+        type("serena");
+        QTRY_VERIFY(!item("setupVoice0"));
+        QVERIFY(item("setupVoice1"));
+        QVERIFY(click("speechHardware"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("AMD"));
+        QTRY_VERIFY(item("speechShowAll"));
+        QVERIFY(click("speechShowAll"));
+        QTRY_VERIFY(item("setupVoice0"));
+        QVERIFY(item("setupVoice1"));
+        QVERIFY(last("installModel").isEmpty());
+        QVERIFY(last("local").isEmpty());
+    }
+
+    void physicalGpuSelection() {
+        window->resize(1280,840);
+        status["config"]=QVariantMap{{"models","~/Models"},{"music","~/Music/Gen Tracks"}};
+        const auto model=[](QString id,QString name,qint64 bytes=0) {
+            return QVariantMap{{"id",id},{"name",name},{"bundled",true},{"ready",bytes==0},
+                {"enabled",bytes==0},{"compatible",true},{"downloadBytes",bytes},
+                {"device",QVariantMap{{"backend","Vulkan"},{"name","NVIDIA GeForce RTX 3070"}}}};
+        };
+        status["models"]=QVariantList{
+            model("minimax-gguf","MiniMax Music 3 GGUF"),
+            model("gguf-turbo","ACE-Step Turbo GGUF"),
+            model("gguf-sft","ACE-Step SFT GGUF",2549527936LL),
+            model("sa3-small","Stable Audio 3 Small Music"),
+            model("sa3-medium","Stable Audio 3 Medium",4613996192LL),
+            QVariantMap{{"id","flash"},{"name","ACE Music Flash"},{"ready",true},
+                {"enabled",true},{"compatible",false},{"busy",true},{"deviceError","Not enough free VRAM."}}};
+        status["gpuDevices"]=QVariantList{
+            QVariantMap{{"name","NVIDIA GeForce RTX 3070"},{"pci","0000:01:00.0"},{"id","Vulkan1"},{"shared",false}},
+            QVariantMap{{"name","AMD Radeon Graphics"},{"pci","0000:04:00.0"},{"id","Vulkan0"},{"shared",true}}};
+        artworkModels();
+        QTest::keyClick(window,Qt::Key_M,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_VERIFY(popup("settingsDialog"));
+        QTRY_VERIFY(item("controlsflash"));
+        QVERIFY(!item("installflash"));
+        QVERIFY(item("installsa3-medium"));
+        capture("built-in-engines");
+        QVERIFY(click("ggufBackend"));
+        QTRY_VERIFY(popup("options"));
+        capture("gpu-selection");
+        QVERIFY(clickOption("Vulkan0 · AMD Radeon Graphics · Shared memory"));
+        QVERIFY(click("settingsDialogAccept"));
+        const auto config=last("settings").value("config").toMap();
+        QCOMPARE(config.value("gguf_backend").toString(),"vulkan");
+        QCOMPARE(config.value("gguf_gpu").toString(),"0000:04:00.0");
+        status["config"]=config;
+        receive("status",status);
+        backend->receive({{"event","settingsSaved"}});
+        QTRY_COMPARE(item("ggufBackend")->property("value").toString(),"gpu:0000:04:00.0");
+        QVERIFY(click("ggufBackend"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Automatic"));
+        QVERIFY(click("settingsDialogAccept"));
+        QVERIFY(last("settings").value("config").toMap().value("gguf_gpu").toString().isEmpty());
+    }
+
+    void ggufDeviceSelection() {
+        window->resize(1280,840);
+        QVariantMap gguf{{"id","minimax-gguf"},{"name","MiniMax Music 3 GGUF"},{"ready",false},
+                         {"enabled",false},{"downloadBytes",8760577408LL},{"spaceNeeded",8760577408LL},
+                         {"path","~/.cache/gen-tracks/models/minimax-gguf"},
+                         {"deviceError","Vulkan could not initialize a graphics device."}};
+        status["config"]=QVariantMap{{"models","~/Models"},{"music","~/Music/Gen Tracks"},
+                                     {"gguf_backend","vulkan"}};
+        status["models"]=QVariantList{gguf};
+        receive("status",status);
+        QTest::keyClick(window,Qt::Key_M,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_VERIFY(popup("settingsDialog"));
+        QCOMPARE(item("ggufBackend")->property("value").toString(),"vulkan");
+        QVERIFY(click("installminimax-gguf"));
+        QTRY_VERIFY(popup("modelInstallDialog"));
+        QVERIFY(!item("modelInstallDialogAccept")->isEnabled());
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(click("ggufBackend"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("CPU"));
+        QTRY_VERIFY(!item("installminimax-gguf")->isEnabled());
+        QVERIFY(click("settingsDialogAccept"));
+        const auto config=last("settings").value("config").toMap();
+        QCOMPARE(config.value("gguf_backend").toString(),"cpu");
+        gguf.remove("deviceError");
+        gguf["device"]=QVariantMap{{"backend","CPU"},{"name","Example CPU"}};
+        status["config"]=config;
+        status["models"]=QVariantList{gguf};
+        receive("status",status);
+        backend->receive({{"event","settingsSaved"}});
+        QTRY_VERIFY(item("installminimax-gguf")->isEnabled());
+        QVERIFY(click("installminimax-gguf"));
+        QTRY_VERIFY(popup("modelInstallDialog"));
+        QVERIFY(item("modelInstallDialogAccept")->isEnabled());
+        capture("downloadGGUF");
+        QVERIFY(last("installModel").isEmpty());
+    }
+
     void localModelPanel() {
         window->resize(1280,840);
         QVariantMap mini{{"id","minimax"},{"name","MiniMax Music 3"},{"ready",false},
@@ -1205,8 +1415,9 @@ private slots:
         gguf["id"]="minimax-gguf";
         gguf["name"]="MiniMax Music 3 GGUF";
         gguf["downloadBytes"]=8760577408LL;
-        gguf["spaceNeeded"]=11760577408LL;
-        gguf["path"]="~/Models/Gen-Tracks/minimax-gguf";
+        gguf["spaceNeeded"]=8760577408LL;
+        gguf["path"]="~/.cache/gen-tracks/models/minimax-gguf";
+        gguf["device"]=QVariantMap{{"backend","Vulkan"},{"name","Example GPU"}};
         auto models=status["models"].toList();
         models << QVariantMap{{"id","xl-turbo"},{"name","ACE-Step XL Turbo"},{"ready",true}}
                << QVariantMap{{"id","sft"},{"name","ACE-Step SFT"},{"ready",true}}
@@ -1391,6 +1602,7 @@ private slots:
         QVariantMap plan{{"brief",brief},{"parts",parts},{"source_seconds",5670},{"seconds",5400}};
         backend->receive({{"event","setPlan"},{"token",request.value("token")},{"plan",plan}});
         QTRY_VERIFY(item("djSetDialogAccept")->isEnabled());
+        QVERIFY(item("setSummary")->property("text").toString().contains("4:58–4:59"));
         capture("djSet");
         QVERIFY(click("djSetDialogAccept"));
         QTRY_VERIFY(item("setPart0"));
@@ -1643,6 +1855,42 @@ private slots:
     }
 
 
+    void reviewGenreBeforeMixingStyles() {
+        auto *studio=item("studio");
+        const QString prompt="EDM, melodic progressive house, trance, 132 BPM, instrumental";
+        studio->setProperty("genre","Techno");
+        studio->setProperty("prompt",prompt);
+        control(Qt::Key_Return);
+        QTRY_VERIFY(popup("genreReview"));
+        auto *dialog=window->findChild<QObject *>("genreReview");
+        QCOMPARE(dialog->property("found").toString(),"Progressive House");
+        QCOMPARE(dialog->property("selected").toString(),"Techno");
+        QVERIFY(last("generate").isEmpty());
+        capture("genreReview");
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QCOMPARE(studio->property("genre").toString(),"Techno");
+        QVERIFY(last("generate").isEmpty());
+        control(Qt::Key_Return);
+        QTRY_VERIFY(item("genreReviewAccept"));
+        QVERIFY(click("genreReviewAccept"));
+        QTRY_COMPARE(last("generate")["recipe"].toMap()["genre"].toString(),"Progressive House");
+        QCOMPARE(last("generate")["recipe"].toMap()["prompt"].toString(),prompt);
+        backend->receive({{"event","enqueued"},{"ids",QVariantList{1}}});
+        QTRY_VERIFY(!modal());
+        studio->setProperty("genre","Techno");
+        control(Qt::Key_Return);
+        QTRY_VERIFY(item("genreReviewExtra"));
+        QVERIFY(click("genreReviewExtra"));
+        QTRY_COMPARE(last("generate")["recipe"].toMap()["genre"].toString(),"Techno");
+        backend->receive({{"event","enqueued"},{"ids",QVariantList{2}}});
+        QTRY_VERIFY(!modal());
+        studio->setProperty("prompt","Popular technology and an instrumental beat");
+        control(Qt::Key_Return);
+        QTRY_COMPARE(last("generate")["recipe"].toMap()["prompt"].toString(),studio->property("prompt").toString());
+        QVERIFY(!popup("genreReview"));
+    }
+
     void generateBatch() {
         QVERIFY(click("titleInput"));
         type("harbor");
@@ -1707,6 +1955,66 @@ private slots:
         QCOMPARE(r.value("settings").toMap().value("temperature").toDouble(), 1.05);
         backend->receive({{"event","enqueued"},{"ids",QVariantList{51,52,53}}});
         QTRY_VERIFY(!item("studio")->property("submitting").toBool());
+    }
+
+    void chooseLocalReferenceFromCloudOnlyPicker() {
+        const auto catalog = status["models"].toList();
+        status["models"]=QVariantList{catalog.first()};
+        enableCloud();
+        control(Qt::Key_R);
+        QTRY_VERIFY(popup("referenceDialog"));
+        auto *dialog=window->findChild<QObject *>("referenceDialog");
+        QCOMPARE(dialog->property("modelId").toString(),"lyria-4");
+        QVERIFY(click("refTrack0"));
+        capture("referenceCloudOnly");
+        QVERIFY(click("referenceModels"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QCOMPARE(item("modelSearch")->property("text").toString(),"ACE-Step");
+        status["models"]=catalog;
+        receive("status",status);
+        QTRY_VERIFY(item("useturbo") && item("useturbo")->x()>item("useturbo")->width());
+        QVERIFY(!item("enableflash"));
+        capture("referenceModels");
+        QVERIFY(click("useturbo"));
+        QTRY_COMPARE(dialog->property("modelId").toString(),"turbo");
+        QCOMPARE(item("studio")->property("modelId").toString(),"flash");
+        QVERIFY(click("settingsDialogAccept"));
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(!item("referenceModels"));
+        QVERIFY(click("referenceDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(item("studio")->property("modelId").toString(),"turbo");
+        QCOMPARE(item("studio")->property("reference").toMap().value("path").toString(),sample);
+        QVERIFY(last("generate").isEmpty());
+    }
+
+    void sectionSetupPreservesDraftAndSelection() {
+        const auto catalog = status["models"].toList();
+        status["models"]=QVariantList{catalog.first()};
+        receive("status",status);
+        QTest::keyClick(window,Qt::Key_T,Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_VERIFY(popup("changeDialog"));
+        auto *dialog=window->findChild<QObject *>("changeDialog");
+        QVERIFY(click("replaceMode"));
+        QVERIFY(click("changeWave",.25));
+        const auto start=dialog->property("start");
+        QVERIFY(click("changeDialogAccept"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(!item("enableflash"));
+        status["models"]=catalog;
+        receive("status",status);
+        QTRY_COMPARE(dialog->property("modelId").toString(),"turbo");
+        QTRY_VERIFY(item("usexl-sft") && item("usexl-sft")->x()>item("usexl-sft")->width());
+        QVERIFY(click("usexl-sft"));
+        QTRY_COMPARE(dialog->property("modelId").toString(),"xl-sft");
+        QVERIFY(click("settingsDialogAccept"));
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QCOMPARE(dialog->property("start"),start);
+        QCOMPARE(item("studio")->property("modelId").toString(),"flash");
+        QVERIFY(click("changeDialogAccept"));
+        const auto result=last("generate").value("recipe").toMap();
+        QCOMPARE(result["model"].toString(),"xl-sft");
+        QCOMPARE(result["change"].toMap()["mode"].toString(),"replace");
     }
 
     void previewAndUseReference() {
@@ -2106,9 +2414,168 @@ private slots:
         QVERIFY(last("edit").value("fields").toMap().value("trashed").toBool());
     }
 
+    void resizeStudioDuringRender() {
+        QVariantList models;
+        const auto add=[&](QString id,QString name){
+            models<<QVariantMap{{"id",id},{"name",name},{"enabled",true},{"ready",true},
+                {"bundled",true},{"min",10},{"max",300},{"device",QVariantMap{{"backend","Vulkan"}}}};
+        };
+        add("minimax-gguf","MiniMax Music 3 GGUF");
+        add("gguf-turbo","ACE-Step Turbo GGUF");
+        add("gguf-sft","ACE-Step SFT GGUF");
+        add("gguf-xl-sft","ACE-Step XL SFT GGUF");
+        add("sa3-small","Stable Audio 3 Small Music");
+        add("sa3-medium","Stable Audio 3 Medium");
+        status["models"]=models;
+        enableCloud();
+        auto draft=recipe;
+        draft["model"]="sa3-medium";
+        draft["seconds"]=300;
+        draft["genre"]="Progressive House";
+        draft["prompt"]="122 BPM. Melodic progressive house instrumental with a warm, rolling bassline, airy shakers and a glassy arpeggio.";
+        receive("draft",QVariantMap{{"recipe",draft},{"destination",7},{"count",10}});
+        const QVariantMap job{{"id",201},{"state","running"},{"total",72},{"number",40},
+            {"stage","diffusion"},{"progress",0.61},{"recipe",draft}};
+        receive("queue",QVariantMap{{"jobs",QVariantList{job}},{"paused",false}});
+        window->resize(646,458);
+        QTest::qWait(60);
+        QCOMPARE(window->property("interfaceZoom").toInt(),80);
+        QVERIFY(item("trackList")->height()>=4*item("track0")->height());
+        QVERIFY(item("genre")->width()>=item("genre")->implicitWidth()-1);
+        capture("responsive-studio");
+        QVERIFY(click("model"));
+        QTRY_VERIFY(popup("options"));
+        backend->receive({{"event","rendered"},{"title","A finished track"},{"track",1}});
+        const QList<QSize> sizes{{646,458},{1280,800},{740,580},{760,745},{1024,640},{600,440}};
+        for (const auto &size:sizes) {
+            window->resize(size);
+            QTest::qWait(80);
+            QCOMPARE(window->size(),size);
+            QVERIFY(popup("options"));
+            QVERIFY(!popup("notice"));
+            const QRectF bounds(QPointF(),size);
+            for (const auto name:{"prompt","model","count","generate","trackList","track0More","play","timeline","playerAutoDj","choice5"}) {
+                auto *control=item(name);
+                QVERIFY2(control,name);
+                const auto rect=control->mapRectToScene(control->boundingRect());
+                QVERIFY2(!rect.isEmpty() && bounds.contains(rect),name);
+            }
+            auto *studio=item("studio");
+            auto *generate=item("generate");
+            QVERIFY(studio && studio->boundingRect().contains(generate->mapRectToItem(studio,generate->boundingRect())));
+            QVERIFY(item("trackList")->height()>=50);
+            auto *menu=window->findChild<QObject *>("options");
+            const QRectF rect(menu->property("x").toReal(),menu->property("y").toReal(),
+                              menu->property("width").toReal(),menu->property("height").toReal());
+            QVERIFY(bounds.contains(rect));
+            QVERIFY(rect.contains(item("choice5")->mapRectToScene(item("choice5")->boundingRect())));
+            capture(QString("responsive-picker-%1x%2").arg(size.width()).arg(size.height()));
+        }
+        QVERIFY(clickOption("Stable Audio 3 Small Music"));
+        QTRY_COMPARE(item("studio")->property("modelId").toString(),"sa3-small");
+        QTRY_VERIFY(popup("notice"));
+        QVERIFY(click("model"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(!popup("notice"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(popup("notice"));
+    }
+
+    void studioLayoutPreference() {
+        window->resize(1380,900);
+        QTRY_COMPARE(window->property("layoutMode").toString(),"classic");
+        QTRY_VERIFY(!window->property("rail").toBool());
+        const auto normal=item("track0")->height();
+        capture("layout-classic");
+        control(Qt::Key_Period);
+        QTRY_VERIFY(popup("appearanceDialog"));
+        capture("layout-settings");
+        QVERIFY(click("studioLayout"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Compact"));
+        QTRY_VERIFY(window->property("rail").toBool());
+        QTRY_VERIFY(item("track0")->height()<normal);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QTRY_COMPARE(window->property("layoutMode").toString(),"classic");
+        control(Qt::Key_Period);
+        QTRY_VERIFY(popup("appearanceDialog"));
+        QVERIFY(click("studioLayout"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Compact"));
+        QVERIFY(click("appearanceDialogAccept"));
+        QTRY_VERIFY(!modal());
+        const auto saved=last("draft").value("value").toMap();
+        QCOMPARE(saved.value("layout").toString(),"compact");
+        receive("draft",saved);
+        QTRY_VERIFY(window->property("compactHeight").toBool());
+        capture("layout-compact");
+        receive("draft",QVariantMap{{"layout","adaptive"}});
+        window->resize(880,660);
+        QTRY_VERIFY(window->property("interfaceZoom").toInt()<100);
+        capture("layout-adaptive");
+        receive("draft",QVariantMap{{"layout","unknown"}});
+        QTRY_COMPARE(window->property("layoutMode").toString(),"classic");
+        QCOMPARE(window->property("interfaceZoom").toInt(),100);
+    }
+
+    void interfaceSize() {
+        receive("draft",QVariantMap{{"layout","adaptive"}});
+        window->resize(646,458);
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),80);
+        const auto height=item("track0")->height();
+        control(Qt::Key_Minus);
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),70);
+        QTRY_VERIFY(item("track0")->height()<height);
+        QCOMPARE(last("draft").value("value").toMap().value("zoom").toInt(),70);
+        control(Qt::Key_Equal);
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),80);
+        control(Qt::Key_Period);
+        QTRY_VERIFY(popup("appearanceDialog"));
+        QVERIFY(click("interfaceSize"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("90%"));
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),90);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),80);
+        window->resize(1380,900);
+        QTest::qWait(60);
+        QCOMPARE(window->property("interfaceZoom").toInt(),80);
+        QTest::keyClick(window,Qt::Key_0,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),100);
+        QCOMPARE(last("draft").value("value").toMap().value("zoom").toInt(),0);
+        window->resize(600,440);
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),80);
+        receive("draft",QVariantMap{{"zoom",85}});
+        QCOMPARE(window->property("interfaceZoom").toInt(),80);
+        receive("draft",QVariantMap{{"zoom",120}});
+        QCOMPARE(window->property("interfaceZoom").toInt(),120);
+        QTest::qWait(60);
+        QVERIFY(item("studio")->boundingRect().contains(item("generate")->mapRectToItem(item("studio"),item("generate")->boundingRect())));
+        QVERIFY(item("trackList")->height()>=item("track0")->height());
+    }
+
+    void compactPlayerAndLibraryActions() {
+        window->resize(646,458);
+        QTest::qWait(60);
+        QVERIFY(click("playerMore"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Shuffle"));
+        QTRY_VERIFY(item("player")->property("shuffle").toBool());
+        QVERIFY(click("navMore"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Favorites"));
+        page("favorites");
+        window->resize(1380,900);
+        QTRY_VERIFY(item("navFavorites") && item("shuffle"));
+        QVERIFY(item("shuffle")->property("active").toBool());
+    }
+
     void sidebarKeepsPlaylistAndSettingsReachable() {
-        const QList<QSize> sizes{{740,580},{1100,580},{1100,745},{1120,815},
-                                 {1300,860},{1380,900},{1650,1024}};
+        const QList<QSize> sizes{{600,440},{646,458},{640,920},{740,580},{1100,460},
+                                 {1100,580},{1100,745},{1120,815},
+                                 {1300,860},{1380,900},{1650,1024},{1920,1080}};
         for(const auto &size:sizes){
             window->resize(size);
             QTest::qWait(55);
@@ -3053,6 +3520,67 @@ private slots:
         QVERIFY(last("tuning").isEmpty());
         QVERIFY(last("played").isEmpty());
     }
+    void setupStemsWithoutChangingMusicModel() {
+        const auto music=item("studio")->property("modelId");
+        QVariantMap model{{"ready",false},{"runtimeReady",false},{"managed",true},
+                          {"downloadBytes",334697255},{"device",QVariantMap{{"backend","CPU"}}}};
+        auto scan=[&](){status["stems"]=model;receive("status",status);};
+        scan();
+        QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_VERIFY(popup("stemsDialog"));
+        auto *dialog=window->findChild<QObject *>("stemsDialog");
+        QTRY_VERIFY(!dialog->property("canAccept").toBool());
+        QVERIFY(dialog->property("blocked").toString().contains("TorchAudio"));
+        model["runtimeBytes"]=2000000000;
+        model["spaceNeeded"]=2000000000;
+        model["weightsReady"]=true;
+        model["managed"]=false;
+        model["downloadBytes"]=0;
+        scan();
+        QTRY_VERIFY(dialog->property("canAccept").toBool());
+        QCOMPARE(dialog->property("confirmText").toString(),"Set up");
+        model["spaceFree"]=1000;
+        scan();
+        QTRY_VERIFY(!dialog->property("canAccept").toBool());
+        model["spaceFree"]=8000000000LL;
+        model["weightsReady"]=false;
+        model["managed"]=true;
+        model["downloadBytes"]=334697255;
+        model["runtimeBytes"]=0;
+        model["runtimeReady"]=true;
+        scan();
+        QTRY_COMPARE(dialog->property("confirmText").toString(),"Download 335 MB");
+        QVERIFY(click("stemMode2"));
+        capture("stemsDownload");
+        QVERIFY(last("installModel").isEmpty());
+        QVERIFY(click("stemsDialogAccept"));
+        QCOMPARE(last("installModel").value("model").toString(),"htdemucs");
+        QVERIFY(last("local").isEmpty());
+        backend->receive({{"event","modelSetup"},{"model","htdemucs"},
+                          {"value",QVariantMap{{"stage","weights"},{"received",125},{"total",500}}}});
+        QTRY_COMPARE(dialog->property("fraction").toDouble(),0.25);
+        QTRY_COMPARE(dialog->property("confirmText").toString(),"Stop");
+        QVERIFY(click("stemsDialogAccept"));
+        QVERIFY(!last("cancelInstall").isEmpty());
+        backend->receive({{"event","modelSetupFinished"},{"model","htdemucs"},{"canceled",true}});
+        model["downloadBytes"]=200000000;
+        scan();
+        QTRY_COMPARE(dialog->property("confirmText").toString(),"Download 200 MB");
+        QVERIFY(click("stemsDialogAccept"));
+        backend->receive({{"event","modelSetup"},{"model","htdemucs"},
+                          {"value",QVariantMap{{"stage","verify"},{"received",500},{"total",500}}}});
+        QTRY_COMPARE(dialog->property("progressText").toString(),"Verifying files");
+        model["ready"]=true;
+        scan();
+        backend->receive({{"event","modelSetupFinished"},{"model","htdemucs"}});
+        QTRY_COMPARE(dialog->property("confirmText").toString(),"Separate");
+        QCOMPARE(item("studio")->property("modelId"),music);
+        QVERIFY(last("local").isEmpty());
+        QVERIFY(click("stemsDialogAccept"));
+        QCOMPARE(last("local").value("task").toMap().value("count").toInt(),2);
+        QTest::keyClick(window, Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+    }
     void auditionStemsSaveAndCancel() {
         const auto open=[&](){QTest::keyClick(window, Qt::Key_S, Qt::ControlModifier|Qt::ShiftModifier);};
         open();
@@ -3091,6 +3619,92 @@ private slots:
         QTRY_VERIFY(!modal());
         QCOMPARE(last("stopLocal").value("token"),last("local").value("token"));
     }
+    void stableAudioEditsSectionsWithoutOfferingStyleReference() {
+        const QVariantMap stable{{"id","sa3-medium"},{"name","Stable Audio 3 Medium"},
+            {"ready",true},{"enabled",true},{"bundled",true},{"min",10},{"max",300},
+            {"reference",false},{"section",true},{"maxSection",260}};
+        status["models"]=QVariantList{status["models"].toList().first(),stable};
+        auto options=status["options"].toMap();
+        auto tuning=options["tuning"].toMap();
+        tuning["sa3-medium"]=QVariantMap{{"steps",8},{"thinking",false}};
+        options["tuning"]=tuning;
+        status["options"]=options;
+        receive("status",status);
+        control(Qt::Key_R);
+        QTRY_VERIFY(popup("referenceDialog"));
+        auto *ref=window->findChild<QObject *>("referenceDialog");
+        QVERIFY(ref->property("modelId").toString().isEmpty());
+        QVERIFY(item("referenceModels"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QTest::keyClick(window,Qt::Key_T,Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_VERIFY(popup("changeDialog"));
+        auto *dialog=window->findChild<QObject *>("changeDialog");
+        QCOMPARE(dialog->property("modelId").toString(),"sa3-medium");
+        QVERIFY(!item("regionVocals")->isEnabled());
+        const double duration=dialog->property("duration").toDouble();
+        QVERIFY(click("extendToFive"));
+        QCOMPARE(dialog->property("added").toDouble()+duration,300.);
+        QVERIFY(dialog->property("inserting").toBool());
+        QCOMPARE(dialog->property("insertAt").toInt(),400);
+        QVERIFY(click("keepEnding"));
+        QVERIFY(!dialog->property("inserting").toBool());
+        QVERIFY(click("keepEnding"));
+        QVERIFY(click("insertAtPlus"));
+        QVERIFY(click("changeDialogAccept"));
+        const auto result=last("generate").value("recipe").toMap();
+        QCOMPARE(result["model"].toString(),"sa3-medium");
+        QCOMPARE(result["change"].toMap()["mode"].toString(),"insert");
+        QCOMPARE(result["change"].toMap()["at"].toDouble(),40.1);
+        QCOMPARE(result["change"].toMap()["seconds"].toDouble()+duration,300.);
+        QVERIFY(result["instrumental"].toBool());
+        QVERIFY(!result["settings"].toMap()["thinking"].toBool());
+    }
+
+    void stableAudioKeepsInstrumentalDrafts() {
+        auto models=status["models"].toList();
+        models<<QVariantMap{{"id","sa3-medium"},{"name","Stable Audio 3 Medium"},
+            {"ready",true},{"enabled",true},{"bundled",true},{"min",10},{"max",300},{"reference",false}};
+        status["models"]=models;
+        receive("status",status);
+        auto *studio=item("studio");
+        studio->setProperty("seconds",600);
+        studio->setProperty("lyrics","Saved words");
+        studio->setProperty("prompt","Progressive house, 124 BPM");
+        QVERIFY(click("model"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Stable Audio 3 Medium"));
+        QTRY_COMPARE(studio->property("modelId").toString(),"sa3-medium");
+        QCOMPARE(studio->property("seconds").toInt(),300);
+        control(Qt::Key_L);
+        QTRY_VERIFY(popup("lyricsDialog"));
+        QVERIFY(!item("withVocals")->isEnabled());
+        QVERIFY(click("lyricsDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(studio->property("lyrics").toString(),"Saved words");
+        control(Qt::Key_Return);
+        QTRY_COMPARE(last("generate")["recipe"].toMap()["model"].toString(),"sa3-medium");
+        QVERIFY(last("generate")["recipe"].toMap()["instrumental"].toBool());
+    }
+
+    void writingSuggestionWarnsOnStyleChange() {
+        const QString prompt="Melodic progressive house, 124 BPM, 909 drums";
+        auto *studio=item("studio");
+        studio->setProperty("prompt",prompt);
+        control(Qt::Key_J);
+        QTRY_VERIFY(popup("assistDialog"));
+        QVERIFY(click("assistDialogAccept"));
+        backend->receive({{"event","localResult"},{"token",last("local")["token"]},{"value",QVariantMap{
+            {"caption","Bright synth pop at 124 BPM"},{"bpm",124},{"key","A minor"}}}});
+        QTRY_VERIFY(item("styleChange"));
+        QVERIFY(item("styleChange")->property("text").toString().contains("Progressive House"));
+        QCOMPARE(studio->property("prompt").toString(),prompt);
+        item("suggestionInput")->setProperty("text","Bright progressive house at 124 BPM");
+        QTRY_VERIFY(!item("styleChange"));
+        QVERIFY(click("assistDialogAccept"));
+        QTRY_COMPARE(studio->property("prompt").toString(),"Bright progressive house at 124 BPM");
+    }
+
     void writingSuggestionIsExplicitAndLyricsCanMove() {
         auto *studio=item("studio");
         QVERIFY(click("promptInput"));
@@ -3207,6 +3821,37 @@ private slots:
         QTRY_VERIFY(!modal());
     }
 
+    void partialBroadcastProfilesCanRetry() {
+        QTemporaryDir temp;
+        QVERIFY(temp.isValid());
+        const auto file=temp.filePath("profiles");
+        const auto respond=[&](const QByteArray &response){
+            QFile worker(file);
+            QVERIFY(worker.open(QIODevice::WriteOnly|QIODevice::Truncate));
+            QVERIFY(worker.write("#!/bin/sh\nread -r request\necho '"+response+"'\n")>0);
+            QVERIFY(worker.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner));
+        };
+        Broadcast air(nullptr,nullptr,nullptr,file);
+        respond(R"({"unavailable":true,"profiles":[{"service":"icecast","endpoint":"first"}]})");
+        air.loadProfiles();
+        QTRY_VERIFY(!air.loading());
+        QVERIFY(air.channels()[0]->remembered());
+        QVERIFY(air.keyringUnavailable());
+        respond(R"({"saved":true})");
+        air.channels()[1]->configure("session","","test-only",false);
+        QTRY_VERIFY(!air.channels()[1]->busy());
+        QVERIFY(air.channels()[1]->selected());
+        respond(R"({"unavailable":false,"profiles":[{"service":"youtube","endpoint":"stored"},{"service":"x","endpoint":"last"}]})");
+        air.loadProfiles(true);
+        QTRY_VERIFY(!air.loading());
+        QVERIFY(!air.keyringUnavailable());
+        QCOMPARE(air.channels()[0]->endpoint(),"first");
+        QCOMPARE(air.channels()[1]->endpoint(),"session");
+        QVERIFY(!air.channels()[1]->remembered());
+        QCOMPARE(air.channels()[2]->endpoint(),"last");
+        QVERIFY(air.channels()[2]->remembered());
+    }
+
     void broadcastSources() {
         auto *air=backend->broadcast();
         auto *feed=air->feed();
@@ -3265,10 +3910,19 @@ private slots:
         QTRY_VERIFY(feed->ready());
         QVERIFY(click("broadcastSetupyoutube"));
         QTRY_VERIFY(popup("broadcastSetup"));
+        // The private test bus has no Secret Service. Retrying must leave the
+        // form usable without writing any broadcast credentials to disk.
+        QVERIFY(air->keyringUnavailable());
+        QVERIFY(!item("broadcastRemember")->isEnabled());
+        QVERIFY(!item("broadcastRemember")->property("on").toBool());
         QCOMPARE(item("broadcastUrl")->property("text").toString(),"rtmps://a.rtmps.youtube.com:443/live2");
         item("broadcastUrl")->setProperty("text","rtmps://127.0.0.1:4443/live");
         QVERIFY(click("broadcastSecret"));
         type("onlyfortesting");
+        QVERIFY(click("broadcastRetryKeyring"));
+        QTRY_VERIFY(!air->loading());
+        QVERIFY(air->keyringUnavailable());
+        QVERIFY(item("broadcastSetupAccept")->isEnabled());
         capture("broadcastSetup");
         QVERIFY(click("broadcastSetupAccept"));
         QTRY_VERIFY(!modal());
@@ -3585,6 +4239,25 @@ private slots:
         QVERIFY(!radio->error().contains("test-only"));
     }
 
+    void autoDjExplainsWhyOneSongCannotStart(){
+        auto playlist=tracks["playlists"].toList()[0].toMap();
+        playlist["members"]=QVariantList{1};
+        tracks["playlists"]=QVariantList{playlist};
+        receive("library",tracks);
+        QVERIFY(click("playlist0"));
+        page("playlist");
+        QVERIFY(click("playlistAutoDj"));
+        QTRY_VERIFY(popup("autoDjDialog"));
+        QTRY_VERIFY(item("autoDjNeedsSongs"));
+        QVERIFY(!item("autoDjDialogAccept")->isEnabled());
+        QVERIFY(item("autoDjPrep")->isEnabled());
+        capture("autoDjSingle");
+        QVERIFY(click("autoDjSource"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Current queue"));
+        QTRY_VERIFY(!item("autoDjNeedsSongs"));
+        QTRY_VERIFY(item("autoDjDialogAccept")->isEnabled());
+    }
     void autoDjProfiles(){
         QVERIFY(click("playlist0"));
         page("playlist");
@@ -4357,6 +5030,10 @@ private slots:
         QVERIFY(click("swatch-sky"));
         QVERIFY(click("appearanceSkinvinyl"));
         QVERIFY(click("density2"));
+        QVERIFY(click("interfaceSize"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("110%"));
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),110);
         QTRY_VERIFY(item("track0")->height()>oldHeight);
         QVERIFY(click("appearanceDialogAccept"));
         QTRY_VERIFY(!popup("appearanceDialog"));
@@ -4365,6 +5042,7 @@ private slots:
         QTRY_VERIFY(!modal());
         const auto saved=last("draft").value("value").toMap();
         QCOMPARE(saved.value("density").toInt(),1);
+        QCOMPARE(saved.value("zoom").toInt(),110);
         QCOMPARE(saved.value("accentStyle").toString(),"sky");
         QCOMPARE(saved.value("listening").toMap().value("skin").toString(),"vinyl");
         QVERIFY(saved.value("rounded").toBool());
@@ -4375,6 +5053,7 @@ private slots:
         QVERIFY(window->property("motion").toBool());
         backend->receive({{"event","draft"},{"value",saved}});
         QTRY_COMPARE(window->property("density").toInt(),1);
+        QCOMPARE(window->property("interfaceZoom").toInt(),110);
         QTRY_COMPARE(window->property("accentStyle").toString(),"sky");
         QVERIFY(!window->property("motion").toBool());
     }

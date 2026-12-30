@@ -13,6 +13,7 @@ pub use cli::Options;
 pub use export::export;
 pub use mix::render;
 pub use plan::{Brief, Idea, Plan};
+pub(crate) use plan::{keep_tempo, prompt_tempo};
 pub use playlist::PlaylistMix;
 pub use queue::Extra;
 pub(crate) use queue::finish;

@@ -12,14 +12,14 @@ Write a prompt, generate a few takes, keep the best ones in a playlist and mix t
 
 ## Install on Omarchy
 
-Use **Omarchy on x86_64**. The app is [MIT licensed](LICENSE). While this repository is private, follow the [invited tester instructions](docs/install.md#private-access) instead. Public releases need no GitHub account.
+Use **Omarchy on x86_64**. Gen Tracks is [open source under MIT](LICENSE). The signed release installs without a GitHub account. You can play, organize and mix your own audio without downloading any models.
 
 **1. Install the runtime packages.** Open a terminal and paste this block. Only Omarchy may ask for your password.
 
 ```sh
 omarchy pkg add git python openssl curl sqlite dbus libsecret desktop-file-utils \
   qt6-base qt6-declarative qt6-svg qt6-imageformats qt6-multimedia \
-  qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts
+  qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts vulkan-icd-loader
 ```
 
 **2. Install the signed app.** Run this once as your normal desktop user. Keep the checkout for uninstall. Already cloned the project? Run `python tools/setup.py` from that trusted folder instead.
@@ -44,13 +44,19 @@ The app and launcher are removed. Your music, library, settings, backups, downlo
 
 [Detailed setup and recovery](docs/install.md) · [Agent instructions and JSON output](docs/install-agent.txt) · [Signed releases](https://github.com/marcho78/gen-tracks/releases)
 
+## Choose how to work
+
+**Local generation.** Press **Ctrl+Alt+M** to see what runs on this computer. Try Stable Audio 3 for an instrumental or ACE-Step GGUF for vocals and reference audio. The [model guide](docs/local-models.md#built-in-engines) lists memory needs. Choose a CPU, a specific Vulkan GPU or Automatic. Gen Tracks checks the selected device and verifies downloads before use.
+
+**Studio layout.** Press **Ctrl+.** to keep Classic, switch to Compact for more track rows, or choose Adaptive for windows you resize often. [See the layouts and shortcuts](docs/manual.md#appearance).
+
 ## Start making music
 
 The first time you open an empty library, choose a starting point or take the full tour. Select **Podcast** to set up a writer and voices for a show. Press **Ctrl+Shift+F1** to replay the tour. The images here use a demo library.
 
 ![First-run setup offering local generation, a cloud connection or a music import](docs/welcome.png)
 
-1. **Start locally or connect a service.** Open [Local models](docs/local-models.md) with **Ctrl+Alt+M**, [Cloud](docs/cloud.md) with **Ctrl+Alt+K**, or import audio with **Ctrl+O**. Download sizes and provider charges depend on your choices.
+1. **Start locally or connect a service.** Open [Local models](docs/local-models.md) with **Ctrl+Alt+M**, [Cloud](docs/cloud.md) with **Ctrl+Alt+K**, or import audio with **Ctrl+O**. The built-in list filters music, speech and artwork by device. Searches work offline. Download sizes and provider charges depend on your choices.
 2. **Make a batch.** Select a playlist, return to Studio and describe the sound. Pick a model, length and track count. **Ctrl+Enter** queues the takes one by one. Each track keeps its prompt and settings.
 3. **Listen and choose.** Click a cover to play. Press **F2** to edit, **Ctrl+B** to compare takes or **Ctrl+8** to manage files in bulk.
 4. **Mix or share.** Play a playlist with **Ctrl+Shift+D** for Auto DJ, plan a continuous mix with **Ctrl+Alt+D**, or open Broadcast with **Ctrl+9**.
@@ -71,7 +77,7 @@ The [podcast guide](docs/podcasts.md) includes a sample script, local voice setu
 
 | I want to… | Guide |
 | --- | --- |
-| Generate on my GPU | [ACE Music Flash, ACE-Step and MiniMax Music 3](docs/local-models.md) |
+| Generate on my GPU or CPU | [Stable Audio 3, ACE-Step, MiniMax Music 3 and ACE Music Flash](docs/local-models.md) |
 | Connect my accounts and check spending | [ACE Cloud, Google Lyria, ElevenLabs and OpenRouter](docs/cloud.md) |
 | Use a recording, reuse a prompt or compare models | [Studio and reference audio](docs/manual.md#guide-a-new-track-with-a-recording) |
 | Organize playlists, albums, artwork and tags | [Media manager](docs/media-manager.md) · [Custom covers, FLUX and Qwen-Image](docs/artwork.md) |
@@ -95,10 +101,16 @@ Choose **Help** in the sidebar or press **F1** to search the feature guide offli
 
 ## Project
 
-Gen Tracks uses Rust for the library, jobs, model integration and command line, with Qt Quick, C++ and FFmpeg for the desktop and playback. The [studio manual](docs/manual.md) includes the technical setup and test commands.
+Gen Tracks uses Rust for the library, jobs, model integration and command line, with Qt Quick, C++ and FFmpeg for the desktop and playback. See [Build from source](docs/install.md#build-from-source) and the [development and test guide](docs/manual.md#development).
 
 We welcome reproducible functional bugs, security reports through a private channel and proposals for new capabilities. The maintainer handles interface design. Please read [Contributing](CONTRIBUTING.md) and [Security](SECURITY.md) before opening anything.
 
 [Roadmap](ROADMAP.md) · [Release process](docs/releases.md) · [MIT license](LICENSE) · [Artwork, fonts and credits](docs/player-art.md)
 
 The [studio manual](docs/manual.md#development) lists the desktop and icon credits. Model weights and provider services have their own terms.
+
+## Contributors
+
+Thanks to [Logger (@i-am-logger)](https://github.com/i-am-logger) for [pull request #1](https://github.com/marcho78/gen-tracks/pull/1). Their work brought CPU and Vulkan engines, verified downloads, model search, editing and DJ improvements, and better support for small screens.
+
+Find contributor credits in **Settings → About** or press **Ctrl+Shift+P** and search for **Contributors**.
