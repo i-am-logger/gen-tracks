@@ -74,14 +74,19 @@ impl Library {
                 source.path.is_file() && !source.meta.trashed,
                 "The source track is unavailable."
             );
-            let window = change.window(source.duration)?;
+            let window = change.window(source.duration, &recipe.model)?;
+            for id in compare {
+                change.window(source.duration, id)?;
+            }
             recipe.seconds = window.length().round().min(600.) as u32;
             let mut tuning = recipe.tuning();
             tuning.thinking = false;
             recipe.settings = Some(tuning);
             if recipe.title.trim().is_empty() {
                 let kind = match change {
-                    crate::rework::Change::Extend { .. } => "Extended",
+                    crate::rework::Change::Extend { .. } | crate::rework::Change::Insert { .. } => {
+                        "Extended"
+                    }
                     crate::rework::Change::Replace { .. } => "Reworked",
                 };
                 recipe.title = format!(

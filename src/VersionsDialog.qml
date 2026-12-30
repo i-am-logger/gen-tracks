@@ -22,7 +22,7 @@ Modal {
             else if(sibling.edit?.plan?.append===focusId)role=qsTr("Joined track")
             else if(sibling.recipe.parent===focusId&&sibling.stem)role=ui.stem(sibling.stem)
             else if(sibling.recipe.parent===focusId&&sibling.edit)role=qsTr("Edit")
-            else if(sibling.recipe.parent===focusId&&sibling.recipe.change)role=sibling.recipe.change.mode==="extend"?qsTr("Extended"):qsTr("Reworked")
+            else if(sibling.recipe.parent===focusId&&sibling.recipe.change)role=sibling.recipe.change.mode==="replace"?qsTr("Reworked"):qsTr("Extended")
             else if(sibling.recipe.parent===focusId)role=qsTr("Variation")
             else if(track.batch&&sibling.batch===track.batch)role=qsTr("Same batch")
             else if(recipe.parent && recipe.parent===sibling.recipe.parent)role=qsTr("Same source")
@@ -78,7 +78,8 @@ Modal {
     Txt {
         Layout.fillWidth:true;color:ui.active;visible:!!text
         readonly property var change:dialog.recipe?.change
-        text:!change?"":change.mode==="extend"?qsTr("Extended by %1").arg(ui.time(change.seconds)):
+        text:!change?"":change.mode==="insert"?qsTr("Inserted %1 at %2").arg(ui.time(change.seconds)).arg(ui.time(change.at)):
+            change.mode==="extend"?qsTr("Extended by %1").arg(ui.time(change.seconds)):
             qsTr("Replaced %1 – %2 s").arg(change.start).arg(change.end)
     }
     Divider{Layout.fillWidth:true}

@@ -155,7 +155,7 @@ mod tests {
             r.instrumental = true;
             r.seconds = 301;
             assert!(r.validate().is_err());
-            // An edit uses at most 90 seconds plus context, even when the
+            // An edit uses only the selected window and context, even when the
             // complete song exceeds the text-to-music duration limit.
             r.change = Some(crate::rework::Change::Extend { seconds: 15. });
             assert!(r.validate().is_err());

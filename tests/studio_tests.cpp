@@ -3351,7 +3351,7 @@ private slots:
     void stableAudioEditsSectionsWithoutOfferingStyleReference() {
         const QVariantMap stable{{"id","sa3-medium"},{"name","Stable Audio 3 Medium"},
             {"ready",true},{"enabled",true},{"bundled",true},{"min",10},{"max",300},
-            {"reference",false},{"section",true}};
+            {"reference",false},{"section",true},{"maxSection",260}};
         status["models"]=QVariantList{status["models"].toList().first(),stable};
         auto options=status["options"].toMap();
         auto tuning=options["tuning"].toMap();
@@ -3371,10 +3371,21 @@ private slots:
         auto *dialog=window->findChild<QObject *>("changeDialog");
         QCOMPARE(dialog->property("modelId").toString(),"sa3-medium");
         QVERIFY(!item("regionVocals")->isEnabled());
+        const double duration=dialog->property("duration").toDouble();
+        QVERIFY(click("extendToFive"));
+        QCOMPARE(dialog->property("added").toDouble()+duration,300.);
+        QVERIFY(dialog->property("inserting").toBool());
+        QCOMPARE(dialog->property("insertAt").toInt(),400);
+        QVERIFY(click("keepEnding"));
+        QVERIFY(!dialog->property("inserting").toBool());
+        QVERIFY(click("keepEnding"));
+        QVERIFY(click("insertAtPlus"));
         QVERIFY(click("changeDialogAccept"));
         const auto result=last("generate").value("recipe").toMap();
         QCOMPARE(result["model"].toString(),"sa3-medium");
-        QCOMPARE(result["change"].toMap()["mode"].toString(),"extend");
+        QCOMPARE(result["change"].toMap()["mode"].toString(),"insert");
+        QCOMPARE(result["change"].toMap()["at"].toDouble(),40.1);
+        QCOMPARE(result["change"].toMap()["seconds"].toDouble()+duration,300.);
         QVERIFY(result["instrumental"].toBool());
         QVERIFY(!result["settings"].toMap()["thinking"].toBool());
     }

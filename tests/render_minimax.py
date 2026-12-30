@@ -86,7 +86,10 @@ def check(args, root):
 
     if args.sections:
         frame = rate * 6
-        for edit in [("--extend", 5), ("--replace", 2.1, 6.3)]:
+        edits = [("--extend", 5), ("--replace", 2.1, 6.3)]
+        if args.model.startswith("sa3-"):
+            edits.append(("--extend", 6, "--insert-at", 4))
+        for edit in edits:
             job, = command("generate", prompt, "--model", args.model, "--parent", track["id"],
                            "--seed", 1121, "--settings", json.dumps(settings), *edit)
             assert job["state"] == "complete", job
@@ -94,7 +97,15 @@ def check(args, root):
             assert edited["sample_rate"] == rate and edited["path"] != track["path"]
             assert not edited["recipe"]["settings"]["thinking"]
             after = decode(edited)
-            if edit[0] == "--extend":
+            if "--insert-at" in edit:
+                assert edited["recipe"]["change"] == {"mode": "insert", "at": edit[3], "seconds": edit[1]}
+                assert edited["recipe"]["parent"] == track["id"]
+                cut = edit[3] * frame
+                end = cut + edit[1] * frame
+                assert len(after) == len(pcm) + edit[1] * frame
+                assert after[:cut] == pcm[:cut] and after[end:] == pcm[cut:]
+                assert any(after[cut:end])
+            elif edit[0] == "--extend":
                 assert len(after) == len(pcm) + edit[1] * frame
                 prefix = len(pcm) - frame // 25  # The crossfade covers the last 40 ms.
                 assert after[:prefix] == pcm[:prefix] and any(after[len(pcm):])
@@ -105,7 +116,7 @@ def check(args, root):
                 assert after[start:end] != pcm[start:end]
             assert decode(track) == pcm
             assert command("resources")["workers"] == []
-            print(f"PASS · {args.model} · {edit[0]} · preserved source samples", flush=True)
+            print(f"PASS · {args.model} · {edited['recipe']['change']['mode']} · preserved source samples", flush=True)
 
 
 if __name__ == "__main__":
@@ -117,7 +128,7 @@ if __name__ == "__main__":
     parser.add_argument("--count", type=int, default=1)
     parser.add_argument("--steps", type=int)
     parser.add_argument("--no-planning", action="store_true", help="Skip the ACE-Step language model")
-    parser.add_argument("--sections", action="store_true", help="Check extension and section replacement")
+    parser.add_argument("--sections", action="store_true", help="Check extension, replacement and supported insertions")
     parser.add_argument("--output", type=Path, help="Keep the library and audio in a new directory")
     args = parser.parse_args()
     if args.sections and not args.model.startswith(("sa3-", "gguf-")):

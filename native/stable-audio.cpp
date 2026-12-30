@@ -17,8 +17,7 @@
 static void load_section(sa3::GenParams &p, const char *path, double start, double end) {
     // The Rust editor bounds the clip to the selection plus context on either
     // side. Only the selection will be spliced into the original recording.
-    if (!(0 <= start && start < end && end <= p.target_n_samp / 44100.0 + 0.0001 &&
-          p.target_n_samp <= 131 * 44100))
+    if (!(0 <= start && start < end && end <= p.target_n_samp / 44100.0 + 0.0001))
         throw std::runtime_error("Invalid Stable Audio section");
     p.init_n_samp = p.target_n_samp;
     p.init_n_ch = 2;
@@ -67,6 +66,8 @@ int gt_sa3_main(int argc, char **argv) {
     // The small decoder needs a whole number of pairs of 4096-sample frames.
     p.frames = (p.target_n_samp + 8191) / 8192 * 2;
     p.keep_models = false;
+    // Bound encoder memory when replacing a long section with context on both sides.
+    p.encode_chunk_size = 512;
     p.decode_chunk_size = 512;
     p.loudness.peak_normalize_enabled = false;
     p.loudness.limiter_enabled = false;

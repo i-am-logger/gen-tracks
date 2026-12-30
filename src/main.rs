@@ -293,12 +293,8 @@ enum Command {
         /// Link generated takes to this track as variations.
         #[arg(long)]
         parent: Option<i64>,
-        /// Continue the parent recording by 3 to 90 seconds (ACE-Step or Stable Audio 3).
-        #[arg(long,requires="parent",conflicts_with_all=["replace","reference","seconds"])]
-        extend: Option<f64>,
-        /// Regenerate one section of the parent recording (start and end seconds).
-        #[arg(long,num_args=2,value_names=["START","END"],requires="parent",conflicts_with_all=["reference","seconds"])]
-        replace: Vec<f64>,
+        #[command(flatten)]
+        section: Box<rework::Options>,
         /// Sequential takes per model, up to 100 tracks total.
         #[arg(long, default_value_t = 1)]
         count: u32,
@@ -785,8 +781,7 @@ fn execute(action: Command) -> Result<Value> {
             allow_reference_upload,
             compare,
             parent,
-            extend,
-            replace,
+            section,
             count,
             seconds,
             title,
@@ -837,15 +832,7 @@ fn execute(action: Command) -> Result<Value> {
             };
             let recipe = Recipe {
                 prompt,
-                change: extend
-                    .map(|seconds| rework::Change::Extend { seconds })
-                    .or(match replace.as_slice() {
-                        [start, end] => Some(rework::Change::Replace {
-                            start: *start,
-                            end: *end,
-                        }),
-                        _ => None,
-                    }),
+                change: section.change(),
                 parent,
                 model,
                 title,

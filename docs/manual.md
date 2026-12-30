@@ -205,7 +205,11 @@ The editor creates 48 kHz stereo FLAC files under **Edits** in the output folder
 
 Select an original recording you can use and press **Ctrl + Shift + T**. Choose **Extend ending** or **Replace section**. Enter a prompt for the new part, audition the source, choose a model and set the number of takes. Stable Audio 3 and ACE-Step GGUF can edit sections on CPU or Vulkan. Choose ACE-Step for lyrics. If no suitable model is enabled, **Local models** opens setup. The settings button overrides the model for this batch. Studio drafts and saved defaults stay intact.
 
-Choose 3–90 seconds to extend or replace. Leave a second or more of musical context when replacing a section. The app passes up to 20 seconds of audio on either side to the model, with language planning disabled. Keep the completed track within ten minutes. The 40 ms crossfades stay inside a replacement or overlap the last 40 ms for an extension. Stable Audio 3 keeps 44.1 kHz sources at their native rate. Other edits use 48 kHz. The source file stays untouched. **Versions** links the new results.
+Choose 3–90 seconds for ACE-Step or 3–260 seconds for Stable Audio 3. To bring a short recording to five minutes, choose **Extend ending → 5:00** when available. With Stable Audio 3 this also selects **Keep original ending**. Click the waveform or adjust **Insert at (s)** to place new music before an existing fade. Preview the cut and leave at least one second on each side. Turn off **Keep original ending** to continue from the end instead.
+
+For a 1:59 recording, inserting 181 seconds at 1:37 preserves the first 97 seconds and the last 22 seconds. The result is a separate 5:00 version. You can do the same from the terminal with `gen-tracks generate "Continue the groove" --model sa3-medium --parent 1 --extend 181 --insert-at 97`. Substitute your track ID.
+
+Leave a second or more of musical context when replacing a section. The app passes up to 20 seconds of audio on either side to the model, with language planning disabled. Keep the completed track within ten minutes. The 40 ms crossfades stay inside a replacement or insertion, or overlap the last 40 ms for an extension. Stable Audio 3 keeps 44.1 kHz sources at their native rate. Other edits use 48 kHz. The source file stays untouched. **Versions** links the new results.
 
 ### Separate vocals and instruments
 

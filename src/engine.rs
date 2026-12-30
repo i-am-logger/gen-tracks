@@ -54,7 +54,7 @@ fn render(
             current.bytes == track.bytes && (current.duration - track.duration).abs() < 0.01,
             "Source audio changed. Import the recording again."
         );
-        let window = change.window(track.duration)?;
+        let window = change.window(track.duration, &r.model)?;
         Some((track, window))
     } else {
         None

@@ -504,6 +504,9 @@ impl Config {
             let ace = family(id) == "ace-step" || is_ace_gguf(id);
             info["reference"] = json!(ace);
             info["section"] = json!(ace || is_stable_audio(id));
+            if ace || is_stable_audio(id) {
+                info["maxSection"] = json!(crate::rework::max_section(id));
+            }
         }
         info
     }

@@ -749,9 +749,11 @@ class DesktopCommands(unittest.TestCase):
             self.assertEqual(before[model]["weightBytes"], size)
             self.assertFalse(before[model]["reference"])
             self.assertTrue(before[model]["section"])
+            self.assertEqual(before[model]["maxSection"], 260)
             self.assertEqual((before[model]["min"], before[model]["max"]), (10, 300))
         self.assertFalse(before["minimax-gguf"]["section"])
         self.assertTrue(before["gguf-sft"]["section"])
+        self.assertEqual(before["gguf-sft"]["maxSection"], 90)
         self.assertFalse(base.exists())
         self.assertEqual(before["gguf-turbo"]["weightBytes"], 4380940544)
         self.assertEqual(before["gguf-sft"]["weightBytes"], 4380940480)
@@ -1065,6 +1067,7 @@ for line in sys.stdin:
         track = self.command("import", recording)["ids"][0]
         base = ["generate", "Soft piano", "--parent", track, "--model", "turbo", "--enqueue"]
         for params in (["--extend", 2], ["--extend", 91], ["--replace", 0, 34],
+                       ["--insert-at", 15], ["--extend", 10, "--insert-at", 15],
                        ["--replace", 6, 36], ["--replace", 6, 6.8],
                        ["--replace", 3, 9, "--reference", recording]):
             self.command(*base, *params, fails=True)

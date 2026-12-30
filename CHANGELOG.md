@@ -10,6 +10,7 @@ Each tested push to `main` gets a unique build number. Multiple builds can share
 
 - [Broadcast setup](docs/broadcast.md) shows when the desktop keyring is unavailable. Save credentials for this session or retry after connecting a keyring.
 - The [DJ set planner](docs/dj-sets.md#how-timing-works) shows the planned length of individual tracks alongside the total mix length before you start rendering.
+- [Extend a short track to five minutes](docs/manual.md#extend-or-regenerate-a-section) with Stable Audio 3. Insert new music before an existing fade and keep the original ending in a separate version.
 
 ### Local models
 
