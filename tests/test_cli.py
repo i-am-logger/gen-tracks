@@ -23,6 +23,7 @@ class DesktopCommands(unittest.TestCase):
         self.models = self.root / "Models"
         self.models.mkdir()
         self.env = dict(os.environ, HOME=str(self.root),
+                        XDG_CACHE_HOME=str(self.root / "cache"),
                         GEN_TRACKS_HOME=str(self.root / "library"),
                         GEN_TRACKS_MODELS=str(self.models),
                         HF_HUB_CACHE=str(self.root / "hub"),
@@ -161,7 +162,7 @@ class DesktopCommands(unittest.TestCase):
         prompt = "90 minutes of deep house. Intro: wind. Mid: percussion. Ending: piano."
         fixed = self.command("dj-set", prompt, "--model", "flash", "--plan", "--seed", 0, "--same-seed")
         self.assertTrue(all(p["recipe"]["seed"] == 0 for p in fixed["parts"]))
-        for model in ("flash", "turbo", "sft", "xl-turbo", "xl-sft", "minimax", "minimax-gguf"):
+        for model in ("flash", "turbo", "sft", "xl-turbo", "xl-sft", "minimax", "minimax-gguf", "gguf-turbo", "gguf-sft", "gguf-xl-sft", "sa3-medium", "sa3-small"):
             plan = self.command("dj-set", prompt, "--model", model, "--plan", "--seed", 10)
             self.assertEqual(plan["seconds"], 5400)
             self.assertEqual(plan["source_seconds"], 5688)
@@ -589,7 +590,9 @@ class DesktopCommands(unittest.TestCase):
 
     def test_queue_never_starts_an_unavailable_model(self):
         result = self.command("check")
-        self.assertEqual(len(result["status"]["models"]), 7)
+        music = self.command("models", "list", "--kind", "music")
+        self.assertEqual(len(music), 12)
+        self.assertEqual([m["id"] for m in result["status"]["models"]], [m["id"] for m in music])
         self.assertFalse(any(m["ready"] for m in result["status"]["models"]))
         self.command("generate", "Quiet night", "--enqueue", fails=True)
         self.command("generate", "--not-an-option", fails=True)
@@ -602,7 +605,8 @@ class DesktopCommands(unittest.TestCase):
         self.assertEqual([m["id"] for m in catalog], ["flux", "qwen-image"])
         self.assertEqual([m["steps"] for m in catalog], [4, 20])
         self.assertEqual([m["downloadBytes"] for m in catalog], [5293871164, 18002625734])
-        self.assertTrue(all(m["runtimeBytes"] == 48714199 for m in catalog))
+        self.assertTrue(all(m["runtimeBytes"] == 0 and m["bundled"] for m in catalog))
+        self.assertTrue(all(m["spaceNeeded"] == m["weightBytes"] for m in catalog))
         self.assertTrue(all(m["artwork"] and m["width"] == m["height"] == 1024 for m in catalog))
         self.assertTrue(all(not m["ready"] and not m["enabled"] for m in catalog))
         self.assertFalse(any(m.get("artwork") for m in status["models"]))
@@ -627,6 +631,40 @@ class DesktopCommands(unittest.TestCase):
         self.assertFalse((self.models / "Gen-Tracks").exists())
         self.assertEqual(self.command("resources")["workers"], [])
         self.assertEqual(self.command("cloud", "usage")["models"], [])
+
+    def test_embedded_gguf_preflight_and_cache(self):
+        def gguf():
+            return next(m for m in self.command("models", "list") if m["id"] == "minimax-gguf")
+
+        self.env.pop("GEN_TRACKS_MODELS")
+        self.env.update(GEN_TRACKS_BACKEND="auto", GGML_DISABLE_VULKAN="1")
+        cache = self.root / "cache/gen-tracks/models/minimax-gguf"
+        entry = gguf()
+        self.assertEqual(Path(entry["path"]), cache)
+        self.assertFalse(cache.exists())
+        self.assertEqual(entry["spaceNeeded"], entry["weightBytes"])
+        self.assertEqual(entry["requires"], [])
+        if "device" in entry:
+            self.assertEqual(entry["device"]["backend"], "CPU")
+        else:
+            self.assertIn("system memory", entry["deviceError"])
+        self.env["GEN_TRACKS_BACKEND"] = "vulkan"
+        self.assertIn("Vulkan", gguf()["deviceError"])
+        self.assertIn("Vulkan", self.command("models", "install", "minimax-gguf", fails=True))
+        self.assertFalse(cache.exists())
+        self.env["GEN_TRACKS_BACKEND"] = "unknown"
+        self.assertIn("GEN_TRACKS_BACKEND", gguf()["deviceError"])
+        legacy = self.models / "Gen-Tracks/minimax-gguf"
+        legacy.mkdir(parents=True)
+        self.assertEqual(Path(gguf()["path"]), legacy)
+        # Changing the target folder should find weights in the default cache.
+        (cache / "weights").mkdir(parents=True)
+        (cache / ".gen-tracks").write_text("gen-tracks-v1\n")
+        manifest = Path(__file__).resolve().parents[1] / "src/models/catalog.json"
+        name, (size, _) = next(iter(json.loads(manifest.read_text())["gguf"]["files"].items()))
+        with (cache / "weights" / name).open("wb") as out:
+            out.truncate(size)
+        self.assertEqual(gguf()["cachedBytes"], size)
 
     def test_local_model_download_estimate_reuses_only_known_files(self):
         manifest = Path(__file__).resolve().parents[1] / "src/models/catalog.json"

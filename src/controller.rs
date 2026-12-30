@@ -465,7 +465,10 @@ impl Desk<'_> {
     fn command(&mut self, a: Action) -> Result<()> {
         use Action::*;
         match a {
-            ScanModels => return self.status(),
+            ScanModels => {
+                crate::models::gguf::rescan();
+                return self.status();
+            }
             RunModel {
                 model,
                 operation,
@@ -713,8 +716,11 @@ impl Desk<'_> {
                     "Wait for setup to finish or cancel it before changing the models folder."
                 );
                 config.validate()?;
-                if self.lib.config()?.models != config.models {
+                let previous = self.lib.config()?;
+                if previous.models != config.models || previous.gguf_backend != config.gguf_backend
+                {
                     self.release_prepared()?;
+                    crate::models::gguf::rescan();
                 }
                 self.lib.set("config", &config)?;
                 self.status()?;

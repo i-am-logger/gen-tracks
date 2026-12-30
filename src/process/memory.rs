@@ -136,6 +136,40 @@ fn vram(data: &str, pid: u32) -> Option<u64> {
     total.checked_mul(1024 * 1024)
 }
 
+// A Vulkan process can own several file descriptors for the same DRM
+// client. Count resident VRAM only once per client and device.
+fn drm_vram(infos: impl Iterator<Item = String>) -> Option<u64> {
+    let mut seen = std::collections::HashSet::new();
+    let mut total = 0_u64;
+    for info in infos {
+        let field = |key: &str| {
+            info.lines()
+                .find_map(|line| line.strip_prefix(key))
+                .map(str::trim)
+        };
+        let Some(memory) = field("drm-resident-vram:") else {
+            continue;
+        };
+        let key = (
+            field("drm-pdev:").unwrap_or_default().to_owned(),
+            field("drm-client-id:")?.to_owned(),
+        );
+        if !seen.insert(key) {
+            continue;
+        }
+        let mut parts = memory.split_ascii_whitespace();
+        let size = parts.next()?.parse::<u64>().ok()?;
+        let unit = match parts.next() {
+            Some("KiB") => 1024,
+            Some("MiB") => 1024 * 1024,
+            Some("B") | None => 1,
+            _ => return None,
+        };
+        total = total.checked_add(size.checked_mul(unit)?)?;
+    }
+    (!seen.is_empty()).then_some(total)
+}
+
 impl Record {
     fn current(&self) -> bool {
         process(self.pid).is_some_and(|p| p.session == self.pid && p.started == self.started)
@@ -158,7 +192,19 @@ fn usage(session: u32, pid: u32, gpu: Option<&str>) -> Option<Usage> {
         .trim()
         .to_owned();
     let ram = ram(pid);
-    let vram = gpu.and_then(|s| vram(s, pid));
+    let vram = if let Some(data) = gpu {
+        vram(data, pid)
+    } else {
+        fs::read_dir(format!("/proc/{pid}/fdinfo"))
+            .ok()
+            .and_then(|files| {
+                drm_vram(
+                    files
+                        .flatten()
+                        .filter_map(|f| fs::read_to_string(f.path()).ok()),
+                )
+            })
+    };
     // A short-lived helper may be gone by the time the sample is ready.
     let current = process(pid)?;
     (current.live && current.session == session).then_some(Usage {
@@ -206,7 +252,15 @@ pub fn workers(dir: &Path, gpu_sample: impl FnOnce() -> Option<String>) -> Optio
             .filter_map(|pid| usage(r.pid, pid, gpu.as_deref()))
             .collect();
         let ram: Option<u64> = processes.iter().map(|p| p.ram).sum();
-        let vram: Option<u64> = processes.iter().map(|p| p.vram).sum();
+        let vram: Option<u64> = if gpu.is_some() {
+            processes.iter().map(|p| p.vram).sum()
+        } else {
+            // Helpers without a DRM client do not own any allocations.
+            processes
+                .iter()
+                .filter_map(|p| p.vram)
+                .reduce(u64::saturating_add)
+        };
         if !processes.is_empty() && r.current() {
             result.push(
                 json!({"model":r.profile.model,"language_model":r.profile.language_model,
@@ -249,6 +303,19 @@ mod tests {
         assert_eq!(vram("567, 19\n568, 1234\n", 567), Some(19 * 1024 * 1024));
         assert_eq!(vram("568, 1234\n", 567), Some(0));
         assert_eq!(vram("567, [N/A]", 567), None);
+    }
+
+    #[test]
+    fn drm_vram_deduplicates_clients_on_the_same_card() {
+        let client = "drm-pdev: 0000:c3:00.0\ndrm-client-id: 57\ndrm-resident-vram: 420 KiB\n";
+        let infos = [
+            client.into(),
+            client.into(),
+            client.replace("c3", "c4"),
+            "pos: 0".into(),
+        ];
+        assert_eq!(drm_vram(infos.into_iter()), Some(840 * 1024));
+        assert_eq!(drm_vram(std::iter::empty()), None);
     }
 
     #[test]

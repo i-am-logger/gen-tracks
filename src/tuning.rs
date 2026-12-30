@@ -35,6 +35,7 @@ impl Tuning {
         let flash = id == "flash";
         let turbo = id.ends_with("turbo");
         let minimax = crate::models::is_minimax(id);
+        let stable = crate::models::is_stable_audio(id);
         Self {
             lm_guidance: lm_guidance(),
             fill_duration: minimax,
@@ -42,14 +43,14 @@ impl Tuning {
                 30
             } else if flash {
                 16
-            } else if turbo {
+            } else if turbo || stable {
                 8
             } else {
                 50
             },
             guidance: if minimax {
                 1.7
-            } else if flash || turbo {
+            } else if flash || turbo || stable {
                 1.0
             } else {
                 7.0
@@ -63,7 +64,9 @@ impl Tuning {
                 0
             },
             top_p: if flash { 0.95 } else { 0.9 },
-            sampler: if minimax {
+            sampler: if stable {
+                "pingpong"
+            } else if minimax {
                 "euler"
             } else if flash {
                 "midpoint"
@@ -72,8 +75,8 @@ impl Tuning {
             }
             .into(),
             shift: if turbo { 3.0 } else { 1.0 },
-            thinking: !minimax,
-            streaming: !minimax,
+            thinking: !minimax && !stable,
+            streaming: !minimax && !stable,
             normalize: true,
             meter: String::new(),
         }
@@ -82,6 +85,17 @@ impl Tuning {
         ensure!(MODELS.iter().any(|m| m.0 == id), "Unknown model.");
         let flash = id == "flash";
         let turbo = id.ends_with("turbo");
+        if crate::models::is_stable_audio(id) {
+            ensure!(
+                (1..=100).contains(&self.steps),
+                "Choose 1 to 100 inference steps."
+            );
+            ensure!(
+                self.sampler == "pingpong" && self.guidance == 1.0 && !self.thinking,
+                "Stable Audio 3 uses the distilled sampler with fixed guidance and no planner."
+            );
+            return Ok(());
+        }
         if crate::models::is_minimax(id) {
             ensure!(
                 id != "minimax-gguf" || self.steps >= 2,

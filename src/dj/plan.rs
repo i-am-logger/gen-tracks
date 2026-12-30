@@ -122,6 +122,42 @@ fn quantity(text: &str, units: &[&str]) -> Option<(f64, std::ops::Range<usize>, 
     None
 }
 
+// Only infer a single, explicit tempo. A multi-tempo description should
+// stay in the prompt instead of locking the whole song to its first number.
+pub(crate) fn prompt_tempo(text: &str) -> Option<u16> {
+    let (bpm, range, _) = quantity(text, &["bpm"])?;
+    // In "118–124 BPM" only the second number carries a unit.
+    let prefix = text[..range.start].trim_end().to_ascii_lowercase();
+    let range_start = prefix
+        .strip_suffix(['-', '–', '—', '/'])
+        .or_else(|| prefix.strip_suffix(" to"));
+    if range_start.is_some_and(|s| s.trim_end().ends_with(|c: char| c.is_ascii_digit()))
+        || !(30.0..=300.0).contains(&bpm)
+        || quantity(&text[range.end..], &["bpm"]).is_some()
+    {
+        return None;
+    }
+    Some(bpm.round() as u16)
+}
+
+// Keep an explicit tempo in an enhanced prompt even when the writer omitted
+// it or guessed another one. Leave instrument names such as "909" alone.
+pub(crate) fn keep_tempo(mut caption: &str, bpm: u16) -> String {
+    let mut result = String::new();
+    let tempo = format!("{bpm} BPM");
+    while let Some((_, range, _)) = quantity(caption, &["bpm"]) {
+        result.push_str(&caption[..range.start]);
+        result.push_str(&tempo);
+        caption = &caption[range.end..];
+    }
+    if result.is_empty() {
+        result.push_str(&tempo);
+        result.push_str(". ");
+    }
+    result.push_str(caption);
+    result
+}
+
 fn set_length(text: &mut String) -> Option<u32> {
     *text = text
         .chars()

@@ -1,6 +1,10 @@
 //! Immutable local catalog. The UI and CLI send identifiers, never commands,
 //! download URLs, model revisions or paths relative to the managed directory.
-pub mod minimax;
+pub mod gguf;
+pub mod hardware;
+mod minimax;
+pub mod music;
+pub(crate) mod verify;
 use crate::{
     config::{Config, installed, is_executable},
     domain::{MODELS, model_name},
@@ -33,7 +37,7 @@ struct Group {
     files: BTreeMap<String, (u64, String)>,
 }
 
-// Image models share one versioned Vulkan runtime. They must never become
+// Image models share one CPU/Vulkan runtime. They must never become
 // music recipes, even when both catalogs are visible in the same window.
 pub const ARTWORK_MODELS: [(&str, &str); 2] =
     [("flux", "FLUX.2 klein 4B"), ("qwen-image", "Qwen-Image Q4")];
@@ -42,21 +46,17 @@ pub fn is_artwork(id: &str) -> bool {
     ARTWORK_MODELS.iter().any(|m| m.0 == id)
 }
 
-#[derive(Deserialize, serde::Serialize)]
-struct ImageEngine {
-    version: String,
-    url: String,
-    size: u64,
-    sha256: String,
-    files: BTreeMap<String, (u64, String)>,
-}
-
-static IMAGE_ENGINE: LazyLock<ImageEngine> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("artwork-engine.json")).expect("invalid image engine catalog")
-});
-
-pub fn image_engine(root: &Path) -> PathBuf {
-    root.join("engine").join(&IMAGE_ENGINE.version)
+pub fn verify_images(id: &str, root: &Path, report: &mut crate::engine::Report<'_>) -> Result<()> {
+    let files = groups(id).flat_map(|group| {
+        let base = root.join(&group.prefix);
+        group
+            .files
+            .iter()
+            .map(move |(name, (size, sha))| (base.join(name), *size, sha.as_str()))
+    });
+    verify::weights(&root.join(ready_file(id)), files, |f| {
+        report("artLoading", 0.01 + 0.03 * f)
+    })
 }
 
 pub fn image_weights(id: &str, root: &Path) -> Result<[PathBuf; 3]> {
@@ -69,27 +69,6 @@ pub fn image_weights(id: &str, root: &Path) -> Result<[PathBuf; 3]> {
         .map_err(|_| anyhow::anyhow!("Incomplete artwork catalog."))
 }
 
-fn runtime_ready(root: &Path) -> bool {
-    let marker = root.join(RUNTIME);
-    let bin = image_engine(root);
-    if !complete(&marker, 64)
-        || fs::read_to_string(&marker).ok().as_deref() != Some(&IMAGE_ENGINE.sha256)
-        || !is_executable(&bin.join("sd-cli"))
-        || root.join("engine").is_symlink()
-        || bin.is_symlink()
-    {
-        return false;
-    }
-    let Ok(checked) = marker.metadata().and_then(|m| m.modified()) else {
-        return false;
-    };
-    IMAGE_ENGINE.files.iter().all(|(name, (size, _))| {
-        bin.join(name).symlink_metadata().is_ok_and(|m| {
-            m.is_file() && m.len() == *size && m.modified().is_ok_and(|t| t <= checked)
-        })
-    })
-}
-
 static CATALOG: LazyLock<BTreeMap<String, Group>> = LazyLock::new(|| {
     serde_json::from_str(include_str!("catalog.json")).expect("invalid embedded catalog")
 });
@@ -98,12 +77,30 @@ pub fn is_minimax(id: &str) -> bool {
     matches!(id, "minimax" | "minimax-gguf")
 }
 
+pub fn is_ace_gguf(id: &str) -> bool {
+    matches!(id, "gguf-turbo" | "gguf-sft" | "gguf-xl-sft")
+}
+
+pub fn is_stable_audio(id: &str) -> bool {
+    matches!(id, "sa3-small" | "sa3-medium")
+}
+
+pub fn single_take(id: &str) -> bool {
+    is_minimax(id) || is_ace_gguf(id) || is_stable_audio(id)
+}
+
+pub fn bundled(id: &str) -> bool {
+    id == "minimax-gguf" || is_ace_gguf(id) || is_stable_audio(id) || is_artwork(id)
+}
+
 fn family(id: &str) -> &'static str {
     match id {
         "flux" | "qwen-image" => "artwork",
         "flash" => "ace-flash",
         "minimax" => "minimax",
         "minimax-gguf" => "minimax-gguf",
+        _ if is_ace_gguf(id) => "ace-gguf",
+        _ if is_stable_audio(id) => "stable-audio",
         _ => "ace-step",
     }
 }
@@ -114,6 +111,11 @@ fn groups(id: &str) -> impl Iterator<Item = &'static Group> {
         "qwen-image" => &["qwen-image", "qwen-text", "qwen-vae"],
         "minimax" => &["int8", "w4a8"],
         "minimax-gguf" => &["gguf"],
+        "gguf-turbo" => &["ace-gguf", "ace-lm-small", "gguf-turbo"],
+        "gguf-sft" => &["ace-gguf", "ace-lm-small", "gguf-sft"],
+        "gguf-xl-sft" => &["ace-gguf", "ace-lm-4b", "gguf-xl-sft"],
+        "sa3-small" => &["sa3-text", "sa3-small"],
+        "sa3-medium" => &["sa3-text", "sa3-medium"],
         "flash" => &["flash"],
         "turbo" => &["step", "small", "turbo"],
         "sft" => &["step", "small", "sft"],
@@ -134,19 +136,20 @@ fn files(id: &str, root: &Path) -> impl Iterator<Item = (PathBuf, u64)> {
     })
 }
 
-fn complete(path: &Path, size: u64) -> bool {
+pub(crate) fn complete(path: &Path, size: u64) -> bool {
     path.symlink_metadata()
         .is_ok_and(|m| m.is_file() && m.len() == size)
 }
 
 fn required(id: &str) -> Vec<&'static str> {
     if is_artwork(id) {
-        return vec!["ffmpeg", "python3", "curl"];
+        return vec!["ffmpeg", "python3", "curl", "timeout"];
+    }
+    if bundled(id) {
+        return vec!["ffmpeg", "ffprobe", "python3", "curl", "timeout"];
     }
     let mut tools = vec!["ffmpeg", "ffprobe", "python3", "curl", "git", "nvidia-smi"];
-    if id == "minimax-gguf" {
-        tools.extend(["cmake", "c++", "make", "nvcc"]);
-    } else if id == "flash" {
+    if id == "flash" {
         tools.extend(["cargo", "cc"]);
     }
     tools
@@ -163,7 +166,6 @@ fn tools(id: &str) -> (Vec<&'static str>, Vec<PathBuf>) {
                 .map(PathBuf::from)
                 .or_else(|| crate::config::home().ok().map(|p| p.join(".cargo")))
                 .map(|p| p.join("bin")),
-            "nvcc" => Some(PathBuf::from("/opt/cuda/bin")),
             _ => None,
         };
         if let Some(bin) = fallback.filter(|p| p.is_absolute() && is_executable(&p.join(tool))) {
@@ -179,9 +181,17 @@ fn ready_file(id: &str) -> String {
     format!(".ready-{id}-v1")
 }
 
+pub(crate) fn model_cache(family: &str) -> Option<PathBuf> {
+    let cache = std::env::var_os("XDG_CACHE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .or_else(|| crate::config::home().ok().map(|p| p.join(".cache")))?;
+    Some(cache.join("gen-tracks/models").join(family))
+}
+
 // Match only documented locations. A size match is a candidate, not proof.
 // The installer checks the SHA-256 before publishing a private copy.
-fn hub_cache() -> Option<PathBuf> {
+pub(crate) fn hub_cache() -> Option<PathBuf> {
     use std::env::var_os;
     if let Some(dir) = var_os("HF_HUB_CACHE").or_else(|| var_os("HUGGINGFACE_HUB_CACHE")) {
         return Some(dir.into());
@@ -196,20 +206,14 @@ fn hub_cache() -> Option<PathBuf> {
 }
 
 fn runtime_allowance(id: &str) -> u64 {
-    if is_artwork(id) {
-        IMAGE_ENGINE.size + IMAGE_ENGINE.files.values().map(|f| f.0).sum::<u64>()
-    } else if id == "minimax-gguf" {
-        3_000_000_000
-    } else {
-        12_000_000_000
-    }
+    if bundled(id) { 0 } else { 12_000_000_000 }
 }
 
 impl Config {
     fn cached_weights(&self, id: &str) -> BTreeMap<PathBuf, PathBuf> {
         let mut found = BTreeMap::new();
         let hub = hub_cache().filter(|p| p.is_absolute() && p.is_dir());
-        let local: Vec<_> = match id {
+        let mut local: Vec<_> = match id {
             "flux" | "qwen-image" => vec![
                 self.models.join("sd.cpp"),
                 self.models.join("ACE-Music-V1-Flash/models/sd.cpp"),
@@ -221,6 +225,10 @@ impl Config {
                 self.models.join("ComfyUI/models"),
                 self.models.clone(),
             ],
+            _ if is_stable_audio(id) => vec![self.models.join("sa3"), self.models.clone()],
+            _ if is_ace_gguf(id) => {
+                vec![self.models.join("ACE-Step-1.5-GGUF"), self.models.clone()]
+            }
             "minimax-gguf" => vec![
                 self.models.join("MiniMax-Music3-GGUF"),
                 self.models.join("MiniMax-Music3"),
@@ -229,6 +237,13 @@ impl Config {
             "flash" => vec![self.models.join("ACE-Music-V1-Flash/models")],
             _ => vec![self.models.join("ACE-Step-1.5/checkpoints")],
         };
+        if bundled(id)
+            && let Some(cache) = model_cache(family(id))
+            && cache != self.managed(id)
+            && owned_directory(&cache)
+        {
+            local.push(cache.join(if is_artwork(id) { "sd.cpp" } else { "weights" }));
+        }
         for group in groups(id) {
             let repository = hub
                 .as_ref()
@@ -257,12 +272,30 @@ impl Config {
         found
     }
 
+    pub(crate) fn managed_path(&self, folder: &str) -> PathBuf {
+        let root = self.models.join(MANAGED).join(folder);
+        // Keep explicit model folders and existing downloads (including partials).
+        if !root.exists()
+            && std::env::var_os("GEN_TRACKS_MODELS").is_none()
+            && let Ok(home) = crate::config::home()
+            && self.models == home.join("Models")
+            && let Some(cache) = model_cache(folder)
+        {
+            return cache;
+        }
+        root
+    }
+
     pub fn managed(&self, id: &str) -> PathBuf {
-        self.models.join(MANAGED).join(family(id))
+        if bundled(id) {
+            self.managed_path(family(id))
+        } else {
+            self.models.join(MANAGED).join(family(id))
+        }
     }
 
     pub fn model_path(&self, id: &str) -> PathBuf {
-        if is_minimax(id) || is_artwork(id) {
+        if id == "minimax" || bundled(id) {
             return self.managed(id);
         }
         let existing = self.models.join(if id == "flash" {
@@ -287,6 +320,16 @@ impl Config {
     }
 
     pub fn available(&self, id: &str) -> Result<()> {
+        self.check_installation(id)?;
+        if bundled(id) {
+            gguf::device(self, id, false)?;
+        }
+        Ok(())
+    }
+
+    // Insufficient memory or a driver failure should never prompt a user to
+    // repair or re-download an otherwise complete installation.
+    fn check_installation(&self, id: &str) -> Result<()> {
         if let Some(m) = crate::cloud::model(id) {
             return crate::cloud::check_support(m);
         }
@@ -304,7 +347,7 @@ impl Config {
             ensure!(
                 complete(&stamp, id.len() as u64 + 1)
                     && fs::read_to_string(&stamp)?.trim() == id
-                    && complete(&root.join(RUNTIME), if is_artwork(id) { 64 } else { 40 }),
+                    && (bundled(id) || complete(&root.join(RUNTIME), 40)),
                 "Set up {} in Local models.",
                 model_name(id)
             );
@@ -343,8 +386,8 @@ impl Config {
         match id {
             "flux" | "qwen-image" => {
                 ensure!(
-                    !root.join("sd.cpp").is_symlink() && runtime_ready(root),
-                    "The artwork engine needs repair. Check it in Local models."
+                    !root.join("sd.cpp").is_symlink(),
+                    "Check the artwork weights folder in Local models."
                 );
             }
             "minimax" => {
@@ -357,13 +400,28 @@ impl Config {
                     "The MiniMax Python runtime needs repair."
                 );
             }
+            _ if is_ace_gguf(id) || is_stable_audio(id) => {
+                ensure!(
+                    installed("python3") && !root.join("weights").is_symlink(),
+                    "Check Python 3 and the GGUF weights folder."
+                );
+            }
             "minimax-gguf" => {
                 ensure!(
-                    installed("python3")
-                        && root.join(".cache-types-v1").is_file()
-                        && is_executable(&root.join("build-mm/mm-synth")),
-                    "The MiniMax GGUF runner needs repair."
+                    installed("python3") && !root.join("weights").is_symlink(),
+                    "Check Python 3 and the MiniMax GGUF weights folder."
                 );
+                // minimaxmusic.cpp discovers every GGUF in this directory.
+                // Never mark a repair complete with an unpinned model present.
+                for entry in fs::read_dir(root.join("weights"))? {
+                    let name = entry?.file_name();
+                    let name = name.to_string_lossy();
+                    ensure!(
+                        !name.ends_with(".gguf")
+                            || CATALOG["gguf"].files.contains_key(name.as_ref()),
+                        "Move the unrecognized file {name} out of the GGUF weights folder."
+                    );
+                }
             }
             _ => self.check_ace(id, root)?,
         }
@@ -373,7 +431,7 @@ impl Config {
     pub fn model_info(&self, id: &str, name: &str) -> Value {
         let root = self.managed(id);
         let reason = self
-            .available(id)
+            .check_installation(id)
             .err()
             .map(|e| e.to_string())
             .unwrap_or_default();
@@ -404,8 +462,7 @@ impl Config {
                 partial |= received > 0;
             }
         }
-        let engine_missing = is_artwork(id) && !ready && !runtime_ready(&root);
-        let extra = if !engine_missing && (ready || root.join(RUNTIME).is_file()) {
+        let extra = if ready || root.join(RUNTIME).is_file() {
             0
         } else {
             runtime_allowance(id)
@@ -417,6 +474,10 @@ impl Config {
             "minimax" | "minimax-gguf" => {
                 "https://huggingface.co/MiniMaxAI/MiniMax-Music3/blob/main/LICENSE"
             }
+            "sa3-medium" => "https://huggingface.co/thepatch/stable-audio-3-medium-GGUF#license",
+            "sa3-small" => {
+                "https://huggingface.co/thepatch/stable-audio-3-small-music-GGUF#license"
+            }
             "flash" => "https://huggingface.co/ACE-Music/ACE-Music-V1-Flash",
             _ => "https://huggingface.co/ACE-Music/Ace-Step1.5",
         };
@@ -425,16 +486,24 @@ impl Config {
             "weightBytes":total, "downloadBytes":remaining, "cachedBytes":reuse, "partial":partial&&!ready, "repair":repair,
             "spaceNeeded":remaining+reuse+extra, "spaceFree":crate::session::free(&root),
             "requires":missing_tools,"source":source, "path":if ready {self.model_path(id)} else {root}});
+        hardware::describe(self, id, &mut info);
+        info["bundled"] = json!(bundled(id));
         if is_artwork(id) {
             info["artwork"] = json!(true);
-            info["runtimeBytes"] = json!(if engine_missing { IMAGE_ENGINE.size } else { 0 });
+            info["runtimeBytes"] = json!(0);
             info["steps"] = json!(crate::pictures::steps(id));
             info["width"] = json!(1024);
             info["height"] = json!(1024);
         } else {
             info["min"] = json!(10);
-            info["max"] = json!(if is_minimax(id) { 300 } else { 600 });
-            info["reference"] = json!(family(id) == "ace-step");
+            info["max"] = json!(if is_minimax(id) || is_stable_audio(id) {
+                300
+            } else {
+                600
+            });
+            let ace = family(id) == "ace-step" || is_ace_gguf(id);
+            info["reference"] = json!(ace);
+            info["section"] = json!(ace || is_stable_audio(id));
         }
         info
     }
@@ -526,7 +595,9 @@ impl Library {
             "Unknown local model."
         );
         let cfg = self.config()?;
-        if cfg.available(id).is_ok() {
+        if bundled(id) {
+            gguf::device(&cfg, id, true)?;
+        } else if cfg.available(id).is_ok() {
             return self.enable_model(id, true);
         }
         cfg.validate()?;
@@ -543,7 +614,6 @@ impl Library {
             "family":family(id),"id":id, "groups":groups(id).collect::<Vec<_>>(),
             "extraBins":extra_bins,
             "cached":cfg.cached_weights(id), "runtimeBytes":runtime_allowance(id),
-            "imageEngine":is_artwork(id).then_some(&*IMAGE_ENGINE),
             "requirements":if id == "minimax" { include_str!("minimax-requirements.txt") } else { "" },
             "probe":if id == "minimax" { include_str!("minimax.py") } else { "" }
         });

@@ -13,6 +13,7 @@ Each tested push to `main` gets a unique build number. Multiple builds can share
 
 ### Local models
 
+- Added built-in CPU and Vulkan engines for Stable Audio 3 Small Music and Medium, ACE-Step Turbo, SFT and XL SFT GGUF, MiniMax Music 3 GGUF, FLUX.2 klein and Qwen-Image. Built-in music engines preserve floating-point audio until 24-bit FLAC encoding.
 - Tempo analysis checks for beats between strong accents to reduce half-time readings.
 - Added [devenv build, run and test commands](docs/install.md#nix-with-devenv).
 

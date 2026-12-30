@@ -80,8 +80,8 @@ enum Cloud {
 
 #[derive(Subcommand)]
 enum LocalModels {
-    /// Check installed runtimes and weights without using the network.
-    List,
+    /// Search local music and artwork models offline.
+    List(models::hardware::Query),
     /// Download, verify and enable a local model. Reuses existing installations.
     Install { model: String },
     /// Switch on an installed model without downloading anything.
@@ -165,7 +165,7 @@ enum Command {
         /// Permit sending this text to OpenRouter and potential charges.
         #[arg(long)]
         allow_cloud: bool,
-        /// Load the 1.7B language model.
+        /// Use the 4B planner from XL SFT GGUF or the 1.7B Python model.
         #[arg(long)]
         large: bool,
     },
@@ -293,7 +293,7 @@ enum Command {
         /// Link generated takes to this track as variations.
         #[arg(long)]
         parent: Option<i64>,
-        /// Continue the parent recording by 3 to 90 seconds (ACE-Step).
+        /// Continue the parent recording by 3 to 90 seconds (ACE-Step or Stable Audio 3).
         #[arg(long,requires="parent",conflicts_with_all=["replace","reference","seconds"])]
         extend: Option<f64>,
         /// Regenerate one section of the parent recording (start and end seconds).
@@ -497,7 +497,7 @@ fn execute(action: Command) -> Result<Value> {
         Command::Backup => json!({"file":backup::manual(&lib)?}),
         Command::Models { action } => {
             match action {
-                LocalModels::List => {}
+                LocalModels::List(query) => return Ok(query.list(&lib.config()?)),
                 LocalModels::Install { model } => {
                     lib.install_model(&model, &mut |event| {
                         if !event.is_null() {
@@ -522,14 +522,7 @@ fn execute(action: Command) -> Result<Value> {
                     return Ok(json!(prefs));
                 }
             }
-            let cfg = lib.config()?;
-            Value::Array(
-                domain::MODELS
-                    .into_iter()
-                    .chain(models::ARTWORK_MODELS)
-                    .map(|(id, name)| cfg.model_info(id, name))
-                    .collect(),
-            )
+            models::hardware::Query::default().list(&lib.config()?)
         }
         Command::Cover {
             track,
@@ -942,6 +935,9 @@ fn execute(action: Command) -> Result<Value> {
 }
 
 fn main() {
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--gguf-worker")) {
+        std::process::exit(models::gguf::worker());
+    }
     if std::env::args_os()
         .skip(1)
         .eq([std::ffi::OsStr::new("--auto-dj-worker")])

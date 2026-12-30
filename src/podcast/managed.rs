@@ -5,7 +5,10 @@ use crate::{
     config::{Config, is_executable},
     library::Library,
     local,
-    models::owned_directory,
+    models::{
+        owned_directory,
+        verify::{hex, matches_file},
+    },
     process::{Worker, memory::Profile},
 };
 use anyhow::{Context, Result, bail, ensure};
@@ -15,7 +18,6 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::Read,
     os::unix::fs::PermissionsExt,
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -50,7 +52,7 @@ const OLLAMA_SERVER: &str = "/usr/lib/ollama/llama-server";
 const OLLAMA_CUDA: &str = "/usr/lib/ollama/cuda_v13/libggml-cuda.so";
 
 fn directory(cfg: &Config) -> PathBuf {
-    cfg.models.join("Gen-Tracks/writers")
+    cfg.managed_path("writers")
 }
 fn writer(id: &str) -> Result<&'static Writer> {
     WRITERS
@@ -133,10 +135,7 @@ impl Writer {
         // These two text-only GGUFs can be reused from the cover engines.
         // Never load a vision projector, diffusion model or speech checkpoint.
         if matches!(self.id.as_str(), "qwen3-4b" | "qwen2.5-vl-7b") {
-            let path = cfg
-                .models
-                .join("Gen-Tracks/artwork/sd.cpp")
-                .join(&self.file);
+            let path = cfg.managed("flux").join("sd.cpp").join(&self.file);
             let (size, hash) = if self.id == "qwen3-4b" {
                 (
                     2_497_281_312,
@@ -238,29 +237,9 @@ pub fn install(lib: &Library, id: &str, report: &mut Report<'_>) -> Result<()> {
 // Files can be copied into the models folder by hand. Only load the expected
 // checkpoint. Hashing runs on the job thread and stays cancellable.
 fn valid_file(path: &Path, expected: &str, report: &mut Report<'_>) -> Result<bool> {
-    let mut file = fs::File::open(path)?;
-    let size = file.metadata()?.len().max(1);
-    let mut hash = digest::Context::new(&digest::SHA256);
-    let mut buffer = vec![0; 4 << 20];
-    let mut read = 0;
-    let mut last = Instant::now();
-    loop {
-        let n = file.read(&mut buffer)?;
-        if n == 0 {
-            break;
-        }
-        hash.update(&buffer[..n]);
-        read += n as u64;
-        if last.elapsed() >= Duration::from_millis(150) {
-            report("verify", 0.05 + 0.21 * (read as f32 / size as f32))?;
-            last = Instant::now();
-        }
-    }
-    Ok(hex(hash.finish()) == expected)
-}
-
-fn hex(hash: digest::Digest) -> String {
-    hash.as_ref().iter().map(|b| format!("{b:02x}")).collect()
+    matches_file(path, expected, |fraction| {
+        report("verify", 0.05 + 0.21 * fraction)
+    })
 }
 
 pub(super) fn preflight(cfg: &Config, p: &Project) -> Result<()> {

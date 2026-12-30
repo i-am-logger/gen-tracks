@@ -116,10 +116,10 @@ impl Prepared {
         );
         let driver = if model == "flash" {
             Driver::Flash(Box::new(Flash::launch(&cfg, dir, report)?))
-        } else if crate::models::is_minimax(model) {
-            let mut helper = crate::models::minimax::start(&lib, &cfg, model)?;
+        } else if crate::models::single_take(model) {
+            let mut helper = crate::models::music::start(&lib, &cfg, model)?;
             helper.prepare(report)?;
-            Driver::MiniMax(Some(helper))
+            Driver::SingleTake(Some(helper))
         } else {
             let step = Step::launch(&cfg, &recipe, dir)?;
             step.ready(report)?;
@@ -136,7 +136,7 @@ impl Prepared {
     fn check(&self) -> Result<()> {
         match &self.session.driver {
             Driver::Flash(model) => model.check(),
-            Driver::MiniMax(Some(helper)) => helper.check(),
+            Driver::SingleTake(Some(helper)) => helper.check(),
             Driver::Step(model) => model.check(),
             _ => Ok(()),
         }

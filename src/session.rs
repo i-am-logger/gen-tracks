@@ -56,12 +56,35 @@ pub(crate) fn free(path: &Path) -> Option<u64> {
     let vfs = path.ancestors().find_map(|p| rustix::fs::statvfs(p).ok())?;
     Some(vfs.f_bavail.saturating_mul(vfs.f_frsize))
 }
+fn vulkan_gpu(cfg: &Config) -> Option<Value> {
+    let device = crate::models::gguf::vulkan_memory(cfg)?;
+    // Only use sysfs when the driver gave us an exact PCI device id.
+    let pci = Path::new("/sys/bus/pci/devices").join(&device.pci);
+    let read = |field: &str| -> Option<u64> {
+        if device.pci.len() != 12 || device.pci.contains('/') {
+            return None;
+        }
+        std::fs::read_to_string(pci.join(field))
+            .ok()?
+            .trim()
+            .parse()
+            .ok()
+    };
+    let used = read("mem_info_vram_used").filter(|&used| used <= device.total);
+    Some(json!({
+        "name": device.name, "total": device.total >> 20, "free": device.free >> 20,
+        "used": used.map(|bytes| bytes >> 20), "utilization": read("gpu_busy_percent"),
+        "temperature": null
+    }))
+}
+
 pub fn resources(dir: &Path, cfg: &Config) -> Value {
     let gpu = nvidia(
         "--query-gpu=name,memory.used,memory.total,memory.free,utilization.gpu,temperature.gpu",
     )
     .as_deref()
-    .and_then(parse_gpu);
+    .and_then(parse_gpu)
+    .or_else(|| vulkan_gpu(cfg));
     let workers = memory::workers(dir, || nvidia("--query-compute-apps=pid,used_gpu_memory"));
     json!({"gpu":gpu,"free":free(&cfg.music),"available":memory::available(),"workers":workers})
 }

@@ -154,7 +154,7 @@ pub fn script(
     request: Value,
     update: &mut dyn FnMut(&Value) -> Result<()>,
 ) -> Result<Value> {
-    Helper::start(data, project, python, model, code)?.finish(request, update)
+    Helper::start(data, project, python, model, code, None)?.finish(request, update)
 }
 
 /// A single job can optionally prepare its runtime before receiving a take.
@@ -169,6 +169,7 @@ impl Helper {
         python: &std::path::Path,
         model: Option<Profile>,
         code: &str,
+        options: Option<Value>,
     ) -> Result<Self> {
         let root = tempfile::Builder::new()
             .prefix(".helper-")
@@ -185,6 +186,7 @@ impl Helper {
         cmd.current_dir(project)
             .args(["-I", "-B", "-u"])
             .arg(script)
+            .args(options.map(|v| v.to_string()))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped());
         let mut worker = Worker::spawn(cmd, root, model)?;
@@ -226,7 +228,7 @@ impl Helper {
                     self.worker.check()?;
                 }
                 Err(RecvTimeoutError::Disconnected) => {
-                    bail!("MiniMax stopped. {}", self.worker.reason())
+                    bail!("The local music engine stopped. {}", self.worker.reason())
                 }
             }
         }

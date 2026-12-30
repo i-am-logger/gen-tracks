@@ -26,11 +26,7 @@ pub struct Window {
     extend: bool,
 }
 
-const RATE: f64 = 48_000.;
 const CONTEXT: f64 = 20.;
-fn frames(time: f64) -> u64 {
-    (time * RATE).round() as u64
-}
 
 impl Change {
     pub fn window(&self, duration: f64) -> Result<Window> {
@@ -75,8 +71,11 @@ impl Change {
     }
 }
 
-const STEREO: &str =
-    "aformat=sample_fmts=fltp:sample_rates=48000:channel_layouts=stereo,asetpts=PTS-STARTPTS";
+fn stereo(rate: u32) -> String {
+    format!(
+        "aformat=sample_fmts=fltp:sample_rates={rate}:channel_layouts=stereo,asetpts=PTS-STARTPTS"
+    )
+}
 
 fn input(cmd: &mut Command, path: &Path) {
     cmd.args(["-protocol_whitelist", "file,pipe", "-i"])
@@ -105,18 +104,34 @@ impl Window {
     pub fn length(&self) -> f64 {
         self.original.max(self.end)
     }
-    pub fn prepare(&self, source: &Path, target: &Path) -> Result<Value> {
-        let path = target.with_extension("context.wav");
+    pub fn prepare(&self, source: &Path, target: &Path, stable: bool) -> Result<Value> {
+        let rate = if stable { 44100 } else { 48000 };
+        let frames = |time: f64| (time * f64::from(rate)).round() as u64;
+        let path = target.with_extension(if stable { "context.f32" } else { "context.wav" });
         let len = frames(self.limit) - frames(self.origin);
-        // A fixed-length 48 kHz stereo context keeps coordinates independent
-        // of source codec, rate and padding in ACE-Step's audio loader.
+        // Prepare a fixed-length stereo context at the engine's native rate.
+        // Pad the extension with silence for the model's inpainting mask.
         let mut cmd = ffmpeg();
         input(&mut cmd, source);
-        cmd.args(["-map","0:a:0","-af",&format!("{STEREO},atrim=start_sample={}:end_sample={},asetpts=PTS-STARTPTS,apad=whole_len={len}",frames(self.origin),frames(self.limit)),
-            "-c:a","pcm_s24le"]);
+        cmd.args([
+            "-map",
+            "0:a:0",
+            "-af",
+            &format!(
+                "{},atrim=start_sample={}:end_sample={},asetpts=PTS-STARTPTS,apad=whole_len={len}",
+                stereo(rate),
+                frames(self.origin),
+                frames(self.limit)
+            ),
+        ]);
+        if stable {
+            cmd.args(["-f", "f32le"]);
+        } else {
+            cmd.args(["-c:a", "pcm_s24le"]);
+        }
         run(&mut cmd, &path)?;
         Ok(
-            json!({"source":path,"start":self.start-self.origin,"end":self.end-self.origin,"duration":len as f64/RATE}),
+            json!({"source":path,"start":self.start-self.origin,"end":self.end-self.origin,"duration":len as f64/f64::from(rate)}),
         )
     }
     pub fn rendered(target: &Path) -> PathBuf {
@@ -124,11 +139,18 @@ impl Window {
     }
     pub fn splice(&self, original: &Track, target: &Path) -> Result<()> {
         let rendered = Self::rendered(target);
-        let n = audio::inspect(&rendered)?.duration;
+        let part = audio::inspect(&rendered)?;
+        let rate = if original.sample_rate == 44100 && part.sample_rate == 44100 {
+            44100
+        } else {
+            48000
+        };
+        let stereo = stereo(rate);
+        let frames = |time: f64| (time * f64::from(rate)).round() as u64;
         let stop = frames(self.end) - frames(self.origin);
         ensure!(
-            n + 0.15 >= stop as f64 / RATE,
-            "ACE-Step returned an incomplete section."
+            part.duration + 0.15 >= stop as f64 / f64::from(rate),
+            "The model returned an incomplete section."
         );
         let left = frames(self.start) > 0;
         let right = frames(self.end) < frames(self.original);
@@ -138,17 +160,17 @@ impl Window {
         let overlap = if self.extend { fade } else { 0 };
         let begin = frames(self.start) - frames(self.origin) - overlap;
         let mut graph = format!(
-            "[1:a:0]{STEREO},apad=whole_len={stop},atrim=start_sample={begin}:end_sample={stop},asetpts=PTS-STARTPTS[part];"
+            "[1:a:0]{stereo},apad=whole_len={stop},atrim=start_sample={begin}:end_sample={stop},asetpts=PTS-STARTPTS[part];"
         );
         let mut current = "part";
         if left {
             let prefix = frames(self.start) + fade - overlap;
-            graph.push_str(&format!("[0:a:0]{STEREO},atrim=end_sample={prefix}[pre];[pre][part]acrossfade=ns={fade}[head];"));
+            graph.push_str(&format!("[0:a:0]{stereo},atrim=end_sample={prefix}[pre];[pre][part]acrossfade=ns={fade}[head];"));
             current = "head";
         }
         if right {
             let suffix = frames(self.end) - fade;
-            graph.push_str(&format!("[0:a:0]{STEREO},atrim=start_sample={suffix},asetpts=PTS-STARTPTS[post];[{current}][post]acrossfade=ns={fade}[joined];"));
+            graph.push_str(&format!("[0:a:0]{stereo},atrim=start_sample={suffix},asetpts=PTS-STARTPTS[post];[{current}][post]acrossfade=ns={fade}[joined];"));
             current = "joined";
         }
         graph.pop();
@@ -182,6 +204,11 @@ mod tests {
 
     #[test]
     fn preserve_other_samples_and_limit_context() -> Result<()> {
+        check_sections(48_000)?;
+        check_sections(44_100)
+    }
+
+    fn check_sections(rate: usize) -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let path = tmp.path().join("tone.flac");
         let tone = |path: &Path, tone: u32, length: f64| -> Result<()> {
@@ -190,7 +217,7 @@ mod tests {
                 "-f",
                 "lavfi",
                 "-i",
-                &format!("sine=frequency={tone}:sample_rate=48000:duration={length}"),
+                &format!("sine=frequency={tone}:sample_rate={rate}:duration={length}"),
                 "-ac",
                 "2",
             ]);
@@ -206,7 +233,7 @@ mod tests {
             Ok(out.stdout)
         };
         let before = samples(&path)?;
-        const SECOND: usize = 48000 * 6;
+        let second = rate * 6;
         let cases = [
             Change::Replace {
                 start: 26.,
@@ -222,18 +249,23 @@ mod tests {
         for (i, change) in cases.iter().enumerate() {
             let window = change.window(50.)?;
             let target = tmp.path().join(format!("test-{i}.flac"));
-            let context = window.prepare(&path, &target)?;
+            let stable = rate == 44_100;
+            let context = window.prepare(&path, &target, stable)?;
             let len = context["duration"].as_f64().unwrap();
             assert!(len <= window.end - window.start + 2. * CONTEXT);
+            if stable {
+                let raw = std::fs::metadata(context["source"].as_str().unwrap())?;
+                assert_eq!(raw.len(), (len * rate as f64).round() as u64 * 8);
+            }
             tone(&Window::rendered(&target), 600, len)?;
             window.splice(&original, &target)?;
             let after = samples(&target)?;
-            assert_eq!(after.len(), window.length() as usize * SECOND);
-            let start = (window.start * SECOND as f64) as usize
-                - if window.extend { SECOND / 25 } else { 0 };
+            assert_eq!(after.len(), window.length() as usize * second);
+            let start = (window.start * second as f64) as usize
+                - if window.extend { second / 25 } else { 0 };
             assert!(before[..start] == after[..start], "Original intro changed");
             if !window.extend {
-                let end = (window.end * SECOND as f64) as usize;
+                let end = (window.end * second as f64) as usize;
                 assert!(before[end..] == after[end..]);
                 assert!(before[start..end] != after[start..end]);
             }

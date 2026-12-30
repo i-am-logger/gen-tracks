@@ -20,7 +20,7 @@ pub type Notify<'a> = dyn Fn(Value) + 'a;
 
 enum Driver {
     Cloud,
-    MiniMax(Option<crate::local::Helper>),
+    SingleTake(Option<crate::local::Helper>),
     Flash(Box<Flash>),
     Step(Step),
 }
@@ -68,8 +68,8 @@ fn render(
         config.available(&r.model)?;
         let driver = if crate::cloud::model(&r.model).is_some() {
             Driver::Cloud
-        } else if crate::models::is_minimax(&r.model) {
-            Driver::MiniMax(None)
+        } else if crate::models::single_take(&r.model) {
+            Driver::SingleTake(None)
         } else if r.model == "flash" {
             Driver::Flash(Box::new(Flash::launch(config, dir, report)?))
         } else {
@@ -78,30 +78,36 @@ fn render(
         *session = Some(Session { identity, driver });
     }
     report("", 0.0)?;
+    // Splice the rendered section into the source only after the worker succeeds.
+    let (target, region) = if let Some((track, window)) = &rework {
+        report("reference", 0.06)?;
+        (
+            crate::rework::Window::rendered(&output),
+            Some(window.prepare(
+                &track.path,
+                &output,
+                crate::models::is_stable_audio(&r.model),
+            )?),
+        )
+    } else {
+        (output.clone(), None)
+    };
     let metadata = match &mut session.as_mut().unwrap().driver {
         Driver::Cloud => crate::cloud::generate(lib, job, &output, report)?,
-        Driver::MiniMax(ready) => {
-            crate::models::minimax::render(ready.take(), lib, config, r, &output, report)?
+        Driver::SingleTake(ready) => {
+            let helper = match ready.take() {
+                Some(helper) => helper,
+                None => crate::models::music::start(lib, config, &r.model)?,
+            };
+            crate::models::music::render(helper, r, &target, region, report)?
         }
         Driver::Flash(model) => model.render(r, &output, report, preview)?,
-        Driver::Step(model) => {
-            if let Some((track, window)) = &rework {
-                report("reference", 0.06)?;
-                let context = window.prepare(&track.path, &output)?;
-                let metadata = model.render(
-                    r,
-                    &crate::rework::Window::rendered(&output),
-                    Some(context),
-                    report,
-                )?;
-                report("encoding", 0.95)?;
-                window.splice(track, &output)?;
-                metadata
-            } else {
-                model.render(r, &output, None, report)?
-            }
-        }
+        Driver::Step(model) => model.render(r, &target, region, report)?,
     };
+    if let Some((track, window)) = &rework {
+        report("encoding", 0.95)?;
+        window.splice(track, &output)?;
+    }
     report("encoding", 0.96)?;
     let mut track = audio::inspect(&output)?;
     let title = r.display_title();
