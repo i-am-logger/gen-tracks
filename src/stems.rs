@@ -18,9 +18,12 @@ const FILE: &str = "hdemucs_high_trained.pt";
 const SIZE: u64 = 334_697_255;
 const SHA256: &str = "a004b2790d73ffeaa535db458a1a79b539dfdbafbccc31f275d07e632ebd7816";
 const STAMP: &str = ".ready-htdemucs-v1";
+const RUNTIME: &str = ".demucs-cpu-v1";
+const RUNTIME_SPACE: u64 = 2_000_000_000;
 
 struct Separator {
     python: PathBuf,
+    private_runtime: Option<PathBuf>,
     cpu_only: bool,
     weights: PathBuf,
     managed: Option<PathBuf>,
@@ -44,17 +47,27 @@ fn configured_path(name: &str) -> Option<PathBuf> {
 
 impl Separator {
     fn new(cfg: &Config) -> Self {
-        // The Nix interpreter has CPU PyTorch. Keep support for CUDA in existing
-        // ACE-Step installations without requiring them on a fresh machine.
-        let step = cfg.step().join(".venv/bin/python");
-        let dedicated = configured_path("GEN_TRACKS_DEMUCS_PYTHON").or_else(|| {
-            option_env!("GEN_TRACKS_SYSTEM_BIN").map(|_| config::system_tool("demucs"))
-        });
-        let (python, cpu_only) = match dedicated {
-            Some(p) if !config::is_executable(&step) || gguf::nvidia().is_none() => (p, true),
-            _ => (step, false),
-        };
         let root = cfg.managed_path(ID);
+        // Never install packages into an existing ACE or user environment.
+        let step = cfg.step().join(".venv");
+        let (python, cpu_only, private_runtime) =
+            if let Some(p) = configured_path("GEN_TRACKS_DEMUCS_PYTHON") {
+                (p, true, None)
+            } else if config::is_executable(&step.join("bin/python"))
+                && fs::read_dir(step.join("lib"))
+                    .into_iter()
+                    .flatten()
+                    .flatten()
+                    .any(|e| {
+                        e.path()
+                            .join("site-packages/torchaudio/models/_hdemucs.py")
+                            .is_file()
+                    })
+            {
+                (step.join("bin/python"), false, None)
+            } else {
+                (root.join(".venv/bin/python"), true, Some(root.clone()))
+            };
         let path = root.join(FILE);
         // Explicit overrides and Torch's shared cache are read-only inputs.
         let external = configured_path("GEN_TRACKS_DEMUCS").or_else(|| {
@@ -68,10 +81,21 @@ impl Separator {
         };
         Self {
             python,
+            private_runtime,
             cpu_only,
             weights,
             managed,
         }
+    }
+
+    fn runtime_ready(&self) -> bool {
+        config::is_executable(&self.python)
+            && self.private_runtime.as_ref().is_none_or(|root| {
+                models::owned_directory(root)
+                    && !root.join(".venv").is_symlink()
+                    && models::complete(&root.join(RUNTIME), ID.len() as u64)
+                    && fs::read_to_string(root.join(RUNTIME)).as_deref().ok() == Some(ID)
+            })
     }
 
     fn ready(&self) -> bool {
@@ -117,7 +141,7 @@ impl Separator {
 
 pub fn info(cfg: &Config) -> Value {
     let sep = Separator::new(cfg);
-    let runtime = config::is_executable(&sep.python);
+    let runtime = sep.runtime_ready();
     let weights = sep.ready();
     let ready = runtime && weights;
     let mut missing: Vec<_> = ["ffmpeg", "ffprobe"]
@@ -125,9 +149,13 @@ pub fn info(cfg: &Config) -> Value {
         .filter(|t| !config::installed(t))
         .collect();
     if !runtime {
-        missing.push("Python with PyTorch and TorchAudio");
+        if sep.private_runtime.is_none() {
+            missing.push("GEN_TRACKS_DEMUCS_PYTHON");
+        } else if !config::is_executable(std::path::Path::new("/usr/bin/python")) {
+            missing.push("python");
+        }
     }
-    if !weights && !config::installed("curl") {
+    if (!weights || !runtime) && !config::installed("curl") {
         missing.push("curl");
     }
     if !weights && sep.managed.is_none() {
@@ -140,12 +168,18 @@ pub fn info(cfg: &Config) -> Value {
         .filter(|m| sep.managed.is_some() && m.is_file() && m.len() < SIZE)
         .map_or(0, |m| m.len());
     let remaining = if weights { 0 } else { SIZE - received };
+    let allowance = if !runtime && sep.private_runtime.is_some() {
+        RUNTIME_SPACE
+    } else {
+        0
+    };
+    let location = sep.private_runtime.as_ref().unwrap_or(&sep.weights);
     let mut entry = json!({
         "id":ID,"name":"Hybrid Demucs","ready":ready,"path":sep.weights,
         "runtimeReady":runtime, "weightsReady":weights, "managed":sep.managed.is_some(),
         "cpuOnly":sep.cpu_only,"requires":missing, "weightBytes":SIZE,
-        "downloadBytes":remaining,"runtimeBytes":0, "spaceNeeded":remaining,
-        "spaceFree":crate::session::free(&sep.weights), "partial":received>0 && !weights,
+        "downloadBytes":remaining,"runtimeBytes":allowance, "spaceNeeded":remaining+allowance,
+        "spaceFree":crate::session::free(location), "partial":received>0 && !weights,
         "repair":!weights && sep.weights.exists(),
         "source":"https://docs.pytorch.org/audio/stable/tutorials/hybrid_demucs_tutorial.html"
     });
@@ -158,25 +192,49 @@ pub fn install(lib: &Library, report: &mut dyn FnMut(&Value) -> Result<()>) -> R
     let cfg = lib.config()?;
     gguf::rescan();
     let sep = Separator::new(&cfg);
-    ensure!(
-        config::is_executable(&sep.python),
-        "Open Gen Tracks with devenv or install the Hybrid Demucs Python runtime."
-    );
-    hardware::audio_device(ID, sep.cpu_only)?;
-    report(&json!({"stage":"checking","detail":"Hybrid Demucs"}))?;
-    let Some(root) = &sep.managed else {
+    cfg.validate()?;
+    if sep.managed.is_none() {
         ensure!(
             sep.ready(),
             "Check the Hybrid Demucs checkpoint at {}.",
             sep.weights.display()
         );
+    }
+    let _lock = sep
+        .managed
+        .as_ref()
+        .or(sep.private_runtime.as_ref())
+        .map(|root| models::claim_directory(root))
+        .transpose()?;
+    hardware::audio_device(ID, sep.cpu_only)?;
+    report(&json!({"stage":"checking","detail":"Hybrid Demucs"}))?;
+    if !sep.runtime_ready() {
+        let root = sep
+            .private_runtime
+            .as_ref()
+            .context("Check the Hybrid Demucs runtime in GEN_TRACKS_DEMUCS_PYTHON.")?;
+        let request = json!({"family":"htdemucs-runtime","extraBins":[],
+            "runtimeBytes":RUNTIME_SPACE,"requirements":include_str!("models/demucs-requirements.txt")});
+        local::script(
+            &lib.dir,
+            root,
+            std::path::Path::new("/usr/bin/python"),
+            None,
+            include_str!("models/setup.py"),
+            request,
+            report,
+        )?;
+        ensure!(
+            sep.runtime_ready(),
+            "Hybrid Demucs runtime setup did not finish. Retry setup."
+        );
+    }
+    let Some(root) = &sep.managed else {
         return sep.verify(|fraction| {
             let received = (f64::from(fraction) * SIZE as f64) as u64;
             report(&json!({"stage":"verify","received":received,"total":SIZE}))
         });
     };
-    cfg.validate()?;
-    let _lock = models::claim_directory(root)?;
     let request = json!({"family":ID, "extraBins":[], "file":FILE, "size":SIZE, "sha256":SHA256});
     local::script(
         &lib.dir,
@@ -235,8 +293,8 @@ pub fn prepare(
         "Set up Hybrid Demucs in Separate stems or run gen-tracks models install htdemucs."
     );
     ensure!(
-        config::is_executable(&sep.python),
-        "The Hybrid Demucs Python runtime is unavailable. Open Gen Tracks with devenv."
+        sep.runtime_ready(),
+        "Set up the Hybrid Demucs runtime in Separate stems or run gen-tracks models install htdemucs."
     );
     let device = hardware::audio_device(ID, sep.cpu_only)?;
     let tmp = tempfile::Builder::new()
@@ -270,11 +328,16 @@ pub fn prepare(
     } else {
         None
     };
+    let device = if lock.is_none() {
+        hardware::audio_device(ID, true)?
+    } else {
+        device
+    };
     let result = local::script(
         &lib.dir,
         dir,
         &sep.python,
-        Some(crate::process::memory::Profile::new(ID)),
+        Some(crate::process::memory::Profile::new(ID).with_device(&device)),
         include_str!("stems_worker.py"),
         json!({
             "weights":sep.weights, "dir":dir,"gpu":lock.is_some(),"count":count

@@ -24,8 +24,8 @@ pub struct Device {
     pub backend: &'static str,
     pub id: String,
     pub name: String,
-    #[serde(skip)]
     pub pci: String,
+    pub shared: bool,
     pub free: u64,
     pub total: u64,
 }
@@ -34,7 +34,33 @@ unsafe extern "C" {
     fn gt_gguf_main(argc: c_int, argv: *mut *mut c_char) -> c_int;
 }
 
+fn cpu_check() -> Result<()> {
+    // Even a Vulkan job runs some operators in ggml's CPU library. Check
+    // before crossing the C++ boundary, including explicit worker invocations.
+    #[cfg(any(target_arch = "x86", target_arch = "x86_64"))]
+    for feature in env!("GT_CPU_FEATURES").split_whitespace() {
+        let supported = match feature {
+            "SSE42" => std::is_x86_feature_detected!("sse4.2"),
+            "AVX" => std::is_x86_feature_detected!("avx"),
+            "AVX2" => std::is_x86_feature_detected!("avx2"),
+            "BMI2" => std::is_x86_feature_detected!("bmi2"),
+            "FMA" => std::is_x86_feature_detected!("fma"),
+            "F16C" => std::is_x86_feature_detected!("f16c"),
+            _ => false,
+        };
+        ensure!(
+            supported,
+            "This build needs {feature} for built-in models. Use a portable build (bin/build -DGT_PORTABLE_CPU=ON) or choose a different engine."
+        );
+    }
+    Ok(())
+}
+
 pub fn worker() -> i32 {
+    if let Err(error) = cpu_check() {
+        eprintln!("{error}");
+        return 1;
+    }
     let mut args: Vec<_> = std::env::args_os()
         .skip(1)
         .map(|s| CString::new(s.as_bytes()).unwrap().into_bytes_with_nul())
@@ -46,40 +72,95 @@ pub fn worker() -> i32 {
     unsafe { gt_gguf_main(args.len() as c_int, argv.as_mut_ptr()) }
 }
 
-fn probe(backend: &'static str, initialize: bool) -> Option<Device> {
-    if backend == "Vulkan" && !cfg!(ggml_vulkan) {
+fn parse_device(line: &str, free_ram: Option<u64>) -> Option<Device> {
+    let mut fields = line.splitn(6, '\t');
+    let id = fields.next()?;
+    let backend = if id == "CPU" {
+        "CPU"
+    } else {
+        id.strip_prefix("Vulkan")?.parse::<usize>().ok()?;
+        "Vulkan"
+    };
+    let mut free = fields.next()?.parse::<u64>().ok()?;
+    let total = fields.next()?.parse::<u64>().ok()?;
+    let pci = fields.next()?.to_owned();
+    let shared = fields.next()? == "1";
+    if shared && let Some(available) = free_ram {
+        free = free.min(available);
+    }
+    let name = fields.next()?.trim().to_owned();
+    Some(Device {
+        backend,
+        id: id.into(),
+        free: free.min(total),
+        total,
+        pci,
+        shared,
+        name,
+    })
+}
+
+fn run_probe(id: Option<&str>) -> Option<String> {
+    if (id != Some("CPU") && !cfg!(ggml_vulkan)) || cpu_check().is_err() {
         return None;
     }
     let mut command = Command::new("timeout");
     command
-        .args(["-k", "1", if initialize { "10" } else { "3" }])
+        .args(["-k", "1", if id.is_some() { "10" } else { "3" }])
         .arg(std::env::current_exe().ok()?)
         .arg("--gguf-worker");
-    if initialize {
-        command.args(["--probe", backend]);
+    if let Some(id) = id {
+        command.args(["--probe", id]);
+        if id == "CPU" {
+            command.env("GGML_DISABLE_VULKAN", "1");
+        }
     } else {
-        command.arg("--memory");
-    }
-    if backend == "CPU" {
-        command.env("GGML_DISABLE_VULKAN", "1");
+        command.arg("--devices");
     }
     let result = command.output().ok()?;
-    if !result.status.success() {
-        return None;
-    }
-    let line = std::str::from_utf8(&result.stdout).ok()?;
-    let mut fields = line.trim().splitn(5, '\t');
-    let id = fields.next()?.to_owned();
-    let free = fields.next()?.parse().ok()?;
-    let total = fields.next()?.parse().ok()?;
-    Some(Device {
-        backend,
-        id,
-        free,
-        total,
-        pci: fields.next()?.to_owned(),
-        name: fields.next()?.to_owned(),
-    })
+    result
+        .status
+        .success()
+        .then(|| String::from_utf8(result.stdout).ok())?
+}
+
+fn probe(id: &str) -> Option<Device> {
+    let device = parse_device(run_probe(Some(id))?.lines().next()?, memory::available())?;
+    (id == device.id).then_some(device)
+}
+
+fn enumerate() -> Vec<Device> {
+    ranked_gpus(&run_probe(None).unwrap_or_default(), memory::available())
+}
+
+fn ranked_gpus(output: &str, free_ram: Option<u64>) -> Vec<Device> {
+    let mut devices: Vec<_> = output
+        .lines()
+        .filter_map(|line| parse_device(line, free_ram))
+        .filter(|d| d.backend == "Vulkan")
+        .collect();
+    // A large unified heap is shared with the system. Never let its size
+    // outrank a discrete device that can handle the current model.
+    devices.sort_by_key(|d| (d.shared, std::cmp::Reverse(d.free)));
+    devices
+}
+
+pub(crate) fn devices() -> Vec<Device> {
+    PROBES
+        .lock()
+        .unwrap()
+        .gpu
+        .get_or_insert_with(enumerate)
+        .clone()
+}
+
+fn matches(device: &Device, key: &str) -> bool {
+    key.is_empty() || key == device.pci || key == device.id
+}
+
+fn fits(device: &Device, min_vram: u64, min_ram: u64, free_ram: Option<u64>) -> bool {
+    device.free >= min_vram
+        && (!device.shared || free_ram.is_some_and(|free| free >= min_ram.max(min_vram)))
 }
 
 // Estimate for the quantized language model, KV cache and working buffers.
@@ -89,23 +170,47 @@ const MIN_RAM: u64 = 12 * 1024 * 1024 * 1024;
 
 fn select(
     backend: Backend,
-    min_vram: u64,
-    min_ram: u64,
-    gpu: Option<Device>,
+    key: &str,
+    (min_vram, min_ram): (u64, u64),
+    free_ram: Option<u64>,
+    gpus: &[Device],
+    mut verify: impl FnMut(&Device) -> Option<Device>,
     cpu: impl FnOnce() -> Option<Device>,
 ) -> Result<Device> {
     if backend != Backend::Cpu {
-        if let Some(gpu) = gpu {
-            if gpu.free >= min_vram {
-                return Ok(gpu);
+        let mut found = false;
+        let mut attempted = false;
+        for gpu in gpus.iter().filter(|d| matches(d, key)) {
+            found = true;
+            if fits(gpu, min_vram, min_ram, free_ram) {
+                attempted = true;
+                if let Some(ready) = verify(gpu)
+                    && matches(&ready, key)
+                    && fits(&ready, min_vram, min_ram, free_ram)
+                {
+                    return Ok(ready);
+                }
             }
+        }
+        if backend == Backend::Vulkan {
             ensure!(
-                backend != Backend::Vulkan,
-                "Not enough free Vulkan memory. Free {} MiB or select CPU.",
+                key.is_empty() || found,
+                "The selected GPU is unavailable. Choose another device in Local models."
+            );
+            ensure!(
+                found && !attempted,
+                "Vulkan could not initialize a graphics device. Select CPU or check the driver."
+            );
+            ensure!(
+                gpus.iter().any(|d| matches(d, key) && d.total >= min_vram),
+                "The selected Vulkan hardware needs at least {} MiB of memory for this model. Choose CPU or another GPU.",
                 min_vram >> 20
             );
-        } else if backend == Backend::Vulkan {
-            bail!("Vulkan could not initialize a graphics device. Select CPU or check the driver.");
+            bail!(
+                "Not enough free Vulkan memory. This model needs {} MiB free on the GPU, and {} GiB of available RAM on shared graphics. Close other workloads or select CPU.",
+                min_vram >> 20,
+                min_ram >> 30
+            );
         }
     }
     let cpu = cpu().context("The embedded CPU backend could not start.")?;
@@ -121,12 +226,14 @@ fn select(
 // setup and worker launches refresh the probe, including previous failures.
 #[derive(Default)]
 struct Probes {
-    gpu: Option<Option<Device>>,
+    gpu: Option<Vec<Device>>,
+    initialized: std::collections::BTreeMap<String, Option<Device>>,
     cpu: Option<Option<Device>>,
     cuda: Option<Option<Device>>,
 }
 static PROBES: Mutex<Probes> = Mutex::new(Probes {
     gpu: None,
+    initialized: std::collections::BTreeMap::new(),
     cpu: None,
     cuda: None,
 });
@@ -145,11 +252,39 @@ fn preference(default: Backend) -> Result<Backend> {
     })
 }
 
-pub(crate) fn vulkan_memory(cfg: &Config) -> Option<Device> {
-    if preference(cfg.gguf_backend).ok()? == Backend::Cpu {
+fn selection(cfg: &Config) -> Result<(Backend, String)> {
+    let backend = preference(cfg.gguf_backend)?;
+    let key = std::env::var("GEN_TRACKS_GPU").unwrap_or_else(|_| {
+        if backend == Backend::Vulkan {
+            cfg.gguf_gpu.clone()
+        } else {
+            String::new()
+        }
+    });
+    Ok((
+        if backend != Backend::Cpu && !key.is_empty() {
+            Backend::Vulkan
+        } else {
+            backend
+        },
+        key,
+    ))
+}
+
+// When a render is running, keep sampling its actual device even after its
+// allocations change the order of the available GPUs.
+pub(crate) fn vulkan_memory(cfg: &Config, active: Option<&str>) -> Option<Device> {
+    let (backend, key) = selection(cfg).ok()?;
+    if active.is_none() && backend == Backend::Cpu {
         return None;
     }
-    probe("Vulkan", false)
+    enumerate()
+        .into_iter()
+        .find(|gpu| matches(gpu, active.unwrap_or(&key)))
+}
+
+pub(crate) fn automatic(cfg: &Config) -> bool {
+    selection(cfg).is_ok_and(|(backend, _)| backend == Backend::Auto)
 }
 
 fn parse_nvidia(data: &str) -> Option<Device> {
@@ -165,12 +300,24 @@ fn parse_nvidia(data: &str) -> Option<Device> {
         id: "CUDA0".into(),
         name: name.to_owned(),
         pci: String::new(),
+        shared: false,
         free: free.checked_mul(1 << 20)?,
         total: total.checked_mul(1 << 20)?,
     })
 }
 
+#[cfg(test)]
+thread_local! {
+    // A synthetic worker must not read live VRAM or contaminate another
+    // test's cached probes. Real render tests leave this unset.
+    pub(crate) static TEST_CUDA_READING: std::cell::Cell<Option<&'static str>> = const { std::cell::Cell::new(None) };
+}
+
 pub(crate) fn nvidia() -> Option<Device> {
+    #[cfg(test)]
+    if let Some(reading) = TEST_CUDA_READING.get() {
+        return parse_nvidia(reading);
+    }
     PROBES
         .lock()
         .unwrap()
@@ -183,65 +330,84 @@ pub(crate) fn nvidia() -> Option<Device> {
         .clone()
 }
 
-pub fn device(cfg: &Config, id: &str, refresh: bool) -> Result<Device> {
-    if refresh {
-        rescan();
-    }
-    let backend = preference(cfg.gguf_backend)?;
-    // The XL diffusion model and the 4B planner run in separate processes.
-    if id == "gguf-xl-sft" {
-        return choose(backend, 9 << 30, 12 << 30);
-    }
-    if super::is_ace_gguf(id) {
-        return choose(backend, 5 << 30, 8 << 30);
-    }
-    if super::is_stable_audio(id) {
-        // The sampler releases its encoder and denoiser before decoding.
-        let (vram, ram) = if id == "sa3-medium" { (8, 12) } else { (4, 6) };
-        return choose(backend, vram << 30, ram << 30);
-    }
-    if super::is_artwork(id) {
-        // sd.cpp can offload layers to the host. CPU rendering needs enough
-        // space for all three files plus intermediate tensors.
-        let ram = if id == "flux" { 10 } else { 24 };
-        return choose(backend, 3 << 30, ram << 30);
-    }
-    ensure!(id == "minimax-gguf", "Unknown built-in model.");
-    // Preserve already installed, GPU-specific CUDA runners on NVIDIA hosts.
+pub(crate) fn has_cuda_runner(cfg: &Config) -> bool {
     let root = cfg.managed("minimax-gguf");
-    if backend == Backend::Auto
-        && super::complete(&root.join(".cache-types-v1"), 1)
+    super::complete(&root.join(".cache-types-v1"), 1)
         && super::complete(&root.join(super::RUNTIME), 40)
         && super::owned_directory(&root)
         && !root.join("build-mm").is_symlink()
         && !root.join("build-mm/mm-synth").is_symlink()
         && crate::config::is_executable(&root.join("build-mm/mm-synth"))
+}
+
+pub fn device(cfg: &Config, id: &str, refresh: bool) -> Result<Device> {
+    if refresh {
+        rescan();
+    }
+    let (backend, key) = selection(cfg)?;
+    if id == "minimax-gguf"
+        && backend == Backend::Auto
+        && has_cuda_runner(cfg)
         && let Some(gpu) = nvidia()
         && gpu.free >= MIN_VRAM
     {
         return Ok(gpu);
     }
-    choose(backend, MIN_VRAM, MIN_RAM)
+    cpu_check()?;
+    let choose = |min_vram, min_ram| choose(backend, &key, min_vram, min_ram);
+    // The XL diffusion model and the 4B planner run in separate processes.
+    if id == "gguf-xl-sft" {
+        return choose(9 << 30, 12 << 30);
+    }
+    if super::is_ace_gguf(id) {
+        return choose(5 << 30, 8 << 30);
+    }
+    if super::is_stable_audio(id) {
+        // The sampler releases its encoder and denoiser before decoding.
+        let (vram, ram) = if id == "sa3-medium" { (8, 12) } else { (4, 6) };
+        return choose(vram << 30, ram << 30);
+    }
+    if super::is_artwork(id) {
+        // sd.cpp can offload layers to the host. CPU rendering needs enough
+        // space for all three files plus intermediate tensors.
+        let ram = if id == "flux" { 10 } else { 24 };
+        return choose(3 << 30, ram << 30);
+    }
+    ensure!(id == "minimax-gguf", "Unknown built-in model.");
+    choose(MIN_VRAM, MIN_RAM)
 }
 
-fn choose(backend: Backend, min_vram: u64, min_ram: u64) -> Result<Device> {
+fn choose(backend: Backend, key: &str, min_vram: u64, min_ram: u64) -> Result<Device> {
     let mut cache = PROBES.lock().unwrap();
-    let gpu = if backend == Backend::Cpu {
-        None
+    let Probes {
+        gpu,
+        initialized,
+        cpu,
+        ..
+    } = &mut *cache;
+    let gpus = if backend == Backend::Cpu {
+        &[][..]
     } else {
-        cache
-            .gpu
-            .get_or_insert_with(|| probe("Vulkan", true))
-            .clone()
+        gpu.get_or_insert_with(enumerate).as_slice()
     };
-    select(backend, min_vram, min_ram, gpu, || {
-        let mut cpu = cache
-            .cpu
-            .get_or_insert_with(|| probe("CPU", true))
-            .clone()?;
-        cpu.free = memory::available().unwrap_or(cpu.free);
-        Some(cpu)
-    })
+    select(
+        backend,
+        key,
+        (min_vram, min_ram),
+        memory::available(),
+        gpus,
+        |gpu| {
+            initialized
+                .entry(gpu.id.clone())
+                .or_insert_with(|| probe(&gpu.id))
+                .clone()
+        },
+        || {
+            let mut cpu = cpu.get_or_insert_with(|| probe("CPU")).clone()?;
+            cpu.free = memory::available().unwrap_or(cpu.free);
+            Some(cpu)
+        },
+    )
 }
 
 #[cfg(test)]
@@ -254,6 +420,7 @@ mod tests {
             id: backend.into(),
             name: backend.into(),
             pci: String::new(),
+            shared: false,
             free,
             total: free,
         })
@@ -271,8 +438,16 @@ mod tests {
 
     #[test]
     fn automatic_prefers_capable_gpu_then_cpu() {
-        let select = |backend, gpu, cpu: fn() -> Option<Device>| {
-            super::select(backend, MIN_VRAM, MIN_RAM, gpu, cpu)
+        let select = |backend, gpu: Option<Device>, cpu: fn() -> Option<Device>| {
+            super::select(
+                backend,
+                "",
+                (MIN_VRAM, MIN_RAM),
+                None,
+                gpu.as_slice(),
+                |d| Some(d.clone()),
+                cpu,
+            )
         };
         let cpu = || device("CPU", MIN_RAM);
         let gpu = device("Vulkan", MIN_VRAM);
@@ -294,6 +469,43 @@ mod tests {
         }
         assert!(select(Backend::Auto, None, || device("CPU", MIN_RAM - 1)).is_err());
         assert!(select(Backend::Cpu, None, || None).is_err());
+    }
+
+    #[test]
+    fn hybrid_devices_respect_specific_gpu_and_shared_memory() {
+        let gpus = ranked_gpus(
+            "Vulkan0\t53000000000\t54000000000\t0000:04:00.0\t1\tAPU\n\
+             Vulkan1\t8400000000\t8589934592\t0000:01:00.0\t0\tRTX",
+            Some(MIN_RAM),
+        );
+        assert_eq!(gpus[1].free, MIN_RAM);
+        let pick = |key: &str| {
+            super::select(
+                Backend::Vulkan,
+                key,
+                (MIN_VRAM, MIN_RAM),
+                Some(MIN_RAM),
+                &gpus,
+                |d| Some(d.clone()),
+                || panic!(),
+            )
+        };
+        assert_eq!(pick("").unwrap().name, "RTX");
+        assert_eq!(pick("0000:04:00.0").unwrap().name, "APU");
+        assert_eq!(pick("Vulkan1").unwrap().name, "RTX");
+        assert!(pick("0000:03:00.0").is_err());
+        assert!(!fits(&gpus[1], MIN_VRAM, MIN_RAM, Some(MIN_RAM - 1)));
+        assert!(fits(&gpus[0], MIN_VRAM, MIN_RAM, Some(0)));
+        let fallback = super::select(
+            Backend::Auto,
+            "",
+            (MIN_VRAM, MIN_RAM),
+            Some(MIN_RAM),
+            &gpus,
+            |d| d.shared.then(|| d.clone()),
+            || panic!(),
+        );
+        assert_eq!(fallback.unwrap().name, "APU");
     }
 
     #[test]

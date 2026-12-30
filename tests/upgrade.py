@@ -1,4 +1,4 @@
-"""Check a v0.1 through v0.12 library in an isolated directory.
+"""Check a v0.1 through v0.14 library in an isolated directory.
 
 python3 tests/upgrade.py /path/to/gen-tracks-v0.1 ./build/gen-tracks
 """
@@ -23,7 +23,7 @@ def check(root, previous, candidate):
     build = subprocess.check_output([previous, "--version"], env=env).decode().strip()
     assert build.startswith("gen-tracks 0.")
     minor = int(build.split(".")[1])
-    assert 1 <= minor <= 12
+    assert 1 <= minor <= 14
     legacy = minor == 1
     has_dj = minor >= 5
     audio = root / "old take.flac"
@@ -70,7 +70,8 @@ def check(root, previous, candidate):
     assert [m["id"] for m in status["artworkModels"]] == ["flux", "qwen-image"]
     models = status["models"]
     assert {m["id"] for m in models} == {"flash", "turbo", "sft", "xl-sft", "xl-turbo",
-                                        "minimax", "minimax-gguf"}
+                                        "minimax", "minimax-gguf", "gguf-turbo", "gguf-sft",
+                                        "gguf-xl-sft", "sa3-small", "sa3-medium"}
     assert not any(m["enabled"] for m in models)
     for key, value in old["meta"].items():
         assert upgraded["meta"][key] == value, key

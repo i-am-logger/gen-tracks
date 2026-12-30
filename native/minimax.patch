@@ -28,6 +28,20 @@
 
      // Autoregressive stage. KV set blocks: [cond 0..N-1, uncond N..2N-1].
      // Song i samples with its own stream seeded lm_seed + i, so a song's
+@@ -555,5 +556,5 @@
+-        if ((frame_index % 100) == 0) {
++        if ((frame_index % 25) == 0) {
+             fprintf(stderr, "[AR] Frame %d/%d\n", frame_index, max_frames);
+         }
+     }
+
+@@ -769,4 +770,6 @@
+             for (int i = 0; i < steps; i++) {
++                fprintf(stderr, "[DiT] Progress %zu/%zu\n", k * steps + i,
++                        chunk_starts.size() * steps);
+                 if (is_cancelled(cancel)) {
+                     return PIPELINE_CANCELLED;
+                 }
 --- a/src/qwen3-lm.h
 +++ b/src/qwen3-lm.h
 @@ -220,6 +220,9 @@

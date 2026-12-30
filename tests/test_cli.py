@@ -27,7 +27,8 @@ class DesktopCommands(unittest.TestCase):
                         GEN_TRACKS_MODELS=str(self.models),
                         HF_HUB_CACHE=str(self.root / "hub"),
                         GEN_TRACKS_AUDIO=str(self.root / "music"))
-        for key in ("WAYLAND_DISPLAY", "DISPLAY", "QT_QPA_PLATFORM", "TORCH_HOME", "GEN_TRACKS_DEMUCS"):
+        for key in ("WAYLAND_DISPLAY", "DISPLAY", "QT_QPA_PLATFORM", "TORCH_HOME", "GEN_TRACKS_DEMUCS",
+                    "GEN_TRACKS_DEMUCS_PYTHON", "GEN_TRACKS_BACKEND", "GEN_TRACKS_GPU"):
             self.env.pop(key, None)
 
     def command(self, *arguments, fails=False):
@@ -728,8 +729,66 @@ class DesktopCommands(unittest.TestCase):
         limited = query("--kind", "speech")
         self.assertEqual(limited["qwen"]["device"]["backend"], "CUDA")
         self.assertNotEqual(limited["chatterbox"].get("device", {}).get("backend"), "CUDA")
-        self.assertEqual(limited["chatterbox"]["spaceNeeded"], all_models["chatterbox"]["spaceNeeded"])
+        self.assertEqual(limited["chatterbox"]["spaceNeeded"], nvidia["chatterbox"]["spaceNeeded"])
+        for free in (0, 16):
+            gpu.write_text(f"#!/bin/sh\necho 'Example NVIDIA, {free}, 8192'\n")
+            busy = query()
+            for name in ("chatterbox", "qwen"):
+                self.assertEqual(busy[name]["setupBackend"], "CUDA")
+                self.assertNotEqual(busy[name].get("device", {}).get("backend"), "CUDA")
+            for name in ("flash", "turbo", "xl-sft", "minimax"):
+                self.assertTrue(busy[name]["hardwareSupported"])
+                self.assertFalse(busy[name]["compatible"])
+                self.assertTrue(busy[name]["busy"])
+                self.assertIn("free VRAM", busy[name]["deviceError"])
+                self.assertNotIn(name, query("--compatible", "--kind", "music"))
         self.assertFalse((self.models / "Gen-Tracks").exists())
+
+        # A legacy CPU-only installation can opt into CUDA without fetching its weights again.
+        root = Path(busy["qwen"]["path"])
+        python = root / ".venv/bin/python"
+        python.parent.mkdir(parents=True)
+        python.write_text("#!/bin/sh\nexit 1\n")
+        python.chmod(0o700)
+        (root / ".gen-tracks").write_text("gen-tracks-v1\n")
+        (root / ".cpu-only").touch()
+        catalog = json.loads((Path(__file__).resolve().parents[1] / "src/podcast/voices.json").read_text())
+        for name, (_, size, _) in catalog["qwen"].items():
+            path = root / "weights" / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            with path.open("wb") as out:
+                out.truncate(size)
+        (root / ".voice-v1").write_text("qwen")
+        offer = query("--kind", "speech")["qwen"]
+        self.assertTrue(offer["ready"] and offer["cpuOnly"] and offer["cudaUpgrade"])
+        self.assertEqual(offer["downloadBytes"], 0)
+        self.assertGreater(offer["runtimeBytes"], 0)
+        gpu.write_text("#!/bin/sh\necho 'Small GPU, 1500, 2048'\n")
+        self.assertFalse(query("--kind", "speech")["qwen"]["cudaUpgrade"])
+
+    def test_existing_minimax_cuda_runner_is_discoverable_and_preserved(self):
+        self.env.update(GGML_DISABLE_VULKAN="1")
+        gpu = self.root / "nvidia-smi"
+        gpu.write_text("#!/bin/sh\necho 'Example NVIDIA, 8000, 8192'\n")
+        gpu.chmod(0o700)
+        self.env["PATH"] = str(self.root) + os.pathsep + self.env["PATH"]
+        root = self.models / "Gen-Tracks/minimax-gguf"
+        (root / "build-mm").mkdir(parents=True)
+        (root / ".gen-tracks").write_text("gen-tracks-v1\n")
+        (root / ".runtime-v1").write_text("x" * 40)
+        (root / ".cache-types-v1").write_text("1")
+        runner = root / "build-mm/mm-synth"
+        runner.write_text("#!/bin/sh\nexit 1\n")
+        runner.chmod(0o700)
+        def catalog():
+            return {m["id"]: m for m in self.command("models", "list", "--device", "cuda", "-q", "cuda")}
+        self.assertEqual(catalog()["minimax-gguf"]["device"]["backend"], "CUDA")
+        self.env["GEN_TRACKS_BACKEND"] = "cpu"
+        self.assertNotEqual(catalog()["minimax-gguf"].get("device", {}).get("backend"), "CUDA")
+        self.env.update(GEN_TRACKS_BACKEND="auto", GEN_TRACKS_GPU="0000:04:00.0")
+        self.assertIn("selected GPU", catalog()["minimax-gguf"]["deviceError"])
+        runner.unlink()
+        self.assertNotIn("minimax-gguf", catalog())
 
     def test_native_ace_shared_files_and_default_art_and_voice_cache(self):
         self.env.pop("GEN_TRACKS_MODELS")

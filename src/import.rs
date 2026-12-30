@@ -279,6 +279,7 @@ mod tests {
         let cfg = Config {
             disabled: Default::default(),
             gguf_backend: Default::default(),
+            gguf_gpu: String::new(),
             automatic_backups: true,
             notifications: false,
             models: dir.path().to_owned(),

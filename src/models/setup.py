@@ -419,6 +419,25 @@ def setup(request):
     if family == "speech":
         speech_runtime(request)
         return
+    if family == "htdemucs-runtime":
+        if shutil.disk_usage(".").free < request["runtimeBytes"]:
+            raise RuntimeError("Make more space for the Hybrid Demucs runtime and try again.")
+        marker = safe(Path(".demucs-cpu-v1"))
+        marker.unlink(missing_ok=True)
+        progress("dependencies", "Hybrid Demucs")
+        uv = find_uv()
+        python = ".venv/bin/python"
+        if not safe(Path(".venv")).is_dir() or not os.access(python, os.X_OK):
+            run([uv, "--no-config", "venv", "--python", "3.12", ".venv"])
+        os.environ["UV_HTTP_TIMEOUT"] = "400"
+        run([uv, "--no-config", "pip", "install", "--python", python, "--only-binary", ":all:",
+             "--require-hashes", "--index", "https://download.pytorch.org/whl/cpu",
+             "--index-strategy", "unsafe-best-match", "-r", "-"], data=request["requirements"].encode())
+        run([python, "-I", "-B", "-c", "import numpy, torch; from torchaudio.models import hdemucs_high"], timeout=180)
+        with tempfile.NamedTemporaryFile(dir=".", mode="w", delete=False) as stamp:
+            stamp.write("htdemucs")
+        os.replace(stamp.name, marker)
+        return
     if family == "htdemucs":
         # Setup runs under the very interpreter used to separate the tracks.
         # Fail before downloading if it is missing a required module.

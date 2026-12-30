@@ -76,15 +76,28 @@ impl Query {
     }
 }
 
-pub(crate) fn audio_device(id: &str, cpu_only: bool) -> Result<gguf::Device> {
+fn audio_requirements(id: &str) -> Result<(u64, Option<u64>)> {
     // Keep these GPU thresholds in sync with the PyTorch worker in speech.py.
-    let (ram_gib, vram_mib) = match id {
+    Ok(match id {
         "kokoro" => (1, None),
         "qwen" => (6, Some(3300)),
         "chatterbox" => (8, Some(4000)),
         crate::stems::ID => (3, Some(2048)),
         _ => anyhow::bail!("Unknown audio engine."),
-    };
+    })
+}
+
+// Package choice must survive temporary GPU pressure. The worker still checks
+// free memory and uses the CPU for just this take when necessary.
+pub(crate) fn cuda_runtime(id: &str) -> bool {
+    audio_requirements(id)
+        .ok()
+        .and_then(|(_, min)| min)
+        .is_some_and(|min| gguf::nvidia().is_some_and(|gpu| gpu.total >= min << 20))
+}
+
+pub(crate) fn audio_device(id: &str, cpu_only: bool) -> Result<gguf::Device> {
+    let (ram_gib, vram_mib) = audio_requirements(id)?;
     if !cpu_only
         && let Some(min) = vram_mib
         && let Some(gpu) = gguf::nvidia()
@@ -104,7 +117,39 @@ pub(crate) fn audio_device(id: &str, cpu_only: bool) -> Result<gguf::Device> {
         free,
         total: memory::total().unwrap_or(free),
         pci: String::new(),
+        shared: false,
     })
+}
+
+// Conservative launch floors, not estimates of the peak for every duration.
+// Only check before starting a new worker. A prepared one already owns VRAM.
+fn check_cuda_memory(id: &str, gpu: &gguf::Device) -> Result<()> {
+    let mib = match id {
+        "minimax" => 6144,
+        "flash" | "xl-turbo" | "xl-sft" => 4096,
+        _ => 3072,
+    };
+    ensure!(
+        gpu.total >= mib << 20,
+        "This engine needs at least {mib} MiB of GPU memory. Choose a smaller model or a CPU engine."
+    );
+    ensure!(
+        gpu.free >= mib << 20,
+        "Not enough free VRAM. {} MiB is available, and this engine needs at least {mib} MiB to start. Stop other GPU workloads and retry.",
+        gpu.free >> 20
+    );
+    Ok(())
+}
+
+pub(crate) fn cuda_profile(id: &str) -> Result<memory::Profile> {
+    gguf::rescan();
+    let profile = memory::Profile::new(id);
+    if let Some(gpu) = gguf::nvidia() {
+        check_cuda_memory(id, &gpu)?;
+        return Ok(profile.with_device(&gpu));
+    }
+    // Existing external runtimes may provide CUDA without nvidia-smi.
+    Ok(profile)
 }
 
 pub(crate) fn describe(cfg: &Config, id: &str, info: &mut Value) {
@@ -112,7 +157,13 @@ pub(crate) fn describe(cfg: &Config, id: &str, info: &mut Value) {
     let (kind, targets, device): (_, &[Target], _) = match id {
         _ if bundled(id) => (
             if is_artwork(id) { "artwork" } else { "music" },
-            if cfg!(ggml_vulkan) {
+            if id == "minimax-gguf" && gguf::has_cuda_runner(cfg) {
+                if cfg!(ggml_vulkan) {
+                    &[Cpu, Amd, Nvidia, Vulkan, Cuda]
+                } else {
+                    &[Cpu, Nvidia, Cuda]
+                }
+            } else if cfg!(ggml_vulkan) {
                 &[Cpu, Amd, Nvidia, Vulkan]
             } else {
                 &[Cpu]
@@ -141,12 +192,27 @@ pub(crate) fn describe(cfg: &Config, id: &str, info: &mut Value) {
     let needs_tools = info["requires"]
         .as_array()
         .is_some_and(|list| !list.is_empty());
-    info["compatible"] = json!(device.is_ok() && !needs_tools);
+    let cuda = targets == [Nvidia, Cuda];
+    let memory_error = device
+        .as_ref()
+        .ok()
+        .filter(|_| cuda)
+        .and_then(|gpu| check_cuda_memory(id, gpu).err());
+    let busy = memory_error
+        .as_ref()
+        .or_else(|| device.as_ref().err())
+        .is_some_and(|e| crate::process::memory_failure(&e.to_string()));
+    info["hardwareSupported"] = json!(busy || (device.is_ok() && memory_error.is_none()));
+    info["compatible"] = json!(device.is_ok() && memory_error.is_none() && !needs_tools);
+    info["busy"] = json!(busy);
+    if let Some(error) = memory_error {
+        info["deviceError"] = json!(error.to_string());
+    }
     match device {
         Ok(device) => info["device"] = json!(device),
         Err(error) => {
             info["deviceError"] = json!(error.to_string());
-            if bundled(id) {
+            if bundled(id) && !busy {
                 info["enabled"] = json!(false);
                 if info["ready"] == true {
                     info["reason"] = json!(error.to_string());

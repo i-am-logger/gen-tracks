@@ -58,7 +58,9 @@ pub enum Action {
     CancelCovers {
         track: Option<i64>,
     },
-    Resources,
+    Resources {
+        model: Option<String>,
+    },
     Measure {
         id: i64,
         similar: bool,
@@ -345,7 +347,7 @@ struct Desk<'a> {
     epoch: Arc<AtomicU64>,
     prepared: Option<String>,
     media: Sender<Action>,
-    resources: mpsc::SyncSender<()>,
+    resources: mpsc::SyncSender<Option<String>>,
     measurement: Arc<AtomicU64>,
     local: Arc<AtomicU64>,
     podcast: Arc<AtomicU64>,
@@ -574,10 +576,10 @@ impl Desk<'_> {
                 );
                 return Ok(());
             }
-            Resources => {
+            Resources { model } => {
                 // Coalesce refreshes. Sampling must remain responsive while
                 // a writing or stem model is busy on the media thread.
-                let _ = self.resources.try_send(());
+                let _ = self.resources.try_send(model);
                 return Ok(());
             }
             Refresh => {
@@ -717,7 +719,9 @@ impl Desk<'_> {
                 );
                 config.validate()?;
                 let previous = self.lib.config()?;
-                if previous.models != config.models || previous.gguf_backend != config.gguf_backend
+                if previous.models != config.models
+                    || previous.gguf_backend != config.gguf_backend
+                    || previous.gguf_gpu != config.gguf_gpu
                 {
                     self.release_prepared()?;
                     crate::models::gguf::rescan();
@@ -984,11 +988,11 @@ fn run(
     let folder = dir.clone();
     let tx = sender.clone();
     let sampler = thread::spawn(move || {
-        while samples.recv().is_ok() {
+        while let Ok(model) = samples.recv() {
             let data = Library::open(&folder)
                 .and_then(|lib| lib.config())
                 .ok()
-                .map(|cfg| crate::session::resources(&folder, &cfg));
+                .map(|cfg| crate::session::resources(&folder, &cfg, model.as_deref()));
             let _ = tx.send(Message::Update(json!({"event":"resources","value":data})));
         }
     });

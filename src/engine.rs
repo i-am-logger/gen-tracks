@@ -160,14 +160,19 @@ fn run_one(
     let config = lib.config()?;
     fs::create_dir_all(&config.music)
         .with_context(|| format!("Cannot create {}", config.music.display()))?;
-    let started = Instant::now();
+    let mut last_activity = Instant::now();
+    let bundled = crate::models::bundled(&job.recipe.model);
     let mut last = (String::new(), -1.0);
     let mut report = |stage: &str, p: f32| -> Result<()> {
         ensure!(
-            started.elapsed() < Duration::from_secs(7200),
-            "Model timed out after two hours."
+            last_activity.elapsed() < Duration::from_secs(7200),
+            "Model timed out after two hours{}.",
+            if bundled { " without progress" } else { "" }
         );
         if !stage.is_empty() && (stage != last.0 || p > last.1 + 0.003) {
+            if bundled && p > last.1 {
+                last_activity = Instant::now();
+            }
             let value = p.max(last.1);
             ensure!(lib.progress(job.id, stage, value)?, "Canceled");
             notify(json!({"event":"progress","id":job.id,"stage":stage,"progress":value}));

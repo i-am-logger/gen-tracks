@@ -11,13 +11,12 @@ use std::{collections::BTreeMap, path::Path};
 
 pub fn start(lib: &Library, cfg: &Config, id: &str) -> Result<local::Helper> {
     let root = cfg.model_path(id);
-    let profile = Some(Profile::new(id));
     if !bundled(id) {
         return local::Helper::start(
             &lib.dir,
             &root,
             &root.join(".venv/bin/python"),
-            profile,
+            Some(super::hardware::cuda_profile(id)?),
             include_str!("minimax.py"),
             None,
         );
@@ -33,7 +32,7 @@ pub fn start(lib: &Library, cfg: &Config, id: &str) -> Result<local::Helper> {
         &lib.dir,
         &root,
         Path::new("python3"),
-        profile,
+        Some(Profile::new(id).with_device(&device)),
         include_str!("gguf.py"),
         Some(
             json!({"runner":runner, "device":device, "files":files, "ace":is_ace_gguf(id),
@@ -111,7 +110,9 @@ pub fn render(
     } else {
         minimax::request(r, output)?
     };
-    helper.finish(request, &mut |v| local::forward(v, report))
+    helper.finish_render(request, bundled(&r.model), &mut |v| {
+        local::forward(v, report)
+    })
 }
 
 #[cfg(test)]

@@ -265,7 +265,9 @@ def render(job, runtime):
             if match:
                 fraction = int(match[1]) / max(1, int(match[2]))
                 emit(stage="planning", progress=0.06 + (split - 0.06) * fraction)
-            match = re.search(r"\[DiT\] Window (\d+)/(\d+)", line)
+            # Bundled workers report every step. Previously installed CUDA
+            # runners report completed windows and use the same overall scale.
+            match = re.search(r"\[DiT\] (?:Progress|Window) (\d+)/(\d+)", line)
             if match:
                 fraction = int(match[1]) / max(1, int(match[2]))
                 emit(stage="diffusion", progress=split + (0.91 - split) * fraction)

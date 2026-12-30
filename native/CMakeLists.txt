@@ -6,6 +6,12 @@ endif()
 set(CMAKE_AUTOMOC OFF)
 set(BUILD_SHARED_LIBS OFF)
 set(GGML_NATIVE OFF CACHE BOOL "Optimize ggml for this build machine")
+option(GT_PORTABLE_CPU "Build the inference kernels for baseline x86-64" OFF)
+if(GT_PORTABLE_CPU)
+  foreach(feature NATIVE SSE42 AVX AVX2 BMI2 FMA F16C)
+    set(GGML_${feature} OFF)
+  endforeach()
+endif()
 set(GGML_VULKAN ON CACHE BOOL "Enable Vulkan alongside CPU inference")
 set(GGML_OPENMP OFF CACHE BOOL "Use ggml's built-in thread pool")
 set(GGML_CCACHE OFF)
@@ -18,6 +24,17 @@ FetchContent_Declare(minimax
   URL_HASH SHA256=a73779b48cd8e59d68364ce496f926aaf50a76ecd3131678e3eadf9d6cefa2b7
   SOURCE_SUBDIR src) # Skip upstream's server, web UI, converters and tests.
 FetchContent_MakeAvailable(ggml minimax)
+# Export the actual x86 requirements to the Rust worker's preflight. ggml
+# enables these by default even with GGML_NATIVE off.
+set(cpu_features "")
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|amd64|AMD64)$")
+  foreach(feature SSE42 AVX AVX2 BMI2 FMA F16C)
+    if(GGML_${feature})
+      string(APPEND cpu_features "${feature}\n")
+    endif()
+  endforeach()
+endif()
+file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/gguf-cpu.txt" CONTENT "${cpu_features}")
 
 # Patch a private copy so repeated configuration and read-only sources work.
 set(mm "${CMAKE_CURRENT_BINARY_DIR}/mm")

@@ -12,7 +12,8 @@ jobs:
   test:
     name: Build and test on Arch
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    # The clean release build also compiles the pinned CPU kernels and Vulkan shaders.
+    timeout-minutes: 60
     container: archlinux:latest
     defaults:
       run:

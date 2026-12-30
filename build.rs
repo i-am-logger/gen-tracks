@@ -39,6 +39,13 @@ fn main() {
     println!("cargo:rerun-if-changed={}/libqt_shell.a", folder.display());
     println!("cargo:rustc-link-search=native={}", folder.display());
     println!("cargo:rustc-link-lib=static=qt_shell");
+    let features = folder.join("gguf-cpu.txt");
+    println!("cargo:rerun-if-changed={}", features.display());
+    let required = std::fs::read_to_string(features).expect("Configure the GGUF CPU kernels");
+    println!(
+        "cargo:rustc-env=GT_CPU_FEATURES={}",
+        required.lines().collect::<Vec<_>>().join(" ")
+    );
     let native = folder.join("gguf-libs.txt");
     println!("cargo:rerun-if-changed={}", native.display());
     for archive in std::fs::read_to_string(native)

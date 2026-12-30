@@ -10,6 +10,8 @@ pub struct Profile {
     model: String,
     language_model: Option<String>,
     architecture: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    device: Option<Value>,
 }
 
 impl Profile {
@@ -18,7 +20,14 @@ impl Profile {
             model: model.into(),
             language_model: None,
             architecture: None,
+            device: None,
         }
+    }
+    pub fn with_device(mut self, d: &crate::models::gguf::Device) -> Self {
+        self.device = Some(
+            json!({"backend": d.backend, "name": d.name, "id":d.id, "pci":d.pci, "shared":d.shared, "total":d.total}),
+        );
+        self
     }
     pub fn with_encoder(mut self, name: &str) -> Self {
         self.language_model = Some(name.to_owned());
@@ -250,10 +259,19 @@ pub fn workers(dir: &Path, gpu_sample: impl FnOnce() -> Option<String>) -> Optio
     };
     let mut result = vec![];
     for r in records {
+        let device = r.profile.device.as_ref();
+        let gpu = gpu.as_deref().filter(|_| {
+            device.is_none_or(|d| {
+                d["backend"] == "CUDA"
+                    || d["name"]
+                        .as_str()
+                        .is_some_and(|name| name.to_ascii_lowercase().contains("nvidia"))
+            })
+        });
         let processes: Vec<_> = members(r.pid)
             .ok()?
             .into_iter()
-            .filter_map(|pid| usage(r.pid, pid, gpu.as_deref()))
+            .filter_map(|pid| usage(r.pid, pid, gpu))
             .collect();
         let ram: Option<u64> = processes.iter().map(|p| p.ram).sum();
         let vram: Option<u64> = if gpu.is_some() {
@@ -267,7 +285,7 @@ pub fn workers(dir: &Path, gpu_sample: impl FnOnce() -> Option<String>) -> Optio
         };
         if !processes.is_empty() && r.current() {
             result.push(
-                json!({"model":r.profile.model,"language_model":r.profile.language_model,
+                json!({"model":r.profile.model,"device":device,"language_model":r.profile.language_model,
                 "architecture":r.profile.architecture,"pid":r.pid,
                 "processes":processes,"ram":ram,"vram":vram}),
             );
@@ -305,6 +323,10 @@ mod tests {
             Some(43 * 1024)
         );
         assert_eq!(vram("567, 19\n568, 1234\n", 567), Some(19 * 1024 * 1024));
+        assert_eq!(
+            vram("567, 19\n568, 1234\n567, 42\n", 567),
+            Some(61 * 1024 * 1024)
+        );
         assert_eq!(vram("568, 1234\n", 567), Some(0));
         assert_eq!(vram("567, [N/A]", 567), None);
     }

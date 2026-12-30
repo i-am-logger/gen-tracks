@@ -291,7 +291,9 @@ fn draw(lib: &Library, request: &Request, report: &mut Report<'_>) -> Result<Val
         .arg(decoder)
         .arg(steps.to_string())
         .arg(seed.to_string());
-    let profile = Profile::new(model).with_encoder(if flux { "Qwen3-4B" } else { "Qwen2.5-VL-7B" });
+    let profile = Profile::new(model)
+        .with_device(&device)
+        .with_encoder(if flux { "Qwen3-4B" } else { "Qwen2.5-VL-7B" });
     report("", 0.)?;
     let worker = Worker::logged(cmd, work, profile)?;
     let mut last = 0.;

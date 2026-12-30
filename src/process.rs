@@ -22,6 +22,7 @@ pub fn memory_failure(text: &str) -> bool {
         "cuda_error_out_of_memory",
         "cudamalloc failed",
         "not enough free vram",
+        "not enough free vulkan memory",
         "insufficient vram",
         "free at least 3 gib of gpu memory",
         "cublas_status_alloc_failed",

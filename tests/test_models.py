@@ -154,6 +154,23 @@ with target.open('ab') as out:
                 installer.setup(dict(req, sha256="0" * 64))
             self.assertEqual(Path(name).read_bytes(), self.content)
 
+    def test_private_stem_runtime_requires_hashes_and_a_successful_import(self):
+        req = dict(family="htdemucs-runtime", extraBins=[], runtimeBytes=0,
+                   requirements="torch==2.6.0+cpu --hash=sha256:" + "0"*64 + "\n")
+        marker = Path(".demucs-cpu-v1")
+        with patch.object(installer, "find_uv", return_value="uv"), patch.object(installer, "run") as run:
+            installer.setup(req)
+            self.assertEqual(marker.read_text(), "htdemucs")
+            pip = run.call_args_list[1]
+            self.assertIn("--require-hashes", pip.args[0])
+            self.assertIn("https://download.pytorch.org/whl/cpu", pip.args[0])
+            self.assertEqual(pip.kwargs["data"], req["requirements"].encode())
+            self.assertIn("hdemucs_high", run.call_args.args[0][-1])
+            run.side_effect = [None, None, RuntimeError("import failed")]
+            with self.assertRaisesRegex(RuntimeError, "import failed"):
+                installer.setup(req)
+            self.assertFalse(marker.exists())
+
     def test_speech_cpu_keeps_pinned_versions_and_reuses_only_valid_content(self):
         req = dict(family="speech", id="qwen", extraBins=[], cpu=True, runtimeBytes=0,
                    requirements="nvidia-cudnn-cu12==9.1.0.70\ntorch==2.6.0+cu124\n"

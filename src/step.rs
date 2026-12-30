@@ -2,7 +2,7 @@ use crate::{
     config::{Config, step_lm},
     domain::Recipe,
     engine::Report,
-    process::{Worker, memory::Profile},
+    process::Worker,
 };
 use anyhow::{Context, Result, bail};
 use serde_json::{Value, json};
@@ -39,7 +39,7 @@ impl Step {
             .env("ACESTEP_GENERATION_TIMEOUT", "3600")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped());
-        let mut profile = Profile::new(&recipe.model);
+        let mut profile = crate::models::hardware::cuda_profile(&recipe.model)?;
         if thinking {
             profile = profile.with_language(&project.join("checkpoints"), lm);
         }

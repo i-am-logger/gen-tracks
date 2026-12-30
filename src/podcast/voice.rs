@@ -208,11 +208,15 @@ fn entry(cfg: &Config, e: &Engine) -> Value {
         "cpuOnly": e.id == "kokoro" || (installed && path.join(".cpu-only").is_file())
     });
     hardware::describe(cfg, e.id, &mut entry);
-    let allowance = runtime_bytes(e, entry["device"]["backend"] != "CUDA");
+    let cuda = hardware::cuda_runtime(e.id);
+    let upgrade = installed && entry["cpuOnly"] == true && cuda;
+    let allowance = runtime_bytes(e, !cuda);
+    entry["cudaUpgrade"] = json!(upgrade);
+    entry["setupBackend"] = json!(if cuda { "CUDA" } else { "CPU" });
     entry["enabled"] = json!(installed && entry["compatible"] == true);
-    entry["runtimeBytes"] = json!(if installed { 0 } else { allowance });
+    entry["runtimeBytes"] = json!(if installed && !upgrade { 0 } else { allowance });
     entry["space"] = json!(bytes + allowance);
-    entry["spaceNeeded"] = json!(if installed {
+    entry["spaceNeeded"] = json!(if installed && !upgrade {
         0
     } else {
         download + reuse + allowance
@@ -244,12 +248,12 @@ pub fn install(lib: &Library, id: &str, report: &mut Report<'_>) -> Result<()> {
     let e = engine(id)?;
     let cfg = lib.config()?;
     cfg.validate()?;
-    if ready(&cfg, e) {
+    gguf::rescan();
+    let cpu = !hardware::cuda_runtime(id);
+    let dir = root(&cfg, e);
+    if ready(&cfg, e) && (cpu || !dir.join(".cpu-only").is_file()) {
         return Ok(());
     }
-    gguf::rescan();
-    let cpu = hardware::audio_device(id, false)?.backend == "CPU";
-    let dir = root(&cfg, e);
     ensure!(
         !cfg.models.join("Gen-Tracks").is_symlink() && !cfg.managed_path("speech").is_symlink(),
         "Choose a trusted models directory."
@@ -355,9 +359,8 @@ pub fn synthesize(
         };
         let p = root(&cfg, e);
         gguf::rescan();
-        let cpu = hardware::audio_device(e.id, project.cpu || p.join(".cpu-only").is_file())?
-            .backend
-            == "CPU";
+        let device = hardware::audio_device(e.id, project.cpu || p.join(".cpu-only").is_file())?;
+        let cpu = device.backend == "CPU";
         let files = FILES[e.id]
             .iter()
             .map(|(name, (_, size, sha))| (p.join("weights").join(name), *size, sha.as_str()));
@@ -372,7 +375,7 @@ pub fn synthesize(
             &lib.dir,
             &p,
             &p.join(".venv/bin/python"),
-            Some(Profile::new(e.id)),
+            Some(Profile::new(e.id).with_device(&device)),
             include_str!("speech.py"),
             job,
             &mut |v| {

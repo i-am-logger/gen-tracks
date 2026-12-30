@@ -2,7 +2,7 @@ use crate::{
     config::{Config, flash_bin},
     domain::Recipe,
     engine::Report,
-    process::{Worker, memory::Profile},
+    process::Worker,
 };
 use anyhow::{Context, Result, bail, ensure};
 use serde_json::{Value, json};
@@ -71,7 +71,8 @@ impl Flash {
             .env("XDG_CONFIG_HOME", root.path().join("config"))
             .stdin(Stdio::null())
             .stdout(Stdio::from(File::create(root.path().join("service.log"))?));
-        let profile = Profile::new("flash").with_language(&project.join("models"), "lm-int4");
+        let profile = crate::models::hardware::cuda_profile("flash")?
+            .with_language(&project.join("models"), "lm-int4");
         let worker = Worker::spawn(command, root, Some(profile))?;
         let http = ureq::Agent::config_builder()
             .proxy(None)

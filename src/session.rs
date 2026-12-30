@@ -33,17 +33,16 @@ fn parse_gpu(s: &str) -> Option<Value> {
     }))
 }
 pub(crate) fn nvidia(query: &str) -> Option<String> {
+    nvidia_at(Some("0"), query)
+}
+fn nvidia_at(id: Option<&str>, query: &str) -> Option<String> {
     if !config::installed("nvidia-smi") {
         return None;
     }
     let out = Command::new("timeout")
-        .args([
-            "3",
-            "nvidia-smi",
-            "--id=0",
-            query,
-            "--format=csv,noheader,nounits",
-        ])
+        .args(["3", "nvidia-smi"])
+        .args(id.map(|id| format!("--id={id}")))
+        .args([query, "--format=csv,noheader,nounits"])
         .stdin(Stdio::null())
         .output()
         .ok()?;
@@ -56,8 +55,19 @@ pub(crate) fn free(path: &Path) -> Option<u64> {
     let vfs = path.ancestors().find_map(|p| rustix::fs::statvfs(p).ok())?;
     Some(vfs.f_bavail.saturating_mul(vfs.f_frsize))
 }
-fn vulkan_gpu(cfg: &Config) -> Option<Value> {
-    let device = crate::models::gguf::vulkan_memory(cfg)?;
+const NVIDIA_QUERY: &str =
+    "--query-gpu=name,memory.used,memory.total,memory.free,utilization.gpu,temperature.gpu";
+
+fn vulkan_gpu(cfg: &Config, active: Option<&str>) -> Option<Value> {
+    let device = crate::models::gguf::vulkan_memory(cfg, active)?;
+    if device.name.to_ascii_lowercase().contains("nvidia")
+        && !device.pci.is_empty()
+        && let Some(reading) = nvidia_at(Some(&device.pci), NVIDIA_QUERY)
+            .as_deref()
+            .and_then(parse_gpu)
+    {
+        return Some(reading);
+    }
     // Only use sysfs when the driver gave us an exact PCI device id.
     let pci = Path::new("/sys/bus/pci/devices").join(&device.pci);
     let read = |field: &str| -> Option<u64> {
@@ -70,23 +80,53 @@ fn vulkan_gpu(cfg: &Config) -> Option<Value> {
             .parse()
             .ok()
     };
-    let used = read("mem_info_vram_used").filter(|&used| used <= device.total);
+    let used = read("mem_info_vram_used").filter(|&used| !device.shared && used <= device.total);
     Some(json!({
         "name": device.name, "total": device.total >> 20, "free": device.free >> 20,
         "used": used.map(|bytes| bytes >> 20), "utilization": read("gpu_busy_percent"),
-        "temperature": null
+        "temperature": null, "shared":device.shared
     }))
 }
 
-pub fn resources(dir: &Path, cfg: &Config) -> Value {
-    let gpu = nvidia(
-        "--query-gpu=name,memory.used,memory.total,memory.free,utilization.gpu,temperature.gpu",
-    )
-    .as_deref()
-    .and_then(parse_gpu)
-    .or_else(|| vulkan_gpu(cfg));
-    let workers = memory::workers(dir, || nvidia("--query-compute-apps=pid,used_gpu_memory"));
-    json!({"gpu":gpu,"free":free(&cfg.music),"available":memory::available(),"workers":workers})
+pub fn resources(dir: &Path, cfg: &Config, model: Option<&str>) -> Value {
+    let model = model.filter(|id| MODELS.iter().any(|(name, _)| name == id));
+    // A Vulkan worker can run on any card. Attribute all allocations by PID.
+    let workers = memory::workers(dir, || {
+        nvidia_at(None, "--query-compute-apps=pid,used_gpu_memory")
+    });
+    let active = workers
+        .iter()
+        .flatten()
+        .filter(|worker| model.is_none_or(|id| worker["model"] == id))
+        .map(|worker| &worker["device"])
+        .filter(|d| d["backend"].is_string())
+        .max_by_key(|d| d["backend"] != "CPU")
+        .cloned()
+        .or_else(|| {
+            let id = model?;
+            if crate::models::bundled(id) {
+                crate::models::gguf::device(cfg, id, false)
+                    .ok()
+                    .map(|d| json!(d))
+            } else {
+                Some(json!({"backend":"CUDA"}))
+            }
+        });
+    let cuda = || nvidia(NVIDIA_QUERY).as_deref().and_then(parse_gpu);
+    let gpu = match active.as_ref() {
+        Some(d) if d["backend"] == "CPU" => None,
+        Some(d) if d["backend"] == "Vulkan" => {
+            let key = d["pci"]
+                .as_str()
+                .filter(|s| !s.is_empty())
+                .or_else(|| d["id"].as_str());
+            vulkan_gpu(cfg, key)
+        }
+        Some(d) if d["backend"] == "CUDA" => cuda(),
+        _ if crate::models::gguf::automatic(cfg) => cuda().or_else(|| vulkan_gpu(cfg, None)),
+        _ => vulkan_gpu(cfg, None),
+    };
+    json!({"gpu":gpu,"model":model,"device":active,"free":free(&cfg.music),"available":memory::available(),"workers":workers})
 }
 
 /// Seconds of requested audio per second of real render time. jobs() orders

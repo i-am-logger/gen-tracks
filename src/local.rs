@@ -232,20 +232,36 @@ impl Helper {
         request: Value,
         update: &mut dyn FnMut(&Value) -> Result<()>,
     ) -> Result<Value> {
+        self.finish_render(request, false, update)
+    }
+    pub fn finish_render(
+        self,
+        request: Value,
+        allow_long_render: bool,
+        update: &mut dyn FnMut(&Value) -> Result<()>,
+    ) -> Result<Value> {
         let Self { mut worker, rx } = self;
         writeln!(
             worker.stdin.take().context("Missing helper input.")?,
             "{request}"
         )?;
-        let started = Instant::now();
+        let mut last_activity = Instant::now();
+        let mut high_water = 0.;
         let mut done = None;
         loop {
             ensure!(
-                started.elapsed() < Duration::from_secs(14400),
+                last_activity.elapsed() < Duration::from_secs(14400),
                 "Local processing timed out."
             );
             match rx.recv_timeout(Duration::from_millis(200)) {
                 Ok(v) => {
+                    if allow_long_render
+                        && let Some(p) = v["progress"].as_f64()
+                        && p > high_water
+                    {
+                        high_water = p;
+                        last_activity = Instant::now();
+                    }
                     if let Some(error) = v["error"].as_str() {
                         bail!("{error}")
                     }

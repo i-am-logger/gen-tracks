@@ -873,7 +873,7 @@ fn execute(action: Command) -> Result<Value> {
                 json!(wait_batch(&lib, ids[0])?)
             }
         }
-        Command::Resources => session::resources(&lib.dir, &lib.config()?),
+        Command::Resources => session::resources(&lib.dir, &lib.config()?, None),
         Command::Queue => lib.snapshot()?,
         Command::Clear { targets } => lib.cleanup(&targets)?,
         Command::Pause => {

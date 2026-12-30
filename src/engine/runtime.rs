@@ -256,8 +256,9 @@ fn serve_until(
 mod tests {
     use super::*;
 
-    use crate::config::Config;
+    use crate::{config::Config, models::gguf::TEST_CUDA_READING};
     use serde_json::Value;
+    use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, sync::mpsc};
 
     fn assert_released(lib: &Library) -> Result<()> {
         // A concurrently forked test process can briefly inherit a locked
@@ -272,7 +273,8 @@ mod tests {
         }
         Ok(())
     }
-    use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, sync::mpsc};
+
+    const FREE_GPU: &str = "Test GPU, 7800, 8192";
 
     // A private, loopback-only worker reports readiness exactly like Flash.
     // Never read the user's configuration, load weights or generate music.
@@ -327,6 +329,20 @@ server.serve_forever()
     }
 
     #[test]
+    fn busy_gpu_blocks_flash_before_spawn_and_releases_lock() -> Result<()> {
+        let tmp = tempfile::tempdir()?;
+        let (lib, path) = test_flash(tmp.path())?;
+        TEST_CUDA_READING.set(Some("Test GPU, 16, 8192"));
+        let error = Prepared::new(tmp.path(), "flash", 1, &mut |_, _| Ok(()))
+            .err()
+            .context("Unexpected Flash startup on a busy GPU")?;
+        assert!(memory_failure(&error.to_string()));
+        assert!(error.to_string().contains("16 MiB"));
+        assert!(!path.join("pid").exists());
+        assert_released(&lib)
+    }
+
+    #[test]
     fn prepared_worker_starts_restarts_cancels_and_stops_when_idle() -> Result<()> {
         let tmp = tempfile::tempdir()?;
         let (mut lib, path) = test_flash(tmp.path())?;
@@ -345,6 +361,7 @@ server.serve_forever()
             let dir = tmp.path();
             let e = &epoch;
             s.spawn(move || {
+                TEST_CUDA_READING.set(Some(FREE_GPU));
                 serve_until(
                     dir,
                     rx,
@@ -394,6 +411,7 @@ server.serve_forever()
 
     #[test]
     fn startup_oom_pauses_remaining_takes_and_keeps_the_cause() -> Result<()> {
+        TEST_CUDA_READING.set(Some(FREE_GPU));
         let tmp = tempfile::tempdir()?;
         let (mut lib, path) = test_flash(tmp.path())?;
         fs::write(path.join("mode"), "failed")?;
