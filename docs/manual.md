@@ -75,7 +75,7 @@ Open a playlist with two or more songs, press **Ctrl + Shift + D** and choose **
 
 ![Auto DJ with the Festival profile and live mixing controls](auto-dj.png)
 
-The second deck cues the next track while you listen. Use **Mix now** to bring it in early. Auto DJ can use saved vocals and bass from **Separate stems**. It also works with full recordings and uses no generation credits. The same mix plays through Party mode and Broadcast. The [Auto DJ guide](auto-dj.md) explains the controls, preparation and tempo limits.
+The second deck cues the next track while you listen. Use **Mix now** to bring it in early. Auto DJ can use saved vocals and bass from **Separate stems**. It also works with full recordings and uses no generation credits. Party mode follows your private player. To mix for an audience, add the playlist to **Broadcast queue** and start **Auto DJ** there. The [Auto DJ guide](auto-dj.md) explains the controls, preparation and tempo limits.
 
 ## Create a DJ set
 
@@ -164,7 +164,7 @@ Open **Clear queues and logs** to review errors and choose exactly what to remov
 
 ![Selective cleanup of queues and local history](queue-cleanup.png)
 
-Clearing **Playback queue** keeps the current track and stops at its end. End Auto DJ, Party mode or a broadcast first. **Recently played** clears dates and keeps play counts. Clearing **API usage logs** resets finished local totals, with no effect on provider billing. Recordings, playlists, prompts and stored credentials remain in place. From the terminal, `gen-tracks clear errors listening` clears just those two histories. Run `gen-tracks clear --help` for other choices.
+Clearing **Playback queue** keeps the current track and stops at its end. End local Auto DJ or Party mode first. Clear upcoming broadcast items separately in **Broadcast queue**. **Recently played** clears dates and keeps play counts. Clearing **API usage logs** resets finished local totals, with no effect on provider billing. Recordings, playlists, prompts and stored credentials remain in place. From the terminal, `gen-tracks clear errors listening` clears just those two histories. Run `gen-tracks clear --help` for other choices.
 
 The queue shows elapsed times and approximate time remaining. A speed of 2× means two seconds of audio for each second spent rendering. Estimates use the ten most recent successful jobs for each model, including model loading. They appear once each pending model has history. Changes in tuning, clip length and other GPU workloads affect these estimates. Clearing queue history also clears speed estimates.
 
@@ -224,9 +224,9 @@ By default the checkpoint lives in `~/.cache/gen-tracks/models/htdemucs/`. The a
 
 ## Broadcast a set
 
-Open **Broadcast** in the sidebar or press **Ctrl + 9**. Play your queue, a playlist or a finished DJ mix. Set up Icecast, YouTube, X or any combination, check the preview and confirm **Go live**. Icecast receives audio. YouTube and X share the same video feed. Choose from eight party effects, nine radio themes, an image, a [local MP4](broadcast.md#stream-an-mp4), a screen or a rectangle you draw on the shared display.
+Open **Broadcast** in the sidebar or press **Ctrl + 9**. Choose **Broadcast queue → Add** to append songs, speech, a playlist or a finished DJ mix. Set up Icecast, YouTube, X or any combination, check the preview and confirm **Go live**. Icecast receives audio. YouTube and X share the same video feed. Choose from eight party effects, nine radio themes, an image, a [local MP4](broadcast.md#stream-an-mp4), a screen or a rectangle you draw on the shared display.
 
-The [broadcast guide](broadcast.md) covers server addresses, stream keys, visibility, screen sharing and upload bandwidth. In [Program audio](broadcast.md#set-your-levels), use **Monitor** for your speakers and **On air** for the audience. The broadcast follows the main player and its EQ. On air locks when you go live. Open [Inputs](broadcast.md#talk-over-music) for microphone and desktop audio. Set the reduction slider, then hold **Talk over** while speaking or tap to keep the music low. For recorded announcements, use [Voice drops](broadcast.md#play-a-voice-drop) or [place a clip on a song](auto-dj.md#place-voice-overs-in-a-playlist).
+The [broadcast guide](broadcast.md) covers server addresses, stream keys, visibility, screen sharing and upload bandwidth. In [Program audio](broadcast.md#set-your-levels), use **Monitor** for your speakers and **On air** for the audience. The [broadcast queue](broadcast.md#build-your-broadcast-queue) plays the show. Use the bottom player and EQ for private listening. On air locks when you go live. Open [Inputs](broadcast.md#talk-over-music) for microphone and desktop audio. Set the reduction slider, then hold **Talk over** while speaking or tap to keep the music low. For recorded announcements, use [Voice drops](broadcast.md#play-a-voice-drop) or [place a clip on a song](auto-dj.md#place-voice-overs-in-a-playlist).
 
 ## Listen and organize
 

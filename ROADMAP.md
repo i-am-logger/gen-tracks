@@ -103,7 +103,8 @@
 
 ## 10 · Broadcast
 
-- [x] Stream the main player to Icecast, YouTube or X. Simulcast to any combination of destinations with independent status, retries and stop controls.
+- [x] Stream the [broadcast queue](docs/broadcast.md#build-your-broadcast-queue) to Icecast, YouTube or X. Simulcast to any combination of destinations with independent status, retries and stop controls.
+- [x] Append songs, playlists and speech without interrupting playback. Reorder or clear upcoming entries, undo edits and listen privately in the bottom player.
 - [x] Preview party effects, radio designs and custom cover art. Choose a screen or draw a region before going live.
 - [x] Keep credentials in memory or the desktop keyring. Review the destinations and source before connecting.
 - [x] Control [monitor and audience volume](docs/broadcast.md#set-your-levels) independently, preview stereo levels, protect peaks and keep the broadcast running through device changes.
@@ -119,7 +120,7 @@
 - [x] Align measured beats, match nearby tempos while preserving pitch, balance levels and skip quiet edges.
 - [x] Keep playlist order or choose the next song using tempo, key and energy. Respond to changes in the queue.
 - [x] Reuse linked vocals and bass from saved separations. Support regular tracks without a model.
-- [x] Send the same mix to Party mode, the equalizer and the active broadcast destinations.
+- [x] Run separate Auto DJ mixes in the private player and the broadcast queue. Keep local EQ and Party mode independent of the stream.
 - [x] Keep [playlist voice-overs](docs/auto-dj.md#place-voice-overs-in-a-playlist) with their songs during ordinary playback and Auto DJ.
 
 ## 12 · Podcasts and radio
@@ -166,7 +167,7 @@ Run `bin/test` before installing a new build. Test fixtures and generated listen
 | [DJ sets](docs/dj-sets.md) | `bin/test` checks the planner, mixer, queue and export. The [desktop render check](tests/render_dj_set.py) can run an entire set on a local GPU with `--render`. |
 | [Players and party mode](docs/player.md) | The interaction suite checks seeking, EQ, remembered settings, all eight scene shortcuts, live frame changes, queue looping and reduced motion. |
 | [Auto DJ](docs/auto-dj.md) | `bin/test` checks the controls and [measures live transitions](tests/test_autodj.py) using synthetic signals, including saved stems, tempo, pitch, loudness and missing files. With the Hybrid Demucs weights and a compatible TorchAudio runtime (available through managed setup), `python3 tests/test_autodj.py ./build/gen-tracks --separate` also separates two test signals on the CPU and mixes the saved parts. |
-| [Broadcast](docs/broadcast.md) | `bin/test` runs the player and publisher against [local receivers](tests/test_broadcast.py). Set `GEN_TRACKS_TEST_FULLHD=1` for 1080p. Screen selection requires an isolated Wayland display and portal. |
+| [Broadcast](docs/broadcast.md) | `bin/test` runs the queue and private player together and checks [local recordings](tests/test_broadcast.py) for preview audio leaking into the show. Set `GEN_TRACKS_TEST_FULLHD=1` for 1080p. Screen selection requires an isolated Wayland display and portal. |
 | Onboarding and Help | `bin/test` checks tour progress, existing libraries, feature search, shortcuts and synchronization with [the guide](docs/help.md). |
 | Updates | `bin/test` checks signing, staging, replacement, rollback files, uninstall boundaries and damaged downloads. See [release operations](docs/releases.md). |
 | [Podcast and radio](docs/podcasts.md) | `bin/test` exercises the show editor, source and writer adapters, script parsing, media filters, cancellation, timing and measured music levels. The [sample project](docs/podcasts.md#command-line) tests local speech on CPU. |

@@ -21,6 +21,8 @@ Select one or more recordings and choose **More options → Set media type** to 
 
 In the active **Speech** view, drag a recording by its grip to a pad or select one row and click a pad. The pad menu also offers **Add to playlist**. You can create a [new voice](podcasts.md#save-a-voice-over) here, assign a clip with **Add to soundboard** or choose **Play over music** from a recording’s menu. When broadcasting, that last action reads **Play on air** and goes straight to your audience. Use [private preview](broadcast.md#play-a-voice-drop) to check the clip first.
 
+To queue one or several recordings for a live show, select them and choose **More options → Add to broadcast queue**. Each selection goes to the end of [Up next](broadcast.md#build-your-broadcast-queue). The current audio keeps playing.
+
 Mixed playlists play in the ordinary player. [Auto DJ](auto-dj.md#place-voice-overs-in-a-playlist) honors speech in manually arranged playlists. It skips unrelated speech when mixing the library or a smart playlist. Music-only DJ renders exclude speech and complete shows. Use [Podcast](podcasts.md#add-music-and-voice-overs) for a continuous show with recorded announcements.
 
 ## Edit one or many

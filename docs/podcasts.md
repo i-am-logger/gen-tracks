@@ -144,7 +144,7 @@ The default location is `~/Music/Gen Tracks/Podcasts/<episode title> · <timesta
 | `episode.json` | Brief, script, voice settings, source excerpts and references to local track IDs. |
 | `timeline.json` | Exact positions, lengths, tracks and available seed values. |
 
-The ordinary playlist contains each distinct source once. Repeated clips and overlapping cues are preserved in the master and timeline. For a broadcast, play the **master**. Keep a separate backup of your audio, including the original music and imported recordings. Review transcripts, briefs and source URLs before sharing project files.
+The ordinary playlist contains each distinct source once. Repeated clips and overlapping cues are preserved in the master and timeline. For a broadcast, add the **master** to the [broadcast queue](broadcast.md#build-your-broadcast-queue). Keep a separate backup of your audio, including the original music and imported recordings. Review transcripts, briefs and source URLs before sharing project files.
 
 In **Media manager** press **Ctrl+8** and choose **Music**, **Speech** or **Shows**. Select one or several items and use **More options → Set media type** to correct a classification independently of genre.
 

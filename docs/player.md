@@ -75,7 +75,7 @@ Controls fade after a few seconds. Move the pointer to bring them back. **Reduce
 
 OpenGL and Vulkan draw the four new scenes in real time. On Qt’s software renderer, each uses a still from the same scene with animated lights, reflections or particles responding to the track. Both paths work offline. Only the selected scene runs. The animation clock stops while paused, minimized or browsing the gallery. [Player artwork and shader notes](player-art.md) cover the assets and how to rebuild them.
 
-For the cover, spectrum and timed lyrics view, press **F11** from the main window. To create a continuous audio file with transitions and keep the individual tracks, use [DJ sets](dj-sets.md). To stream the music and choose a party effect or a radio theme for viewers, open [Broadcast](broadcast.md) with **Ctrl + 9**. Your full-screen player can use a different effect.
+For the cover, spectrum and timed lyrics view, press **F11** from the main window. To create a continuous audio file with transitions and keep the individual tracks, use [DJ sets](dj-sets.md). To stream the music and choose a party effect or a radio theme for viewers, open [Broadcast](broadcast.md) with **Ctrl + 9**. Use **Add to broadcast queue** on a track or playlist to put it in the show. The bottom player, mini player and EQ stay private while the show runs. Your full-screen player can use a different effect.
 
 ## Audio requirements
 
