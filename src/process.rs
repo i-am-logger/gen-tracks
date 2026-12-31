@@ -37,6 +37,7 @@ pub fn memory_failure(text: &str) -> bool {
     let lower = text.to_ascii_lowercase();
     [
         "not enough system memory",
+        "app memory limit",
         "outofmemoryerror",
         "cuda out of memory",
         "cuda error: out of memory",

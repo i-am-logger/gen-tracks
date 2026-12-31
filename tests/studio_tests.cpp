@@ -669,6 +669,22 @@ private slots:
         QVERIFY(!r.value("same_seed").toBool());
     }
 
+    void appMemoryLimitAdvice() {
+        const QString warning="App memory limit (768 MiB). 100 MiB left for rendering, 2048 MiB estimated for loading.";
+        const QVariantMap job{{"id",382},{"recipe",recipe},{"state","failed"},{"stage","error"},
+            {"error",warning},{"progress",0.0},{"number",1},{"total",1}};
+        receive("queue",QVariantMap{{"jobs",QVariantList{job}},{"paused",true}});
+        QVERIFY(click("navQueue"));
+        QTRY_VERIFY(item("job0Problem"));
+        QVERIFY(item("job0Problem")->property("text").toString().startsWith("App memory limit"));
+        QVERIFY(click("job0Problem"));
+        QTRY_VERIFY(popup("error"));
+        QCOMPARE(item("failureAdvice")->property("text").toString(),warning);
+        QVERIFY(!item("failureFreeMemory"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+    }
+
     void failureAdviceAndModelControls() {
         const QString raw="Flash failed to load. RuntimeError: warmup failed, expected [(0, 768)], got model worker exited: 1 • torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 24.00 MiB.";
         const QVariantMap job{{"id",381},{"recipe",recipe},{"state","failed"},{"stage","error"},{"error",raw},{"progress",0.0},{"number",1},{"total",1}};
@@ -1503,12 +1519,17 @@ private slots:
         QCOMPARE(config.value("gguf_backend").toString(),"cpu");
         gguf.remove("deviceError");
         gguf["device"]=QVariantMap{{"backend","CPU"},{"name","Example CPU"}};
+        gguf["downloadBytes"]=1234567890LL;
+        gguf["weightBytes"]=8760577408LL;
         status["config"]=config;
         status["models"]=QVariantList{gguf};
         receive("status",status);
         backend->receive({{"event","settingsSaved"}});
         QTRY_VERIFY(item("installminimax-gguf")->isEnabled());
         QVERIFY(click("installminimax-gguf"));
+        QTRY_VERIFY(item("modelDownloadSize"));
+        QVERIFY(item("modelDownloadSize")->property("text").toString().contains("left to download"));
+        QVERIFY(item("modelDownloadSize")->property("text").toString().contains("total"));
         QTRY_VERIFY(popup("modelInstallDialog"));
         QVERIFY(item("modelInstallDialogAccept")->isEnabled());
         capture("downloadGGUF");

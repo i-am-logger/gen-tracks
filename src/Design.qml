@@ -116,6 +116,8 @@ QtObject {
     function failure(message,id=""){
         const raw=String(message||"").trim()
         const name=id?model(id):qsTr("The model")
+        if(/app memory limit/i.test(raw))
+            return {code:"SYSTEM_MEMORY",heading:qsTr("App memory limit"),help:raw}
         if(/not enough system memory/i.test(raw))
             return {code:"SYSTEM_MEMORY",heading:qsTr("Not enough system memory"),
                 help:qsTr("Check available RAM and the app’s memory limit. Close other workloads or choose a smaller model before resuming.")}

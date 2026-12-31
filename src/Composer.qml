@@ -163,7 +163,7 @@ Rectangle {
     }
     function showModel(anchor) {
         const rows=win.models.map(m=>({key:m.id,label:m.name,icon:ui.modelIcon(m.id),color:ui.modelColor(m.id),selected:m.id===modelId,
-                                      summary:m.device?.backend||"",
+                                      summary:m.deviceError?undefined:m.device?.backend||"",
                                       disabled:!!reference&&!ui.supportsReference(m)||!instrumental&&ui.stableAudio(m.id),
                                       sub:reference&&!ui.supportsReference(m)?qsTr("Remove the reference to use this model"):
                                           !instrumental&&ui.stableAudio(m.id)?qsTr("Switch to Instrumental to use this model"):ui.modelDescription(m)}))

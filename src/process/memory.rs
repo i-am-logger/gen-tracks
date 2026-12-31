@@ -123,13 +123,18 @@ fn kb(data: &str, field: &str) -> Option<u64> {
         .checked_mul(1024)
 }
 
-pub fn available() -> Option<u64> {
-    let host = fs::read_to_string("/proc/meminfo")
+fn host_available() -> Option<u64> {
+    fs::read_to_string("/proc/meminfo")
         .ok()
-        .and_then(|s| kb(&s, "MemAvailable:"));
-    host.into_iter()
-        .chain(Budget::current().map(|b| b.available))
-        .min()
+        .and_then(|s| kb(&s, "MemAvailable:"))
+}
+
+fn effective(host: Option<u64>, budget: Option<Budget>) -> Option<u64> {
+    host.into_iter().chain(budget.map(|b| b.available)).min()
+}
+
+pub fn available() -> Option<u64> {
+    effective(host_available(), Budget::current())
 }
 
 pub fn total() -> Option<u64> {
@@ -141,17 +146,45 @@ pub fn total() -> Option<u64> {
         .min()
 }
 
-pub fn render_room() -> u64 {
-    let resident = fs::read_to_string("/proc/self/status")
+fn resident() -> u64 {
+    fs::read_to_string("/proc/self/status")
         .ok()
         .and_then(|status| kb(&status, "VmRSS:"))
-        .unwrap_or_default();
-    limits::render_room(available().unwrap_or_default(), resident)
+        .unwrap_or_default()
+}
+
+pub fn render_room() -> u64 {
+    limits::render_room(available().unwrap_or_default(), resident())
 }
 
 pub fn check_start(model: &str) -> anyhow::Result<u64> {
-    let bytes = render_room();
-    let needed = crate::models::staging_bytes(model);
+    check_loading_room(
+        host_available(),
+        Budget::current(),
+        resident(),
+        crate::models::staging_bytes(model),
+    )
+}
+
+fn check_loading_room(
+    host: Option<u64>,
+    budget: Option<Budget>,
+    rss: u64,
+    needed: u64,
+) -> anyhow::Result<u64> {
+    let bytes = limits::render_room(effective(host, budget).unwrap_or_default(), rss);
+    if bytes < needed.max(1)
+        && let (Some(host), Some(budget)) = (host, budget)
+        && limits::render_room(host, rss) >= needed.max(1)
+    {
+        anyhow::bail!(
+            "App memory limit ({} MiB). {} MiB left for rendering, {} MiB estimated for loading. The computer has {} MiB available. Check the memory limit set by the launcher or service.",
+            budget.capacity >> 20,
+            bytes >> 20,
+            needed.div_ceil(1 << 20),
+            host >> 20
+        );
+    }
     anyhow::ensure!(
         bytes > 0 && bytes >= needed,
         "Not enough system memory to load this model. {} MiB available for rendering, {} MiB estimated for loading.",
@@ -342,6 +375,28 @@ mod tests {
         io::{BufRead, BufReader},
         process::{Command, Stdio},
     };
+
+    #[test]
+    fn distinguish_launcher_limits_from_low_host_memory() {
+        let limit = Some(Budget {
+            capacity: 768 << 20,
+            available: 500 << 20,
+        });
+        let check = |host, budget| check_loading_room(Some(host), budget, 400 << 20, 2 << 30);
+        let capped = check(77 << 30, limit).unwrap_err().to_string();
+        assert!(capped.starts_with("App memory limit (768 MiB)"));
+        assert!(capped.contains("100 MiB left"));
+        assert!(super::super::memory_failure(&capped));
+        for budget in [limit, None] {
+            assert!(
+                check(1 << 30, budget)
+                    .unwrap_err()
+                    .to_string()
+                    .starts_with("Not enough system memory")
+            );
+        }
+        assert!(check(77 << 30, None).unwrap() > 2 << 30);
+    }
 
     fn launch(dir: &Path, code: &str) -> Result<Worker> {
         let mut cmd = Command::new("python3");

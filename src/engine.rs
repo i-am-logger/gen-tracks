@@ -273,7 +273,8 @@ fn drain_ready(
                 if was_running {
                     failures += 1;
                     let memory = runtime::memory_failure(&message);
-                    let system_memory = message.contains("Not enough system memory");
+                    let system_memory = message.contains("Not enough system memory")
+                        || message.contains("App memory limit");
                     if (memory || failures >= 2) && lib.jobs()?.iter().any(|j| j.state == "queued")
                     {
                         lib.set("paused", &true)?;

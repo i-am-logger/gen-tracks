@@ -33,6 +33,8 @@ Open **Podcast → Script → Local models** to [set up a script writer](podcast
 
 On Linux with cgroup v2, Gen Tracks checks the app’s memory limits and those of its parent groups. The available RAM estimate takes the smaller of host memory and the remaining allowance, including the throttling threshold. Cold file cache counts as reclaimable.
 
+**App memory limit** means the computer has enough free RAM for the loading estimate, but the app’s allowance is smaller. Open **Local models** for the limit, remaining render memory and estimated loading size. Check the launcher or service settings, including `MemoryHigh` and `MemoryMax`, before retrying. Selecting another GPU cannot increase this allowance.
+
 Gen Tracks leaves the larger of one eighth of available RAM and the app’s current resident memory for playback and other work. For music and artwork it uses the largest file in the pinned weight list to estimate how much system RAM loading may need, even with a dedicated GPU. CPU generation and shared graphics also have to meet the model’s RAM requirement below. Longer renders and other programs can change what fits.
 
 On a systemd desktop with a user manager and an unrestricted launch unit, Gen Tracks starts local music, cover and voice engines in a separate scope. The memory budget applies to the worker and its helpers together. When the launcher already limits CPU or memory, the worker stays inside that unit. On systems without a user manager, the app uses the existing process group and memory checks. These checks can stop a worker as available RAM runs low, but cannot prevent every sudden allocation.
