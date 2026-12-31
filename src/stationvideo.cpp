@@ -58,11 +58,16 @@ void StationVideo::stage(const QUrl &url){
     player->setAudioBufferOutput(buffers);
     player->setLoops(m_loop?QMediaPlayer::Infinite:1);
     connect(sink,&QVideoSink::videoFrameChanged,this,[this,player](const QVideoFrame &picture){
-        if(picture.isValid()&&(player==m_next||player==m_player))receive(player,picture);
+        if(!picture.isValid()||(player!=m_next&&player!=m_player))return;
+        if(player==m_player&&beforeJump(picture.startTime(),picture.endTime(),m_waitPicture))return;
+        receive(player,picture);
     });
     connect(buffers,&QAudioBufferOutput::audioBufferReceived,this,[this,player,pcm](const QAudioBuffer &buffer){
-        if(player==m_player&&m_sound&&playing()&&buffer.isValid()&&buffer.format()==pcm)
-            emit samples(QByteArray(buffer.constData<char>(),buffer.byteCount()));
+        if(player!=m_player||!m_sound||!playing()||!buffer.isValid()||buffer.format()!=pcm)return;
+        const auto start=buffer.startTime();
+        if(beforeJump(start,start+buffer.duration(),m_waitAudio))return;
+        m_audioEnd=start<0?-1:start+buffer.duration();
+        emit samples(QByteArray(buffer.constData<char>(),buffer.byteCount()));
     });
     connect(player,&QMediaPlayer::errorOccurred,this,[this,player]{reject(player);});
     connect(player,&QMediaPlayer::mediaStatusChanged,this,[this,player](QMediaPlayer::MediaStatus status){
@@ -97,6 +102,8 @@ void StationVideo::receive(QMediaPlayer *player,const QVideoFrame &picture){
         m_deadline.stop();
         m_next=nullptr;
         m_sound=false;
+        m_waitAudio=m_waitPicture=false;
+        m_audioEnd=-1;
         emit flushAudio();
         auto *old=std::exchange(m_player,player);
         m_first=m_picture=picture;
@@ -175,6 +182,7 @@ void StationVideo::monitor(){
 void StationVideo::setSound(bool value){
     if(value==m_sound||(value&&!hasAudio()))return;
     m_sound=value;
+    m_audioEnd=-1;
     monitor();
     emit flushAudio();
     emit changed();
@@ -214,15 +222,48 @@ void StationVideo::toggle(){
 
 void StationVideo::restart(){
     if(!m_player)return;
-    emit flushAudio();
     m_picture=m_first;
-    m_player->setPosition(0);
+    jump(0);
     m_player->play();
     emit frame();
 }
 
 void StationVideo::seek(double seconds){
     if(!seekable()||!std::isfinite(seconds))return;
+    jump(qRound64(1000*qBound(0.,seconds,duration())));
+}
+
+void StationVideo::jump(qint64 ms){
+    // Qt can still deliver decoded preview buffers after setPosition returns.
+    // Wait for each track to reach the requested position independently.
+    m_target=ms*1000;
+    m_audioEnd=-1;
+    m_waitAudio=m_waitPicture=true;
+    m_jump.start();
     emit flushAudio();
-    m_player->setPosition(qRound64(1000*qBound(0.,seconds,duration())));
+    m_player->setPosition(ms);
+}
+
+bool StationVideo::beforeJump(qint64 start,qint64 end,bool &waiting){
+    if(!waiting)return false;
+    // A file may have a delayed first track or sparse frames. Don't wait
+    // indefinitely when the seek lands in such a gap.
+    if(start>=0&&m_jump.elapsed()<250&&
+       (start>m_target+1000||(end>=0&&end<m_target-1000)))return true;
+    waiting=false;
+    return false;
+}
+
+qint64 StationVideo::audioAheadUs()const{
+    if(!m_sound||!playing()||m_audioEnd<0||m_picture.startTime()<0)return 0;
+    // QAudioBuffer timestamps can continue across loops while QVideoFrame
+    // timestamps return to zero. Compare the nearest turn of the clip.
+    auto lead=m_audioEnd-m_picture.startTime();
+    const auto span=m_player->duration()*1000;
+    if(span>0){
+        lead%=span;
+        if(lead>span/2)lead-=span;
+        if(lead<-span/2)lead+=span;
+    }
+    return qAbs(lead)<250000?lead:0;
 }

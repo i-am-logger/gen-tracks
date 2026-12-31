@@ -1,5 +1,6 @@
 #pragma once
 #include <QAudioDevice>
+#include <QElapsedTimer>
 #include <QImage>
 #include <QObject>
 #include <QTimer>
@@ -48,6 +49,7 @@ public:
     void reset();
     void standby();
     QImage picture(QSize size);
+    qint64 audioAheadUs()const;
     Q_INVOKABLE void toggle();
     Q_INVOKABLE void restart();
     Q_INVOKABLE void seek(double seconds);
@@ -64,8 +66,13 @@ private:
     void reject(QMediaPlayer *player);
     void receive(QMediaPlayer *player,const QVideoFrame &frame);
     void monitor();
+    void jump(qint64 ms);
+    bool beforeJump(qint64 start,qint64 end,bool &waiting);
     QMediaPlayer *m_next=nullptr,*m_player=nullptr;
     QVideoFrame m_picture,m_first;
+    QElapsedTimer m_jump;
+    qint64 m_target=0,m_audioEnd=-1;
+    bool m_waitAudio=false,m_waitPicture=false;
     QTimer m_deadline;
     QAudioDevice m_device;
     bool m_loop=true,m_fill=false,m_sound=false;

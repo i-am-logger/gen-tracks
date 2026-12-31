@@ -265,7 +265,7 @@ Broadcast::Broadcast(Spectrum *spectrum,Equalizer *eq,QObject *parent,const QStr
     connect(&m_inputs,&AirInputs::failed,this,&Broadcast::failed);
     connect(&m_timer,&QTimer::timeout,this,&Broadcast::tick);
     connect(m_feed,&ProgramFeed::programFrame,this,[this](const QImage &image){
-        if(video())m_encoder->pushImage(image);
+        if(video())m_encoder->pushImage(image,m_feed->movie()->audioAheadUs());
     });
     connect(m_feed,&ProgramFeed::lost,this,[this](const QString &message){
         if(!video())return;

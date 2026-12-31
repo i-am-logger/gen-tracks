@@ -152,6 +152,29 @@ def check_movie(path):
     assert len(clip) >= 11 and len(set(clip)) >= 6, ("Missing moving MP4", path.name, len(clip))
 
 
+def check_video_sync(path, pcm, audio_start):
+    """The solo MP4 flashes and sounds together, including after a loop."""
+    times = sp.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0",
+        "-show_entries", "packet=pts_time", "-of", "csv=p=0", path]).splitlines()
+    pixels = sp.check_output(["ffmpeg", "-v", "error", "-i", path, "-an",
+        "-vf", "crop=4:4,scale=1:1:flags=area", "-fps_mode", "passthrough",
+        "-pix_fmt", "gray", "-f", "rawvideo", "-"])
+    assert len(pixels) == len(times)
+    flashes = [float(times[i]) for i in range(1, len(pixels)) if pixels[i-1] < 180 <= pixels[i]]
+    # Decoded stereo at 48 kHz. Compare presentation times, since AAC and
+    # H.264 may start on different packet boundaries when the target joins.
+    samples = array("h", pcm)
+    stride = 480 * 2
+    audible = [max(map(abs, samples[i:i+stride])) > 500 for i in range(0, len(samples), stride)]
+    pulses = [audio_start+i*.01 for i in range(1, len(audible)) if audible[i] and not audible[i-1]]
+    assert len(flashes) >= 2 and len(pulses) >= 2, (flashes, pulses)
+    offsets = [min(abs(t-a) for a in pulses) for t in flashes
+               if audio_start+.1 < t < audio_start+len(audible)*.01-.1]
+    assert len(offsets) >= 2 and median(offsets) < .067, ("MP4 lip sync", flashes, pulses)
+    assert sum(audible) < len(audible)*.32, "Music leaked into the film-only mix"
+    print("MP4 median offset", round(median(offsets)*1000), "ms", flush=True)
+
+
 def inspect(path, audio, video=False, gop=0):
     info = json.loads(sp.check_output(["ffprobe", "-v", "error", "-show_streams",
                                        "-show_format", "-of", "json", path]))
@@ -160,6 +183,8 @@ def inspect(path, audio, video=False, gop=0):
     assert streams["audio"]["codec_name"] == audio, info
     assert streams["audio"]["sample_rate"] == "48000", info
     assert streams["audio"]["channels"] == 2, info
+    timing = (gop == 90 and not os.getenv("GEN_TRACKS_TEST_AUTODJ")
+              and os.getenv("GEN_TRACKS_TEST_ISOLATED") and os.getenv("GEN_TRACKS_TEST_SERVER"))
     if video:
         picture = streams["video"]
         assert picture["codec_name"] == "h264", info
@@ -171,10 +196,11 @@ def inspect(path, audio, video=False, gop=0):
                 "-show_entries", "packet=flags", "-of", "csv=p=0", path]).splitlines()
             keyframes = [i for i, flag in enumerate(flags) if b"K" in flag]
             assert keyframes[:2] == [0, gop], (path.name, keyframes, len(flags))
-        # The final scene is static #376492 artwork. Decode a real frame to
-        # catch blank render targets and RGB/BGR or color matrix mistakes.
+        # The centered artwork has bars at the edges. In the timing clip
+        # the center flashes white, so sample its solid background instead.
+        crop = "crop=4:4:0:0" if timing else "crop=4:4"
         rgb = sp.check_output(["ffmpeg", "-v", "error", "-sseof", "-0.4", "-i", path,
-            "-frames:v", "1", "-vf", "crop=4:4,scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
+            "-frames:v", "1", "-vf", f"{crop},scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
         assert len(rgb) == 3 and max(abs(a-b) for a,b in zip(rgb, (55, 100, 146))) < 7, rgb
     duration = float(info["format"]["duration"])
     assert duration >= 1, info
@@ -184,6 +210,8 @@ def inspect(path, audio, video=False, gop=0):
         # studio_tests uses test noise only if the output is the private null device.
         pcm = sp.check_output(["ffmpeg", "-v", "error", "-i", path, "-vn", "-f", "s16le", "-"])
         assert any(pcm), "Muted speakers silenced the feed"
+        if timing:
+            check_video_sync(path, pcm, float(streams["audio"]["start_time"]))
         if not os.getenv("GEN_TRACKS_TEST_AUTODJ") and not gop:
             check_mix(pcm)
             if os.getenv("GEN_TRACKS_TEST_SERVER"):

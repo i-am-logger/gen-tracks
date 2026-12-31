@@ -5287,8 +5287,9 @@ private slots:
         QCOMPARE(item("player")->property("repeatMode").toInt(),2);
         QTest::qWait(250);
 
-        // Start each video service by itself from the same desk, with the
-        // same cover. Reopening the encoder must use that service's own GOP.
+        // Start each video service by itself. The second gets a standalone
+        // looping MP4 with a synchronous flash and audio pulse. Reopening
+        // the encoder must also preserve each service's own GOP.
         QVERIFY(click("broadcastEnableicecast"));
         QVERIFY(!channels[0]->selected());
         for(int i=1;i<=2;++i){
@@ -5296,6 +5297,23 @@ private slots:
             const auto url="rtmp://127.0.0.1:"+ports[i+2]+"/live";
             dest->configure(url,"","test-broadcast-token",false);
             QTRY_VERIFY(!dest->busy() && dest->selected());
+            if(hosts&&i==2){
+                const auto file=temp.filePath("Timing.mp4");
+                QCOMPARE(QProcess::execute("ffmpeg",{"-nostdin","-v","error",
+                    "-f","lavfi","-i","color=c=0x376492:r=25:s=640x360:d=2,"
+                        "drawbox=200:100:240:160:white:t=fill:enable='between(mod(n,25),10,14)'",
+                    "-f","lavfi","-i","aevalsrc='0.15*sin(2*PI*997*t)*between(mod(t,1),0.4,0.6)':s=44100:d=2",
+                    "-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p","-c:a","aac",file}),0);
+                auto *movie=feed->movie();
+                feed->chooseVideo(QUrl::fromLocalFile(file));
+                QTRY_VERIFY(movie->name()=="Timing.mp4"&&movie->playing()&&movie->hasAudio());
+                QVERIFY(!movie->sound());
+                QVERIFY(click("videoSound"));
+                QVERIFY(click("videoMusic"));
+                QTRY_VERIFY(movie->sound()&&movie->loop()&&air->musicMuted());
+                movie->seek(1.25);
+                QTRY_VERIFY(movie->position()>1.);
+            }
             QTRY_VERIFY(feed->ready());
             QVERIFY(click("broadcastAction"));
             QTRY_VERIFY(popup("broadcastConfirm"));
@@ -5306,6 +5324,10 @@ private slots:
             QCOMPARE(channels[3-i]->state(),"idle");
             QTest::qWait(i==1?2750:3750);
             QVERIFY(dest->bytes()>16000);
+            if(hosts&&i==2){
+                QVERIFY(feed->movie()->playing()&&feed->movie()->sound());
+                QCOMPARE(air->musicPeak(),0.);
+            }
             QVERIFY(click("broadcastStop"+dest->service()));
             QTRY_VERIFY(!air->active());
             QVERIFY(!dest->selected());

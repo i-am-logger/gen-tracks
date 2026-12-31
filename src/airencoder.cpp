@@ -186,9 +186,20 @@ void AirEncoder::finish(){
     m_ready.wakeAll();
 }
 
-void AirEncoder::pushImage(const QImage &image) {
+void AirEncoder::pushImage(const QImage &image,qint64 audioAheadUs) {
     QMutexLocker guard(&m_lock);
-    m_image=image;
+    // Keep the desk preview immediate, but put a film frame on the air
+    // when the matching samples leave the soundtrack's jitter buffer.
+    // Unscored video, graphics and screen shares retain just one image.
+    const auto delay=m_soundtrack.size()/stride-audioAheadUs*rate/1000000;
+    if(!image.isNull()&&!m_image.isNull()&&!m_soundtrack.isEmpty()&&delay>0){
+        // Bound the extra storage even when a decoder delivers a burst.
+        if(m_pictures.size()>=6)m_pictures.dequeue();
+        m_pictures.enqueue({m_nextSample+qMin<qint64>(delay,rate/5),image});
+    }else{
+        m_pictures.clear();
+        m_image=image;
+    }
     m_ready.wakeAll();
 }
 
@@ -222,6 +233,8 @@ void AirEncoder::flushVideoAudio() {
     QMutexLocker guard(&m_lock);
     m_soundtrack.clear();
     m_soundtrackReady=false;
+    if(!m_pictures.isEmpty())m_image=m_pictures.last().image;
+    m_pictures.clear();
 }
 
 void AirEncoder::pushVoice(const QByteArray &bytes) {
@@ -336,6 +349,9 @@ void AirEncoder::run() {
                 film=take>0;
                 if(m_soundtrack.isEmpty())m_soundtrackReady=false;
             }
+            while(!m_pictures.isEmpty()&&m_pictures.head().sample<=played+block/2)
+                m_image=m_pictures.dequeue().image;
+            m_nextSample=played+block;
             image=m_image;
             settings=m_settings;
             feeds=m_feeds;

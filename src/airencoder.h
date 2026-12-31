@@ -3,14 +3,15 @@
 #include "airinputs.h"
 #include <QImage>
 #include <QMutex>
+#include <QQueue>
 #include <QThread>
 #include <QWaitCondition>
 #include <atomic>
 
 Q_DECLARE_METATYPE(AirMeter)
 
-// The player and the scene renderer only enqueue. The encoder keeps a
-// single current picture, a bounded PCM buffer, and one clock for every sink.
+// The player and the scene renderer only enqueue. The encoder uses one
+// sample clock for every sink, including the picture of a film with sound.
 class AirEncoder final : public QThread {
     Q_OBJECT
 public:
@@ -22,7 +23,7 @@ public:
     void endVoice(bool discard);
     void pushVideoAudio(const QByteArray &bytes);
     void flushVideoAudio();
-    void pushImage(const QImage &image);
+    void pushImage(const QImage &image,qint64 audioAheadUs=0);
     void setMix(AirSettings settings,AirFeeds feeds);
     void visualize(bool enabled);
     QByteArray takeVisual();
@@ -41,6 +42,9 @@ private:
     QMutex m_lock;
     QWaitCondition m_ready;
     QImage m_image;
+    struct FilmFrame {qint64 sample;QImage image;};
+    QQueue<FilmFrame> m_pictures;
+    qint64 m_nextSample=0;
     QByteArray m_audio,m_cues;
     QByteArray m_voice;
     bool m_voiceReady=false;
