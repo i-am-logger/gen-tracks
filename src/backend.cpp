@@ -103,6 +103,9 @@ void Backend::receive(const QVariantMap &data) {
         emit eventReceived(data);
     }
 }
+bool Backend::prepareUpdateRestart() {
+    return !m_broadcast.active() && !m_mediaJobs && m_hooks.restart && m_hooks.restart(m_hooks.user);
+}
 void Backend::request(const QVariantMap &action) {
     // Never expose a key to action observers, tests or ordinary UI state.
     if (!(action.value("op").toString() == "cloud" && action.contains("key"))

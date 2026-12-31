@@ -9,9 +9,11 @@ Rectangle {
     property int inset: win.narrowWindow ? 7 : win.rail ? 10 : ui.px(14)
     readonly property bool tight:win.compactLayout||win.height<ui.px(815)
     // Reserve space for playlists and the footer before adding library shortcuts.
-    readonly property int direct:height>=ui.px(680)?7:height>=ui.px(600)?5:
-                                height>=ui.px(530)?3:height>=ui.px(470)?1:0
-    readonly property bool separateHelp:height>=ui.px(428)
+    readonly property int listSpace:height-(win.hasUpdate?ui.barHeight(win.rail?36:56):0)
+    readonly property int direct:listSpace>=ui.px(680)?7:listSpace>=ui.px(600)?5:
+                                listSpace>=ui.px(530)?3:listSpace>=ui.px(470)?1:0
+    readonly property bool separateHelp:listSpace>=ui.px(428)
+    readonly property bool snug:win.hasUpdate&&listSpace<ui.px(365)
     readonly property var libraryLinks:[
         {key:"media",name:"navMedia",icon:"files",label:qsTr("Media manager")},
         {key:"review",name:"navReview",icon:"star",label:qsTr("Review")},
@@ -70,7 +72,7 @@ Rectangle {
                 backend.broadcast.liveCount?qsTr("Live"):backend.broadcast.active?"…":""
             onClicked:win.go("broadcast")
         }
-        Item { Layout.preferredHeight: nav.tight ? 5 : 16 }
+        Item { Layout.preferredHeight: nav.snug ? 0 : nav.tight ? 5 : 16 }
         Tagline {
             visible: !win.rail&&nav.direct===nav.libraryLinks.length
             Layout.leftMargin: 12
@@ -81,7 +83,7 @@ Rectangle {
             font.pixelSize: ui.px(11)
             color: ui.faint
         }
-        Divider { visible: win.rail; Layout.fillWidth:true; Layout.bottomMargin: 8 }
+        Divider { visible: win.rail; Layout.fillWidth:true; Layout.bottomMargin: nav.snug ? 0 : 8 }
         Link {
             objectName: "navTracks"; Layout.fillWidth: true; text: qsTr("All tracks"); symbol: "library"
             current: win.page==="all"; badge: String(win.activeTracks.length)
@@ -114,7 +116,7 @@ Rectangle {
                 options.show(this,rows,k=>{if(k==="help")help.show();else win.go(k)},ui.px(225))
             }
         }
-        Divider { Layout.fillWidth: true; Layout.margins: nav.tight ? 4 : 8 }
+        Divider { Layout.fillWidth: true; Layout.margins: nav.snug ? 1 : nav.tight ? 4 : 8 }
         RowLayout {
             Layout.fillWidth: true
             Layout.leftMargin: win.rail ? 0 : 12
@@ -226,6 +228,12 @@ Rectangle {
                 onClicked: settingsDialog.show(3)
             }
         }
+        UpdateNotice {
+            visible:win.hasUpdate
+            Layout.fillWidth:true
+            Layout.topMargin:nav.tight?0:ui.px(4)
+            Layout.bottomMargin:nav.tight?0:ui.px(4)
+        }
         Link {
             objectName:"navHelp";Layout.fillWidth:true
             visible:nav.separateHelp
@@ -234,8 +242,8 @@ Rectangle {
         }
         Link {
             objectName:"navSettings";Layout.fillWidth:true;text:qsTr("Settings");symbol:"settings"
-            badge:nav.tight?nav.installPercent:win.updates.phase==="ready"?"↑":""
-            onClicked:settingsDialog.show(win.installingId?1:win.updates.phase==="ready"?4:0)
+            badge:nav.tight?nav.installPercent:""
+            onClicked:settingsDialog.show(win.installingId?1:0)
         }
     }
 }

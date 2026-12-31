@@ -294,7 +294,11 @@ Open **Help** with **F1**, then choose **Keyboard shortcuts**. Press **?** to op
 
 ## Installation and updates
 
-Follow the [Omarchy setup guide](install.md) for signed builds, compiling from source, automatic updates and removal.
+Click [**Update available** or **Update ready** in the sidebar](update-notice.png) to go straight to **Settings → About**. In a narrow window, click the highlighted arrow with a dot. Choose **Download update** if needed. Once Gen Tracks verifies the release, select **Restart to update** or wait for your next launch. Automatic updates leave playback and broadcasts running.
+
+![Settings showing the installed build and the verified update with the Restart to update button](update-ready.png)
+
+Use **Settings → About → Check now** to check manually. The [Omarchy setup guide](install.md#updates) covers signed builds, update preferences, other installation methods and removal.
 
 ## Local models and storage
 

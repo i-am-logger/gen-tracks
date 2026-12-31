@@ -377,7 +377,11 @@ impl Desk<'_> {
         let sender = self.mailbox.clone();
         (self.ui)(json!({"event":"checkingUpdates"}));
         thread::spawn(move || {
-            let state = crate::updates::response(request);
+            let state = crate::updates::response(request, |tag, percent| {
+                let _ = sender.send(Message::Update(json!({
+                    "event":"updateDownload", "latest":tag, "percent":percent
+                })));
+            });
             let _ = sender.send(Message::Update(json!({"event":"updates","value":state})));
         });
     }

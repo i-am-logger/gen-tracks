@@ -104,7 +104,12 @@ Use Omarchy’s normal PipeWire session for playback. Broadcast uses PipeWire an
 
 ## Updates
 
-**Settings → About** shows the app version, build number, last check and update controls. A successful push to `main` creates a signed release after tests pass. An eligible install checks at launch and hourly while active. A pending update waits for the next launch after all Gen Tracks desktop sessions finish. A signed update never restarts a running set.
+A tested push to `main` publishes a signed build. By default, Gen Tracks checks at launch and hourly while the window is active. Once Gen Tracks verifies the release information, **Update available** appears in the sidebar above Help and Settings. Follow the download there. The notice changes to **Update ready** when the file has been verified. In a narrow window, look for the highlighted arrow with a dot. Click the notice to open **Settings → About**.
+
+- Choose **Restart to update** and confirm, or keep working and let Gen Tracks install the update the next time you open it. Pause playback, finish any active jobs, end your broadcast, save your settings and close other Gen Tracks windows before restarting. Gen Tracks saves your draft. Playback positions and temporary broadcast inputs reset.
+- To check manually, open **Settings → About → Check now**. If automatic updates are off, choose **Download update** when you see **Update available**. Gen Tracks checks the release signature and the download before offering a restart.
+- **Discard update** removes the downloaded copy. Automatic checks can download it again. Switch off **Automatic updates** to discard the download and stop background checks.
+- If you see **View releases**, update using your original installation method. For example, follow the [Nix instructions](#nixos-and-nix) for a Nix installation.
 
 | Command | Effect |
 | --- | --- |

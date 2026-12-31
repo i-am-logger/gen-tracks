@@ -27,7 +27,12 @@ pub(super) struct Asset {
     pub state: String,
 }
 
-fn public(path: &str, accept: &str, limit: usize) -> Result<(u32, Vec<u8>)> {
+fn public(
+    path: &str,
+    accept: &str,
+    limit: usize,
+    received: &mut dyn FnMut(usize),
+) -> Result<(u32, Vec<u8>)> {
     let mut url = format!("https://api.github.com/{path}");
     for _ in 0..3 {
         let mut handle = Easy::new();
@@ -53,6 +58,7 @@ fn public(path: &str, accept: &str, limit: usize) -> Result<(u32, Vec<u8>)> {
                     return Ok(0);
                 }
                 bytes.extend_from_slice(chunk);
+                received(bytes.len());
                 Ok(chunk.len())
             })?;
             transfer.perform()?;
@@ -131,7 +137,7 @@ impl Github {
         let path = format!("repos/{REPO}/releases/latest");
         let accept = "application/vnd.github+json";
         let limit = 1024 * 1024;
-        let (code, mut body) = public(&path, accept, limit).context(Issue::Network)?;
+        let (code, mut body) = public(&path, accept, limit, &mut |_| {}).context(Issue::Network)?;
         let authenticated = matches!(code, 401 | 403 | 404 | 429);
         if authenticated {
             body = private(&path, accept, limit)?
@@ -146,7 +152,12 @@ impl Github {
         })
     }
 
-    pub fn asset(&self, name: &str, limit: usize) -> Result<Vec<u8>> {
+    pub fn asset(
+        &self,
+        name: &str,
+        limit: usize,
+        received: &mut dyn FnMut(usize),
+    ) -> Result<Vec<u8>> {
         let mut items = self.release.assets.iter().filter(|a| a.name == name);
         let asset = items.next().context(Issue::Invalid)?;
         ensure!(
@@ -160,7 +171,8 @@ impl Github {
         let body = if self.private {
             private(&path, accept, limit)?
         } else {
-            let (code, body) = public(&path, accept, limit.max(8192)).context(Issue::Network)?;
+            let (code, body) =
+                public(&path, accept, limit.max(8192), received).context(Issue::Network)?;
             ensure!(code == 200, Issue::Network);
             body
         };

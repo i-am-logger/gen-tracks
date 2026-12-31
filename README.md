@@ -30,7 +30,7 @@ git clone --depth 1 https://github.com/marcho78/gen-tracks.git "$HOME/.local/src
   "$HOME/.local/bin/gen-tracks" --version
 ```
 
-**3. Open Gen Tracks.** Press **Super + Space** and search for **Gen Tracks**. The tour lets you import music, choose local models or connect a service. No model downloads start during installation. The app verifies updates and applies them on a later launch.
+**3. Open Gen Tracks.** Press **Super + Space** and search for **Gen Tracks**. The tour lets you import music, choose local models or connect a service. No model downloads start during installation. Click [**Update ready**](docs/install.md#updates) in the sidebar to restart when convenient, or let Gen Tracks install a verified build on your next launch.
 
 ## NixOS and Nix
 

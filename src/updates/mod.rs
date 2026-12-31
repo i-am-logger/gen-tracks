@@ -163,6 +163,25 @@ struct Install {
     dir: PathBuf,
 }
 
+// Keep the checked download in place while the GUI saves its draft and joins
+// workers. Both locks close on exec. Normal startup rechecks the signature,
+// hash and compatibility before it can replace the installed binary.
+pub(crate) struct Restart {
+    target: PathBuf,
+    _check: File,
+}
+
+impl Restart {
+    pub(crate) fn prepare(session: &File) -> Result<Self> {
+        Install::detect()?.reserve_restart(session, &publisher()?)
+    }
+
+    pub(crate) fn reopen(self) -> Result<()> {
+        // Do not replay an initial file-open request on a manual restart.
+        Err(Command::new(self.target).arg("open").exec()).context("Could not reopen Gen Tracks")
+    }
+}
+
 fn private_dir(path: &Path) -> Result<()> {
     fs::DirBuilder::new()
         .recursive(true)
@@ -244,11 +263,23 @@ impl Install {
         matches!(self.dir.join("disabled").try_exists(), Ok(false))
     }
     fn pending_meta(&self, key: &[u8]) -> Result<Manifest> {
-        Manifest::verify(
+        let meta = Manifest::verify(
             &read(&self.pending().join(MANIFEST), 8192)?,
             &read(&self.pending().join(SIGNATURE), 64)?,
             key,
-        )
+        )?;
+        // A missing or truncated package must not offer a restart or
+        // suppress a replacement download. Activation rechecks the hash.
+        let file = self
+            .pending()
+            .join(ASSET)
+            .symlink_metadata()
+            .context(Issue::Invalid)?;
+        ensure!(
+            file.is_file() && file.len() == meta.binary.size as u64,
+            Issue::Invalid
+        );
+        Ok(meta)
     }
     fn status(&self) -> Value {
         let mut result = json!({"managed":true,"automatic":self.automatic(),"version":VERSION,"build":build(),"phase":"idle"});
@@ -261,7 +292,9 @@ impl Install {
         {
             result["checked"] = json!(t.as_millis() as i64);
         }
-        if let Ok(meta) = publisher().and_then(|k| self.pending_meta(&k)) {
+        if let Ok(meta) = publisher().and_then(|k| self.pending_meta(&k))
+            && meta.newer().unwrap_or(false)
+        {
             result["phase"] = json!("ready");
             result["latest"] = json!(meta.tag);
         } else if let Ok(reason) = read(&self.dir.join("failed"), 64)
@@ -284,6 +317,13 @@ impl Install {
         Ok(())
     }
     fn request(&self, request: Request) -> Result<Value> {
+        self.request_with_progress(request, &mut |_, _| {})
+    }
+    fn request_with_progress(
+        &self,
+        request: Request,
+        progress: &mut dyn FnMut(&str, usize),
+    ) -> Result<Value> {
         if request == Request::Status {
             return Ok(self.status());
         }
@@ -303,8 +343,8 @@ impl Install {
             Request::Discard => self.discard()?,
             Request::Download | Request::Check => {
                 let github = github::Github::latest()?;
-                let raw = github.asset(MANIFEST, 8192)?;
-                let sig = github.asset(SIGNATURE, 64)?;
+                let raw = github.asset(MANIFEST, 8192, &mut |_| {})?;
+                let sig = github.asset(SIGNATURE, 64, &mut |_| {})?;
                 let key = publisher()?;
                 let meta = Manifest::verify(&raw, &sig, &key)?;
                 ensure!(meta.tag == github.release.tag_name, Issue::Invalid);
@@ -316,7 +356,17 @@ impl Install {
                     false
                 };
                 if newer && !already && request == Request::Download {
-                    let bytes = github.asset(ASSET, MAX_BYTES)?;
+                    // Announce only authenticated versions. A download is never
+                    // ready until all bytes have been verified and saved.
+                    progress(&meta.tag, 0);
+                    let mut last = 0;
+                    let bytes = github.asset(ASSET, MAX_BYTES, &mut |received| {
+                        let percent = (received * 100 / meta.binary.size).min(99);
+                        if percent > last {
+                            last = percent;
+                            progress(&meta.tag, percent);
+                        }
+                    })?;
                     self.stage(&meta, &raw, &sig, &bytes)?;
                 }
                 File::create(self.dir.join("checked"))?;
@@ -332,6 +382,20 @@ impl Install {
         }
         let _ = fs::remove_file(self.dir.join("failed"));
         Ok(self.status())
+    }
+    fn reserve_restart(&self, session: &File, key: &[u8]) -> Result<Restart> {
+        let check = self.lock("check.lock")?;
+        check.try_lock().context(Issue::Busy)?;
+        ensure!(self.pending_meta(key)?.newer()?, Issue::Invalid);
+        if session.try_lock().is_err() {
+            // A failed shared-to-exclusive conversion can lose our read lock.
+            session.lock_shared()?;
+            return Err(Issue::Busy.into());
+        }
+        Ok(Restart {
+            target: self.target.clone(),
+            _check: check,
+        })
     }
     fn try_activate(&self, session: &File, key: &[u8]) -> Result<bool> {
         if !self.pending().try_exists()? || session.try_lock().is_err() {
@@ -399,9 +463,26 @@ pub fn command(request: Request) -> Result<Value> {
     Install::detect()?.request(request)
 }
 
-pub fn response(request: Request) -> Value {
-    command(request).unwrap_or_else(|err| {
+pub fn response(request: Request, mut download: impl FnMut(&str, usize)) -> Value {
+    let mut latest = None;
+    let result = if request == Request::Download {
+        Install::detect().and_then(|app| {
+            app.request_with_progress(request, &mut |tag, percent| {
+                if percent == 0 {
+                    latest = Some(tag.to_owned());
+                }
+                download(tag, percent);
+            })
+        })
+    } else {
+        command(request)
+    };
+    result.unwrap_or_else(|err| {
         let mut state = status();
+        // A failed transfer can be retried from the same sidebar notice.
+        if let Some(tag) = latest {
+            state["latest"] = json!(tag);
+        }
         state["phase"] = json!("error");
         state["reason"] = json!(err.downcast_ref::<Issue>().unwrap_or(&Issue::Storage));
         state

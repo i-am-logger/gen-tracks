@@ -37,7 +37,7 @@ QtObject {
         ["layout-grid",qsTr("Voice drops"),qsTr("Open Voice drops in Broadcast. Assign a recording to a pad or drag speech onto one in Media manager. Turn on Preview for headphones only. Otherwise a pad plays over music and goes on air when live. After current track inserts a separate slot in Up next. Stop ends the live drop."),"Alt+1–6"],
         ["list-plus",qsTr("Playlist voice-overs"),qsTr("Open a manual playlist and choose Voice-overs. Place a recording before a song, over its intro or outro, or after it. Set the voice level and music reduction. Press Play all to hear it. Auto DJ keeps each placement with its song."),"Ctrl+P"],
         ["database-backup",qsTr("Backups and recovery"),qsTr("Settings → Backups creates library and artwork snapshots. Keep a separate backup of your audio. To restore, close Gen Tracks and run gen-tracks restore-backup with a snapshot and a new destination folder."),"Ctrl+,"],
-        ["info",qsTr("Appearance and updates"),qsTr("Press Ctrl+. to choose Classic, Compact or Adaptive, then set zoom, spacing, accent and motion. About shows your version and update controls. After a verified update, close all Gen Tracks windows and launch again."),"Ctrl+,"]
+        ["info",qsTr("Appearance and updates"),qsTr("Press Ctrl+. to choose Classic, Compact or Adaptive and adjust zoom, spacing, accent and motion. Click Update available or Update ready in the sidebar to open Settings → About. Download the update, then restart when ready or install it on your next launch."),"Ctrl+,"]
     ]
     readonly property var groups: [
         [qsTr("Navigation"),[

@@ -37,6 +37,7 @@ Modal {
     }
     readonly property bool changed:modelPathChanged || modelPanel.deviceChanged || musicRoot.text.trim()!==backend.status.config?.music ||
         automaticBackups!==(backend.status.config?.automatic_backups!==false) || notifications!==!!backend.status.config?.notifications
+    readonly property bool unsaved:changed||cloudPane.hasInput||cloudPane.saving
     function saveOptions(){
         if(!changed && instant){close();return}
         savedRoot=pane===1&&(modelPathChanged||modelPanel.deviceChanged)

@@ -41,6 +41,7 @@ Modal {
         add("sliders-horizontal",qsTr("Equalizer"),"Ctrl Alt E",()=>equalizerDialog.open())
         add("palette",qsTr("Appearance"),"Ctrl .",()=>appearanceDialog.show(),qsTr("Accent color, spacing, corners and motion"))
         add("settings",qsTr("Settings"),"Ctrl ,",()=>settingsDialog.show())
+        add("download",qsTr("Software updates"),"",()=>win.showUpdates(),win.hasUpdate?win.updateTitle+" · "+win.updateVersion:qsTr("Check for updates"))
         add("info",qsTr("About Gen Tracks"),"",()=>settingsDialog.show(4),[qsTr("Contributors"),qsTr("Automatic updates")].join(" · "))
         add("sparkles",qsTr("Setup and tour"),"Ctrl Shift F1",()=>welcome.show())
         add("layers",qsTr("Local models"),"Ctrl Alt M",()=>settingsDialog.show(1),"MiniMax Music 3 · ACE Music Flash · ACE-Step")

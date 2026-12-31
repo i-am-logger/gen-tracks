@@ -135,6 +135,45 @@ fn waits_for_last_desktop_and_keeps_a_recovery_copy() -> Result<()> {
 }
 
 #[test]
+fn manual_restart_waits_for_an_idle_install_and_protects_its_download() -> Result<()> {
+    let temp = tempfile::tempdir()?;
+    let app = installation(temp.path())?;
+    let pair = keypair();
+    let key = pair.public_key().as_ref();
+    let session = app.lock("session.lock")?;
+    session.lock_shared()?;
+    assert!(app.reserve_restart(&session, key).is_err());
+    signed(&app, &pair, b"staged")?;
+    let peer = app.lock("session.lock")?;
+    peer.lock_shared()?;
+    assert!(app.reserve_restart(&session, key).is_err());
+    drop(peer);
+    let other = app.lock("session.lock")?;
+    assert!(other.try_lock().is_err());
+    let writer = app.lock("check.lock")?;
+    writer.lock()?;
+    assert!(app.reserve_restart(&session, key).is_err());
+    drop(writer);
+    fs::remove_file(app.pending().join(ASSET))?;
+    assert!(app.pending_meta(key).is_err());
+    assert!(app.reserve_restart(&session, key).is_err());
+    fs::write(app.pending().join(ASSET), b"bad length")?;
+    assert!(app.pending_meta(key).is_err());
+    assert!(app.reserve_restart(&session, key).is_err());
+    signed(&app, &pair, b"staged")?;
+    assert!(app.reserve_restart(&session, &publisher()?).is_err());
+    let restart = app.reserve_restart(&session, key)?;
+    assert_eq!(restart.target, app.target);
+    assert!(other.try_lock_shared().is_err());
+    assert!(app.request(Request::Discard).is_err());
+    assert_eq!(fs::read(&app.target)?, b"installed version");
+    drop(restart);
+    drop(session);
+    assert!(app.request(Request::Discard).is_ok());
+    Ok(())
+}
+
+#[test]
 fn opting_out_also_removes_the_pending_download() -> Result<()> {
     let temp = tempfile::tempdir()?;
     let app = installation(temp.path())?;

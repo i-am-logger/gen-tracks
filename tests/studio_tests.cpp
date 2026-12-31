@@ -1135,8 +1135,10 @@ private slots:
         QTRY_COMPARE(last("updates")["request"].toString(),"download");
         state["phase"]="ready";
         receive("updates",state);
-        QVERIFY(item("updateStatus")->property("text").toString().contains("v0.12.0-build.2"));
-        QVERIFY(click("checkUpdates"));
+        QVERIFY(item("updateStatus")->property("text").toString().contains("v0.12.0"));
+        QVERIFY(item("updateStatus")->property("text").toString().contains("Build 2"));
+        QVERIFY(item("restartUpdate"));
+        QVERIFY(click("discardUpdate"));
         QTRY_COMPARE(last("updates")["request"].toString(),"discard");
         state["phase"]="error";
         state["reason"]="invalid";
@@ -1145,6 +1147,192 @@ private slots:
         QVERIFY(click("settingsDialogAccept"));
         QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
         QVERIFY(popup("help"));
+    }
+
+    void updateNoticeAndRestart(){
+        QVariantMap state{{"version","0.15.0"},{"build",10},{"phase","current"},{"managed",true},{"automatic",true}};
+        receive("updates",state);
+        QVERIFY(!item("navUpdate"));
+        state["phase"]="available";
+        state["latest"]="v0.15.0-build.11";
+        receive("updates",state);
+        QTRY_VERIFY(item("navUpdate")&&item("noticeAction"));
+        QCOMPARE(item("navUpdate")->property("text").toString(),"Update available");
+        capture("update-available");
+        QVERIFY(click("noticeAction"));
+        QTRY_VERIFY(popup("settingsDialog")&&item("appUpdates"));
+        QCOMPARE(item("checkUpdates")->property("text").toString(),"Download update");
+        QVERIFY(!item("restartUpdate"));
+        capture("download-update");
+        QVERIFY(click("checkUpdates"));
+        QTRY_COMPARE(last("updates")["request"].toString(),"download");
+        QVERIFY(!item("checkUpdates")->isEnabled());
+        state["phase"]="ready";
+        receive("updates",state);
+        QVERIFY(item("restartUpdate")&&item("restartUpdate")->isEnabled());
+        // Once prepared, closing About must leave a clear way back to the
+        // verified build, even when discovery happened behind a modal.
+        QVERIFY(click("settingsDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(!item("noticeAction"));
+        QCOMPARE(item("navUpdate")->property("text").toString(),"Update ready");
+        capture("update-ready");
+        QVERIFY(click("navUpdate"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(item("restartUpdate")&&item("restartUpdate")->isEnabled());
+        capture("restart-update");
+        QVERIFY(click("restartUpdate"));
+        QTRY_VERIFY(popup("confirm"));
+        capture("restart-confirm");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(window->isVisible()&&last("updates")["request"]=="download");
+        // Active tasks can start after the confirmation opens.
+        QVERIFY(click("restartUpdate"));
+        QTRY_VERIFY(popup("confirm"));
+        backend->receive({{"event","mediaStarted"}});
+        QVERIFY(click("confirmAccept"));
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(!item("restartUpdate")->isEnabled());
+        QVERIFY(window->isVisible()&&last("updates")["request"]=="download");
+        backend->receive({{"event","mediaFinished"}});
+        QTRY_VERIFY(item("restartUpdate")->isEnabled());
+        // A host without a restart permit cannot shut the app down.
+        QVERIFY(click("restartUpdate"));
+        QTRY_VERIFY(popup("confirm"));
+        QVERIFY(click("confirmAccept"));
+        QTRY_COMPARE(last("updates")["request"].toString(),"status");
+        receive("updates",state);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(window->isVisible()&&!window->property("allowExit").toBool());
+        QVERIFY(item("updateRestartHint")->property("text").toString().contains("other Gen Tracks"));
+        QVERIFY(click("settingsPane0"));
+        QVERIFY(click("notifications"));
+        QVERIFY(click("settingsPane4"));
+        QVERIFY(!item("restartUpdate")->isEnabled());
+        QVERIFY(item("updateRestartHint")->property("text").toString().contains("settings"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("navUpdate"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(click("discardUpdate"));
+        QCOMPARE(last("updates")["request"].toString(),"discard");
+        state["phase"]="idle";
+        state.remove("latest");
+        receive("updates",state);
+        QVERIFY(!item("navUpdate")&&!item("restartUpdate"));
+        state["phase"]="unsupported";
+        state["managed"]=false;
+        state["automatic"]=false;
+        receive("updates",state);
+        QVERIFY(!item("navUpdate")&&!item("automaticUpdates")&&!item("checkUpdates"));
+        QVERIFY(item("viewReleases"));
+        QSignalSpy links(this,&StudioTests::creditLinkOpened);
+        QDesktopServices::setUrlHandler("https",this,"creditLinkOpened");
+        const auto reset=qScopeGuard([]{ QDesktopServices::unsetUrlHandler("https"); });
+        QVERIFY(click("viewReleases"));
+        QTRY_COMPARE(links.size(),1);
+        QCOMPARE(links.takeFirst().at(0).toUrl(),QUrl("https://github.com/marcho78/gen-tracks/releases"));
+    }
+
+    void updateDownloadProgress(){
+        QVariantMap state{{"version","0.15.0"},{"build",10},{"phase","idle"},{"managed",true},{"automatic",true}};
+        receive("updates",state);
+        backend->receive({{"event","checkingUpdates"}});
+        QVERIFY(!item("navUpdate"));
+        backend->receive({{"event","updateDownload"},{"latest","v0.15.0-build.11"},{"percent",0}});
+        QTRY_VERIFY(item("navUpdate"));
+        QVERIFY(!item("noticeAction"));
+        QTest::keyClick(window,Qt::Key_P,Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_VERIFY(popup("commandPalette"));
+        type("software updates");
+        QTest::keyClick(window,Qt::Key_Return);
+        QTRY_VERIFY(popup("settingsDialog")&&item("appUpdates"));
+        QVERIFY(item("updateProgress")&&!item("restartUpdate")&&!item("checkUpdates"));
+        QVERIFY(!item("automaticUpdates")->isEnabled());
+        backend->receive({{"event","updateDownload"},{"latest","v0.15.0-build.11"},{"percent",64}});
+        QTRY_COMPARE(item("updateProgress")->property("text").toString(),"Downloading 64%");
+        capture("update-progress");
+        state["latest"]="v0.15.0-build.11";
+        state["phase"]="error";
+        state["reason"]="network";
+        receive("updates",state);
+        QVERIFY(!item("updateProgress")&&!item("restartUpdate"));
+        QVERIFY(item("updateStatus")->property("text").toString().contains("connection"));
+        QCOMPARE(item("checkUpdates")->property("text").toString(),"Download update");
+        QVERIFY(click("settingsDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("navUpdate"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(click("checkUpdates"));
+        QTRY_COMPARE(last("updates")["request"].toString(),"download");
+        state["phase"]="ready";
+        state.remove("reason");
+        receive("updates",state);
+        QVERIFY(item("restartUpdate")&&item("restartUpdate")->isEnabled());
+    }
+
+    void updateNoticeCompact(){
+        QVariantMap state{{"version","0.15.0"},{"build",10},{"phase","ready"},{"managed",true},
+                          {"automatic",true},{"latest","v0.15.0-build.11"}};
+        window->resize(600,440);
+        receive("draft",QVariantMap{{"layout","compact"},{"zoom",120}});
+        receive("updates",state);
+        QTRY_VERIFY(item("noticeClose"));
+        QVERIFY(click("noticeClose"));
+        QTRY_VERIFY(!item("noticeClose"));
+        // The compact action remains clickable without a transient toast.
+        QVERIFY(item("navUpdate")&&item("navSettings")&&item("playlist0"));
+        auto rect=[&](const QString &name){
+            auto *row=item(name);
+            return row->mapRectToScene(row->boundingRect());
+        };
+        capture("update-small");
+        QTRY_VERIFY(rect("navUpdate").bottom()<=rect("navSettings").top());
+        QVERIFY(rect("navSettings").bottom()<=rect("player").top());
+        QVERIFY2(rect("playlist0").bottom()<=rect("navUpdate").top(),
+            qPrintable(QString("%1 > %2").arg(rect("playlist0").bottom()).arg(rect("navUpdate").top())));
+        QVERIFY(click("navUpdate"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(item("restartUpdate"));
+        const auto button=rect("restartUpdate");
+        QVERIFY(button.top()>0&&button.bottom()<=rect("settingsDialogAccept").top());
+        capture("update-small-about");
+        QVERIFY(click("restartUpdate"));
+        QTRY_VERIFY(popup("confirm"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(click("settingsDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("play"));
+        QTRY_VERIFY(playing());
+        QVERIFY(click("navUpdate"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(!item("restartUpdate")->isEnabled());
+        QVERIFY(item("updateRestartHint")->property("text").toString().contains("playback"));
+        QVERIFY(playing());
+        QVERIFY(click("settingsDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("play"));
+        QTRY_VERIFY(!playing());
+        window->resize(1290,850);
+        receive("draft",QVariantMap{{"layout","classic"},{"zoom",100}});
+        connect(translator.get(),&Translator::changed,engine.get(),&QQmlEngine::retranslate);
+        QFile language(temp.filePath("language"));
+        for(const auto &code:QStringList{"da","ar","en"}){
+            QVERIFY(language.open(QIODevice::WriteOnly|QIODevice::Truncate));
+            language.write(code.toLatin1());language.close();
+            QTRY_COMPARE(translator->language(),code);
+            QTRY_COMPARE(item("navUpdate")->property("text").toString(),QCoreApplication::translate("Main","Update ready"));
+            capture("update-"+code);
+            QVERIFY(click("navUpdate"));
+            QTRY_VERIFY(popup("settingsDialog"));
+            QVERIFY(item("restartUpdate")->isEnabled());
+            capture("updates-about-"+code);
+            QVERIFY(click("settingsDialogAccept"));
+            QTRY_VERIFY(!modal());
+        }
+        QVERIFY(language.remove());
     }
 
     void generateCover() {
@@ -2674,6 +2862,7 @@ private slots:
                                  {1100,580},{1100,745},{1120,815},
                                  {1300,860},{1380,900},{1650,1024},{1920,1080}};
         for(const auto &size:sizes){
+            receive("updates",QVariantMap{{"managed",true},{"phase","current"}});
             window->resize(size);
             QTest::qWait(55);
             auto *settings=item("navSettings");
@@ -2684,6 +2873,14 @@ private slots:
             const QString dimensions=QString("%1x%2").arg(size.width()).arg(size.height());
             QVERIFY2(bottom(settings)<=playerBar->mapToScene(QPointF()).y(),qPrintable(dimensions));
             QVERIFY2(bottom(first)<=settings->mapToScene(QPointF()).y(),qPrintable(dimensions));
+            receive("updates",QVariantMap{{"managed",true},{"phase","ready"},{"latest","v0.15.0-build.11"}});
+            QTest::qWait(55);
+            auto *update=item("navUpdate");
+            first=item("playlist0");
+            QVERIFY2(update&&first,qPrintable(dimensions));
+            QVERIFY2(bottom(first)<=update->mapToScene(QPointF()).y(),qPrintable(dimensions));
+            QVERIFY2(bottom(update)<=settings->mapToScene(QPointF()).y(),qPrintable(dimensions));
+            QVERIFY2(bottom(settings)<=playerBar->mapToScene(QPointF()).y(),qPrintable(dimensions));
         }
     }
 
@@ -4920,6 +5117,18 @@ private slots:
         QVERIFY(!air->video());
         QCOMPARE(air->musicPeak(),0.);
         capture("inputs-voice-on-air");
+        receive("updates",QVariantMap{{"managed",true},{"automatic",true},{"phase","ready"},{"latest","v0.15.0-build.12"}});
+        QTRY_VERIFY(item("navUpdate"));
+        QVERIFY(click("navUpdate"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(item("restartUpdate")&&!item("restartUpdate")->isEnabled());
+        QVERIFY(item("updateRestartHint")->property("text").toString().contains("broadcast"));
+        const auto sent=radio->bytes();
+        QTRY_VERIFY(air->active()&&radio->bytes()>sent);
+        capture("update-while-live");
+        QVERIFY(click("settingsDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(air->active()&&mic->enabled());
         QVERIFY(click("broadcastAction"));
         QTRY_VERIFY(!air->active() && !mic->enabled() && !air->inputs()->feeds().mic);
         QTRY_VERIFY(air->spectrum()->levels().isEmpty());

@@ -87,6 +87,23 @@ ApplicationWindow {
     property var updates:({})
     property bool checkingUpdates:false
     property double updateTime:0
+    readonly property bool updateReady:!!updates.managed&&updates.phase==="ready"
+    readonly property bool hasUpdate:updateReady||(!!updates.managed&&(updates.phase==="available"||
+        (updates.phase==="error"&&!!updates.latest)))
+    property int updatePercent:-1
+    readonly property bool downloadingUpdate:updatePercent>=0
+    readonly property string updateProgressLabel:updatePercent>0?
+        qsTr("Downloading %1%").arg(updatePercent):qsTr("Downloading…")
+    readonly property string updateTitle:updateReady?qsTr("Update ready"):qsTr("Update available")
+    readonly property string updateVersion:{
+        const tag=updates.latest||""
+        const parts=tag.split("-build.")
+        return parts.length===2?parts[0]+"  ·  "+qsTr("Build %1").arg(parts[1]):tag
+    }
+    function showUpdates(){
+        if(toast.updateNotice)toast.requested=false
+        settingsDialog.show(4)
+    }
     function updateApp(request) {
         if(checkingUpdates || !updates.managed)return
         checkingUpdates=true
@@ -322,6 +339,7 @@ ApplicationWindow {
         confirm.open()
     }
     function notice(message,action="",handler=null) {
+        toast.updateNotice=false
         toast.message=message
         toast.action=action
         toast.fn=handler
@@ -589,13 +607,27 @@ ApplicationWindow {
             }
             case "modelFailure":win.error(e.message,e.model);break
             case "checkingUpdates":win.checkingUpdates=true;break
-            case "updates":
+            case "updateDownload":
+                if(win.updates.phase!=="available"||win.updates.latest!==e.latest)
+                    win.updates=Object.assign({},win.updates,{phase:"available",latest:e.latest})
+                win.checkingUpdates=true
+                win.updatePercent=e.percent
+                break
+            case "updates":{
+                win.updatePercent=-1
+                const changed=win.updates.phase!==e.value.phase||win.updates.latest!==e.value.latest
                 win.updates=e.value
                 win.updateTime=Date.now()
-                if(win.checkingUpdates&&e.value.phase==="ready"&&!win.modalOpen)
-                    win.notice(qsTr("Update ready for the next launch"),qsTr("About"),()=>settingsDialog.show(4))
                 win.checkingUpdates=false
+                // The sidebar stays actionable even when the transient notice
+                // would cover a menu or displace an existing Undo action.
+                if(changed&&toast.updateNotice)toast.requested=false
+                if(win.hasUpdate&&changed&&!win.modalOpen&&!toast.requested){
+                    win.notice(win.updateTitle+"  ·  "+win.updateVersion,qsTr("View update"),()=>win.showUpdates())
+                    toast.updateNotice=true
+                }
                 break
+            }
             case "modelSetup":
                 win.installingId=e.model
                 win.installProgress=e.value
@@ -1111,6 +1143,7 @@ ApplicationWindow {
         // Only the most recent notice waits for a menu or dialog to close.
         // A render completing must never replace a menu item under the cursor.
         property bool requested:false
+        property bool updateNotice:false
         visible:requested&&!win.modalOpen
         onVisibleChanged:if(visible)toastTimer.restart();else toastTimer.stop()
         exit:Transition {}
