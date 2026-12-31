@@ -7384,6 +7384,9 @@ private slots:
             QTRY_VERIFY(popup("confirm"));
             QVERIFY(!desktop->enabled());
             QVERIFY(click("confirmAccept"));
+            // Audio can arrive while the confirmation still intercepts clicks.
+            // Wait for its close transition before using the mixer underneath.
+            QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
             QTRY_VERIFY(air->desktopPeak()>.05);
             QVERIFY(click("micSource"));
             QTRY_VERIFY(popup("options"));
@@ -7393,6 +7396,7 @@ private slots:
             QTRY_VERIFY(popup("confirm"));
             QVERIFY(!mic->enabled() && !air->inputs()->feeds().mic);
             QVERIFY(click("confirmAccept"));
+            QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
             QTRY_VERIFY(air->micPeak()>.05 && air->ducking()>11);
             QVERIFY(click("inputMixerAccept"));
             QTRY_VERIFY(!modal());
