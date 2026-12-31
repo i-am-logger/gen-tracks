@@ -97,7 +97,7 @@ ColumnLayout {
     }
     Divider {Layout.fillWidth:true}
     Repeater {
-        model:[{name:"Logger",login:"i-am-logger",pull:1}]
+        model:[{name:"Logger",login:"i-am-logger",pulls:[1,2]}]
         delegate:RowLayout {
             id:credit
             required property var modelData
@@ -114,11 +114,16 @@ ColumnLayout {
                 text:"@"+credit.modelData.login
                 hint:"https://github.com/"+credit.modelData.login
             }
-            CreditLink {
-                objectName:"contributorPull-"+credit.modelData.login
-                text:qsTr("Pull request #%1").arg(credit.modelData.pull)
-                symbol:"git-branch"
-                hint:"https://github.com/marcho78/gen-tracks/pull/"+credit.modelData.pull
+            Repeater {
+                model:credit.modelData.pulls
+                delegate:CreditLink {
+                    required property int modelData
+                    objectName:"contributorPull-"+credit.modelData.login+"-"+modelData
+                    text:"#"+modelData
+                    Accessible.name:qsTr("Pull request #%1").arg(modelData)
+                    symbol:"git-branch"
+                    hint:"https://github.com/marcho78/gen-tracks/pull/"+modelData
+                }
             }
         }
     }

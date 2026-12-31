@@ -1033,9 +1033,11 @@ private slots:
         QTest::keyClick(window,Qt::Key_Return);
         QTRY_COMPARE(links.size(),1);
         QCOMPARE(links.takeFirst().at(0).toUrl(),QUrl("https://github.com/i-am-logger"));
-        QVERIFY(click("contributorPull-i-am-logger"));
-        QTRY_COMPARE(links.size(),1);
-        QCOMPARE(links.takeFirst().at(0).toUrl(),QUrl("https://github.com/marcho78/gen-tracks/pull/1"));
+        for(int pull:{1,2}){
+            QVERIFY(click(QString("contributorPull-i-am-logger-%1").arg(pull)));
+            QTRY_COMPARE(links.size(),1);
+            QCOMPARE(links.takeFirst().at(0).toUrl(),QUrl(QString("https://github.com/marcho78/gen-tracks/pull/%1").arg(pull)));
+        }
 
         connect(translator.get(), &Translator::changed, engine.get(), &QQmlEngine::retranslate);
         QFile language(temp.filePath("language"));
@@ -1070,11 +1072,19 @@ private slots:
         QCOMPARE(articles.property(0).property("binding").toString(),"Ctrl+0");
         QTest::keyClick(window,Qt::Key_Escape);
         type("icecast");
-        QTRY_COMPARE(results->property("count").toInt(),1);
+        QTRY_COMPARE(results->property("count").toInt(),2);
+        articles=window->findChild<QObject *>("help")->property("matches").value<QJSValue>();
+        QCOMPARE(articles.property(0).property("label").toString(),"Broadcast");
+        QCOMPARE(articles.property(1).property("label").toString(),"Stream an MP4");
         QTest::keyClick(window,Qt::Key_Escape);
         QTRY_VERIFY(results->property("count").toInt()>=18);
         QVERIFY(click("helpKeys"));
         QTRY_VERIFY(results->property("count").toInt()>=80);
+        for(const auto &key:{"alt+1","alt+6","ctrl+shift+h","ctrl+shift+x"}){
+            type(key);
+            QTRY_COMPARE(results->property("count").toInt(),1);
+            QTest::keyClick(window,Qt::Key_Escape);
+        }
         type("equalizer");
         QTRY_COMPARE(results->property("count").toInt(),4);
         QTest::keyClick(window,Qt::Key_Escape);
@@ -4118,11 +4128,14 @@ private slots:
 
     void voiceBetweenSongs_data(){
         QTest::addColumn<bool>("mix");
-        QTest::newRow("in order")<<false;
-        QTest::newRow("Auto DJ")<<true;
+        QTest::addColumn<bool>("playlistSpeech");
+        QTest::newRow("in order")<<false<<false;
+        QTest::newRow("Auto DJ")<<true<<false;
+        QTest::newRow("Auto DJ with speech in the playlist")<<true<<true;
     }
     void voiceBetweenSongs(){
         QFETCH(bool,mix);
+        QFETCH(bool,playlistSpeech);
         if(qEnvironmentVariable("GEN_TRACKS_TEST_SERVER").isEmpty())QSKIP("Run with tests/ci-audio");
         QCOMPARE(QMediaDevices::defaultAudioOutput().description(),"Isolated Gen Tracks Test");
         const auto song=temp.filePath("handoff-song.flac"),tag=temp.filePath("handoff-tag.flac");
@@ -4141,7 +4154,7 @@ private slots:
         tracks["tracks"]=songs;
         voiceFixture(tag,1.1);
         boardFixture();
-        voiceLibrary({2,1});
+        voiceLibrary(playlistSpeech?QVariantList{2,7,1}:QVariantList{2,1});
         window->resize(1420,960);
         control(Qt::Key_9);
         page("broadcast");
@@ -4160,13 +4173,22 @@ private slots:
             QVERIFY(click("autoDjDialogAccept"));
             QTRY_VERIFY(!modal());
         }
-        QVERIFY(click("padMenu0"));
-        QTRY_VERIFY(popup("options"));
-        QVERIFY(clickOption("After current track"));
-        QTRY_VERIFY(!modal());
-        QVERIFY(playing()&&!air->voiceId());
-        QTRY_VERIFY_WITH_TIMEOUT(air->voiceId()==7&&!playing(),9500);
+        if(playlistSpeech){
+            // Unplaced speech in a manual list occupies its original break,
+            // without turning the recording into a beat-matched second deck.
+            auto *eq=backend->equalizer();
+            QTRY_VERIFY_WITH_TIMEOUT(eq->dj().value("voice").toInt()==7,9500);
+            QVERIFY(eq->dj().value("break").toBool()&&playing()&&!air->voiceId());
+        }else{
+            QVERIFY(click("padMenu0"));
+            QTRY_VERIFY(popup("options"));
+            QVERIFY(clickOption("After current track"));
+            QTRY_VERIFY(!modal());
+            QVERIFY(playing()&&!air->voiceId());
+            QTRY_VERIFY_WITH_TIMEOUT(air->voiceId()==7&&!playing(),9500);
+        }
         QTRY_VERIFY(air->voicePeak()>.02);
+        QTRY_VERIFY(air->musicPeak()<.001);
         QTRY_VERIFY(!air->voiceId()&&playing()&&player->property("idNow").toInt()==1);
         QTRY_VERIFY(air->musicPeak()>.01);
     }

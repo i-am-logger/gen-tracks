@@ -17,7 +17,8 @@ Modal {
         function add(topic,label,binding,icon="",detail="") {
             const names=binding.replace(/←/g,"Left").replace(/→/g,"Right").replace(/↑/g,"Up").replace(/↓/g,"Down")
                                .replace(/Esc/g,"Escape").replace(/Enter/g,"Return")
-                               .replace(/1–(\d)/g,(_,end)=>"123456789".slice(0,Number(end)))
+                               .replace(/((?:[a-z]+\+)*)1–(\d)/gi,(_,prefix,end)=>
+                                   Array.from({length:Number(end)},(_,i)=>prefix+(i+1)).join(" "))
             const text=[topic,label,binding,names,detail].join(" ").toLowerCase()
             if(query.every(word=>text.includes(word)))rows.push({topic,label,binding,icon,detail})
         }
