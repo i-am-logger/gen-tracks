@@ -82,7 +82,7 @@ Popup {
              qsTr("Choose a playlist, tempo, key and duration. Use Lyrics for vocals or Reference to guide a compatible model."),
              ()=>detailsDialog.show()],
             ["layers",qsTr("Generate one take or a batch"),
-             qsTr("Choose 1–100 tracks. Leave titles blank or review them with Suggest titles. Change the title writer in Settings → General. Follow each take in Queue.")]
+             qsTr("Open Batch for variations, a collection of distinct songs or a cohesive album. Review your plan, then follow each song in Queue.")]
         ]
         case 7: return [
             ["monitor",writerReady?qsTr("Script writer · %1").arg(podcast.writerName):qsTr("Choose a script writer"),

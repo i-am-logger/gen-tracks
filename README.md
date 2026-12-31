@@ -71,7 +71,7 @@ The first time you open an empty library, choose a starting point or take the fu
 ![First-run setup offering local generation, a cloud connection or a music import](docs/welcome.png)
 
 1. **Start locally or connect a service.** Open [Local models](docs/local-models.md) with **Ctrl+Alt+M**, [Cloud](docs/cloud.md) with **Ctrl+Alt+K**, or import audio with **Ctrl+O**. The built-in list filters music, speech and artwork by device. Searches work offline. Download sizes and provider charges depend on your choices.
-2. **Make a batch.** Select a playlist, return to Studio and describe the sound. Pick a model, length and track count. **Ctrl+Enter** queues the takes one by one. Each track keeps its prompt and settings.
+2. **Make a batch.** Describe the sound and pick a genre, model, length and count. Open [Batch](docs/manual.md#plan-a-collection-or-album) to choose **Variations**, **Collection** or **Album**. **Ctrl+Enter** queues variations or opens the planner for distinct songs. Each track keeps its prompt and settings.
 3. **Listen and choose.** Click a cover to play. Press **F2** to edit, **Ctrl+B** to compare takes or **Ctrl+8** to manage files in bulk.
 4. **Mix or share.** Play a playlist with **Ctrl+Shift+D** for Auto DJ, plan a continuous mix with **Ctrl+Alt+D**, or open Broadcast with **Ctrl+9**.
 

@@ -1135,6 +1135,75 @@ for line in sys.stdin:
         recovered = self.command("resume")["jobs"]
         self.assertEqual(next(j["state"] for j in recovered if j["id"] == last), "failed")
 
+    def test_editable_song_plan_and_consent(self):
+        base = ["generate", "Railway lights", "--genre", "Deep House", "--model", "turbo", "--seed", 24]
+        options = ["--mode", "album", "--title", "Window Seat", "--diversity", 78, "--count", 5]
+        plan = self.command(*base, *options, "--plan")
+        self.assertEqual(plan["name"], "Window Seat")
+        self.assertEqual(plan["mode"], "album")
+        self.assertEqual(len(set(t["prompt"] for t in plan["tracks"])), 5)
+        self.assertEqual(len(set(t["title"] for t in plan["tracks"])), 5)
+        self.assertEqual(self.command("queue")["jobs"], [])
+        self.command(*base, *options, "--plan", "--openrouter", "openrouter/free", fails=True)
+        self.command(*base, "--mode", "album", "--count", 1, "--plan", fails=True)
+        self.command(*base, "--mode", "album", "--count", 2, "--diversity", 101, "--plan", fails=True)
+        self.command(*base, *options, "--plan", "--compare", "flash", fails=True)
+        self.assertEqual(self.command(*base, *options, "--plan"), plan)
+        self.step_runtime().symlink_to("/usr/bin/false")
+        self.command("pause")
+        path = self.root / "plan.json"
+        plan["tracks"][1].update(title="Late Train", prompt="Soft piano under a distant rolling pulse", bpm=118)
+        path.write_text(json.dumps(plan))
+        args = [*base, "--enqueue", "--from-plan", path]
+        result = self.command(*args)
+        self.assertEqual(len(result["queued"]), 5)
+        self.command(*args, fails=True)
+        jobs = self.command("queue")["jobs"]
+        self.assertEqual(len(jobs), 5)
+        for index, job in enumerate(jobs):
+            self.assertEqual(job["batch"], result["queued"][0])
+            self.assertEqual(job["playlist"], result["playlist"])
+            self.assertEqual(job["recipe"]["album"], "Window Seat")
+            self.assertEqual(job["recipe"]["seed"], 24+index)
+            for field, expected in plan["tracks"][index].items():
+                self.assertEqual(job["recipe"][field], expected)
+        self.command(*base, "--mode", "collection", "--count", 3, "--enqueue", "--playlist", result["playlist"])
+        jobs = self.command("queue")["jobs"]
+        self.assertEqual(len(jobs), 8)
+        self.assertNotIn("album", jobs[-1]["recipe"])
+        self.assertEqual(jobs[-1]["playlist"], result["playlist"])
+
+    def test_album_renders_individual_tracks_in_order(self):
+        # Use the actual worker protocol with fixture audio so the entire
+        # render, metadata, publishing and playlist path runs without a GPU.
+        self.env["GT_FIXTURE"] = str(self.recording(seconds=10))
+        python = self.step_runtime()
+        python.write_text("""#!/usr/bin/env python3
+import json, os, shutil, sys
+for line in sys.stdin:
+    job = json.loads(line)
+    assert "Deep House" in job["caption"]
+    shutil.copyfile(os.environ["GT_FIXTURE"], job["output"])
+    print('GT:{"done":true,"metadata":{}}', flush=True)
+""")
+        python.chmod(0o700)
+        jobs = self.command("generate", "Passing lights", "--model", "turbo", "--seconds", 10,
+                            "--genre", "Deep House", "--mode", "album", "--count", 3,
+                            "--seed", 32, "--title", "Last Train")
+        self.assertEqual(len(jobs), 3)
+        self.assertTrue(all(j["state"] == "complete" for j in jobs))
+        self.assertEqual(len(set(j["recipe"]["prompt"] for j in jobs)), 3)
+        playlist, = self.command("playlists")
+        self.assertEqual(playlist["name"], "Last Train")
+        self.assertEqual(playlist["members"], [j["track"] for j in jobs])
+        for j in jobs:
+            track = self.command("show", j["track"])
+            self.assertEqual(track["meta"]["album"], "Last Train")
+            self.assertEqual(track["meta"]["genre"], "Deep House")
+            self.assertEqual(track["meta"]["title"], j["recipe"]["title"])
+            self.assertEqual(track["recipe"]["prompt"], j["recipe"]["prompt"])
+            self.assertTrue(Path(track["path"]).is_file())
+
     def test_staged_batch_and_reference(self):
         # Satisfy the file preflight only. The queue is paused throughout.
         recording = self.recording("snippet.wav", 34)

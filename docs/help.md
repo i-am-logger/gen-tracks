@@ -20,6 +20,10 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 **Ctrl+Enter** · In Studio, describe the sound and how it changes. Pick a model, genre and length. Set Tracks to generate up to 100 takes, one at a time. Use Track details for the tempo, key and destination. Review any cloud charges before confirming.
 
+## Plan a collection or album
+
+**Ctrl+Enter** · Open Batch beside the track count. Variations reuses one prompt. Choose Collection for distinct songs in a genre or Album for a shared sound. Set 2–100 tracks, choose Plan tracks, adjust Diversity and choose Instant, a local model or OpenRouter. Review the titles, prompts, tempos and keys before generating into a new or existing playlist.
+
 ## Repeat or vary a seed
 
 **Ctrl+1** · Open Track details in Studio or Mix settings in a DJ set. Random picks a fresh number for each take. Fixed reuses one number, including zero. Sequence counts up from the first seed. Only local music models offer these controls.

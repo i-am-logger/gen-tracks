@@ -4,6 +4,7 @@ mod assist;
 mod audio;
 mod autodj;
 mod backup;
+mod batch;
 mod broadcast;
 mod bulk;
 mod cleanup;
@@ -297,6 +298,8 @@ enum Command {
         parent: Option<i64>,
         #[command(flatten)]
         section: Box<rework::Options>,
+        #[command(flatten)]
+        batch: Box<batch::BatchOptions>,
         /// Sequential takes per model, up to 100 tracks total.
         #[arg(long, default_value_t = 1)]
         count: u32,
@@ -784,6 +787,7 @@ fn execute(action: Command) -> Result<Value> {
             compare,
             parent,
             section,
+            batch,
             count,
             seconds,
             title,
@@ -805,9 +809,11 @@ fn execute(action: Command) -> Result<Value> {
                 !models::is_artwork(&model) && !compare.iter().any(|id| models::is_artwork(id)),
                 "Use the cover command to generate artwork."
             );
-            cfg.check(&model)?;
-            for other in &compare {
-                cfg.check(other)?;
+            if !batch.plan {
+                cfg.check(&model)?;
+                for other in &compare {
+                    cfg.check(other)?;
+                }
             }
             let is_cloud = cloud::model(&model).is_some();
             let seconds = seconds.unwrap_or(if model == "lyria-clip" { 30 } else { 120 });
@@ -834,6 +840,7 @@ fn execute(action: Command) -> Result<Value> {
             };
             let recipe = Recipe {
                 prompt,
+                album: String::new(),
                 change: section.change(),
                 parent,
                 model,
@@ -857,6 +864,9 @@ fn execute(action: Command) -> Result<Value> {
                     Some(serde_json::from_value(opts)?)
                 },
             };
+            if batch.plan {
+                return Ok(json!(batch.prepare(&lib, &recipe, count)?));
+            }
             cloud::authorize(&recipe, allow_cloud, allow_reference_upload)?;
             if is_cloud {
                 recipe.validate()?;
@@ -868,8 +878,22 @@ fn execute(action: Command) -> Result<Value> {
                     "Queue is paused. Use resume or --enqueue."
                 );
             }
-            let ids = lib.enqueue(recipe, count, playlist, &compare)?;
-            if enqueue {
+            let plan = batch.prepare(&lib, &recipe, count)?;
+            let (ids, destination) = if let Some(plan) = &plan {
+                lib.enqueue_batch(
+                    recipe,
+                    plan.tracks.len() as u32,
+                    playlist,
+                    &[],
+                    &[],
+                    Some(plan),
+                )?
+            } else {
+                (lib.enqueue(recipe, count, playlist, &compare)?, playlist)
+            };
+            if enqueue && plan.is_some() {
+                json!({"queued":ids,"playlist":destination})
+            } else if enqueue {
                 json!({"queued":ids})
             } else {
                 json!(wait_batch(&lib, ids[0])?)

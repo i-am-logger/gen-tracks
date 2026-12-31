@@ -32,6 +32,9 @@ pub struct Reference {
 #[serde(default)]
 pub struct Recipe {
     pub title: String,
+    /// Keep the album tag on retries, even if the playlist is renamed.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub album: String,
     pub prompt: String,
     pub model: String,
     pub genre: String,
@@ -56,6 +59,7 @@ impl Default for Recipe {
     fn default() -> Self {
         Self {
             title: String::new(),
+            album: String::new(),
             prompt: String::new(),
             model: "flash".into(),
             genre: String::new(),
@@ -222,6 +226,10 @@ impl Recipe {
             self.key.chars().count() < 20 && !self.key.chars().any(char::is_control),
             "Invalid musical key."
         );
+        ensure!(
+            self.album.chars().count() <= 90 && !self.album.chars().any(char::is_control),
+            "Use a single line of up to 90 characters for the album name."
+        );
         for field in [&self.title, &self.genre, &self.prompt, &self.lyrics] {
             ensure!(
                 !field.contains('\0'),
@@ -232,6 +240,26 @@ impl Recipe {
             crate::cloud::validate(m, self)?;
         }
         Ok(())
+    }
+
+    /// The model's caption budget includes the genre prefix. Studio also
+    /// limits the editable part of every prompt to 2,000 characters.
+    pub(crate) fn caption_limit(&self) -> Option<usize> {
+        if let Some(model) = crate::cloud::model(&self.model) {
+            return crate::cloud::caption_limit(model, self);
+        }
+        if self.model == "flash" {
+            let lyrics = if self.instrumental {
+                0
+            } else {
+                self.lyrics.chars().count()
+            };
+            return Some(4096usize.saturating_sub(lyrics));
+        }
+        if crate::models::is_minimax(&self.model) || crate::models::is_stable_audio(&self.model) {
+            return None;
+        }
+        Some(511)
     }
 
     pub fn caption(&self) -> String {

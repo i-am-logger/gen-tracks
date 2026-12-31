@@ -50,12 +50,33 @@ impl Library {
 
     pub fn enqueue_named(
         &mut self,
-        mut recipe: Recipe,
+        recipe: Recipe,
         count: u32,
         playlist: Option<i64>,
         compare: &[String],
         titles: &[String],
     ) -> Result<Vec<i64>> {
+        Ok(self
+            .enqueue_batch(recipe, count, playlist, compare, titles, None)?
+            .0)
+    }
+
+    pub fn enqueue_batch(
+        &mut self,
+        mut recipe: Recipe,
+        count: u32,
+        mut playlist: Option<i64>,
+        compare: &[String],
+        titles: &[String],
+        plan: Option<&crate::batch::Plan>,
+    ) -> Result<(Vec<i64>, Option<i64>)> {
+        if let Some(plan) = plan {
+            ensure!(
+                titles.is_empty() && compare.is_empty(),
+                "Choose either a song plan or model comparisons and variation titles."
+            );
+            plan.validate(&recipe, count)?;
+        }
         if !titles.is_empty() {
             crate::titles::validate(titles, count as usize)?;
         }
@@ -155,6 +176,18 @@ impl Library {
         }
         if let Some(list) = playlist {
             crate::rules::manual(&tx, list)?;
+            ensure!(
+                tx.query_row(
+                    "SELECT EXISTS(SELECT 1 FROM playlists WHERE id=?)",
+                    [list],
+                    |row| row.get::<_, bool>(0)
+                )?,
+                "That playlist no longer exists. Choose another destination."
+            );
+        } else if let Some(plan) = plan {
+            tx.execute("INSERT INTO playlists(name) VALUES(?)", [plan.name.trim()])
+                .context("A playlist with this name already exists. Choose a new name or select the existing playlist.")?;
+            playlist = Some(tx.last_insert_rowid());
         }
         let position: i64 =
             tx.query_row("SELECT coalesce(max(position),0) FROM jobs", [], |r| {
@@ -164,7 +197,7 @@ impl Library {
         let mut seeds = std::collections::BTreeSet::new();
         // Pick once, inside the batch transaction. All model comparisons,
         // retries, filenames and metadata refer to that same choice.
-        let automatic = recipe.title.trim().is_empty() && titles.is_empty();
+        let automatic = plan.is_none() && recipe.title.trim().is_empty() && titles.is_empty();
         let mut names = if automatic {
             crate::titles::Names::library(&tx)?
         } else {
@@ -176,7 +209,9 @@ impl Library {
             while !cloud && !recipe.same_seed && !seeds.insert(take.seed) {
                 take = recipe.take(i, count)?;
             }
-            if automatic || !titles.is_empty() {
+            if let Some(plan) = plan {
+                plan.apply(&mut take, i as usize);
+            } else if automatic || !titles.is_empty() {
                 take.title = if automatic {
                     names.pick(&crate::titles::Source::song(&take))
                 } else {
@@ -228,7 +263,7 @@ impl Library {
             }
         }
         tx.commit()?;
-        Ok(ids)
+        Ok((ids, playlist))
     }
 
     pub fn jobs(&self) -> Result<Vec<Job>> {

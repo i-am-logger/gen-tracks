@@ -14,7 +14,7 @@ pub use export::export;
 pub use mix::render;
 pub(crate) use plan::stock_cue;
 pub use plan::{Brief, Idea, Plan};
-pub(crate) use plan::{keep_tempo, prompt_tempo};
+pub(crate) use plan::{explicit_key, genre_tempo, keep_tempo, prompt_tempo};
 pub use playlist::PlaylistMix;
 pub use queue::Extra;
 pub(crate) use queue::finish;

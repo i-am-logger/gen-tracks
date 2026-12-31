@@ -8,6 +8,30 @@ Rectangle {
     property string genre: ""
     property int seconds: 120
     property int count: 1
+    property string batchMode: "variations"
+    property int diversity: 75
+    property var batchPlan: null
+    readonly property bool planned: batchMode!=="variations"
+    readonly property string modeName: batchMode==="album"?qsTr("Album"):planned?qsTr("Collection"):qsTr("Variations")
+    readonly property var batchDestinations: [{key:0,label:qsTr("New playlist"),icon:"list-music"}].concat(win.destinations.slice(1))
+    readonly property string planKey: JSON.stringify([batchMode,count,title,prompt,genre,seconds,modelId,bpm,keyName,instrumental,language,seed])
+    readonly property bool resumable: planned&&batchPlan?.key===planKey&&batchPlan?.plan?.tracks?.length===count
+    function chooseBatch(anchor) {
+        countEditor.commit()
+        const choices=[
+            {key:"variations",label:qsTr("Variations"),icon:"layers",sub:qsTr("One prompt, different takes")},
+            {key:"collection",label:qsTr("Collection"),icon:"list-music",sub:qsTr("Distinct songs in one genre")},
+            {key:"album",label:qsTr("Album"),icon:"disc-3",sub:qsTr("A shared sound from opener to finale")}
+        ]
+        options.show(anchor,choices.map(c=>Object.assign(c,{selected:c.key===batchMode})),key=>{
+            if(key===batchMode)return
+            batchMode=key
+            if(planned){
+                if(count===1)count=5
+                diversity=key==="album"?45:75
+            }
+        },ui.px(332),true)
+    }
     property int bpm: 0
     property string keyName: ""
     property string seed: ""
@@ -44,8 +68,8 @@ Rectangle {
     readonly property var modelSettings: cloud?null:overrideOptions || (backend.status.options ? backend.status.options.tuning[modelId] : null)
     readonly property var recipe: ({model:modelId, title:title, prompt:prompt,genre:genre,seconds:seconds, key:keyName, bpm:bpm,
         parent:sourceId||null, reference:reference, instrumental:instrumental, lyrics:lyrics, language:language, seed:cloud||seed==="" ? null : Number(seed), same_seed:!cloud&&seed!==""&&sameSeed, settings:modelSettings})
-    readonly property var draft: ({recipe:recipe, count:count, batchTitles:batchTitles, destination:destination, overridden:!!overrideOptions})
-    readonly property bool changed: !!sourceId || !!reference || !!title || !!prompt || !!lyrics || !!genre || bpm!==0 || !!keyName || !!seed
+    readonly property var draft: ({recipe:recipe, count:count, batchTitles:batchTitles, batchMode:batchMode,diversity:diversity,batchPlan:batchPlan, destination:destination, overridden:!!overrideOptions})
+    readonly property bool changed: planned || !!sourceId || !!reference || !!title || !!prompt || !!lyrics || !!genre || bpm!==0 || !!keyName || !!seed
     readonly property bool activeDetails: !!keyName || !!seed || !!bpm
     signal edited()
     onDraftChanged: edited()
@@ -58,6 +82,8 @@ Rectangle {
     function restore(r) {
         if (!r) return
         batchTitles=[]
+        batchMode="variations"
+        batchPlan=null
         sourceId=r.parent||0
         reference=r.reference||null
         title=r.title||""
@@ -79,6 +105,9 @@ Rectangle {
         if (data && data.recipe) {
             restore(data.recipe)
             count=data.count || 1
+            if(count>=2&&["album","collection"].includes(data.batchMode))batchMode=data.batchMode
+            diversity=Number.isInteger(data.diversity)?Math.min(100,Math.max(0,data.diversity)):75
+            batchPlan=data.batchPlan||null
             if(count>1&&data.batchTitles?.length===count)batchTitles=data.batchTitles.slice()
             destination=win.manualPlaylists.some(p=>p.id===data.destination) ? data.destination : 0
             if(!data.overridden) overrideOptions=null
@@ -128,7 +157,8 @@ Rectangle {
     function generate(compare=false) {
         if(submitting)return
         countEditor.commit()
-        if(!usable){settingsDialog.show(1);return}
+        if(!usable&&(!planned||compare)){settingsDialog.show(1);return}
+        if(planned&&!compare&&!prompt.trim()&&genre.trim())prompt=genre
         if(!prompt.trim()) { focusPrompt(); win.notice(qsTr("Describe your music to start.")); return }
         if(compare&&cloud){win.notice(qsTr("Select a local model to compare matched takes."));return}
         if(!instrumental&&stableAudio){lyricsDialog.show();return}
@@ -136,6 +166,7 @@ Rectangle {
         genreReview.check(prompt,genre,choice=>{
             genre=choice
             if(compare)modelBatchDialog.show()
+            else if(planned)batchPlanner.show()
             else submit(count,[])
         })
     }
@@ -240,8 +271,8 @@ Rectangle {
                 Field {
                     id: titleInput
                     objectName: "titleInput"
-                    visible:!creator.batchTitles.length
-                    placeholderText: creator.prompt.trim()?qsTr("Auto title"):qsTr("Untitled track")
+                    visible:creator.planned||!creator.batchTitles.length
+                    placeholderText: creator.planned?(creator.batchMode==="album"?qsTr("Album title"):qsTr("Collection name")):creator.prompt.trim()?qsTr("Auto title"):qsTr("Untitled track")
                     maximumLength: 160
                     font.pixelSize: ui.px(win.compactHeight?18:21)
                     font.weight: Font.DemiBold
@@ -267,7 +298,7 @@ Rectangle {
                 }
                 Btn {
                     objectName:"studioTitles"
-                    visible:!!creator.prompt.trim()||!!creator.batchTitles.length
+                    visible:!creator.planned&&(!!creator.prompt.trim()||!!creator.batchTitles.length)
                     implicitHeight:creator.actionSize
                     symbol:creator.batchTitles.length?"list-music":"wand-sparkles"
                     text:creator.batchTitles.length?qsTr("Titles")+"  ·  "+creator.batchTitles.length:creator.mini?"":qsTr("Suggest titles")
@@ -281,7 +312,7 @@ Rectangle {
                 Pick {
                     objectName:"trackDestination"
                     value:creator.destination
-                    items:win.destinations.concat([{line:true},{key:"new",label:qsTr("New playlist"),icon:"plus"}])
+                    items:creator.planned?creator.batchDestinations:win.destinations.concat([{line:true},{key:"new",label:qsTr("New playlist"),icon:"plus"}])
                     hint:qsTr("Add finished tracks to")+"  ·  "+text
                     implicitHeight:creator.actionSize;textSize:ui.px(13);pad:ui.px(10)
                     menuWidth:ui.px(286)
@@ -450,14 +481,30 @@ Rectangle {
             onClicked:tuningDialog.show()
         }
         Item {Layout.fillWidth:true}
+        Btn {
+            id:modeButton
+            objectName:"batchMode"
+            readonly property bool tiny:creator.width<ui.px(610)||
+                (creator.compact&&tools.width-modelButton.implicitWidth-genreButton.implicitWidth<ui.px(479))
+            text:tiny?"":creator.planned||creator.count>1?creator.modeName:qsTr("Batch")
+            symbol:!tiny&&creator.mini?"":creator.planned?(creator.batchMode==="album"?"disc-3":"list-music"):"layers"
+            hint:qsTr("Batch mode")+"  ·  "+creator.modeName
+            kind:"outline";active:creator.planned;arrow:!tiny
+            implicitHeight:creator.toolSize
+            pad:tiny?0:creator.compact?7:10
+            textSize:ui.px(13)
+            Layout.maximumWidth:ui.px(creator.compact?125:162)
+            onClicked:creator.chooseBatch(modeButton)
+        }
         Txt {
-            visible: !creator.compact
+            visible: creator.width>=ui.px(1010)
             text:qsTr("Tracks"); color:ui.muted; font.pixelSize:ui.px(13);font.weight:Font.Medium
         }
         StepBox {
             id:countEditor
             objectName:"count"
             label: qsTr("Tracks")
+            low:creator.planned?2:1
             value:creator.count
             implicitWidth:creator.compact?Math.min(58,ui.px(58))+ui.px(30):ui.px(102)
             implicitHeight:creator.toolSize
@@ -465,9 +512,9 @@ Rectangle {
         }
         Btn {
             objectName:"generate"
-            text: creator.width<ui.px(440) ? "" : !creator.usable?qsTr("Choose model"):creator.submitting ? qsTr("Queuing…") : qsTr("Generate")
-            symbol:!creator.usable?"layers":creator.cloud?"cloud":"sparkles"
-            hint:creator.usable?qsTr("Generate %Ln tracks","",creator.count) + "  ·  Ctrl+Enter":qsTr("Local models")
+            text: creator.width<ui.px(525) ? "" : creator.planned?(creator.resumable?qsTr("Review tracks"):qsTr("Plan tracks")):!creator.usable?qsTr("Choose model"):creator.submitting ? qsTr("Queuing…") : qsTr("Generate")
+            symbol:modeButton.tiny&&!!text?"":creator.planned?"list-music":!creator.usable?"layers":creator.cloud?"cloud":"sparkles"
+            hint:creator.planned?qsTr("Review tracks")+"  ·  Ctrl+Enter":creator.usable?qsTr("Generate %Ln tracks","",creator.count) + "  ·  Ctrl+Enter":qsTr("Local models")
             enabled:!creator.submitting
             kind:"primary"
             implicitHeight:creator.toolSize+ui.px(2)

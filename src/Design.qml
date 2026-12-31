@@ -73,6 +73,12 @@ QtObject {
     readonly property color orange: light ? "#a7510d" : "#ffc68f"
     readonly property color pink: light ? "#b62769" : "#ff8bb3"
     readonly property color blue: light ? "#175fae" : "#83baff"
+    readonly property var musicalKeys: {
+        let entries=[{key:"",label:qsTr("Auto")}]
+        for (let note of ["C","C#","D","E♭","E","F","F#","G","A♭","A","B♭","B"])
+            for (let mode of ["major","minor"])entries.push({key:note+" "+mode,label:note+" "+(mode==="major"?qsTr("major"):qsTr("minor"))})
+        return entries
+    }
     readonly property var decisions: [
         {key:"shortlist",label:qsTr("Shortlist"),icon:"bookmark-check",color:active},
         {key:"winner",label:qsTr("Winner"),icon:"trophy",color:orange},

@@ -318,6 +318,10 @@ fn tempo(brief: &Brief) -> u16 {
     if let Some((bpm, ..)) = quantity(&style, &["bpm"]) {
         return bpm.round() as u16;
     }
+    genre_tempo(&style)
+}
+
+pub(crate) fn genre_tempo(style: &str) -> u16 {
     for (names, bpm) in [
         (&["drum and bass", "drum & bass", "dnb", "jungle"][..], 174),
         (&["hardstyle", "hard techno"], 150),
@@ -339,7 +343,7 @@ fn tempo(brief: &Brief) -> u16 {
     120
 }
 
-fn explicit_key(prompt: &str) -> Option<String> {
+pub(crate) fn explicit_key(prompt: &str) -> Option<String> {
     let mut words = prompt
         .split_whitespace()
         .map(|s| s.trim_matches([',', '.', ';', ':', '!', '(', ')']));

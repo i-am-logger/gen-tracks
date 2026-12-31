@@ -4,6 +4,11 @@
 
 Each tested push to `main` gets a unique build number. Multiple builds can share a version. The entries before 0.12.0 describe local development milestones.
 
+## Unreleased
+
+- In Studio, open **Batch** to choose **Variations**, [**Collection** or **Album**](docs/manual.md#plan-a-collection-or-album). Plan 2–100 distinct songs in one genre, adjust diversity and review each title, prompt, tempo and key before generating.
+- Choose Instant, a local writer or OpenRouter. Save a plan as a draft and generate into a new or existing playlist. Albums also get a shared album tag. The CLI supports `--plan` and `--from-plan` for edited song plans.
+
 ## 0.16.0 · 2026-12-31
 
 ### Run a live show

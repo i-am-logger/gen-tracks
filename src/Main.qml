@@ -744,6 +744,11 @@ ApplicationWindow {
                 break
             case "enqueued":
                 compose.submitting=false
+                if(e.planned){
+                    batchPlanner.close()
+                    compose.batchPlan=null
+                    win.chooseDestination(e.playlist)
+                }
                 body.forceActiveFocus()
                 win.notice(qsTr("Queued %Ln tracks","",e.ids.length),qsTr("View queue"),()=>win.go("queue"))
                 break
@@ -1075,6 +1080,7 @@ ApplicationWindow {
     AnalysisDialog{id:analysisDialog}
     CommandPalette{id:quickPalette}
     ModelBatchDialog{id:modelBatchDialog}
+    BatchPlanner{id:batchPlanner}
     DjSetDialog{id:djDialog}
     PlaylistMixDialog{id:playlistMix}
     DjWriter{id:djWriter}
