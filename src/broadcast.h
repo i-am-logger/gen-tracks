@@ -88,6 +88,8 @@ class Broadcast final : public QObject {
     Q_PROPERTY(double desktopPeak READ desktopPeak NOTIFY meter)
     Q_PROPERTY(double ducking READ ducking NOTIFY meter)
     Q_PROPERTY(AirInputs *inputs READ inputs CONSTANT)
+    Q_PROPERTY(Equalizer *deck READ deck CONSTANT)
+    Q_MOC_INCLUDE("equalizer.h")
     Q_PROPERTY(Spectrum *spectrum READ spectrum CONSTANT)
     Q_MOC_INCLUDE("spectrum.h")
     Q_PROPERTY(double musicGain READ musicGain WRITE setMusicGain NOTIFY mixChanged)
@@ -113,7 +115,7 @@ class Broadcast final : public QObject {
     Q_PROPERTY(ProgramFeed *feed READ feed CONSTANT)
     Q_MOC_INCLUDE("programfeed.h")
 public:
-    Broadcast(Spectrum *spectrum,Equalizer *eq,QObject *parent=nullptr, const QString &program={});
+    explicit Broadcast(Equalizer *monitor,QObject *parent=nullptr, const QString &program={});
     ~Broadcast() override;
     QList<Destination *> channels()const{return m_channels;}
     bool loading()const{return m_loading;}
@@ -135,6 +137,7 @@ public:
     double ducking()const{return m_levels.ducking;}
     AirInputs *inputs(){return &m_inputs;}
     Spectrum *spectrum()const{return m_visual;}
+    Equalizer *deck()const{return m_deck;}
     Q_INVOKABLE void visualize(bool enabled);
     double musicGain()const{return m_settings.musicGain;}
     bool musicMuted()const{return m_settings.musicMuted;}
@@ -157,6 +160,7 @@ public:
     void setRelease(int value);
     void setVoiceGain(double value);
     Q_INVOKABLE void monitorVolume(double volume);
+    Q_INVOKABLE void previewVolume(double volume);
     Q_INVOKABLE bool playVoice(int id,const QString &file,bool headphones);
     Q_INVOKABLE void stopVoice();
     void setMusicGain(double value);
@@ -204,11 +208,11 @@ private:
     void releaseEncoder(AirEncoder *encoder);
     QString m_program,m_station,m_error;
     QList<Destination*> m_channels;
-    Spectrum *m_spectrum,*m_visual;
-    Equalizer *m_eq;
+    Spectrum *m_visual;
+    Equalizer *m_monitor,*m_deck;
     Equalizer *m_voice;
     int m_voiceId=0;
-    double m_monitorVolume=.72;
+    double m_monitorVolume=.72,m_previewVolume=.72;
     bool m_privateVoice=false;
     ProgramFeed *m_feed;
     AirEncoder *m_encoder=nullptr,*m_preview=nullptr;

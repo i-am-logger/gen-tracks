@@ -133,13 +133,13 @@ Item {
         Rectangle {
             visible:poster.sleeve
             x:62;y:643;width:1152;height:3;color:"#d7cdb6"
-            Rectangle {width:poster.desk.inputsOnly?0:parent.width*player.fraction;height:3;color:poster.accent}
+            Rectangle {width:poster.desk.inputsOnly?0:parent.width*showQueue.fraction;height:3;color:poster.accent}
         }
         Txt {
             visible:!poster.sleeve
             anchors.right:parent.right;anchors.rightMargin:64
             y:poster.pulse?568:612
-            text:ui.time(poster.preview?54:poster.desk.inputsOnly?poster.desk.air.elapsed:player.position)
+            text:ui.time(poster.preview?54:poster.desk.inputsOnly?poster.desk.air.elapsed:showQueue.position)
             font.family:"Adwaita Mono";font.pixelSize:33
             color:poster.accent
         }

@@ -53,7 +53,7 @@ Modal {
         property var input:null
         readonly property bool music:!input
         readonly property bool voice:key==="mic"
-        readonly property bool lowered:(music&&player.playing||key==="desktop"&&panel.air.duckDesktop)
+        readonly property bool lowered:(music&&showQueue.playing||key==="desktop"&&panel.air.duckDesktop)
             &&armed&&!muted&&panel.air.ducking>.1
         readonly property bool armed:music||input.enabled
         readonly property bool muted:music?panel.air.musicMuted:input.muted
@@ -176,7 +176,7 @@ Modal {
                 wrapMode:Text.Wrap
                 color:strip.input?.error||strip.input?.target==="all"?ui.orange:ui.muted
                 font.pixelSize:ui.sm
-                text:strip.music?"":strip.input.error||(strip.voice?"":
+                text:strip.music?(showQueue.hasSpeech?qsTr("Music mute keeps speech audible. Pause the queue to stop both."):""):strip.input.error||(strip.voice?"":
                     strip.input.target==="all"?qsTr("Notifications and apps you open later will also be shared."):
                     !strip.input.target?qsTr("Play audio to list an app here. Gen Tracks is excluded."):"")
             }

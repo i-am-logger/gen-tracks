@@ -107,10 +107,11 @@ def carriers(path, frequencies):
 
 
 def check_inputs(path):
-    # The fixture sends 700 Hz from the library, 1400 Hz from a virtual
-    # microphone and 2100 Hz from a browser. A second app must stay private.
-    measured = carriers(path, (700, 1400, 2100, 2800, 3400, 3100, 2500))
+    # The queue sends 700 Hz, the private player 3700 Hz, a virtual
+    # microphone 1400 Hz and a browser 2100 Hz. A second app stays private.
+    measured = carriers(path, (700, 1400, 2100, 2800, 3400, 3100, 2500, 3700))
     levels = [row[:4] for row in measured]
+    assert max(row[7] for row in measured) < .008, "Private player audio reached a listener"
     assert max(row[5] for row in measured) < .008, "A private voice preview was broadcast"
     assert max(other for *_,other in levels) < .008, "An unselected app was broadcast"
     with_voice = [music for music,mic,app,_ in levels if mic > .05 and app > .05 and music > .01]
@@ -123,7 +124,7 @@ def check_inputs(path):
     # Mono decoding changes absolute amplitude. Compare the manual dip to
     # the same receiver's unducked carrier, exactly as for automatic dipping.
     baseline = median(restored)
-    drops = [music for music, mic, app, _, clip, _, _ in measured
+    drops = [music for music, mic, app, _, clip, *_ in measured
              if mic > .05 and app > .05 and clip > .05]
     assert len(drops) >= 5, "Missing voice drop over microphone and app audio"
     assert .20 < median(drops) / baseline < .31, "Mic and voice reductions stacked"

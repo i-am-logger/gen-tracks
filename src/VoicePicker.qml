@@ -103,7 +103,7 @@ Modal {
     }
     Btn {
         visible:!picker.pinned&&!player.volume
-        symbol:"volume-2";text:qsTr("Unmute monitor")
+        symbol:"volume-2";text:qsTr("Unmute preview")
         ink:ui.active;textSize:ui.sm
         onClicked:player.mute()
     }

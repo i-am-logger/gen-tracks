@@ -7,6 +7,7 @@ ColumnLayout {
     required property var desk
     readonly property var air:desk.air
     readonly property var output:backend.equalizer
+    property bool expanded:true
     readonly property bool signalWarning:air.streamMuted||air.silent
     readonly property string status:signalWarning?desk.warningText:
         air.overloaded?qsTr("Peak caught"):air.reduction>.15?qsTr("Limiting"):
@@ -29,11 +30,19 @@ ColumnLayout {
         Layout.fillWidth:true
         Layout.topMargin:-ui.px(5)
         spacing:ui.px(7)
+        Btn {
+            objectName:"programDetails"
+            symbol:mixer.expanded?"chevron-down":win.rtl?"chevron-left":"chevron-right"
+            text:qsTr("Program audio");ink:ui.ink;textSize:ui.px(16)
+            iconSize:ui.px(15);implicitHeight:ui.px(28);pad:ui.px(2)
+            hint:qsTr("Show or hide volume controls")
+            onClicked:mixer.expanded=!mixer.expanded
+        }
         Txt {
-            Layout.fillWidth:true
-            text:qsTr("Program audio")
-            font.pixelSize:ui.px(17)
-            font.weight:Font.Bold
+            Layout.fillWidth:true;Layout.minimumWidth:0
+            text:mixer.expanded?"":mixer.signalWarning?mixer.desk.warningText:mixer.desk.db(mixer.air.streamGain)
+            horizontalAlignment:Text.AlignRight
+            color:mixer.signalWarning?ui.orange:ui.green;font.pixelSize:ui.sm
         }
         Btn {
             objectName:"broadcastInputs"
@@ -59,11 +68,11 @@ ColumnLayout {
         id:row
         required property bool stream
         readonly property bool locked:stream&&mixer.air.locked
-        readonly property bool muted:stream?mixer.air.streamMuted:player.volume===0
+        readonly property bool muted:stream?mixer.air.streamMuted:mixer.desk.monitorLevel===0
         readonly property color tone:stream?ui.green:ui.active
         readonly property string label:stream?qsTr("On air"):qsTr("Monitor")
         readonly property string volume:stream?mixer.desk.db(mixer.air.streamGain):
-            Math.round(player.volume*100).toLocaleString(Qt.locale(),"f",0)+"%"
+            Math.round(mixer.desk.monitorLevel*100).toLocaleString(Qt.locale(),"f",0)+"%"
         Layout.fillWidth:true
         spacing:ui.px(11)
         Btn {
@@ -77,7 +86,7 @@ ColumnLayout {
             ink:row.muted?(row.stream?ui.orange:ui.soft):row.tone
             fill:ui.alpha(ink,.12)
             opacity:enabled||row.muted?1:.66
-            onClicked:if(row.stream)mixer.air.streamMuted=!row.muted;else player.mute()
+            onClicked:if(row.stream)mixer.air.streamMuted=!row.muted;else mixer.desk.muteMonitor()
         }
         ColumnLayout {
             Layout.fillWidth:true
@@ -124,18 +133,18 @@ ColumnLayout {
                 from:row.stream?-36:0
                 to:row.stream?6:1
                 stepSize:row.stream?.5:.01
-                value:row.stream?mixer.air.streamGain:player.volume
+                value:row.stream?mixer.air.streamGain:mixer.desk.monitorLevel
                 enabled:!row.locked
                 Accessible.name:row.stream?qsTr("Stream volume"):qsTr("Monitor volume")
                 Accessible.description:row.volume
-                onMoved:if(row.stream)mixer.air.streamGain=value;else player.volume=value
+                onMoved:if(row.stream)mixer.air.streamGain=value;else mixer.desk.monitorLevel=value
             }
         }
     }
-    Fader {stream:false}
-    Divider {Layout.fillWidth:true}
-    Fader {stream:true}
-    BroadcastMeter {air:mixer.air;Layout.fillWidth:true}
+    Fader {stream:false;visible:mixer.expanded}
+    Divider {Layout.fillWidth:true;visible:mixer.expanded}
+    Fader {stream:true;visible:mixer.expanded}
+    BroadcastMeter {air:mixer.air;Layout.fillWidth:true;visible:mixer.expanded||mixer.air.active}
 
     RowLayout {
         id:quick
@@ -177,7 +186,7 @@ ColumnLayout {
             onClicked:mixer.air.musicMuted=false
         }
     }
-    TalkOver {air:mixer.air}
+    TalkOver {air:mixer.air;visible:mixer.expanded||mixer.air.active||mixer.air.lowerMusic}
     BroadcastInputs {id:inputs;desk:mixer.desk}
 
     Modal {
@@ -239,7 +248,7 @@ ColumnLayout {
             Layout.fillWidth:true
             Txt {Layout.fillWidth:true;text:qsTr("Level adjustment");color:ui.muted;font.pixelSize:ui.sm}
             Txt {
-                text:player.playing?mixer.desk.db(mixer.air.adjustment):"—"
+                text:showQueue.playing?mixer.desk.db(mixer.air.adjustment):"—"
                 font.family:"Adwaita Mono";font.pixelSize:ui.sm
                 color:ui.soft
             }

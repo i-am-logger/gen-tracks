@@ -203,10 +203,6 @@ void AirEncoder::pushImage(const QImage &image,qint64 audioAheadUs) {
     m_ready.wakeAll();
 }
 
-void AirEncoder::pushAudio(const QByteArray &bytes) {
-    pushLayers(bytes,{});
-}
-
 void AirEncoder::pushLayers(const QByteArray &bytes,const QByteArray &cues) {
     QMutexLocker guard(&m_lock);
     // No extra allocation on the normal stereo path. On a change of

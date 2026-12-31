@@ -6,6 +6,9 @@ import QtQuick
 Item {
     id: mix
     visible:false
+    property var show:null
+    readonly property var deck:show||player
+    readonly property var engine:show?show.engine:backend.equalizer
     property bool active:false
     property string mode:"balanced"
     property var edits:({})
@@ -36,17 +39,17 @@ Item {
     readonly property var preset:profiles.find(p=>p.id===mode)||profiles[0]
     readonly property var values:Object.assign({level:true,trim:true,stems:true,smart:false},preset,edits[mode]||{})
     readonly property var saved:({mode:mode,edits:edits,loop:loop})
-    readonly property var status:backend.equalizer.dj
-    readonly property bool live:active&&!!status.id
-    readonly property var next:live&&status.next?win.trackMap[status.next]||null:null
-    readonly property bool canMix:!!next&&player.playing&&!status.fading
+    readonly property var status:engine.dj
+    readonly property bool live:active&&!!status.id&&(!show||show.mixing)
+    readonly property var next:live&&status.next?(show?show.find(status.next):win.trackMap[status.next]||null):null
+    readonly property bool canMix:!!next&&deck.playing&&!status.fading
     readonly property real progress:live&&status.fading&&status.span>0?
-        Math.min(1,Math.max(0,(player.position-status.start)/(status.span*status.speed))):0
-    readonly property int repeatMode:win.party&&!player.broadcasting?1:player.repeatMode
+        Math.min(1,Math.max(0,(deck.position-status.start)/(status.span*status.speed))):0
+    readonly property int repeatMode:show?show.repeatMode:win.party?1:player.repeatMode
     readonly property var settings:({
         fade:values.fade,sync:values.sync,beats:preset.beats,
         bass:preset.bass,vocal:preset.vocal,energy:preset.energy,
-        smart:values.smart&&!player.shuffle,trim:values.trim,level:values.level,
+        smart:values.smart&&(!!show||!player.shuffle),trim:values.trim,level:values.level,
         stems:values.stems,repeat:repeatMode
     })
     onSavedChanged:if(win.ready)draftTimer.restart()
@@ -90,6 +93,7 @@ Item {
     }
     function song(t) {return !!t&&!t.meta.kind&&!t.meta.trashed&&t.meta.review!=="archive"&&!t.dj&&!t.stem}
     function pool(id) {
+        if(show)return show.songs()
         const list=id?win.playlists.find(p=>p.id===id):null
         if(id&&!list)return []
         const ids=list?list.members:player.order
@@ -169,7 +173,12 @@ Item {
     function changed() { if(active)refresh.restart() }
     Timer {
         id:refresh;interval:50
-        onTriggered:if(mix.active&&player.sound?.mixing)backend.equalizer.djCommand({queue:mix.queue(mix.stemLinks())})
+        onTriggered:{
+            if(!mix.active)return
+            if(mix.show){
+                if(mix.show.mixing&&mix.show.current)mix.engine.djCommand({queue:mix.show.mixQueue()})
+            }else if(player.sound?.mixing)mix.engine.djCommand({queue:mix.queue(mix.stemLinks())})
+        }
     }
     function remember(id,reset) {
         if(!active)return
@@ -177,13 +186,15 @@ Item {
         if(!heard.includes(id))heard=heard.concat([id])
     }
     function mixNow(){
-        if(canMix)backend.equalizer.djCommand({mix:true})
+        if(canMix)engine.djCommand({mix:true})
     }
     function setLoop(value){
-        if(active||player.broadcasting)player.repeatMode=value?1:0
-        if(!player.broadcasting)loop=value
+        if(show){station.loop=value;return}
+        if(active)player.repeatMode=value?1:0
+        loop=value
     }
     function start(id) {
+        if(show)return show.setDj(true)
         const tracks=pool(id)
         if(tracks.length<2){win.notice(qsTr("Choose at least two playable songs."));return false}
         if(!backend.equalizer.supported()){
@@ -192,9 +203,8 @@ Item {
         }
         const reuse=player.idNow&&player.sound&&tracks.some(t=>t.id===player.idNow)&&(!id||id===player.sourcePlaylist)
         if(!active){
-            priorRepeat=player.broadcasting?player.previousRepeat:player.repeatMode
-            if(player.broadcasting)player.previousRepeat=loop?1:0
-            else player.repeatMode=loop?1:0
+            priorRepeat=player.repeatMode
+            player.repeatMode=loop?1:0
             active=true
         }
         heard=[]
@@ -207,12 +217,12 @@ Item {
         return active
     }
     function disable(continuePlaying=true){
+        if(show){show.setDj(false);return}
         if(!active)return
         active=false
         refresh.stop()
         heard=[]
-        if(player.broadcasting)player.previousRepeat=priorRepeat
-        else player.repeatMode=priorRepeat
+        player.repeatMode=priorRepeat
         if(continuePlaying&&player.sound?.mixing)player.sound.changeMode(false)
     }
     function retryPrevious(){

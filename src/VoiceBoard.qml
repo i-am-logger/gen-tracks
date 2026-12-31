@@ -17,7 +17,7 @@ Item {
     onSavedChanged:if(win.ready)backend.request({op:"voiceBoards",value:saved})
     readonly property var speech:win.activeTracks.filter(t=>t.meta.kind==="speech")
     readonly property var onDeck:win.findTrack(air.voiceId)
-    readonly property var cue:win.findTrack(backend.equalizer.dj.voice||0)
+    readonly property var cue:win.findTrack((air.active||station.viewing?air.deck:backend.equalizer).dj.voice||0)
     readonly property bool ready:current.pads.some(id=>!!recording(id))
     property bool expanded:false
     property bool headphones:false
@@ -93,8 +93,8 @@ Item {
         }
         if(!privateOnly&&pending===t.id)cancelQueue()
         if(privateOnly||!air.active)backend.equalizer.watchMonitors()
-        if(!air.active&&!player.volume&&!privateOnly){
-            win.notice(qsTr("Your monitor is muted."),qsTr("Unmute monitor"),()=>{if(!player.volume)player.mute()})
+        if(!air.active&&!station.monitorLevel&&!privateOnly){
+            win.notice(qsTr("Your monitor is muted."),qsTr("Unmute monitor"),()=>{if(!station.monitorLevel)station.muteMonitor()})
         }
         air.playVoice(t.id,t.path,privateOnly)
     }
@@ -138,17 +138,21 @@ Item {
     function padMenu(anchor,i){
         const t=recording(current.pads[i])
         if(!t){voicePicker.choose(i);return}
+        const program=air.active||station.viewing
         options.show(anchor,[
             {key:"play",icon:"radio",label:air.active?qsTr("Play on air"):qsTr("Play now")},
             {key:"listen",icon:"headphones",label:qsTr("Preview in headphones")},
-            {key:"later",icon:"list-end",label:pending===t.id?qsTr("Cancel queued voice"):qsTr("After current track"),disabled:pending!==t.id&&(!player.playing||!!autoDj.status.fading)},
+            {key:"later",icon:"list-end",label:!program&&pending===t.id?qsTr("Cancel queued voice"):qsTr("After current track"),
+                disabled:program?(!showQueue.current||!!showQueue.locked):pending!==t.id&&(!player.playing||!!autoDj.status.fading)},
+            {key:"queue",icon:"list-plus",label:qsTr("Add to broadcast queue")},
             {key:"list",icon:"list-plus",label:qsTr("Add to playlist")},
             {line:true},{key:"change",icon:"replace",label:qsTr("Change clip")},
             {key:"remove",icon:"x",label:qsTr("Clear pad")}],k=>{
             if(k==="play"||k==="listen")play(t,k==="listen")
             if(k==="change")voicePicker.choose(i)
             if(k==="list")addDialog.show(t)
-            if(k==="later"){if(pending===t.id)cancelQueue();else queue(t)}
+            if(k==="queue")showQueue.addTrack(t)
+            if(k==="later"){if(program)showQueue.addNext(t);else if(pending===t.id)cancelQueue();else queue(t)}
             if(k==="remove")assign(i,0)
         },ui.px(248))
     }

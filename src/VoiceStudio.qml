@@ -171,7 +171,7 @@ Modal {
         Btn {
             objectName:"listenDrop"
             symbol:composer.listeningNow?"square":!player.volume?"volume-2":"headphones"
-            text:composer.listeningNow?qsTr("Stop"):!player.volume?qsTr("Unmute monitor"):qsTr("Preview in headphones")
+            text:composer.listeningNow?qsTr("Stop"):!player.volume?qsTr("Unmute preview"):qsTr("Preview in headphones")
             kind:"outline"
             onClicked:if(!player.volume&&!composer.listeningNow)player.mute();else composer.audition()
         }

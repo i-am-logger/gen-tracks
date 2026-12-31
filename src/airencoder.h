@@ -17,7 +17,6 @@ class AirEncoder final : public QThread {
 public:
     AirEncoder(int height,int bitrate,int keySeconds,bool radio,QObject *parent=nullptr,double adjustment=0);
     ~AirEncoder() override;
-    void pushAudio(const QByteArray &bytes);
     void pushLayers(const QByteArray &music,const QByteArray &cues);
     void pushVoice(const QByteArray &bytes);
     void endVoice(bool discard);

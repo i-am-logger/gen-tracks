@@ -13,22 +13,25 @@ Item {
     readonly property bool micOpen:mic.enabled&&!mic.muted
     readonly property bool appsOpen:apps.enabled&&!apps.muted
     readonly property bool hasInputs:mic.enabled||apps.enabled
-    readonly property bool hasMusic:player.hasSong&&!air.musicMuted
+    readonly property bool hasMusic:showQueue.hasSong&&!air.musicMuted
     readonly property bool videoFile:feed.mode==="video"
     readonly property var movie:feed.movie
     readonly property bool videoSound:videoFile&&movie.sound
-    readonly property bool padsOnly:air.musicMuted&&!player.playing&&!micOpen&&!appsOpen&&!(videoSound&&sendsVideo)&&voiceBoard.ready
+    readonly property bool padsOnly:(!showQueue.hasSong||air.musicMuted)&&!showQueue.playing&&!micOpen&&!appsOpen&&!(videoSound&&sendsVideo)&&voiceBoard.ready
     readonly property bool hasAudio:hasMusic||micOpen||appsOpen||padsOnly||(videoSound&&sendsVideo)
     // A host break must never publish a stopped track's title or a
     // potentially private app/device name. Use generic input labels.
-    readonly property bool inputsOnly:air.musicMuted||(!player.playing&&(micOpen||appsOpen||voiceOpen))||!!backend.equalizer.dj.break
-    readonly property var programTrack:inputsOnly?null:player.current
+    readonly property bool spokenTrack:showQueue.playing&&showQueue.current?.meta.kind==="speech"
+    readonly property bool speechBreak:showQueue.playing&&!!showQueue.engine.dj.break
+    readonly property bool cueOnly:air.musicMuted&&showQueue.playing&&!!showQueue.engine.dj.voice
+    readonly property bool inputsOnly:(air.musicMuted&&!spokenTrack)||(!showQueue.playing&&(micOpen||appsOpen||voiceOpen))||speechBreak
+    readonly property var programTrack:inputsOnly?null:(showQueue.current||(!air.active?showQueue.first:null))
     readonly property var programMeta:programTrack?.meta||null
-    readonly property string programTitle:programMeta?.title||(voiceOpen||backend.equalizer.dj.break?qsTr("Voice-over"):micOpen?
+    readonly property string programTitle:programMeta?.title||(voiceOpen||speechBreak||cueOnly?qsTr("Voice-over"):micOpen?
         (appsOpen?qsTr("Microphone and desktop audio"):qsTr("Microphone")):
         appsOpen?qsTr("Desktop audio"):qsTr("Nothing playing"))
     readonly property string programDetail:[programMeta?.artist,programMeta?.genre].filter(Boolean).join("   ·   ")
-    readonly property bool animate:win.motion&&(!inputsOnly&&player.playing||micOpen||appsOpen||voiceOpen)
+    readonly property bool animate:win.motion&&(!inputsOnly&&showQueue.playing||micOpen||appsOpen||voiceOpen)
     readonly property bool visualizing:prepared&&animate&&(viewing||air.video)&&(!desktop||audioOnly)
     onVisualizingChanged:air.visualize(visualizing)
     readonly property var feed:air.feed
@@ -38,9 +41,16 @@ Item {
     readonly property bool insecure:enabledChannels.some(c=>c.endpoint.startsWith("http:")||c.endpoint.startsWith("rtmp:"))
     readonly property bool viewing:visible&&win.visible&&win.visibility!==Window.Minimized&&!win.fullView
     readonly property bool voiceOpen:air.voiceId>0&&!air.privateVoice
-    readonly property bool metering:prepared&&viewing&&(player.playing||micOpen||appsOpen||voiceOpen||videoSound)&&!air.active
-    readonly property real monitorLevel:player.volume
-    onMonitorLevelChanged:air.monitorVolume(monitorLevel)
+    readonly property bool metering:prepared&&viewing&&(showQueue.playing||micOpen||appsOpen||voiceOpen||videoSound)&&!air.active
+    property real monitorLevel:.72
+    property real lastMonitor:.72
+    readonly property real privateLevel:player.volume
+    onPrivateLevelChanged:air.previewVolume(privateLevel)
+    onMonitorLevelChanged:{
+        if(monitorLevel>0)lastMonitor=monitorLevel
+        air.monitorVolume(monitorLevel)
+    }
+    function muteMonitor(){monitorLevel=monitorLevel>0?0:lastMonitor}
     onMeteringChanged:air.previewAudio(metering)
     readonly property bool audioWarning:air.active&&(air.streamMuted||air.silent)
     readonly property string warningText:air.streamMuted?qsTr("Stream muted"):qsTr("No signal")
@@ -82,7 +92,7 @@ Item {
     property int quality:0
     property bool titles:true
     property bool fillCover:false
-    property bool loop:true
+    property bool loop:false
     property string name:"Gen Tracks Radio"
     readonly property string stationName:name.trim()||"Gen Tracks Radio"
     readonly property var scene:listening.scenes.find(s=>s.id===effect)||listening.scenes[0]
@@ -93,6 +103,7 @@ Item {
         sources.find(s=>s.key===feed.mode)?.label||""
     readonly property var saved:({
         effect:effect,skin:skin,quality:quality,titles:titles,fillCover:fillCover,
+        queue:showQueue.saved,dj:showQueue.dj.saved,monitorLevel:monitorLevel,
         loop:loop,name:name,mode:desktop||videoFile?"party":feed.mode,
         loopVideo:movie.loop,fillVideo:movie.fill,videoGain:movie.gain,
         streamGain:air.streamGain,autoLevel:air.autoLevel,monitorId:backend.equalizer.monitorId,
@@ -107,7 +118,10 @@ Item {
         if(skins.some(s=>s.id===p.skin))skin=p.skin
         if(Number.isInteger(p.quality)&&qualities[p.quality])quality=p.quality
         titles=p.titles!==false
-        loop=p.loop!==false
+        loop=!!p.queue&&p.loop===true
+        showQueue.restore(p.queue)
+        showQueue.dj.restore(p.dj)
+        if(Number.isFinite(p.monitorLevel))monitorLevel=Math.max(0,Math.min(1,p.monitorLevel))
         fillCover=!!p.fillCover
         movie.loop=p.loopVideo!==false
         movie.fill=!!p.fillVideo
@@ -156,27 +170,20 @@ Item {
             qsTr("Play on air"),()=>{if(viewing&&air.video&&!desktop)feed.chooseVideo(path)},false)
         else feed.chooseVideo(path)
     }
-    function playList(id){
-        const list=win.playlists.find(p=>p.id===id)
-        const pool=list?list.members.map(n=>win.trackMap[n]).filter(t=>t&&!t.meta.trashed&&t.meta.review!=="archive"):win.activeTracks
-        const songs=autoDj.active?pool.filter(autoDj.song):pool
-        if(!songs.length){win.notice(qsTr("This playlist has no playable tracks."));return}
-        player.play(player.firstIn(songs,id),0,songs,id)
-    }
     function review(){
         if(!enabledChannels.length){viewport.contentY=0;return}
         if(canStart)check.open()
     }
     function start(){
         if(!canStart)return
-        // A native playback device can switch to the program decoder on
-        // launch. It will briefly be buffering even if it was playing.
-        const needsPlay=hasMusic&&!player.playing&&!player.sound?.countPlay
-        win.stopMonitor()
+        const needsPlay=hasMusic&&!showQueue.busy
+        // An inputs-only or standalone movie confirmation must not include
+        // speech from a rehearsal, even when the music channel is muted.
+        if(!hasMusic&&showQueue.busy)showQueue.pause()
         if(!sendsVideo&&feed.sharing)feed.release()
         if(air.start(preset.height,preset.kbps,stationName)){
             check.close()
-            if(needsPlay&&!player.playing)player.toggleCurrent()
+            if(needsPlay&&!showQueue.busy)showQueue.toggleCurrent()
             if(stacked)Qt.callLater(showMixer)
         }else check.close()
     }
@@ -194,10 +201,15 @@ Item {
     }
     onViewingChanged:showFeed()
     readonly property bool live:air.active
-    onLiveChanged:if(prepared)voiceBoard.cleanup()
+    onLiveChanged:if(prepared){
+        voiceBoard.cleanup()
+        if(!live)showQueue.pause()
+    }
     onAudioOnlyChanged:showFeed()
     Component { id:program;BroadcastScene {desk:deskRoot} }
     Component.onCompleted:{
+        air.monitorVolume(monitorLevel)
+        air.previewVolume(privateLevel)
         feed.prepare(program,win)
         prepared=true
         showFeed()
@@ -234,7 +246,7 @@ Item {
         boundsBehavior:Flickable.StopAtBounds
         clip:true
         contentWidth:width
-        contentHeight:panels.implicitHeight+ui.px(24)
+        contentHeight:Math.max(panels.implicitHeight+ui.px(24),deskRoot.stacked?targets.y+height:0)
         ScrollBar.vertical:ScrollBar {policy:ScrollBar.AsNeeded}
         GridLayout {
             id:panels
@@ -267,7 +279,7 @@ Item {
                 id:targets
                 desk:deskRoot
                 Layout.alignment:Qt.AlignTop
-                Layout.preferredWidth:panels.columns===1?1:Math.max(ui.px(298),Math.min(ui.px(376),panels.width*.31))
+                Layout.preferredWidth:panels.columns===1?1:Math.max(ui.px(318),Math.min(ui.px(444),panels.width*.36))
                 Layout.fillWidth:panels.columns===1
             }
         }
@@ -286,17 +298,17 @@ Item {
         RowLayout {
             visible:deskRoot.hasMusic
             Layout.fillWidth:true
-            Cover {meta:player.current?.meta||null;edge:ui.px(46)}
+            Cover {meta:showQueue.first?.meta||null;edge:ui.px(46)}
             ColumnLayout {
                 Layout.fillWidth:true;spacing:ui.px(3)
                 Txt {
                     Layout.fillWidth:true
-                    text:player.current?.meta?.title||qsTr("Nothing playing")
+                    text:showQueue.first?.meta?.title||qsTr("Nothing playing")
                     font.weight:Font.DemiBold
                 }
                 Tagline {
                     Layout.fillWidth:true
-                    text:win.playlists.find(p=>p.id===player.sourcePlaylist)?.name||(!player.order.length?qsTr("All tracks"):qsTr("Current queue"))
+                    text:qsTr("Broadcast queue")
                 }
             }
         }
@@ -335,7 +347,7 @@ Item {
                 qsTr("Listeners will hear silence. Unlock On air and unmute to send audio."):
                 deskRoot.padsOnly?qsTr("Music is muted. Listeners will hear silence until you play a voice drop on air or open an input."):
                 !deskRoot.hasMusic?qsTr("Only the active inputs will go live. On air will lock at %1.").arg(deskRoot.db(deskRoot.air.streamGain)):
-                qsTr("On air will lock at %1. The player will start or continue playing, even if your monitor is muted.").arg(deskRoot.db(deskRoot.air.streamGain))
+                qsTr("On air will lock at %1. The broadcast queue will play even if the monitor is muted. Private previews stay off air.").arg(deskRoot.db(deskRoot.air.streamGain))
             color:deskRoot.air.streamMuted||deskRoot.padsOnly?ui.orange:ui.soft
         }
         Repeater {

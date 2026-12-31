@@ -14,20 +14,12 @@ Rectangle {
     property var originalOrder: []
     property bool shuffle: false
     property int repeatMode: 0
-    property int previousRepeat:0
     readonly property bool broadcasting:backend.broadcast.active
-    readonly property string muteHint:broadcasting?(volume===0?qsTr("Unmute monitor"):qsTr("Mute monitor")):
+    readonly property bool atDesk:win.page==="broadcast"
+    readonly property bool privateMode:atDesk||broadcasting||showQueue.busy
+    readonly property string muteHint:privateMode?(volume===0?qsTr("Unmute preview"):qsTr("Mute preview")):
         volume===0?qsTr("Unmute"):qsTr("Mute")
-    onBroadcastingChanged:{
-        if(broadcasting){
-            previousRepeat=repeatMode
-            repeatMode=station.loop?1:0
-        }else repeatMode=previousRepeat
-    }
-    onRepeatModeChanged:{
-        if(broadcasting&&repeatMode!==2)station.loop=repeatMode===1
-        if(!broadcasting&&autoDj.active&&repeatMode!==2)autoDj.loop=repeatMode===1
-    }
+    onRepeatModeChanged:if(autoDj.active&&repeatMode!==2)autoDj.loop=repeatMode===1
     onOrderChanged:autoDj.changed()
     property real volume: 0.72
     property real unmuted: 0.72
@@ -55,7 +47,7 @@ Rectangle {
         playing:playing,available:hasSong,duration:current?current.duration:0,
         title:current?current.meta.title:"",artist:current?current.meta.artist:"",
         album:current?current.meta.album:"",genre:current?current.meta.genre:"",
-        repeat:win.party&&!broadcasting?1:repeatMode,shuffle:shuffle,volume:volume
+        repeat:win.party?1:repeatMode,shuffle:shuffle,volume:volume
     })
     onMediaStatusChanged:backend.media.update(mediaStatus)
     onPositionChanged:backend.media.clock(position,false)
@@ -196,7 +188,7 @@ Rectangle {
         let pool=order.filter(i=>live.has(i)&&(!autoDj.active||autoDj.song(win.trackMap[i])))
         // A smart playlist can change as a song plays. Stay inside its
         // remaining members even if the current track no longer qualifies.
-        if((autoDj.active||(win.party||broadcasting)&&sourcePlaylist) && !pool.includes(current.id)){
+        if((autoDj.active||win.party&&sourcePlaylist) && !pool.includes(current.id)){
             if(pool.length)play(win.findTrack(pool[delta<0?pool.length-1:0]),0)
             return
         }
@@ -207,7 +199,7 @@ Rectangle {
             order=pool
         }
         if(!pool.length)return
-        const partyLoop=win.party&&!broadcasting
+        const partyLoop=win.party
         if(ended && !partyLoop && repeatMode===2) {play(current,0);return}
         let next=pool.indexOf(current.id)+delta
         if(ended && !partyLoop && next>=pool.length && repeatMode===0){
@@ -218,7 +210,7 @@ Rectangle {
         play(win.findTrack(pool[next]),0)
     }
     function clearUpcoming() {
-        if(autoDj.active||broadcasting||win.party)return
+        if(autoDj.active||win.party)return
         sourcePlaylist=0;cuePlaylist=0
         repeatMode=0
         originalOrder=idNow?[idNow]:[]
@@ -265,7 +257,25 @@ Rectangle {
         anchors.leftMargin: ui.px(playerBar.narrow?10:24)
         anchors.rightMargin: ui.px(playerBar.narrow?10:24)
         spacing:ui.px(playerBar.tight?4:playerBar.compact?6:12)
+        RowLayout {
+            objectName:"privatePlayerLabel"
+            visible:playerBar.privateMode
+            spacing:ui.px(9)
+            Glyph {name:"headphones";edge:ui.px(playerBar.narrow?18:22);tint:ui.blue}
+            ColumnLayout {
+                visible:!playerBar.narrow&&playerBar.atDesk
+                spacing:ui.px(2)
+                Txt {text:qsTr("Private preview");color:ui.blue;font.weight:Font.DemiBold;font.pixelSize:ui.px(13)}
+                Txt {text:qsTr("Only you");color:ui.muted;font.pixelSize:ui.sm}
+            }
+            Rectangle {
+                visible:!playerBar.narrow&&playerBar.atDesk
+                Layout.leftMargin:ui.px(6)
+                implicitWidth:1;implicitHeight:ui.px(32);color:ui.line
+            }
+        }
         Item {
+            visible:!playerBar.atDesk||!playerBar.tight
             implicitWidth: ui.px(win.compactHeight||playerBar.tight?40:win.shortWindow?46:54); implicitHeight:implicitWidth
             Cover { visible:playerBar.hasSong; meta:playerBar.current?playerBar.current.meta:null;edge:parent.width }
             Rectangle {
@@ -290,15 +300,15 @@ Rectangle {
             }
             Txt {
                 Layout.fillWidth:true
-                text:details.drop?(backend.broadcast.privateVoice?qsTr("Preview"):qsTr("Voice-over"))+"  ·  "+details.drop.meta.title:
+                text:playerBar.privateMode&&(playerBar.narrow||!playerBar.atDesk)?qsTr("Private preview"):details.drop?(backend.broadcast.privateVoice?qsTr("Preview"):qsTr("Voice-over"))+"  ·  "+details.drop.meta.title:
                     playerBar.current?[playerBar.current.meta.artist||playerBar.current.meta.genre,ui.model(playerBar.current.recipe.model)].filter(Boolean).join("  ·  ") : qsTr("Choose a track")
-                color:details.drop?ui.active:ui.muted;font.pixelSize:ui.sm
+                color:playerBar.privateMode&&(playerBar.narrow||!playerBar.atDesk)?ui.blue:details.drop?ui.active:ui.muted;font.pixelSize:ui.sm
             }
             TapHandler { onTapped: if(playerBar.current)win.inspect(playerBar.current) }
             HoverHandler {cursorShape:Qt.PointingHandCursor}
         }
         Btn {
-            visible:!playerBar.compact&&!voiceBoard.onDeck
+            visible:!playerBar.atDesk&&!playerBar.compact&&!voiceBoard.onDeck
             enabled:playerBar.hasSong
             objectName:"nowHeart"
             symbol:"heart";solid:!!playerBar.current && playerBar.current.meta.favorite
@@ -320,7 +330,7 @@ Rectangle {
             LayoutMirroring.childrenInherit:true
             Btn {
                 id:shuffleButton
-                objectName:"shuffle";visible:!playerBar.narrow
+                objectName:"shuffle";visible:!playerBar.atDesk&&!playerBar.narrow
                 symbol:"shuffle";hint:qsTr("Shuffle")
                 ink:playerBar.shuffle?ui.active:ui.muted;active:playerBar.shuffle
                 onClicked:playerBar.shuffle=!playerBar.shuffle
@@ -335,7 +345,7 @@ Rectangle {
                 objectName:"play"
                 symbol:playerBar.playing?"pause":"play";solid:true
                 hint:playerBar.playing?qsTr("Pause"):qsTr("Play")
-                fill:ui.ink;ink:ui.base
+                fill:playerBar.privateMode?ui.alpha(ui.blue,.16):ui.ink;ink:playerBar.privateMode?ui.blue:ui.base
                 iconSize:ui.px(19);implicitHeight:ui.px(playerBar.tight?38:42);corners:width/2
                 onClicked:playerBar.toggleCurrent()
             }
@@ -347,7 +357,7 @@ Rectangle {
             }
             Btn {
                 id:repeatButton
-                objectName:"repeat"; visible:!playerBar.narrow
+                objectName:"repeat"; visible:!playerBar.atDesk&&!playerBar.narrow
                 symbol:playerBar.repeatMode===2?"repeat-1":"repeat"
                 hint:[qsTr("Repeat off"),qsTr("Repeat all"),qsTr("Repeat one")][playerBar.repeatMode]
                 ink:playerBar.repeatMode?ui.active:ui.muted;active:!!playerBar.repeatMode
@@ -411,6 +421,17 @@ Rectangle {
             onClicked:station.mic.muted=!station.mic.muted
         }
         Btn {
+            objectName:"previewToQueue"
+            visible:playerBar.privateMode
+            enabled:playerBar.hasSong&&playerBar.current?.meta.review!=="archive"
+            symbol:"list-plus"
+            kind:"outline";iconColor:ui.active;textSize:ui.px(13)
+            text:playerBar.atDesk&&!playerBar.narrow?qsTr("Add to queue"):""
+            hint:qsTr("Add to broadcast queue")
+            onClicked:showQueue.addTrack(playerBar.current)
+        }
+        Btn {
+            visible:!playerBar.atDesk
             objectName:"playerAutoDj";symbol:"auto-dj"
             text:playerBar.width>=ui.px(1200)?qsTr("Auto DJ"):""
             hint:qsTr("Auto DJ")+"  ·  Ctrl+Shift+D"
@@ -420,21 +441,21 @@ Rectangle {
         }
         Btn {
             id:eqButton
-            visible:playerBar.width>=ui.px(580)
+            visible:!playerBar.atDesk&&playerBar.width>=ui.px(580)
             objectName:"playerEq";symbol:"sliders-horizontal"
             hint:qsTr("Equalizer");active:listening.enabled
             onClicked:equalizerDialog.open()
         }
         Btn {
             id:partyButton
-            visible:!playerBar.narrow
+            visible:!playerBar.atDesk&&!playerBar.narrow
             objectName:"playerParty";symbol:"sparkles"
             hint:qsTr("Party mode");enabled:playerBar.hasSong
             onClicked:win.toggleParty()
         }
         Btn {
             id:fullButton
-            visible:!playerBar.narrow
+            visible:!playerBar.atDesk&&!playerBar.narrow
             objectName:"fullScreen";symbol:"maximize-2"
             hint:qsTr("Full-screen player")
             enabled:playerBar.hasSong
@@ -442,7 +463,7 @@ Rectangle {
         }
         Btn {
             id:miniButton
-            visible:!playerBar.narrow
+            visible:!playerBar.atDesk&&!playerBar.narrow
             objectName:"popPlayer";symbol:"picture-in-picture-2"
             active:miniPlayer.visible;hint:qsTr("Mini player")
             enabled:playerBar.hasSong
@@ -450,7 +471,7 @@ Rectangle {
         }
         Btn {
             id:infoButton
-            visible:!playerBar.narrow
+            visible:!playerBar.atDesk&&!playerBar.narrow
             symbol:"panel-right"
             active:win.inspectorVisible
             hint:qsTr("Track info")
@@ -459,7 +480,7 @@ Rectangle {
         }
         Btn {
             objectName:"playerMore"
-            visible:playerBar.narrow
+            visible:playerBar.atDesk||playerBar.narrow
             symbol:"ellipsis";hint:qsTr("More options")
             onClicked:playerBar.showMore(this)
         }

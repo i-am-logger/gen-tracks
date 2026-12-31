@@ -184,7 +184,8 @@ private slots:
     void streamMixIsIndependentAndLockable() {
         Spectrum spectrum;
         Equalizer eq(&spectrum);
-        Broadcast desk(&spectrum,&eq);
+        Broadcast desk(&eq);
+        QVERIFY(desk.deck() && desk.deck()!=&eq);
         QCOMPARE(desk.streamGain(),0.);
         QVERIFY(!desk.locked() && !desk.streamMuted() && !desk.autoLevel());
         desk.setStreamGain(-9.6);

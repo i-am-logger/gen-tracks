@@ -129,7 +129,7 @@ ColumnLayout {
         }
         Btn {
             objectName:"videoMusic"
-            visible:panel.movie.sound&&player.hasSong
+            visible:panel.movie.sound&&showQueue.hasSong
             active:panel.desk.air.musicMuted
             symbol:active?"volume-x":"music-2"
             text:panel.narrow?"":hint

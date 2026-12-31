@@ -65,7 +65,7 @@ public:
     void setOnAir(bool active);
     void lowerForVoice(double depth,int milliseconds);
     Q_INVOKABLE void setLevel(double volume);
-    Q_INVOKABLE bool playFile(const QString &path, double seconds);
+    Q_INVOKABLE bool playFile(const QString &path, double seconds, bool speech=false);
     Q_INVOKABLE bool playDj(const QString &path, double seconds, const QVariantMap &request);
     Q_INVOKABLE void djCommand(const QVariantMap &command);
     Q_INVOKABLE bool holdBlend(bool interruption=false);
@@ -130,7 +130,7 @@ private:
     double m_localMusic=1.,m_localTarget=1.,m_localStep=0.;
     int m_localRamp=0;
     QString m_program;
-    bool m_mixing=false,m_radio=false;
+    bool m_mixing=false,m_radio=false,m_speech=false;
     double m_speed=1;
     QVariantMap m_dj;
     QList<QVariantMap> m_events;

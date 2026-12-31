@@ -228,9 +228,9 @@ ColumnLayout {
                 qsTr("Estimated length  ·  %1").arg(ui.time(order.desk.estimated))
         }
         Btn{
-            visible:order.finished;symbol:"play";hint:qsTr("Play episode")
+            visible:order.finished;symbol:backend.broadcast.active?"headphones":"play"
+            hint:backend.broadcast.active?qsTr("Private preview"):qsTr("Play episode")
             text:order.compact?"":hint;kind:"outline"
-            enabled:!backend.broadcast.active
             onClicked:player.toggle(order.desk.playerTrack,[order.desk.playerTrack])
         }
         Btn{

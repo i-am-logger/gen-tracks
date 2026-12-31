@@ -119,6 +119,20 @@ class StudioTests : public QObject {
         auto *bar=window->findChild<QQuickItem *>("player");
         return bar && bar->property("playing").toBool();
     }
+    QObject *showQueue() const {return window->findChild<QObject *>("broadcastQueue");}
+    bool showPlaying() const {return showQueue()&&showQueue()->property("playing").toBool();}
+    int showTrack() const {return showQueue()->property("idNow").toInt();}
+    QVariantList showOrder() const {
+        return showQueue()->property("saved").value<QJSValue>().toVariant().toList();
+    }
+    bool addToShow(int id=1,QString kind="tracks"){
+        return click("broadcastQueueAdd")&&QTest::qWaitFor([&]{return popup("broadcastQueuePicker");})&&
+            (kind=="tracks"||click("broadcastBrowse"+kind))&&
+            QTest::qWaitFor([&]{return item((kind=="playlists"?"broadcastAppendList":"broadcastAppend")+QString::number(id));})&&
+            click((kind=="playlists"?"broadcastAppendList":"broadcastAppend")+QString::number(id))&&
+            QTest::qWaitFor([&]{return !modal();});
+    }
+    bool addMorning(){return addToShow(7,"playlists");}
     void meterFixture() {
         // Exercise the full meter range with deterministic test noise in an
         // isolated audio session. Never play it over the listener's speakers.
@@ -3914,7 +3928,7 @@ private slots:
             QVERIFY(worker.write("#!/bin/sh\nread -r request\necho '"+response+"'\n")>0);
             QVERIFY(worker.setPermissions(QFileDevice::ReadOwner|QFileDevice::WriteOwner|QFileDevice::ExeOwner));
         };
-        Broadcast air(nullptr,nullptr,nullptr,file);
+        Broadcast air(nullptr,nullptr,file);
         respond(R"({"unavailable":true,"profiles":[{"service":"icecast","endpoint":"first"}]})");
         air.loadProfiles();
         QTRY_VERIFY(!air.loading());
@@ -3965,11 +3979,16 @@ private slots:
         backend->receive({{"event","localResult"},{"token",sampleCall["token"]},{"value",QVariantMap{{"track",take}}}});
         QTRY_VERIFY(item("listenDrop"));
         QCOMPARE(backend->broadcast()->voiceId(),0);
-        QCOMPARE(item("listenDrop")->property("text").toString(),"Unmute monitor");
+        QCOMPARE(item("listenDrop")->property("text").toString(),"Unmute preview");
+        auto *desk=item("broadcastPage");
+        QVERIFY(desk);
+        const double monitor=desk->property("monitorLevel").toDouble();
         QTest::qWait(130); // let the modal resize from the editor to the shorter preview
         QVERIFY(item("player")->property("unmuted").toDouble()>0);
         QVERIFY(click("listenDrop"));
         QTRY_COMPARE(item("listenDrop")->property("text").toString(),"Preview in headphones");
+        QVERIFY(item("player")->property("volume").toDouble()>0);
+        QCOMPARE(desk->property("monitorLevel").toDouble(),monitor);
         QCOMPARE(backend->broadcast()->voiceId(),0);
         QVERIFY(click("listenDrop"));
         QTRY_VERIFY(backend->broadcast()->privateVoice());
@@ -3977,6 +3996,7 @@ private slots:
         QTRY_COMPARE(backend->broadcast()->voiceId(),0);
         QVERIFY(click("listenDrop"));
         QTRY_VERIFY(backend->broadcast()->privateVoice());
+        QCOMPARE(desk->property("monitorLevel").toDouble(),monitor);
         capture("voice-save");
         QVERIFY(click("voiceStudioAccept"));
         QCOMPARE(backend->broadcast()->voiceId(),0);
@@ -4049,10 +4069,13 @@ private slots:
         QTRY_VERIFY(item("broadcastPage")->property("padsOnly").toBool());
         QVERIFY(item("broadcastPage")->property("hasAudio").toBool());
         air->setMusicMuted(false);
+        QVERIFY(addToShow());
+        QVERIFY(click("noticeClose"));
         QVERIFY(click("broadcastPlay"));
-        QTRY_VERIFY(playing()&&air->musicPeak()>.01);
-        const auto music=item("player")->property("idNow");
+        QTRY_VERIFY(showPlaying()&&air->musicPeak()>.01);
+        const auto music=showTrack();
         QVERIFY(click("monitorVolume",.4));
+        QVERIFY(click("volume",.5));
         QVERIFY(click("dropMonitor"));
         QVERIFY(click("voicePad0"));
         QTRY_VERIFY(air->voiceId()==7&&air->privateVoice()&&air->voicePosition()>.15);
@@ -4062,7 +4085,7 @@ private slots:
         QTRY_COMPARE(air->voiceId(),0);
         QTest::keyClick(window,Qt::Key_2,Qt::AltModifier);
         QTRY_VERIFY(air->voiceId()==8&&!air->privateVoice()&&air->voicePeak()>.02&&air->ducking()==12.);
-        QVERIFY(playing()&&item("player")->property("idNow")==music);
+        QVERIFY(showPlaying()&&showTrack()==music&&!playing());
         capture("voice-drops");
         QTest::keyClick(window,Qt::Key_X,Qt::ControlModifier|Qt::ShiftModifier);
         QTRY_COMPARE(air->voiceId(),0);
@@ -4071,8 +4094,12 @@ private slots:
         QTRY_VERIFY(popup("options"));
         QVERIFY(clickOption("After current track"));
         QTRY_VERIFY(!modal());
-        QVERIFY(item("stopDrop")->isEnabled());
+        QTRY_COMPARE(showOrder(),QVariantList({1,11}));
+        // The spoken slot belongs to Up next, independent of a live drop.
+        QVERIFY(click("voicePad1"));
+        QTRY_VERIFY(item("stopDrop")->isEnabled());
         QVERIFY(click("stopDrop"));
+        QCOMPARE(showOrder(),QVariantList({1,11}));
         QVERIFY(!item("stopDrop")->isEnabled());
         QVERIFY(click("padMenu3"));
         QTRY_VERIFY(popup("options"));
@@ -4159,37 +4186,34 @@ private slots:
         control(Qt::Key_9);
         page("broadcast");
         auto *air=backend->broadcast();
-        auto *player=item("player");
-        QVERIFY(click("broadcastPlaylist"));
-        QTRY_VERIFY(popup("options"));
-        QVERIFY(clickOption("Morning"));
-        QTRY_VERIFY(playing());
-        QTRY_COMPARE(player->property("idNow").toInt(),2);
+        QVERIFY(addMorning());
+        QVERIFY(!showPlaying()&&!playing());
+        QVERIFY(click("broadcastPlay"));
+        QTRY_VERIFY(showPlaying());
+        QTRY_COMPARE(showTrack(),2);
         if(mix){
             QVERIFY(click("broadcastAutoDj"));
             QTRY_VERIFY(popup("autoDjDialog"));
             QVERIFY(click("autoDjDialogAccept"));
-            QTRY_COMPARE_WITH_TIMEOUT(backend->equalizer()->dj().value("next").toInt(),1,5000);
+            if(!playlistSpeech)QTRY_COMPARE_WITH_TIMEOUT(air->deck()->dj().value("next").toInt(),2,5000);
             QVERIFY(click("autoDjDialogAccept"));
             QTRY_VERIFY(!modal());
         }
-        if(playlistSpeech){
-            // Unplaced speech in a manual list occupies its original break,
-            // without turning the recording into a beat-matched second deck.
-            auto *eq=backend->equalizer();
-            QTRY_VERIFY_WITH_TIMEOUT(eq->dj().value("voice").toInt()==7,9500);
-            QVERIFY(eq->dj().value("break").toBool()&&playing()&&!air->voiceId());
-        }else{
+        if(!playlistSpeech){
             QVERIFY(click("padMenu0"));
             QTRY_VERIFY(popup("options"));
             QVERIFY(clickOption("After current track"));
             QTRY_VERIFY(!modal());
-            QVERIFY(playing()&&!air->voiceId());
-            QTRY_VERIFY_WITH_TIMEOUT(air->voiceId()==7&&!playing(),9500);
+            QVERIFY(showPlaying()&&!air->voiceId());
         }
+        QCOMPARE(showOrder(),QVariantList({2,7,1}));
+        // Both a manual voice insert and unscheduled playlist speech take
+        // a full slot, outside Auto DJ and independent of the pad channel.
+        QTRY_VERIFY_WITH_TIMEOUT(showTrack()==7&&showPlaying(),9500);
+        QVERIFY(!playing()&&!air->voiceId());
         QTRY_VERIFY(air->voicePeak()>.02);
         QTRY_VERIFY(air->musicPeak()<.001);
-        QTRY_VERIFY(!air->voiceId()&&playing()&&player->property("idNow").toInt()==1);
+        QTRY_VERIFY(!air->voiceId()&&showPlaying()&&showTrack()==1);
         QTRY_VERIFY(air->musicPeak()>.01);
     }
     void playlistVoicePlacements(){
@@ -4255,17 +4279,278 @@ private slots:
         QCOMPARE(item("player")->property("sourcePlaylist").toInt(),0);
     }
 
+    void broadcastQueueWorkflow(){
+        if(qEnvironmentVariable("GEN_TRACKS_TEST_SERVER").isEmpty())QSKIP("Run with tests/ci-audio");
+        window->resize(1440,990);
+        meterFixture();
+        voiceFixture();
+        boardFixture();
+        auto *air=backend->broadcast();
+        QVERIFY(click("navBroadcast"));
+        auto *desk=item("broadcastPage");
+        auto *bar=item("player");
+        QVERIFY(showQueue()&&desk&&bar);
+        QVERIFY(!showPlaying()&&!playing()&&!showTrack()&&!item("broadcastPlay"));
+        QCOMPARE(desk->property("programTitle").toString(),"Nothing playing");
+        QTRY_VERIFY(!air->loading());
+        QVERIFY(click("broadcastQueueAdd"));
+        QTRY_VERIFY(popup("broadcastQueuePicker"));
+        QVERIFY(item("broadcastAppend1")&&!item("broadcastAppend7"));
+        QVERIFY(click("broadcastQueueSearch"));
+        type("dawn");
+        QTRY_VERIFY(item("broadcastAppend3")&&!item("broadcastAppend1"));
+        QVERIFY(click("broadcastCueToggle"));
+        QVERIFY(click("broadcastListen3"));
+        QTRY_VERIFY(playing()&&bar->property("position").toDouble()>.12);
+        QCOMPARE(bar->property("idNow").toInt(),3);
+        QVERIFY(!showPlaying()&&showOrder().isEmpty());
+        QCOMPARE(air->musicPeak(),0.);
+        QCOMPARE(desk->property("programTitle").toString(),"Nothing playing");
+        QVERIFY(click("broadcastBrowseplaylists"));
+        QTRY_VERIFY(item("broadcastExpand7"));
+        QVERIFY(click("broadcastInspect7"));
+        QTRY_VERIFY(item("broadcastAppend2"));
+        capture("queue-add");
+        QVERIFY(click("broadcastAppend2"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(showOrder(),QVariantList({2}));
+        QVERIFY(!showPlaying()&&playing());
+        QVERIFY(addMorning());
+        QCOMPARE(showOrder(),QVariantList({2,2,1}));
+        QVERIFY(playing()&&!showTrack());
+        QVERIFY(click("broadcastQueueAdd"));
+        QTRY_VERIFY(popup("broadcastQueuePicker"));
+        QVERIFY(click("broadcastBrowsespeech"));
+        QTRY_VERIFY(item("broadcastAppend7")&&!item("broadcastAppend1"));
+        QVERIFY(click("broadcastQueueSearch"));
+        type("Station ID");
+        QTRY_VERIFY(item("broadcastAppend8")&&!item("broadcastAppend7"));
+        QVERIFY(click("broadcastAppend8"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(showOrder(),QVariantList({2,2,1,8}));
+        QVERIFY(click("broadcastPlay"));
+        QTRY_VERIFY(showPlaying()&&air->musicPeak()>.01&&air->deck()->position()>.2);
+        QCOMPARE(showTrack(),2);
+        QVERIFY(playing());
+        const double pos=air->deck()->position();
+        QVERIFY(click("broadcastQueueMenu0"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Remove from queue"));
+        QTRY_COMPARE(showOrder(),QVariantList({2,1,8}));
+        QVERIFY(click("noticeAction"));
+        QTRY_COMPARE(showOrder(),QVariantList({2,2,1,8}));
+        QVERIFY(click("broadcastQueueMenu2"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Play next"));
+        QTRY_COMPARE(showOrder(),QVariantList({2,8,2,1}));
+        auto center=[&](const QString &name){
+            auto *target=item(name);
+            return target->mapToScene({target->width()/2,target->height()/2}).toPoint();
+        };
+        QTRY_VERIFY(item("broadcastQueueGrip0")&&item("broadcastQueueGrip1"));
+        const auto start=center("broadcastQueueGrip0"),end=center("broadcastQueueGrip1");
+        QTest::mousePress(window,Qt::LeftButton,{},start);
+        for(int i=1;i<=8;i++)QTest::mouseMove(window,start+(end-start)*i/8,12);
+        QTest::mouseRelease(window,Qt::LeftButton,{},end);
+        QTRY_COMPARE(showOrder(),QVariantList({2,2,8,1}));
+        QVERIFY(click("broadcastPreviewItem2"));
+        QTRY_VERIFY(playing()&&bar->property("idNow").toInt()==1);
+        QVERIFY(click("previewToQueue"));
+        QTRY_COMPARE(showOrder(),QVariantList({2,2,8,1,1}));
+        QVERIFY(air->deck()->position()>pos);
+        QCOMPARE(desk->property("programTitle").toString(),"High tide");
+        QVERIFY(click("programDetails"));
+        QTRY_VERIFY(!item("streamGain"));
+        QVERIFY(click("broadcastQueueMenu0"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Remove from queue"));
+        QTRY_COMPARE(showOrder(),QVariantList({2,8,1,1}));
+        QVERIFY(click("broadcastQueueMenu2"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Remove from queue"));
+        QTRY_COMPARE(showOrder(),QVariantList({2,8,1}));
+        QVERIFY(click("previewToQueue"));
+        QTRY_COMPARE(showOrder(),QVariantList({2,8,1,1}));
+        QVERIFY(click("broadcastRepeat"));
+        QVERIFY(click("broadcastQueueClear"));
+        QTRY_COMPARE(showOrder(),QVariantList({2}));
+        QVERIFY(showPlaying()&&playing()&&!desk->property("loop").toBool());
+        QVERIFY(click("noticeAction"));
+        QTRY_COMPARE(showOrder(),QVariantList({2,8,1,1}));
+        QVERIFY(desk->property("loop").toBool());
+        QVERIFY(click("broadcastRepeat"));
+        QVERIFY(click("broadcastPlay"));
+        QTRY_VERIFY(!showPlaying()&&playing());
+        const auto pauseAt=showQueue()->property("position").toDouble();
+        QVERIFY(addToShow(4));
+        QCOMPARE(showQueue()->property("position").toDouble(),pauseAt);
+        QVERIFY(pauseAt>pos);
+        QVERIFY(click("broadcastPlay"));
+        QTRY_VERIFY(showPlaying()&&air->deck()->position()>pauseAt+.1);
+        QVERIFY(click("broadcastNext"));
+        QTRY_VERIFY(showPlaying()&&showTrack()==8&&air->voicePeak()>.02);
+        QVERIFY(click("broadcastNext"));
+        QTRY_VERIFY(showPlaying()&&showTrack()==1&&air->musicPeak()>.02);
+        QCOMPARE(showOrder(),QVariantList({1,1,4}));
+        QVERIFY(last("membership").isEmpty()&&last("moveTrack").isEmpty());
+        QVERIFY(!air->active()&&playing());
+    }
+
+    void broadcastQueueSaved(){
+        window->resize(1400,980);
+        voiceFixture();
+        const QVariantMap cue{{"anchor",2},{"voice",7},{"placement","intro"},{"duck",9},{"gain",-3}};
+        voiceLibrary({7,2,1,8},{cue});
+        QVERIFY(click("playlist0"));
+        QVERIFY(click("playlistOptions"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Add to broadcast queue"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(showQueue());
+        auto saved=showOrder();
+        QCOMPARE(saved.size(),3);
+        const auto top=saved[0].toMap();
+        QCOMPARE(top.value("id").toInt(),2);
+        QCOMPARE(top.value("cues").toList().size(),1);
+        QCOMPARE(top.value("cues").toList().first().toMap()["voice"].toInt(),7);
+        QCOMPARE(saved.mid(1),QVariantList({1,8}));
+        // Editing the underlying list must not rewrite a show already built.
+        voiceLibrary({1,3});
+        QCOMPARE(showOrder(),saved);
+        QVERIFY(click("navBroadcast"));
+        QVERIFY(QMetaObject::invokeMethod(window,"saveDraft"));
+        auto draft=last("draft")["value"].toMap()["broadcast"].toMap();
+        QCOMPARE(draft["queue"].toList(),saved);
+        QVERIFY(!QJsonDocument::fromVariant(draft).toJson().contains(temp.path().toUtf8()));
+        QVERIFY(click("broadcastQueueClear"));
+        QTRY_VERIFY(showOrder().isEmpty());
+        auto restore=saved;
+        restore<<1<<-1<<99999;
+        draft["queue"]=restore;
+        receive("draft",QVariantMap{{"broadcast",draft}});
+        saved<<1;
+        QTRY_COMPARE(showOrder(),saved);
+        QVERIFY(!showPlaying()&&!playing()&&!showTrack()&&!backend->broadcast()->active());
+        QVERIFY(click("broadcastQueueClear"));
+        QVERIFY(click("navMedia"));
+        page("media");
+        QVERIFY(click("mediaCheck0"));
+        QVERIFY(click("mediaCheck1"));
+        QVERIFY(click("mediaExtras"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Add to broadcast queue"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(showOrder().size(),2);
+        QVERIFY(!playing()&&!showPlaying());
+    }
+
+    void broadcastQueueBreaks(){
+        if(qEnvironmentVariable("GEN_TRACKS_TEST_SERVER").isEmpty())QSKIP("Run with tests/ci-audio");
+        window->resize(1440,992);
+        meterFixture();
+        auto rows=tracks["tracks"].toList();
+        auto missing=rows[3].toMap();
+        missing["path"]=temp.filePath("missing-queue-audio.flac");
+        rows[3]=missing;
+        tracks["tracks"]=rows;
+        voiceFixture({},2.2);
+        voiceLibrary({7,2,1},{QVariantMap{{"voice",7},{"anchor",2},{"placement","before"},{"gain",0},{"duck",12}}});
+        QVERIFY(click("navBroadcast"));
+        auto *air=backend->broadcast();
+        QVERIFY(addToShow(4));
+        QVERIFY(addMorning());
+        QCOMPARE(showQueue()->property("remaining").toDouble(),188.2);
+        QVERIFY(click("broadcastRepeat"));
+        QVERIFY(click("broadcastPlay"));
+        // Skip a missing file once, even on loop. A scheduled clip follows
+        // its anchor, without being inserted as a duplicate queue entry.
+        QTRY_VERIFY(showTrack()==2&&showPlaying()&&air->voicePeak()>.01);
+        QCOMPARE(showOrder().size(),2);
+        QCOMPARE(air->musicPeak(),0.);
+        QVERIFY(click("broadcastPlay"));
+        QTRY_VERIFY(!showPlaying());
+        QVERIFY(click("broadcastPlay"));
+        QTRY_VERIFY(showPlaying()&&air->musicPeak()>.01);
+        QVERIFY(click("broadcastNext"));
+        QTRY_VERIFY(showTrack()==1&&showPlaying());
+        QCOMPARE(showOrder().size(),2);
+        QCOMPARE(showOrder()[1].toMap()["id"].toInt(),2);
+        // Clearing upcoming tracks must also stop looping at this boundary.
+        QVERIFY(click("broadcastQueueClear"));
+        QVERIFY(click("broadcastTimeline",.995));
+        QTRY_VERIFY_WITH_TIMEOUT(!showPlaying()&&showOrder().isEmpty(),2500);
+        QVERIFY(!showTrack()&&!playing());
+        QVERIFY(addToShow(3));
+        QVERIFY(!showPlaying());
+        QVERIFY(click("broadcastPlay"));
+        QTRY_VERIFY(showPlaying()&&showTrack()==3);
+        QVERIFY(addToShow(5));
+        // A library refresh removes archived tracks and moves on exactly once.
+        rows=tracks["tracks"].toList();
+        auto archived=rows[2].toMap();
+        auto m=archived["meta"].toMap();
+        m["review"]="archive";archived["meta"]=m;rows[2]=archived;
+        tracks["tracks"]=rows;receive("library",tracks);
+        QTRY_VERIFY(showTrack()==5&&showPlaying());
+        QCOMPARE(showOrder(),QVariantList({5}));
+    }
+
+    void broadcastQueueLayouts(){
+        if(qEnvironmentVariable("GEN_TRACKS_TEST_SERVER").isEmpty())QSKIP("Run with tests/ci-audio");
+        window->resize(1400,970);
+        meterFixture();
+        voiceFixture();
+        boardFixture();
+        receive("draft",QVariantMap{{"volume",.62},{"broadcast",QVariantMap{
+            {"monitorLevel",.32},{"queue",QVariantList{2,1,8,4,5}}}}});
+        QVERIFY(click("navBroadcast"));
+        auto *desk=item("broadcastPage");
+        QTRY_VERIFY(item("broadcastPlay")&&item("broadcastQueueAdd"));
+        QVERIFY(click("broadcastPlay"));
+        QTRY_VERIFY(showPlaying()&&showTrack()==2);
+        QVERIFY(click("broadcastPreviewItem2"));
+        QTRY_VERIFY(playing()&&item("player")->property("idNow").toInt()==4);
+        QVERIFY(click("programDetails"));
+        QTest::mouseMove(window,QPoint(8,8));
+        capture("broadcast-queue");
+        connect(translator.get(),&Translator::changed,engine.get(),&QQmlEngine::retranslate);
+        QFile lang(temp.filePath("language"));
+        for(const auto &language:QStringList{"da","ar","en"}){
+            QVERIFY(lang.open(QIODevice::WriteOnly|QIODevice::Truncate));
+            lang.write(language.toLatin1());lang.close();
+            QTRY_COMPARE(translator->language(),language);
+            window->resize(language=="en"?620:1140,790);
+            QTest::qWait(80);
+            if(desk->property("stacked").toBool()){
+                QVERIFY(click("broadcastJump"));
+                QTRY_VERIFY(desk->property("atTargets").toBool());
+            }
+            capture("broadcast-queue-"+language);
+            QVERIFY(click("broadcastQueueAdd"));
+            QTRY_VERIFY(popup("broadcastQueuePicker"));
+            QVERIFY(click("broadcastBrowseplaylists"));
+            QVERIFY(click("broadcastExpand7"));
+            QTRY_VERIFY(item("broadcastAppend1"));
+            capture("broadcast-add-"+language);
+            QTest::keyClick(window,Qt::Key_Escape);
+            QTRY_VERIFY(!modal());
+            QVERIFY(showPlaying()&&playing()&&showTrack()==2);
+        }
+    }
+
     void broadcastMixer() {
         auto *air=backend->broadcast();
         auto *bar=item("player");
         QVERIFY(click("navBroadcast"));
+        auto *desk=item("broadcastPage");
+        QCOMPARE(bar->property("volume").toDouble(),0.);
         QTRY_VERIFY(!air->loading());
         QVERIFY(click("monitorMute"));
-        QTRY_COMPARE(bar->property("volume").toDouble(),.72);
+        QTRY_COMPARE(desk->property("monitorLevel").toDouble(),.72);
         QCOMPARE(air->streamGain(),0.);
         QVERIFY(!air->streamMuted());
         QVERIFY(click("monitorVolume",.35));
-        QVERIFY(std::abs(bar->property("volume").toDouble()-.35)<.03);
+        QVERIFY(std::abs(desk->property("monitorLevel").toDouble()-.35)<.03);
         QVERIFY(click("streamGain",.7));
         QVERIFY(air->streamGain()<-5 && air->streamGain()>-8);
         const auto before=air->streamGain();
@@ -4273,7 +4558,7 @@ private slots:
         QTest::keyClick(window,Qt::Key_Right);
         QCOMPARE(air->streamGain(),before+.5);
         const auto trim=air->streamGain();
-        const auto volume=bar->property("volume").toDouble();
+        const auto volume=desk->property("monitorLevel").toDouble();
         // All integer percentages, including 0 (mute) and 99, must round
         // trip through the positive reduction used in existing settings.
         for(int level=0;level<=100;++level)
@@ -4315,11 +4600,11 @@ private slots:
         QCOMPARE(air->duckAmount(),12.);
         QTRY_COMPARE(readout->property("text").toString(),"25%");
         QCOMPARE(air->streamGain(),trim);
-        QCOMPARE(bar->property("volume").toDouble(),volume);
+        QCOMPARE(desk->property("monitorLevel").toDouble(),volume);
         QVERIFY(!air->lowerMusic());
         QVERIFY(click("streamMute"));
         QVERIFY(air->streamMuted());
-        QCOMPARE(bar->property("volume").toDouble(),volume);
+        QCOMPARE(desk->property("monitorLevel").toDouble(),volume);
         QCOMPARE(item("broadcastSignalStatus")->property("text").toString(),"Stream muted");
         capture("mixer-muted");
         QVERIFY(click("streamMute"));
@@ -4329,7 +4614,7 @@ private slots:
         QVERIFY(!item("streamGain")->isEnabled());
         QVERIFY(!item("streamMute")->isEnabled());
         QVERIFY(click("monitorMute"));
-        QCOMPARE(bar->property("volume").toDouble(),0.);
+        QCOMPARE(desk->property("monitorLevel").toDouble(),0.);
         QCOMPARE(air->streamGain(),trim);
         QVERIFY(click("broadcastAudioSettings"));
         QTRY_VERIFY(popup("broadcastSound"));
@@ -4354,6 +4639,7 @@ private slots:
         QVERIFY(!air->active());
         if(qEnvironmentVariableIsSet("GEN_TRACKS_TEST_ISOLATED")) {
             meterFixture();
+            QVERIFY(addToShow());
             QVERIFY(click("broadcastPlay"));
             QTRY_VERIFY(air->left()>.01 && air->right()>.01);
             QVERIFY(!air->active());
@@ -4367,11 +4653,12 @@ private slots:
             QVERIFY(click("talkDepthSlider",.99));
             QTRY_VERIFY(air->ducking()==0.&&air->musicPeak()>.1);
             QCOMPARE(air->streamGain(),-4.5);
-            QCOMPARE(bar->property("volume").toDouble(),0.);
+            QCOMPARE(desk->property("monitorLevel").toDouble(),0.);
             QVERIFY(click("musicDip"));
             QVERIFY(click("navStudio"));
             QTRY_COMPARE(air->left(),0.);
-            QVERIFY(playing());
+            QVERIFY(showPlaying()&&!playing());
+            QCOMPARE(bar->property("volume").toDouble(),0.);
         }
     }
 
@@ -4505,6 +4792,7 @@ private slots:
         window->resize(1380,900);
         QVERIFY(click("inputMixerAccept"));
         QTRY_VERIFY(!modal());
+        QVERIFY(addToShow());
         QVERIFY(click("broadcastPlay"));
         QTRY_VERIFY(air->musicPeak()>.01);
         // The local monitor must not appear among the desktop choices.
@@ -4569,6 +4857,17 @@ private slots:
         desktop->setTarget("all");desktop->setEnabled(true);
         inputFixture(second,2800,false,"Guest");
         QTRY_COMPARE(inputs->feeds().desktop.size(),2);
+        // All other apps must exclude both the program and private player.
+        QVERIFY(click("inputMixerAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(addToShow(3));
+        QVERIFY(click("volume",.45));
+        QVERIFY(click("broadcastPreviewItem0"));
+        QTRY_VERIFY(playing()&&showPlaying());
+        QTRY_VERIFY(item("player")->property("position").toDouble()>.2);
+        QCOMPARE(inputs->feeds().desktop.size(),2);
+        QVERIFY(click("broadcastInputs"));
+        QTRY_VERIFY(popup("inputMixer"));
         app.kill();QVERIFY(app.waitForFinished());
         QTRY_COMPARE(inputs->feeds().desktop.size(),1);
         QVERIFY(desktop->open());
@@ -4577,7 +4876,7 @@ private slots:
         QVERIFY(click("navStudio"));
         QTRY_VERIFY(!desktop->enabled() && !mic->enabled());
         QTRY_VERIFY(desktop->choices().isEmpty());
-        QVERIFY(playing());
+        QVERIFY(showPlaying()&&playing());
     }
 
     void broadcastVoiceOnly() {
@@ -4652,14 +4951,16 @@ private slots:
             if(module.toUInt())pulse({"unload-module",module});
         });
         meterFixture();
-        auto *pcm=backend->equalizer();
+        auto *pcm=backend->broadcast()->deck();
         QSignalSpy failures(pcm,&Equalizer::failure),starts(pcm,&Equalizer::started);
         QSignalSpy program(pcm,&Equalizer::programAudio);
         QVERIFY(click("navBroadcast"));
-        QTRY_VERIFY(pcm->monitors().size()>=2);
+        QTRY_VERIFY(backend->equalizer()->monitors().size()>=2);
+        QVERIFY(addToShow());
+        QVERIFY(addToShow(2));
         pcm->setOnAir(true);
         QVERIFY(click("broadcastPlay"));
-        QTRY_VERIFY(playing());
+        QTRY_VERIFY(showPlaying()&&!playing());
         QTRY_VERIFY(pcm->position()>.3);
         QProcess monitor;
         // A Pulse monitor can follow the default sink even with --device.
@@ -4739,12 +5040,12 @@ private slots:
         // Also seek and reopen the decoder while no monitor is available.
         QVERIFY(click("broadcastSoundAccept"));
         QTRY_VERIFY(!modal());
-        QVERIFY(click("timeline",.55));
+        QVERIFY(click("broadcastTimeline",.55));
         QTRY_VERIFY(pcm->position()>34.3);
         QTRY_VERIFY(backend->broadcast()->right()>.02);
-        QVERIFY(click("timeline",.99));
-        QTRY_COMPARE_WITH_TIMEOUT(item("player")->property("idNow").toInt(),2,2500);
-        QTRY_VERIFY(playing());
+        QVERIFY(click("broadcastTimeline",.99));
+        QTRY_COMPARE_WITH_TIMEOUT(showTrack(),2,2500);
+        QTRY_VERIFY(showPlaying()&&!playing());
         QTRY_VERIFY(pcm->position()>.2);
         // One initial start, two explicit seeks and the next track.
         QCOMPARE(starts.size(),4);
@@ -4754,7 +5055,7 @@ private slots:
         QCOMPARE(pcm->monitorId(),pin);
         QCOMPARE(starts.size(),4);
         QCOMPARE(failures.size(),0);
-        pcm->setMonitorId({});
+        backend->equalizer()->setMonitorId({});
         QTRY_VERIFY(monitorPeak()>.02f);
         pcm->setOnAir(false);
         const double at=pcm->position();
@@ -4774,6 +5075,9 @@ private slots:
         QCOMPARE(feed->image().size(),QSize(960,540));
         QVERIFY(!item("broadcastAction")->isEnabled());
         capture("broadcast");
+        QVERIFY(addMorning());
+        QVERIFY(click("noticeClose"));
+        QVERIFY(!showPlaying()&&!playing());
         auto eclipse=feed->image();
         QVERIFY(click("broadcastEffectopal"));
         QTRY_VERIFY(eclipse!=feed->image());
@@ -4819,6 +5123,7 @@ private slots:
         QVERIFY(!feed->sharing());
         QVERIFY(click("broadcastSourceparty"));
         QTRY_VERIFY(feed->ready());
+        QVERIFY(click("broadcastDestinations"));
         QVERIFY(click("broadcastSetupyoutube"));
         QTRY_VERIFY(popup("broadcastSetup"));
         // The private test bus has no Secret Service. Retrying must leave the
@@ -4886,6 +5191,7 @@ private slots:
         control(Qt::Key_9);
         page("broadcast");
         QTRY_VERIFY(feed->ready());
+        QVERIFY(addMorning());
         QVERIFY(click("broadcastSourcevideo"));
         QTRY_COMPARE(feed->mode(),"video");
         QVERIFY(!feed->ready());
@@ -5053,9 +5359,9 @@ private slots:
             QVERIFY(qEnvironmentVariableIsSet("GEN_TRACKS_TEST_ISOLATED"));
             QCOMPARE(QMediaDevices::defaultAudioOutput().description(),"Isolated Gen Tracks Test");
             auto rows=tracks["tracks"].toList();
-            for(int i=0;i<2;++i){
+            for(int i=0;i<3;++i){
                 const auto file=temp.filePath(QString("carrier%1.wav").arg(i));
-                const auto tone=QString("sine=f=%1:sample_rate=48000").arg(i?700:1100);
+                const auto tone=QString("sine=f=%1:sample_rate=48000").arg(i==2?3700:i?700:1100);
                 QCOMPARE(QProcess::execute("ffmpeg",{"-nostdin","-v","error","-f","lavfi",
                     "-i",tone,"-t","62","-ac","2","-y",file}),0);
                 auto t=rows[i].toMap();
@@ -5085,11 +5391,12 @@ private slots:
             QVERIFY(clickOption("1080p  ·  9 Mbps"));
             QTRY_VERIFY(!modal());
         }
-        QVERIFY(click("broadcastPlaylist"));
-        QTRY_VERIFY(popup("options"));
-        QVERIFY(clickOption("Morning"));
-        QTRY_COMPARE(item("player")->property("sourcePlaylist").toInt(),7);
-        QTRY_COMPARE(item("player")->property("idNow").toInt(),2);
+        QVERIFY(addMorning());
+        QCOMPARE(showOrder(),QVariantList({2,1}));
+        QVERIFY(!showPlaying()&&!playing());
+        auto *desk=item("broadcastPage");
+        QVERIFY(click("broadcastRepeat"));
+        QVERIFY(desk->property("loop").toBool());
         item("player")->setProperty("repeatMode",2);
         if(autoMix){
             QVERIFY(click("broadcastAutoDj"));
@@ -5098,8 +5405,8 @@ private slots:
             QVERIFY(click("autoDjFadeMinus"));
             QVERIFY(click("autoDjFadeMinus"));
             QVERIFY(click("autoDjDialogAccept"));
-            QTRY_VERIFY_WITH_TIMEOUT(playing(),4000);
-            QTRY_COMPARE_WITH_TIMEOUT(backend->equalizer()->dj().value("next").toInt(),1,5000);
+            QTRY_VERIFY_WITH_TIMEOUT(showPlaying(),4000);
+            QTRY_COMPARE_WITH_TIMEOUT(air->deck()->dj().value("next").toInt(),2,5000);
             QVERIFY(click("autoDjDialogAccept"));
             QTRY_VERIFY(!modal());
         }
@@ -5118,17 +5425,19 @@ private slots:
         QVERIFY(click("broadcastConfirmAccept"));
         QTRY_VERIFY(air->active());
         QTRY_VERIFY(!modal());
-        QTRY_VERIFY(playing());
+        QTRY_VERIFY(showPlaying());
+        QCOMPARE(showTrack(),2);
+        QVERIFY(!playing());
         if(hosts){
             // The private pad mode must survive the change to a live show.
             QVERIFY(item("dropMonitor")->property("active").toBool());
             QVERIFY(click("dropMonitor"));
         }
-        QCOMPARE(item("player")->property("repeatMode").toInt(),1);
         QVERIFY(click("broadcastRepeat"));
-        QCOMPARE(item("player")->property("repeatMode").toInt(),0);
+        QVERIFY(!desk->property("loop").toBool());
         QVERIFY(click("broadcastRepeat"));
-        QCOMPARE(item("player")->property("repeatMode").toInt(),1);
+        QVERIFY(desk->property("loop").toBool());
+        QCOMPARE(item("player")->property("repeatMode").toInt(),2);
         QTRY_VERIFY_WITH_TIMEOUT(air->liveCount()==3 || !air->active(),7000);
         for(auto *c:channels)QVERIFY2(c->state()=="live",qPrintable(c->service()+": "+c->error()));
         QCOMPARE(feed->image().size(),fullHD?QSize(1920,1080):QSize(1280,720));
@@ -5140,10 +5449,10 @@ private slots:
             // A vanished pinned output must not couple the encoder to the
             // next local device. Exercise the real start/stop wiring too.
             auto *pcm=backend->equalizer();
-            auto at=pcm->position();
+            auto at=air->deck()->position();
             pcm->setMonitorId("missing-test-device");
             QVERIFY(!pcm->monitorAvailable());
-            QTRY_VERIFY(pcm->position()>at+.3);
+            QTRY_VERIFY(air->deck()->position()>at+.3);
             QTRY_VERIFY(air->left()>.02);
             QCOMPARE(air->liveCount(),3);
             if(!autoMix)pcm->setMonitorId({});
@@ -5157,14 +5466,14 @@ private slots:
             QTest::qWait(950);
             QVERIFY(air->left()>0 && air->left()<.13);
             QVERIFY(click("monitorMute"));
-            QVERIFY(item("player")->property("volume").toDouble()>0);
+            QVERIFY(desk->property("monitorLevel").toDouble()>0);
             QVERIFY(click("streamMute"));
             QTRY_VERIFY(air->left()==0 && air->right()==0);
             QVERIFY(item("broadcastAudioWarning"));
-            const double at=backend->equalizer()->position();
+            const double at=air->deck()->position();
             capture("broadcastMuted");
             QTest::qWait(850);
-            QVERIFY(backend->equalizer()->position()>at+.6);
+            QVERIFY(air->deck()->position()>at+.6);
             QCOMPARE(air->liveCount(),3);
             QVERIFY(!air->silent());
             QVERIFY(click("streamMute"));
@@ -5173,7 +5482,7 @@ private slots:
             QVERIFY(click("streamLock"));
             QTRY_VERIFY(air->left()>.04 && air->right()>.04);
             QVERIFY(click("monitorMute"));
-            QCOMPARE(item("player")->property("volume").toDouble(),0.);
+            QCOMPARE(desk->property("monitorLevel").toDouble(),0.);
             QTest::qWait(600);
         }
         if(hosts) {
@@ -5209,6 +5518,21 @@ private slots:
             QVERIFY(air->locked());
             capture("broadcastHost");
             QTest::qWait(950);
+            // A real, audible preview has a unique frequency. Every encoded
+            // output is decoded and checked for that frequency by Python.
+            const double liveAt=air->deck()->position();
+            QVERIFY(click("broadcastQueueAdd"));
+            QTRY_VERIFY(popup("broadcastQueuePicker"));
+            QVERIFY(click("broadcastCueToggle"));
+            QVERIFY(click("broadcastListen3"));
+            QTRY_VERIFY(playing()&&item("player")->property("position").toDouble()>.2);
+            QCOMPARE(item("player")->property("idNow").toInt(),3);
+            QCOMPARE(desk->property("programTitle").toString(),"High tide");
+            QVERIFY(click("broadcastAppend3"));
+            QTRY_VERIFY(!modal());
+            QCOMPARE(showOrder(),QVariantList({2,1,3}));
+            QTRY_VERIFY(showPlaying()&&air->deck()->position()>liveAt+.5);
+            capture("broadcastPrivate");
             // A recorded drop shares the same ducking envelope as the mic.
             // The local output is still muted. Only the sender gets the clip.
             QTest::keyClick(window,Qt::Key_1,Qt::AltModifier);
@@ -5219,11 +5543,11 @@ private slots:
             QTRY_VERIFY(!air->voiceId() && air->voicePeak()==0.);
             // Pause only the player. The live talk and desktop continue.
             QVERIFY(click("broadcastPlay"));
-            QTRY_VERIFY(!playing() && air->musicPeak()==0.);
+            QTRY_VERIFY(!showPlaying() && air->musicPeak()==0. && playing());
             QTest::qWait(600);
             QVERIFY(air->micPeak()>.05 && air->desktopPeak()>.05);
             QVERIFY(click("broadcastPlay"));
-            QTRY_VERIFY(playing() && air->musicPeak()>.01);
+            QTRY_VERIFY(showPlaying() && air->musicPeak()>.01 && playing());
             QTest::keyClick(window,Qt::Key_B,Qt::ControlModifier|Qt::ShiftModifier);
             QTRY_VERIFY(mic->muted() && air->ducking()==0 && air->musicPeak()>.05);
             QTest::qWait(620);
@@ -5240,6 +5564,7 @@ private slots:
             QCOMPARE(QProcess::execute("ffmpeg",{"-nostdin","-v","error","-f","lavfi",
                 "-i","sine=f=3100:sample_rate=48000","-t","1","-ac","2",preview}),0);
             QVERIFY(click("monitorMute"));
+            QVERIFY(playing());
             QVERIFY(air->playVoice(-82,preview,true));
             QTRY_VERIFY(air->privateVoice()&&air->voicePosition()>.2);
             QTRY_COMPARE(air->voiceId(),0);
@@ -5253,9 +5578,9 @@ private slots:
         if(autoMix){
             QTRY_VERIFY(item("broadcastMixNow")->isEnabled());
             QVERIFY(click("broadcastMixNow"));
-            QTRY_VERIFY(backend->equalizer()->dj().value("fading").toBool());
+            QTRY_VERIFY(air->deck()->dj().value("fading").toBool());
             backend->equalizer()->setMonitorId({});
-            QTRY_COMPARE_WITH_TIMEOUT(item("player")->property("idNow").toInt(),1,4000);
+            QTRY_COMPARE_WITH_TIMEOUT(showTrack(),1,4000);
             QCOMPARE(air->liveCount(),3);
         }
         QVERIFY(!window->close());
@@ -5304,7 +5629,7 @@ private slots:
             QVERIFY(!movie->sound());
             QVERIFY(click("confirmAccept"));
             QTRY_VERIFY(!modal()&&movie->sound()&&air->videoPeak()>.04);
-            QCOMPARE(item("player")->property("volume").toDouble(),0.);
+            QCOMPARE(desk->property("monitorLevel").toDouble(),0.);
             QCOMPARE(air->liveCount(),3);
             QTest::qWait(940);
             QVERIFY(click("videoSound"));
@@ -5321,6 +5646,7 @@ private slots:
         QVERIFY(click("broadcastTitles"));
         QTRY_COMPARE(feed->image().pixelColor(feed->image().rect().center()),QColor("#376492"));
         QTest::qWait(825);
+        QVERIFY(click("broadcastDestinations"));
         QVERIFY(click("broadcastStopx"));
         QCOMPARE(air->liveCount(),2);
         QVERIFY(air->video());
@@ -5339,14 +5665,17 @@ private slots:
         QTRY_VERIFY(!air->active());
         QVERIFY(!air->locked());
         QVERIFY(!air->inputs()->mic()->enabled() && !air->inputs()->desktop()->enabled());
-        QVERIFY(playing());
+        QVERIFY(!showPlaying());
+        QCOMPARE(playing(),hosts);
         if(autoMix){
+            QVERIFY(click("broadcastDestinations"));
             QVERIFY(click("broadcastAutoDj"));
             QTRY_VERIFY(popup("autoDjDialog"));
             QVERIFY(click("autoDjDialogExtra"));
             QTest::keyClick(window,Qt::Key_Escape);
             QTRY_VERIFY(!modal());
-            QTRY_VERIFY(playing());
+            QVERIFY(!showPlaying());
+            QVERIFY(click("broadcastDestinations"));
         }
         QCOMPARE(item("player")->property("repeatMode").toInt(),2);
         QTest::qWait(250);
@@ -5362,6 +5691,12 @@ private slots:
             dest->configure(url,"","test-broadcast-token",false);
             QTRY_VERIFY(!dest->busy() && dest->selected());
             if(hosts&&i==2){
+                // Rehearse before selecting a standalone video. Starting
+                // it should pause the queue even if a voice slot is next.
+                QVERIFY(click("broadcastDestinations"));
+                QVERIFY(click("broadcastPlay"));
+                QTRY_VERIFY(showPlaying());
+                QVERIFY(click("broadcastDestinations"));
                 const auto file=temp.filePath("Timing.mp4");
                 QCOMPARE(QProcess::execute("ffmpeg",{"-nostdin","-v","error",
                     "-f","lavfi","-i","color=c=0x376492:r=25:s=640x360:d=2,"
@@ -5390,12 +5725,15 @@ private slots:
             QVERIFY(dest->bytes()>16000);
             if(hosts&&i==2){
                 QVERIFY(feed->movie()->playing()&&feed->movie()->sound());
+                QVERIFY(!showPlaying());
                 QCOMPARE(air->musicPeak(),0.);
+                QCOMPARE(air->voicePeak(),0.);
             }
             QVERIFY(click("broadcastStop"+dest->service()));
             QTRY_VERIFY(!air->active());
             QVERIFY(!dest->selected());
-            QVERIFY(playing());
+            QVERIFY(!showPlaying());
+            QCOMPARE(playing(),hosts);
         }
         QTest::qWait(250);
     }
@@ -5514,7 +5852,15 @@ private slots:
         QCOMPARE(prefs.value("mode").toString(),"festival");
         QVERIFY(!prefs.contains("active"));
         QVERIFY(click("navBroadcast"));
+        QVERIFY(addMorning());
         QVERIFY(click("broadcastAutoDj"));
+        QTRY_VERIFY(popup("autoDjDialog"));
+        QVERIFY(item("autoDjProfilebalanced")->property("selected").toBool());
+        QVERIFY(!item("autoDjSource")&&!item("autoDjPrep"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("navStudio"));
+        QTest::keyClick(window,Qt::Key_D,Qt::ControlModifier|Qt::ShiftModifier);
         QTRY_VERIFY(popup("autoDjDialog"));
         QVERIFY(item("autoDjProfilefestival")->property("selected").toBool());
         QVERIFY(click("autoDjPrep"));
@@ -5627,9 +5973,30 @@ private slots:
         QVERIFY(click("timeline",.55));
         QTRY_VERIFY_WITH_TIMEOUT(pcm->position()>33,3000);
         QVERIFY(click("navBroadcast"));
-        QTRY_VERIFY(item("broadcastMixNow"));
-        QTRY_VERIFY(item("broadcastMixNow")->isEnabled());
+        // A local mix does not populate the broadcast queue. Run a second
+        // independent mix with its own profile, then pause only that mix.
+        QVERIFY(!item("broadcastMixNow")&&!showPlaying()&&showOrder().isEmpty());
+        QVERIFY(addMorning());
+        QVERIFY(click("broadcastAutoDj"));
+        QTRY_VERIFY(popup("autoDjDialog"));
+        QVERIFY(item("autoDjProfilebalanced")->property("selected").toBool());
+        if(!isolated)QVERIFY(click("autoDjTrim"));
+        QVERIFY(click("autoDjDialogAccept"));
+        QTRY_VERIFY_WITH_TIMEOUT(showPlaying()&&playing(),4000);
+        QTRY_VERIFY_WITH_TIMEOUT(backend->broadcast()->deck()->dj().value("next").toInt(),5000);
+        QCOMPARE(showTrack(),2);
+        QCOMPARE(player->property("idNow").toInt(),3);
+        QCOMPARE(backend->broadcast()->deck()->dj().value("layers").toInt(),2);
+        QVERIFY(click("autoDjDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QTRY_VERIFY(item("broadcastMixNow")&&item("broadcastMixNow")->isEnabled());
         capture("autoDjBroadcast");
+        QVERIFY(click("broadcastMixNow"));
+        QTRY_VERIFY(backend->broadcast()->deck()->dj().value("fading").toBool());
+        QVERIFY(click("broadcastPlay"));
+        QTRY_VERIFY(!showPlaying()&&playing());
+        QVERIFY(!pcm->dj().value("fading").toBool());
+        QVERIFY(click("navStudio"));
         QVERIFY(click("playerAutoDj"));
         QTRY_VERIFY(popup("autoDjDialog"));
         const int starts=commands.count(last("played"));
@@ -5639,6 +6006,8 @@ private slots:
         QCOMPARE(commands.count(last("played")),starts);
         QCOMPARE(player->property("idNow").toInt(),3);
         QCOMPARE(player->property("repeatMode").toInt(),0);
+        QCOMPARE(showTrack(),2);
+        QVERIFY(!showPlaying()&&backend->broadcast()->deck()->dj().value("fading").toBool());
         QVERIFY(!backend->broadcast()->active());
         QTest::keyClick(window,Qt::Key_Escape);
         QTRY_VERIFY(!modal());

@@ -13,7 +13,7 @@ Slider {
     to: 1
     stepSize: 0.01
     leftPadding: 5; rightPadding: 5
-    Accessible.name: backend.broadcast.active?qsTr("Monitor volume"):qsTr("Volume")
+    Accessible.name: backend.broadcast.active||win.page==="broadcast"?qsTr("Preview volume"):qsTr("Volume")
     Keys.onShortcutOverride:event=>{
         if(!event.modifiers&&(event.key===Qt.Key_Left||event.key===Qt.Key_Right))event.accepted=true
     }

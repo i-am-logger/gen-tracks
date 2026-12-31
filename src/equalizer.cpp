@@ -266,8 +266,10 @@ void Equalizer::setOnAir(bool active) {
     }
 }
 
-bool Equalizer::playFile(const QString &path, double seconds) {
-    return playDj(path,seconds,{});
+bool Equalizer::playFile(const QString &path, double seconds, bool speech) {
+    const auto ok=playDj(path,seconds,{});
+    m_speech=ok&&speech;
+    return ok;
 }
 
 bool Equalizer::playDj(const QString &path, double seconds, const QVariantMap &request) {
@@ -295,6 +297,7 @@ bool Equalizer::playDj(const QString &path, double seconds, const QVariantMap &r
         return false;
     }
     m_start=m_position=std::max(0.,seconds);
+    m_speech=false;
     m_mixing=!request.isEmpty();
     m_radio=m_mixing&&request.value("radio").toBool();
     m_filter.reset();
@@ -485,8 +488,19 @@ qint64 Equalizer::render(char *data,qint64 size) {
         m_data.remove(0,bytes);
     }
     m_filter.process(pcm,frames);
-    if(receivers(SIGNAL(programLayers(QByteArray,QByteArray))))emit programLayers(QByteArray(data,bytes),cues);
-    if(m_radio||m_localMusic!=1.||m_localRamp){
+    if(receivers(SIGNAL(programLayers(QByteArray,QByteArray)))) {
+        if(m_speech){
+            // An ordinary spoken queue item owns its full time slot. Give
+            // it the same voice meter and clean level as a scheduled break.
+            cues.resize(frames*3*sizeof(float));
+            auto *lane=reinterpret_cast<float *>(cues.data());
+            for(int i=0;i<frames;++i){
+                lane[3*i]=pcm[2*i];lane[3*i+1]=pcm[2*i+1];lane[3*i+2]=0;
+            }
+            emit programLayers(QByteArray(bytes,0),cues);
+        }else emit programLayers(QByteArray(data,bytes),cues);
+    }
+    if(!m_speech&&(m_radio||m_localMusic!=1.||m_localRamp)){
         const auto *lane=m_radio?reinterpret_cast<const float *>(cues.constData()):nullptr;
         for(int i=0;i<frames;++i){
             if(m_localRamp)m_localMusic=--m_localRamp?m_localMusic+m_localStep:m_localTarget;

@@ -25,7 +25,7 @@ static void postEvent(void *context, const unsigned char *bytes, size_t length) 
 }
 
 Backend::Backend(Hooks hooks, FilePicker *picker, QObject *parent, const QString &broadcastWorker)
-    : QObject(parent), m_broadcast(&m_spectrum,&m_equalizer,nullptr,broadcastWorker),
+    : QObject(parent), m_broadcast(&m_equalizer,nullptr,broadcastWorker),
       m_hooks(hooks), m_picker(picker ? picker : new PortalFilePicker(this)) {
     m_equalizer.setProgram(broadcastWorker);
     connect(m_picker, &FilePicker::failed, this, &Backend::failed);

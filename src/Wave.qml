@@ -9,6 +9,7 @@ Item {
     property int pitch: 4
     property bool rail:false
     property bool seekable: true
+    property bool commitOnRelease:false
     property real hoverAt: mouse.containsMouse ? Math.max(0, Math.min(1,mouse.mouseX/width)) : -1
     signal seek(real at)
     implicitHeight: 34
@@ -63,7 +64,8 @@ Item {
         hoverEnabled: true
         cursorShape: Qt.PointingHandCursor
         preventStealing: true
-        onClicked: e=>wave.seek(Math.max(0,Math.min(1,e.x/width)))
-        onPositionChanged: e=>{if(pressed) wave.seek(Math.max(0,Math.min(1,e.x/width)))}
+        onClicked: e=>{if(!wave.commitOnRelease)wave.seek(Math.max(0,Math.min(1,e.x/width)))}
+        onReleased: e=>{if(wave.commitOnRelease)wave.seek(Math.max(0,Math.min(1,e.x/width)))}
+        onPositionChanged: e=>{if(pressed&&!wave.commitOnRelease) wave.seek(Math.max(0,Math.min(1,e.x/width)))}
     }
 }

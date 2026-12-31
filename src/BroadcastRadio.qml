@@ -70,7 +70,7 @@ Rectangle {
                 Tagline {
                     Layout.fillWidth:true
                     text:monitor.desk.inputsOnly?qsTr("On air").toUpperCase():
-                         player.playing?qsTr("Now playing").toUpperCase():qsTr("Paused").toUpperCase()
+                         showQueue.playing?qsTr("Now playing").toUpperCase():qsTr("Paused").toUpperCase()
                     color:"#f5bd92";font.letterSpacing:1.2
                 }
                 Txt {

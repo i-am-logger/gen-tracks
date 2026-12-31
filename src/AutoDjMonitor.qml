@@ -4,12 +4,13 @@ import QtQuick.Layouts
 
 Rectangle {
     id:meter
+    required property var controller
     required property var leftTrack
     required property var rightTrack
     required property bool onDeck
-    readonly property bool live:onDeck&&autoDj.live
-    readonly property var info:live?autoDj.status:({})
-    readonly property real span:info.span||Math.min(autoDj.values.fade,
+    readonly property bool live:onDeck&&meter.controller.live
+    readonly property var info:live?meter.controller.status:({})
+    readonly property real span:info.span||Math.min(meter.controller.values.fade,
         leftTrack?leftTrack.duration/3:32,rightTrack?rightTrack.duration/3:32)
     readonly property color leftColor:"#72e5cb"
     readonly property color rightColor:"#ffac85"
@@ -46,7 +47,7 @@ Rectangle {
                     Layout.fillWidth:true
                     color:side.tone;font.weight:Font.Bold;font.pixelSize:ui.px(11);font.letterSpacing:1
                     text:(side.incoming?(meter.info.fading?qsTr("Mixing in"):qsTr("Up next")):
-                        meter.onDeck&&player.playing?qsTr("Now playing"):meter.live?qsTr("Paused"):qsTr("First track")).toUpperCase()
+                        meter.onDeck&&meter.controller.deck.playing?qsTr("Now playing"):meter.live?qsTr("Paused"):qsTr("First track")).toUpperCase()
                 }
                 Txt {
                     objectName:side.incoming?"autoDjNextLayers":"autoDjCurrentLayers"
@@ -61,7 +62,7 @@ Rectangle {
                 Layout.fillWidth:true
                 font.pixelSize:ui.px(win.compactHeight?14:17);font.weight:Font.Bold;color:"white"
                 text:side.meta?.title||(side.incoming?(meter.info.waiting?qsTr("Finding the next track…"):
-                    meter.live?qsTr("End of queue"):qsTr("Add another song")):qsTr("Choose a playlist"))
+                    meter.live?qsTr("End of queue"):qsTr("Add another song")):meter.controller.show?qsTr("Add tracks, playlists or speech"):qsTr("Choose a playlist"))
             }
             Txt {
                 Layout.fillWidth:true
@@ -137,7 +138,7 @@ Rectangle {
             Rectangle {
                 visible:!!meter.info.fading
                 height:parent.height;width:2
-                x:parent.width*(.375+autoDj.progress*.25)
+                x:parent.width*(.375+meter.controller.progress*.25)
                 color:"white"
             }
         }
@@ -153,7 +154,7 @@ Rectangle {
             }
             Txt {
                 color:"white";font.weight:Font.DemiBold
-                text:meter.live&&!meter.info.next?"":meter.info.fading?qsTr("Mixing · %1%").arg(Math.round(autoDj.progress*100)):
+                text:meter.live&&!meter.info.next?"":meter.info.fading?qsTr("Mixing · %1%").arg(Math.round(meter.controller.progress*100)):
                     qsTr("%1 s crossfade").arg(Number(meter.span.toFixed(1)))
             }
             Txt {
@@ -161,8 +162,8 @@ Rectangle {
                 Layout.preferredWidth:1
                 font.pixelSize:ui.sm;horizontalAlignment:Text.AlignRight;color:meter.rightColor
                 text:meter.live&&meter.info.start&&!meter.info.fading?
-                    qsTr("In %1").arg(ui.time(Math.max(0,(meter.info.start-player.position)/(meter.info.speed||1)))):
-                    autoDj.preset.label
+                    qsTr("In %1").arg(ui.time(Math.max(0,(meter.info.start-meter.controller.deck.position)/(meter.info.speed||1)))):
+                    meter.controller.preset.label
             }
         }
     }

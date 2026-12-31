@@ -23,6 +23,7 @@ ApplicationWindow {
     Design { id: ui }
     Listening {id:listening;onEdited:draftTimer.restart()}
     AutoDj {id:autoDj}
+    BroadcastQueue {id:showQueue}
     property int operation:10000
     readonly property bool rtl: translator.rtl
     readonly property string layoutMode: appearance.layout
@@ -347,7 +348,8 @@ ApplicationWindow {
             {key:"voices",label:qsTr("Voice-overs"),icon:"mic"},
             {key:"mix",label:qsTr("Mix playlist"),icon:"disc-3",disabled:mixTracks(p).length<2},
             {key:"generate",label:qsTr("Generate DJ set"),icon:"sparkles"})
-        entries.splice(3,0,{key:"autoDj",label:qsTr("Auto DJ"),icon:"auto-dj"},
+        entries.splice(3,0,{key:"broadcast",label:qsTr("Add to broadcast queue"),icon:"list-plus",disabled:!p.members.length},
+            {key:"autoDj",label:qsTr("Auto DJ"),icon:"auto-dj"},
             {key:"party",label:qsTr("Party mode"),icon:"audio-lines",
             disabled:!p.members.some(n=>win.trackMap[n]&&!win.trackMap[n].meta.trashed&&win.trackMap[n].meta.review!=="archive")})
         if(mix?.dj&&!mix.meta.trashed)entries.unshift({key:"cues",label:qsTr("Cue points"),icon:"disc-3"},
@@ -355,6 +357,7 @@ ApplicationWindow {
         options.show(anchor,entries,key=>{
             if(key==="cues")cueDialog.show(mix)
             if(key==="autoDj")autoDjDialog.show(p.id)
+            if(key==="broadcast")showQueue.addList(p)
             if(key==="voices")playlistVoices.show(p,null)
             if(key==="party")win.showStage(true,p)
             if(key==="manage"){win.go("media");collection.media.listId=p.id}
@@ -383,6 +386,7 @@ ApplicationWindow {
             rows=[{key:"info",label:qsTr("Track info"),icon:"info"},{key:"edit",label:qsTr("Edit details"),icon:"pencil"},
                 {key:"cover",label:qsTr("Generate cover"),icon:"image"},
                 {key:"playlist",label:qsTr("Add to playlist"),icon:"list-plus"}]
+            if(t.meta.review!=="archive")rows.push({key:"broadcast",label:qsTr("Add to broadcast queue"),icon:"list-end"})
             if(t.meta.kind==="speech"&&t.meta.review!=="archive"){
                 rows.push({key:"board",label:qsTr("Add to soundboard"),icon:"layout-grid"})
                 rows.push({key:"drop",label:backend.broadcast.active?qsTr("Play on air"):qsTr("Play over music"),icon:"radio"})
@@ -425,6 +429,7 @@ ApplicationWindow {
     function handleTrack(t,k) {
         switch(k) {
         case "info": inspect(t); break
+        case "broadcast":showQueue.addTrack(t);break
         case "cues":cueDialog.show(t);break
         case "bundle":exportSet.showMix(t);break
         case "edit": editor.show(t); break
@@ -560,6 +565,7 @@ ApplicationWindow {
             if(win.ready&&compose.destination&&!win.destinationList)compose.destination=0
             if(win.page==="playlist"&&!win.playlist)win.go("all")
             player.refreshOrder()
+            showQueue.reconcile()
             autoDj.changed()
             if(player.idNow && !win.availableTracks.some(t=>t.id===player.idNow))player.stop()
         }
@@ -636,6 +642,8 @@ ApplicationWindow {
                 if(e.podcast)podcast.restore(e.podcast)
                 compose.loadDraft(e.value)
                 listening.restore(e.value?.listening)
+                if(!win.ready&&Number.isFinite(e.value?.volume))
+                    station.monitorLevel=Math.max(0,Math.min(1,e.value.volume))
                 station.restore(e.value?.broadcast)
                 voiceBoard.restore(e.voiceBoards)
                 autoDj.restore(e.value?.autoDj)
@@ -1017,6 +1025,7 @@ ApplicationWindow {
     MiniPlayer{id:miniPlayer}
     EqualizerDialog{id:equalizerDialog}
     AutoDjDialog{id:autoDjDialog}
+    BroadcastQueuePicker{id:showPicker}
     AssistDialog{id:assistDialog}
     RouterPicker{id:routerPicker}
     AnalysisDialog{id:analysisDialog}
@@ -1121,8 +1130,8 @@ ApplicationWindow {
             spacing:win.compactHeight?6:10
             Glyph{name:"circle-check";tint:ui.green}
             Txt{text:toast.message;Layout.maximumWidth:win.width*0.48;Layout.fillWidth:true}
-            Btn{visible:!!toast.action;text:toast.action;ink:ui.active;implicitHeight:ui.px(win.compactHeight?30:36);onClicked:{toast.requested=false;if(toast.fn)toast.fn()}}
-            Btn{symbol:"x";iconSize:15;hint:qsTr("Close");implicitHeight:28;onClicked:toast.requested=false}
+            Btn{objectName:"noticeAction";visible:!!toast.action;text:toast.action;ink:ui.active;implicitHeight:ui.px(win.compactHeight?30:36);onClicked:{toast.requested=false;if(toast.fn)toast.fn()}}
+            Btn{objectName:"noticeClose";symbol:"x";iconSize:15;hint:qsTr("Close");implicitHeight:28;onClicked:toast.requested=false}
         }
     }
     Timer{id:toastTimer;interval:4200;onTriggered:toast.requested=false}
@@ -1216,7 +1225,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+Alt+0";enabled:!win.modalOpen;onActivated:win.changeZoom(0)}
     Shortcut {sequence:"Ctrl+Alt+M";enabled:!win.modalOpen;onActivated:settingsDialog.show(1)}
     Shortcut {sequence:"Ctrl+Alt+D";enabled:!win.modalOpen;onActivated:win.createSet()}
-    Shortcut {sequence:"Ctrl+Shift+D";enabled:!win.modalOpen;onActivated:autoDjDialog.show(win.page==="playlist"?win.playlistId:0)}
+    Shortcut {sequence:"Ctrl+Shift+D";enabled:!win.modalOpen;onActivated:if(win.page==="broadcast")autoDjDialog.showProgram();else autoDjDialog.show(win.page==="playlist"?win.playlistId:0)}
     Shortcut {sequence:"Ctrl+Return";autoRepeat:false;enabled:djDialog.opened&&win.dialogDepth===1&&!options.visible&&djDialog.canAccept;onActivated:djDialog.advance()}
     Shortcut {sequence:"Ctrl+Enter";autoRepeat:false;enabled:djDialog.opened&&win.dialogDepth===1&&!options.visible&&djDialog.canAccept;onActivated:djDialog.advance()}
     Shortcut {sequence:"Ctrl+Alt+K";enabled:!win.modalOpen;onActivated:settingsDialog.show(3)}

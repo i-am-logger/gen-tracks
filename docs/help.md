@@ -100,13 +100,21 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 **Ctrl+9** · Connect Icecast, YouTube or X. Choose one or several destinations. For video, pick a Party mode effect, radio theme, image, screen or region. Review the preview and streaming rights before going live. Stop all connections when finished.
 
+## Broadcast queue
+
+**Ctrl+9** · Choose Add to find tracks, playlists or speech. Open a playlist for individual tracks or choose Add all. Adding keeps the current audio playing. Press Play to start. Drag to reorder or use the row menu. Clear removes upcoming items. The queue and Auto DJ work independently of the player.
+
+## Private preview
+
+**Ctrl+9** · The bottom player and headphone buttons are private. Listen to a track, then use Add to queue to put it at the end of the show. Adjust the player volume for previews and Monitor for the show. Use headphones when a microphone is open.
+
 ## Stream an MP4
 
 **Ctrl+9** · In Broadcast, choose Video or drop an MP4 onto the desk. Check the preview, Loop and Fill frame. The video starts from the beginning when you go live. Video audio starts muted. Turn it on to mix in the soundtrack, then choose Mute music if you want it to replace the song. Icecast receives the same audio during a simulcast.
 
 ## Monitor and stream volume
 
-**Ctrl+9** · In Broadcast, Monitor changes what you hear. On air changes what listeners hear and locks when you go live. Unlock it to adjust or mute the stream. Open Audio settings to choose headphones or enable automatic leveling. The stereo meters show the signal after peak limiting. Pausing stops the music for everyone.
+**Ctrl+9** · Monitor sets your listening level for the show. On air sets the level for listeners and locks when you go live. Unlock it to adjust or mute the stream. Open Audio settings to choose headphones or enable automatic leveling. The stereo meters show the signal after peak limiting. Pause the broadcast queue to stop the music for listeners.
 
 ## Talk over music
 
@@ -118,7 +126,7 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Voice drops
 
-**Alt+1–6** · Open Voice drops in Broadcast. Assign a recording to a pad or drag speech onto one in Media manager. Turn on Preview for headphones only. Otherwise a pad plays over music and goes on air when live. Use its menu to play after the current track. Stop clears the queued drop too.
+**Alt+1–6** · Open Voice drops in Broadcast. Assign a recording to a pad or drag speech onto one in Media manager. Turn on Preview for headphones only. Otherwise a pad plays over music and goes on air when live. After current track inserts a separate slot in Up next. Stop ends the live drop.
 
 ## Playlist voice-overs
 
@@ -228,7 +236,7 @@ Start in the main window unless a row names a player or dialog. Select a track t
 | Mute or unmute an enabled broadcast microphone | `Ctrl+Shift+B` |
 | Toggle Talk over | `Ctrl+Shift+H` |
 | Play or stop a soundboard pad | `Alt+1–6` |
-| Stop voice drops and clear the queued drop | `Ctrl+Shift+X` |
+| Stop the voice drop | `Ctrl+Shift+X` |
 | Equalizer | `Ctrl+Alt+E` |
 | Reset the focused EQ band | `0` / `Delete` |
 | Full-screen player | `F11` |

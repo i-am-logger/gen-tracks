@@ -17,7 +17,7 @@ Item {
     property bool countPlay:false
     property real offset:0
     readonly property var normal:fallback.item
-    readonly property bool requirePcm:listening.enabled||backend.broadcast.active||!!backend.equalizer.monitorId
+    readonly property bool requirePcm:listening.enabled||!!backend.equalizer.monitorId
     readonly property bool playing:pcm?streaming:!!normal?.playing
     readonly property real position:pcm?(streaming&&!seekDelay.running?backend.equalizer.position:offset):normal?.position||0
     readonly property var playback:normal?.playback||null

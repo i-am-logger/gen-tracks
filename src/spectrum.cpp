@@ -21,20 +21,9 @@ void Spectrum::observe(QObject *playback) {
     }
     m_player=next;
     if (next) {
-        // Keep the fallback decoder on the same program format as the EQ
-        // path. Only the library player is observed. Editor and reference
-        // previews must never enter a broadcast.
-        QAudioFormat program;
-        program.setSampleRate(48000);
-        program.setChannelCount(2);
-        program.setSampleFormat(QAudioFormat::Float);
-        m_output=new QAudioBufferOutput(program,this);
+        // The library analyzer is private, including Qt's fallback decoder.
+        m_output=new QAudioBufferOutput(this);
         next->setAudioBufferOutput(m_output);
-        connect(m_output,&QAudioBufferOutput::audioBufferReceived,this,[this,program](const QAudioBuffer &buffer){
-            if (sender()==m_output && buffer.isValid() && buffer.format()==program &&
-                receivers(SIGNAL(programAudio(QByteArray))))
-                emit programAudio(QByteArray(buffer.constData<char>(),buffer.byteCount()));
-        });
     }
     subscribe();
 }
