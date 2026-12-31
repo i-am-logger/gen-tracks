@@ -17,13 +17,21 @@ Open **Media manager** in the sidebar or press **Ctrl + 8**. For one playlist, o
 
 Choose **Music** for songs, **Speech** for dialogue, voice recordings and station IDs, or **Shows** for complete episodes. These filters work alongside genre, playlist and search. Existing library tracks start as music. [Podcast](podcasts.md) marks its generated clips and finished shows automatically.
 
-Select one or more recordings and choose **More options → Set media type** to correct the classification. **Undo** reverses the change. The genre and source recording stay intact. Mixed playlists play in the ordinary player. Auto DJ and music-only playlist mixes skip speech and completed shows. Choose the finished show itself for continuous playback with precise voice-over timing.
+Select one or more recordings and choose **More options → Set media type** to correct the classification. **Undo** reverses the change. The genre and source recording stay intact.
+
+In the active **Speech** view, drag a recording by its grip to a pad or select one row and click a pad. The pad menu also offers **Add to playlist**. You can create a [new voice](podcasts.md#save-a-voice-over) here, assign a clip with **Add to soundboard** or choose **Play over music** from a recording’s menu. When broadcasting, that last action reads **Play on air** and goes straight to your audience. Use [private preview](broadcast.md#play-a-voice-drop) to check the clip first.
+
+To queue one or several recordings for a live show, select them and choose **More options → Add to broadcast queue**. Each selection goes to the end of [Up next](broadcast.md#build-your-broadcast-queue). The current audio keeps playing.
+
+Mixed playlists play in the ordinary player. [Auto DJ](auto-dj.md#place-voice-overs-in-a-playlist) honors speech in manually arranged playlists. It skips unrelated speech when mixing the library or a smart playlist. Music-only DJ renders exclude speech and complete shows. Use [Podcast](podcasts.md#add-music-and-voice-overs) for a continuous show with recorded announcements.
 
 ## Edit one or many
 
 Press **F2** or choose **Edit details**. For one track, edit its metadata and cover. For a group, only checked fields change. Typing in a field checks it. Leave an unchecked field alone to preserve each track’s values. Check a blank artist or album field to clear it across the selection.
 
 Click **Choose image** to give the selection one custom picture. **Generate cover** opens the [cover preview](artwork.md), where you can compare local images and generated takes before saving. Uncheck the cover field to keep the current artwork for each track.
+
+To [suggest names from the original prompts](manual.md#track-titles), select up to 100 generated songs and choose **••• → Suggest titles**. Review the old and new names, edit any suggestion or uncheck a row to keep its name. **Save titles** affects all playlists containing those songs. Imported recordings, speech and continuous DJ mixes are skipped.
 
 To number recordings, sort the table in the desired order and enter a pattern such as `Sunrise {number} – {title}`. With a start number of 1, a track titled **First light** becomes **Sunrise 01 – First light**. Check the sample titles before saving. **Add tags** keeps existing tags and skips duplicates. **Replace tags** replaces the entire tag list.
 

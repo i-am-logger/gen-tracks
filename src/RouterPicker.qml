@@ -16,7 +16,11 @@ Modal {
     readonly property var results:catalog.filter(m=>(!dialog.freeOnly||m.free)&&
         (!dialog.term||m.id.toLowerCase().includes(dialog.term)||m.name.toLowerCase().includes(dialog.term)))
     readonly property bool manual:!freeOnly && /^[a-zA-Z0-9._:+-]+\/[a-zA-Z0-9._:+-]+$/.test(query.text.trim())&&!query.text.includes("..")&&!query.text.includes("sk-or-")
-    function show() {
+    property var choose:null
+    property string current:""
+    function show(selected=assistDialog.writer,callback=null) {
+        choose=callback
+        current=selected
         query.clear()
         freeOnly=false
         open()
@@ -27,8 +31,8 @@ Modal {
         backend.request({op:"routerModels"})
     }
     function use(id) {
-        assistDialog.writer=id
-        assistDialog.issue=""
+        if(choose)choose(id)
+        else{assistDialog.writer=id;assistDialog.issue=""}
         close()
     }
     function cost(m) {
@@ -91,7 +95,7 @@ Modal {
             id:entry
             required property var modelData
             required property int index
-            readonly property bool selected:assistDialog.writer===modelData.id
+            readonly property bool selected:dialog.current===modelData.id
             objectName:"routerModel"+index
             width:list.width-ui.px(10);height:ui.px(56);padding:ui.px(9)
             hoverEnabled:true

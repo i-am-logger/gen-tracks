@@ -7,16 +7,19 @@ Item {
     id:deck
     required property var spec
     property bool preview:false
-    readonly property bool animate:visible&&!preview&&win.motion&&player.playing
-    readonly property var track:player.current
+    property var program:null
+    readonly property bool hosting:!!program?.inputsOnly
+    readonly property var analyzer:program?program.air.spectrum:backend.spectrum
+    readonly property bool animate:visible&&!preview&&(program?program.animate:win.motion&&player.playing)
+    readonly property var track:program?program.programTrack:player.current
     readonly property var meta:track?.meta||null
-    readonly property string title:meta?.title||(preview?qsTr("Track preview"):qsTr("Nothing playing"))
-    readonly property string artist:meta?.artist||meta?.genre||ui.model(track?.recipe?.model)
-    readonly property string elapsed:ui.time(preview?54:player.position)
+    readonly property string title:program?program.programTitle:meta?.title||(preview?qsTr("Track preview"):qsTr("Nothing playing"))
+    readonly property string artist:hosting?program.stationName:meta?.artist||meta?.genre||ui.model(track?.recipe?.model)
+    readonly property string elapsed:ui.time(preview?54:hosting?program.air.elapsed:player.position)
     readonly property string duration:ui.time(Math.round(track?.duration||0))
-    readonly property real progress:preview?.37:Math.min(1,Math.max(0,player.fraction))
-    readonly property var levels:animate?backend.spectrum.levels:[]
-    readonly property var bands:animate?backend.spectrum.bands:[]
+    readonly property real progress:preview?.37:hosting?0:Math.min(1,Math.max(0,player.fraction))
+    readonly property var levels:animate?analyzer.levels:[]
+    readonly property var bands:animate?analyzer.bands:[]
     readonly property string mono:"Adwaita Mono"
     LayoutMirroring.enabled:false;LayoutMirroring.childrenInherit:true
     enabled:!preview

@@ -93,18 +93,7 @@ Modal{
         contextSize=writer===desk.project.writer&&choice===desk.project.model?desk.project.writerContext||0:0
         problem=""
     }
-    function install(){
-        const item=selected
-        win.ask(item.ready?qsTr("Check and repair %1?").arg(item.name):qsTr("Set up %1?").arg(item.name),
-            qsTr("Download up to %1 into the models folder. Gen Tracks checks every weight file and reuses compatible files already on this computer.").arg(ui.modelSize(item.ready?item.bytes:item.downloadBytes))+
-            "\n\n"+item.license,item.ready?qsTr("Repair"):qsTr("Set up"),()=>{
-                problem=""
-                desk.run({action:"installWriter",model:item.id},()=>{
-                    backend.request({op:"scanModels"})
-                    win.notice(qsTr("%1 is ready").arg(item.name))
-                },message=>problem=message)
-            },false)
-    }
+    function install(){desk.installWriter(selected,message=>problem=message)}
     confirmText:setup?qsTr("Set up"):qsTr("Use writer")
     confirmIcon:setup?"download":""
     canAccept:installed&&!desk.busy&&validAddress&&(onDevice?!!selected:writer!=="openrouter"||!!model.text.trim())

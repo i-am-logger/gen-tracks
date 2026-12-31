@@ -4,10 +4,11 @@ import QtQuick.Controls
 
 AbstractButton {
     id:tile
+    required property var controller
     required property var profile
-    readonly property bool selected:autoDj.mode===profile.id
+    readonly property bool selected:tile.controller.mode===profile.id
     readonly property color ink:profile.color
-    readonly property int seconds:autoDj.edits[profile.id]?.fade??profile.fade
+    readonly property int seconds:tile.controller.edits[profile.id]?.fade??profile.fade
     objectName:"autoDjProfile"+profile.id
     implicitHeight:ui.px(win.compactHeight?50:64)
     implicitWidth:ui.px(148)
@@ -17,7 +18,7 @@ AbstractButton {
     Accessible.checked:selected
     Keys.onReturnPressed:click()
     Keys.onEnterPressed:click()
-    onClicked:autoDj.mode=profile.id
+    onClicked:tile.controller.mode=profile.id
     HoverHandler {cursorShape:Qt.PointingHandCursor}
     background:Rectangle {
         radius:Math.max(ui.radius,ui.px(7))

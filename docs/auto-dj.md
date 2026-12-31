@@ -6,13 +6,28 @@ Play a playlist as a continuous live set. Auto DJ prepares a second track while 
 
 ## Start a mix
 
-1. Open a regular or smart playlist with at least two songs. Click **Auto DJ** in the header or press **Ctrl + Shift + D**. The player and **Broadcast → Program audio** open the same controls.
+1. Open a regular or smart playlist with at least two songs. Click **Auto DJ** in the header or press **Ctrl + Shift + D**. On the Broadcast page the shortcut controls the [broadcast queue](#play-to-an-audience).
 2. Confirm the playlist at the top. **Current queue** uses the player’s running order. With an empty queue it starts from your active library. The preview shows the first pair in list order. Smart order can choose a different second track once it analyzes the music.
 3. Pick a profile and click **Start Auto DJ**. If the current song belongs to the same queue, playback continues from its position. **Done** closes the controls and leaves the mix playing.
 4. Reopen **Auto DJ** to see what’s next. **Mix now** starts the transition early once the next track is ready. **Next** in the player skips directly. Pause during an overlap to hold both decks in place.
 5. **Turn off Auto DJ** returns to ordinary playback at the current position. Enabling or disabling live mixing reopens the audio stream and can produce a brief interruption. Set up the mix before going on air.
 
 Choose **DJ set** for a [continuous FLAC with cue points and an exportable playlist](dj-sets.md). Auto DJ runs during playback and creates no recording.
+
+## Place voice-overs in a playlist
+
+![An intro announcement with separate voice and music levels, plus a second placement after another song](playlist-voices.png)
+
+For simple breaks, add [speech recordings](media-manager.md#separate-speech-from-music) to a regular playlist. Ordinary playback follows the list. Auto DJ plays opening speech before the first song and treats other speech as a break after the preceding song. It never picks unrelated speech from **All tracks** or a smart playlist. Speech-only playlists work with **Play all**.
+
+1. Open a manual playlist and select **Voice-overs**, or choose **Place voice-over** from a track menu. Choose an existing recording or create a [new voice](podcasts.md#save-a-voice-over).
+2. Choose a song. **Before track** and **After track** leave space for speech on its own. **Over intro** and **Over outro** play it over the start or end of that song. Set **Voice level** and, for overlays, **Music level**. Drag right for louder music, up to the original level at 0 dB.
+3. Click **Add placement**. Gen Tracks adds the recording to the playlist if necessary. You can place one clip several times without duplicating its file. Use the pencil to edit a placement or the remove button to delete it.
+4. Press **Play all** to hear the changes from the beginning. **Auto DJ** protects the affected side of each transition and can still blend at the other end of the song. The clips stay with their songs in Smart order.
+
+After you add a placement the recording plays only where you placed it. Removing the last placement returns it to normal playlist order. Playing the speech row directly stays private. To send it to listeners, add the playlist to the broadcast queue or trigger a voice drop.
+
+Placements belong to the playlist in Gen Tracks. An exported M3U or a music-only DJ render does not carry the overlay instructions. Use [Podcast → Show order](podcasts.md#add-music-and-voice-overs) for a rendered show or [Voice drops](broadcast.md#play-a-voice-drop) for a one-off announcement.
 
 ## Choose a profile
 
@@ -50,4 +65,6 @@ For an extended intro or outro, choose **Prepare track → Extend or replace** b
 
 ## Play to an audience
 
-Open [Party mode](player.md) with **F10** for visuals. Local Party mode loops the queue. For [Broadcast](broadcast.md), confirm the selected playlist and **Loop queue on air** before connecting. The player sends the same live mix through the equalizer to every enabled destination. Speaker volume and mute are local. Changing songs or pressing **Mix now** affects the audience. Pausing sends silence. Ending the broadcast leaves local playback running.
+Open [Party mode](player.md) with **F10** for local visuals. For an audience, open [Broadcast](broadcast.md#build-your-broadcast-queue) with **Ctrl + 9**. Add your playlist to **Broadcast queue**, choose whether to loop it, then use **Auto DJ** there. The profile, transitions and loop setting are separate from those in your private player. Prepare stems in the library before the show.
+
+**Mix now** inside Broadcast affects listeners. Speech rows play in order between groups of songs. A voice placement stays attached to its song even with Smart order. Pause the queue to leave [microphone and desktop inputs](broadcast.md#talk-over-music) audible. Ending the broadcast pauses the queue and leaves your private listening alone.

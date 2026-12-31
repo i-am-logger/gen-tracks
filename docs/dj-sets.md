@@ -37,6 +37,8 @@ The **Intro**, **Middle** and **Ending** fields can also guide each part separat
 
 Choose **Review set** or press **Ctrl + Enter**. Open a row to inspect its full prompt. Use its pencil to edit the title or arrangement. The local planner keeps a common musical direction across distinct prompts, with [random, fixed or consecutive seeds](manual.md#seeds-and-saved-prompts) for local tracks. Fixed mode reuses the number for every track, including extra music that fills a short set. You can review and edit everything offline.
 
+**Review set** uses the [title writer](manual.md#track-titles) for songs without a hand-edited name or arrangement. The writer gets one request for the set. Moving back to the same plan keeps its suggestions. Choose **Titles** (the pencil beside **Suggest ideas**) to review individual names in running order. Uncheck a row to keep its current name. **Use titles** preserves the music, cue times and transitions.
+
 **Suggest ideas** optionally asks an OpenRouter text model for new track titles and arrangements. **Send to OpenRouter** sends one request that may consume credits. **Use ideas** applies the proposed text while keeping the running time and number of tracks. See [what gets sent](cloud.md#use-openrouter-for-text).
 
 Choose **Create set** to start. The queue generates one track at a time and adds each finished recording to the playlist. Open the playlist to follow progress and listen while the remaining tracks render. **Until mixing** estimates the time to finish the tracks when the app has measured the generator speed but has no previous mix to use for an estimate.

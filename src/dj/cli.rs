@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 pub struct Options {
     /// Overall direction. May include a duration and Intro:, Middle: or Ending: cues.
     prompt: String,
-    /// Playlist name. Defaults to the opening words of the prompt.
+    /// Playlist name. By default, suggest one from the brief and genre.
     #[arg(long, default_value = "")]
     title: String,
     /// Append the new recordings to an existing regular playlist. The mix includes this batch.

@@ -22,6 +22,8 @@ Rectangle {
     property var reference: null
     property var overrideOptions: null
     property alias title: titleInput.text
+    property var batchTitles:[]
+    onCountChanged:if(batchTitles.length&&batchTitles.length!==count)batchTitles=[]
     property alias prompt: promptBox.text
     property bool submitting: false
     property int suggestion: 0
@@ -43,7 +45,7 @@ Rectangle {
     readonly property var modelSettings: cloud?null:overrideOptions || (backend.status.options ? backend.status.options.tuning[modelId] : null)
     readonly property var recipe: ({model:modelId, title:title, prompt:prompt,genre:genre,seconds:seconds, key:keyName, bpm:bpm,
         parent:sourceId||null, reference:reference, instrumental:instrumental, lyrics:lyrics, language:language, seed:cloud||seed==="" ? null : Number(seed), same_seed:!cloud&&seed!==""&&sameSeed, settings:modelSettings})
-    readonly property var draft: ({recipe:recipe, count:count, destination:destination, overridden:!!overrideOptions})
+    readonly property var draft: ({recipe:recipe, count:count, batchTitles:batchTitles, destination:destination, overridden:!!overrideOptions})
     readonly property bool changed: !!sourceId || !!reference || !!title || !!prompt || !!lyrics || !!genre || bpm!==0 || !!keyName || !!seed
     readonly property bool activeDetails: !!keyName || !!seed || !!bpm
     signal edited()
@@ -56,6 +58,7 @@ Rectangle {
 
     function restore(r) {
         if (!r) return
+        batchTitles=[]
         sourceId=r.parent||0
         reference=r.reference||null
         title=r.title||""
@@ -77,6 +80,7 @@ Rectangle {
         if (data && data.recipe) {
             restore(data.recipe)
             count=data.count || 1
+            if(count>1&&data.batchTitles?.length===count)batchTitles=data.batchTitles.slice()
             destination=win.manualPlaylists.some(p=>p.id===data.destination) ? data.destination : 0
             if(!data.overridden) overrideOptions=null
         } else if (!usable) {
@@ -139,7 +143,18 @@ Rectangle {
     function submit(takes,additional) {
         if(submitting)return
         const action={op:"generate",recipe:ui.clone(recipe),count:takes,compare:additional,playlist:destination||null}
-        const send=()=>{if(!submitting){submitting=true;backend.request(action)}}
+        if(batchTitles.length===takes)action.titles=batchTitles.slice()
+        const dispatch=titles=>{
+            if(submitting)return
+            if(titles.length===takes)action.titles=titles
+            submitting=true
+            backend.request(action)
+        }
+        const send=()=>{
+            if(submitting)return
+            if(action.recipe.title.trim()||action.titles)dispatch([])
+            else trackTitles.prepare(trackTitles.draftRows(action.recipe,takes),dispatch)
+        }
         if(cloud) {
             cloudConfirm.show(action.recipe,takes,false,()=>{
                 action.allow_cloud=true
@@ -227,7 +242,8 @@ Rectangle {
                 Field {
                     id: titleInput
                     objectName: "titleInput"
-                    placeholderText: qsTr("Untitled track")
+                    visible:!creator.batchTitles.length
+                    placeholderText: creator.prompt.trim()?qsTr("Auto title"):qsTr("Untitled track")
                     maximumLength: 160
                     font.pixelSize: ui.px(win.compactHeight?18:21)
                     font.weight: Font.DemiBold
@@ -242,12 +258,26 @@ Rectangle {
                         visible: !titleInput.text && !titleInput.preeditText
                         Row {
                             spacing: 9
+                            width:Math.min(titleInput.width,implicitWidth)
                             anchors.left: parent.left
                             anchors.verticalCenter: parent.verticalCenter
-                            Txt { text: titleInput.placeholderText; font: titleInput.font; color: ui.ink }
+                            Txt { text: titleInput.placeholderText; font: titleInput.font; color: ui.ink
+                                width:Math.max(0,Math.min(implicitWidth,titleInput.width-ui.px(25))) }
                             Glyph { name: "pencil"; edge: ui.px(14); tint: ui.faint; anchors.verticalCenter: parent.verticalCenter }
                         }
                     }
+                }
+                Btn {
+                    objectName:"studioTitles"
+                    visible:!!creator.prompt.trim()||!!creator.batchTitles.length
+                    implicitHeight:creator.actionSize
+                    symbol:creator.batchTitles.length?"list-music":"wand-sparkles"
+                    text:creator.batchTitles.length?qsTr("Titles")+"  ·  "+creator.batchTitles.length:creator.mini?"":qsTr("Suggest titles")
+                    textSize:ui.px(13)
+                    ink:ui.active
+                    hint:qsTr("Suggest titles")
+                    enabled:!creator.submitting
+                    onClicked:{countEditor.commit();trackTitles.studio()}
                 }
                 Item { Layout.fillWidth:true }
                 Pick {
@@ -306,12 +336,24 @@ Rectangle {
                     pad:9;Layout.leftMargin: -9
                     onClicked:creator.inspire()
                 }
-                Btn {
-                    objectName:"enhance"
-                    symbol:"wand-sparkles";text:creator.compact?"":qsTr("Enhance")
-                    hint:qsTr("Enhance prompt");iconColor:ui.active
-                    implicitHeight:creator.actionSize;textSize:ui.px(13);pad:7
-                    onClicked:assistDialog.show("prompt")
+                RowLayout {
+                    spacing:0
+                    Btn {
+                        objectName:"enhance"
+                        symbol:"wand-sparkles";text:creator.compact?"":qsTr("Enhance")
+                        hint:qsTr("Enhance prompt")+" · "+promptWriter.label+"  (Ctrl+J)"
+                        iconColor:ui.active
+                        implicitHeight:creator.actionSize;textSize:ui.px(13);pad:creator.compact?0:7
+                        onClicked:assistDialog.show("prompt")
+                    }
+                    Btn {
+                        objectName:"enhanceOptions"
+                        symbol:"chevron-down";iconSize:ui.px(14)
+                        hint:qsTr("Prompt writer")+" · "+promptWriter.settingsLabel
+                        iconColor:ui.active
+                        implicitHeight:creator.actionSize;implicitWidth:ui.px(23)
+                        onClicked:assistDialog.show("settings")
+                    }
                 }
                 Divider { implicitHeight: 15; color: ui.border }
                 Btn {

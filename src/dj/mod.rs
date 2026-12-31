@@ -12,6 +12,7 @@ mod tests;
 pub use cli::Options;
 pub use export::export;
 pub use mix::render;
+pub(crate) use plan::stock_cue;
 pub use plan::{Brief, Idea, Plan};
 pub(crate) use plan::{keep_tempo, prompt_tempo};
 pub use playlist::PlaylistMix;

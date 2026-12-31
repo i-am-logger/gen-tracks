@@ -161,7 +161,7 @@ impl Writer {
         };
         let ready = have_engine && have_file;
         json!({"id":self.id, "name":self.name, "provider":self.provider,
-            "ready":ready,"bytes":self.bytes,"downloadBytes":if ready {0} else {runtime+self.bytes},
+            "ready":ready,"titles":true,"bytes":self.bytes,"downloadBytes":if ready {0} else {runtime+self.bytes},
             "contexts":self.contexts(),"license":self.license,"url":format!("https://huggingface.co/{}",self.repo)})
     }
 }
@@ -256,6 +256,55 @@ pub(super) fn preflight(cfg: &Config, p: &Project) -> Result<()> {
     Ok(())
 }
 
+fn verify_writer(
+    dir: &Path,
+    engine: &Path,
+    path: &Path,
+    hash: &str,
+    report: &mut Report<'_>,
+) -> Result<()> {
+    report("verify", 0.05)?;
+    if engine.starts_with(dir.join(LLAMA)) {
+        check_runtime(&dir.join(LLAMA))?;
+    }
+    ensure!(
+        valid_file(path, hash, report)?,
+        "The local writer file did not pass verification. Choose Repair in Script writer."
+    );
+    Ok(())
+}
+
+// Studio uses the same verified, private, short-lived writer as Podcast.
+// The caller builds the job in Rust and interprets the answer as text only.
+pub(crate) fn write_text(
+    lib: &Library,
+    id: &str,
+    context: u32,
+    job: &Value,
+    report: &mut Report<'_>,
+) -> Result<String> {
+    let w = writer(id)?;
+    let cfg = lib.config()?;
+    preflight(
+        &cfg,
+        &Project {
+            model: id.into(),
+            writer_context: context,
+            ..Default::default()
+        },
+    )?;
+    let dir = directory(&cfg);
+    let (path, hash) = w.weights(&cfg).context("The local writer is missing.")?;
+    let engine = w.engine(&dir).context("The local writer is unavailable.")?;
+    let _lock = local::gpu_lock(lib)?
+        .context("A local model is busy. Wait for it to finish before using the writer.")?;
+    verify_writer(&dir, &engine, &path, hash, report)?;
+    report("startingWriter", 0.32)?;
+    let text = run_writer(lib, w, &engine, &path, context, job, report)?;
+    report("releasedWriter", 0.95)?;
+    Ok(text)
+}
+
 pub fn draft(
     lib: &Library,
     p: &Project,
@@ -327,14 +376,7 @@ pub fn draft(
         parsed["receipt"] = Value::Null;
         Ok(parsed)
     };
-    report("verify", 0.05)?;
-    if engine.starts_with(dir.join(LLAMA)) {
-        check_runtime(&dir.join(LLAMA))?;
-    }
-    ensure!(
-        valid_file(&path, hash, report)?,
-        "The local writer file did not pass verification. Choose Repair in Script writer."
-    );
+    verify_writer(&dir, &engine, &path, hash, report)?;
     // A malformed local answer can be redrafted once. Never retry a failed
     // launch, a canceled request, or a paid provider.
     loop {
@@ -345,30 +387,10 @@ pub fn draft(
             "startingWriter"
         };
         report(attempt, 0.32)?;
-        let text = if w.neutrino() {
-            let temp = tempfile::Builder::new()
-                .prefix(".podcast-text-")
-                .permissions(fs::Permissions::from_mode(0o700))
-                .tempdir()?;
-            let result = local::script(
-                &lib.dir,
-                temp.path(),
-                &engine,
-                Some(Profile::new(&w.id)),
-                include_str!("neutrino.py"),
-                json!({"path":path,"messages":messages,"context":context,"tokens":tokens}),
-                &mut |event| local::forward(event, report),
-            )?;
-            result["text"]
-                .as_str()
-                .context("Neutrino returned no script.")?
-                .to_owned()
-        } else {
-            let job = json!({"model":w.id,"messages":messages,"stream":false,"temperature":if retried {0.24} else {0.42},
-                "max_tokens":tokens,"chat_template_kwargs":{"enable_thinking":false},
-                "repeat_penalty":1.09, "response_format":{"type":"json_schema","json_schema":{"name":"podcast","strict":true,"schema":schema}}});
-            gguf(lib, w, &engine, &path, context, &job, report)?
-        };
+        let job = json!({"model":w.id,"messages":messages,"stream":false,"temperature":if retried {0.24} else {0.42},
+            "max_tokens":tokens,"chat_template_kwargs":{"enable_thinking":false},
+            "repeat_penalty":1.09, "response_format":{"type":"json_schema","json_schema":{"name":"podcast","strict":true,"schema":schema}}});
+        let text = run_writer(lib, w, &engine, &path, context, &job, report)?;
         match check(&text) {
             Ok(result) => {
                 report("releasedWriter", 0.95)?;
@@ -425,6 +447,37 @@ fn rounds_to_text(raw: &str, count: usize) -> Result<String> {
 
 // No shared daemon or listening TCP port. The Unix socket has a private,
 // short path even when the library lives deep in a custom directory.
+fn run_writer(
+    lib: &Library,
+    w: &Writer,
+    engine: &Path,
+    path: &Path,
+    context: u32,
+    job: &Value,
+    report: &mut Report<'_>,
+) -> Result<String> {
+    if !w.neutrino() {
+        return gguf(lib, w, engine, path, context, job, report);
+    }
+    let temp = tempfile::Builder::new()
+        .prefix(".podcast-text-")
+        .permissions(fs::Permissions::from_mode(0o700))
+        .tempdir()?;
+    let result = local::script(
+        &lib.dir,
+        temp.path(),
+        engine,
+        Some(Profile::new(&w.id)),
+        include_str!("neutrino.py"),
+        json!({"path":path,"messages":job["messages"],"context":context,"tokens":job["max_tokens"]}),
+        &mut |event| local::forward(event, report),
+    )?;
+    result["text"]
+        .as_str()
+        .context("Neutrino returned no text.")
+        .map(str::to_owned)
+}
+
 fn gguf(
     lib: &Library,
     w: &Writer,
@@ -534,11 +587,11 @@ fn gguf(
     let choice = &response["choices"][0];
     ensure!(
         choice["finish_reason"] != "length",
-        "The writer ran out of space. Choose fewer minutes or a larger context."
+        "The writer ran out of space. Shorten the request or choose a larger context."
     );
     let text = choice["message"]["content"]
         .as_str()
-        .context("The local writer returned no script.")?;
+        .context("The local writer returned no text.")?;
     Ok(text.trim().to_owned())
 }
 

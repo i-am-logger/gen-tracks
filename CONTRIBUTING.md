@@ -4,7 +4,7 @@ The project welcomes **functional bug reports and fixes**, **private security re
 
 ## Report a functional bug
 
-Search existing [issues](https://github.com/marcho78/gen-tracks/issues) first. Use the functional bug form and describe one failure. Include the app version and build from **Settings → About**, Omarchy version, hardware or provider if relevant, shortest steps to reproduce, expected result and actual result. Explain any risk to a recording, library or live session.
+Search existing [issues](https://github.com/marcho78/gen-tracks/issues) first. Use the functional bug form and describe one failure. Include the app version and build from **Settings → About**, Omarchy version, hardware or provider if relevant, shortest steps to reproduce, expected result and actual result. Explain any risk to a recording, library or live session. When testing [Beta](docs/install.md#update-channels), include the full installed tag from About, including the short Git revision.
 
 A button failing to save the selected playlist is a functional issue. A request to restyle that button is outside the project’s contribution scope. Use test recordings you own and redact account details, file paths, prompts, server addresses and personal data.
 

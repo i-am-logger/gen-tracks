@@ -248,7 +248,7 @@ Rectangle {
             }
             RowLayout{
                 anchors.right:parent.right;anchors.verticalCenter:parent.verticalCenter
-                Btn{symbol:player.volume?"volume-2":"volume-x";hint:player.volume?qsTr("Mute"):qsTr("Unmute");onClicked:player.mute()}
+                Btn{symbol:player.volume?"volume-2":"volume-x";hint:player.muteHint;onClicked:player.mute()}
                 VolumeControl{visible:stage.width>ui.px(685);implicitWidth:ui.px(stage.small?74:115);value:player.volume;onMoved:player.volume=value}
             }
         }

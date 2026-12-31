@@ -2,36 +2,18 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
-ColumnLayout {
+GridLayout {
     id: panel
     objectName: "aboutPanel"
     readonly property bool compact: win.height < ui.px(630)
-    spacing: ui.px(compact?9:13)
+    columns:1
+    rowSpacing:ui.px(compact?9:13)
     readonly property var info: win.updates
-    readonly property bool ready: info.phase==="ready"
-    readonly property bool available: info.phase==="available"
-    readonly property bool busy: win.checkingUpdates
-    readonly property string status: {
-        if (busy) return qsTr("Checking signed releases…")
-        if (ready) return qsTr("%1 is verified. Quit all Gen Tracks windows and reopen to update.").arg(info.latest)
-        if (available) return qsTr("%1 is available.").arg(info.latest)
-        if (info.phase==="current") return qsTr("Gen Tracks is up to date.")
-        if (info.phase==="unsupported") return qsTr("This copy is managed separately. Update it using the original installation method.")
-        if (info.phase==="error") {
-            switch (info.reason) {
-            case "login": return qsTr("GitHub declined the release request. Try again later. Public updates need no login.")
-            case "network": return qsTr("Could not reach GitHub. Check your connection and try again.")
-            case "busy": return qsTr("Another window is checking for updates.")
-            case "incompatible": return qsTr("The new build needs different system libraries. Update Omarchy, then check again.")
-            case "invalid": return qsTr("Verification failed. The installed version was kept.")
-            default: return qsTr("Could not save the update. Check free space and folder permissions.")
-            }
-        }
-        return info.automatic?qsTr("New builds are verified and installed on the next launch."):qsTr("Automatic updates are off. You can still check manually.")
-    }
+    readonly property bool installedBeta: info.installedChannel==="beta" && !!info.installedTag
     Rectangle {
+        Layout.row:panel.compact?1:0;Layout.column:0
         Layout.fillWidth:true
-        implicitHeight:ui.px(panel.compact?82:100);color:"#0e0e21"
+        implicitHeight:ui.px(panel.compact?64:92);color:"#0e0e21"
         Image {
             anchors.fill:parent
             source:"qrc:/scenes/silk.jpg";fillMode:Image.PreserveAspectCrop
@@ -47,16 +29,34 @@ ColumnLayout {
                 Txt {
                     objectName:"appVersion"
                     Layout.alignment:Qt.AlignRight
-                    text:"v"+(panel.info.version||Qt.application.version)
-                    font.pixelSize:ui.px(18);font.weight:Font.Bold;color:"white"
+                    Layout.maximumWidth:panel.width*0.46
+                    text:panel.installedBeta?panel.info.installedTag:"v"+(panel.info.version||Qt.application.version)
+                    fontSizeMode:Text.HorizontalFit;minimumPixelSize:ui.px(11)
+                    font.pixelSize:ui.px(panel.installedBeta?16:18);font.weight:Font.Bold;color:"white"
                 }
                 Txt {
                     Layout.alignment:Qt.AlignRight
-                    text:panel.info.build?qsTr("Build %1").arg(panel.info.build):"Omarchy"
+                    text:panel.installedBeta?qsTr("Beta installed"):panel.info.build?qsTr("Build %1").arg(panel.info.build):"Omarchy"
                     color:"#d6d7ed";font.pixelSize:ui.sm
                 }
             }
+            Btn {
+                objectName:"copyInstalledVersion"
+                visible:!!panel.info.installedTag
+                implicitHeight:ui.px(32);iconSize:ui.px(16)
+                ink:copied.running?"#81edd1":"#d6d7ed"
+                symbol:copied.running?"check":"copy"
+                hint:copied.running?qsTr("Copied"):qsTr("Copy installed version")
+                onClicked:{
+                    backend.copy(panel.info.installedTag)
+                    copied.restart()
+                }
+                Timer {id:copied;interval:1500}
+            }
         }
+    }
+    AppUpdates {
+        Layout.row:panel.compact?0:1;Layout.column:0
     }
     component CreditName: ColumnLayout {
         property alias heading:roleLabel.text
@@ -97,7 +97,7 @@ ColumnLayout {
     }
     Divider {Layout.fillWidth:true}
     Repeater {
-        model:[{name:"Logger",login:"i-am-logger",pull:1}]
+        model:[{name:"Logger",login:"i-am-logger",pulls:[1,2]}]
         delegate:RowLayout {
             id:credit
             required property var modelData
@@ -114,55 +114,17 @@ ColumnLayout {
                 text:"@"+credit.modelData.login
                 hint:"https://github.com/"+credit.modelData.login
             }
-            CreditLink {
-                objectName:"contributorPull-"+credit.modelData.login
-                text:qsTr("Pull request #%1").arg(credit.modelData.pull)
-                symbol:"git-branch"
-                hint:"https://github.com/marcho78/gen-tracks/pull/"+credit.modelData.pull
+            Repeater {
+                model:credit.modelData.pulls
+                delegate:CreditLink {
+                    required property int modelData
+                    objectName:"contributorPull-"+credit.modelData.login+"-"+modelData
+                    text:"#"+modelData
+                    Accessible.name:qsTr("Pull request #%1").arg(modelData)
+                    symbol:"git-branch"
+                    hint:"https://github.com/marcho78/gen-tracks/pull/"+modelData
+                }
             }
-        }
-    }
-    Divider {Layout.fillWidth:true}
-    Flip {
-        objectName:"automaticUpdates"
-        Layout.fillWidth:true
-        text:qsTr("Automatic updates")
-        on:!!panel.info.automatic
-        enabled:!!panel.info.managed&&!panel.busy
-        onToggledTo:value=>win.updateApp(value?"enable":"disable")
-    }
-    Txt {
-        Layout.fillWidth:true
-        visible:!!panel.info.managed
-        color:ui.muted;wrapMode:Text.Wrap;font.pixelSize:ui.sm
-        text:qsTr("Check GitHub at launch and hourly while active. Verified builds take effect the next time you open Gen Tracks.")
-    }
-    RowLayout {
-        Layout.fillWidth:true
-        spacing:ui.px(15)
-        ColumnLayout {
-            Layout.fillWidth:true;spacing:ui.px(4)
-            Txt {
-                objectName:"updateStatus"
-                Layout.fillWidth:true;wrapMode:Text.Wrap
-                text:panel.status
-                color:panel.info.phase==="error"?ui.orange:panel.ready||panel.available?ui.active:ui.soft
-            }
-            Txt {
-                visible:!!panel.info.checked
-                Layout.fillWidth:true;wrapMode:Text.Wrap
-                text:panel.info.checked?qsTr("Last checked %1").arg(new Date(panel.info.checked).toLocaleString(Qt.locale(),Locale.ShortFormat)):""
-                font.pixelSize:ui.sm;color:ui.muted
-            }
-        }
-        Btn {
-            objectName:"checkUpdates"
-            visible:!!panel.info.managed
-            enabled:!panel.busy
-            symbol:panel.ready?"x":panel.available?"download":"refresh-cw"
-            kind:panel.available?"primary":"outline"
-            text:panel.ready?qsTr("Discard update"):panel.available?qsTr("Download update"):qsTr("Check now")
-            onClicked:win.updateApp(panel.ready?"discard":panel.available||panel.info.automatic?"download":"check")
         }
     }
 }

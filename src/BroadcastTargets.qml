@@ -7,8 +7,9 @@ ColumnLayout {
     required property var desk
     readonly property var air:desk.air
     readonly property int inset:ui.px(win.compactHeight?12:16)
-    readonly property var listChoices:[{key:0,label:qsTr("All tracks"),icon:"library"}]
-        .concat(win.playlists.map(p=>({key:p.id,label:p.name,icon:p.mix?"disc-3":"list-music"})))
+    property bool expanded:false
+    readonly property bool connectionProblem:desk.channels.some(c=>c.state==="failed"||c.state==="reconnecting")
+    onConnectionProblemChanged:if(connectionProblem)expanded=true
     spacing:ui.px(win.compactHeight?10:15)
 
     function sent(n) {
@@ -33,23 +34,41 @@ ColumnLayout {
         font.pixelSize:ui.px(17)
         font.weight:Font.Bold
     }
-    component Level:Rectangle {
-        required property real signalLevel
-        Layout.fillWidth:true
-        implicitHeight:ui.px(5)
-        radius:height/2;color:ui.line
-        Rectangle {
-            height:parent.height;radius:height/2
-            width:parent.width*Math.max(0,Math.min(1,1+Math.log10(Math.max(.001,parent.signalLevel))/2.4))
-            color:parent.signalLevel>.97?ui.danger:parent.signalLevel>.82?ui.orange:ui.green
-            Behavior on width{NumberAnimation{duration:ui.ms(75)}}
-        }
+    Card {
+        BroadcastMixer { desk:panel.desk;Layout.fillWidth:true }
     }
     Card {
         RowLayout {
             Layout.fillWidth:true
-            Heading {text:qsTr("Destinations")}
+            spacing:ui.px(7)
+            Btn {
+                objectName:"broadcastDestinations"
+                symbol:panel.expanded?"chevron-down":win.rtl?"chevron-left":"chevron-right"
+                text:qsTr("Destinations");textSize:ui.px(16)
+                pad:ui.px(2);ink:ui.ink
+                implicitHeight:ui.px(26);iconSize:ui.px(15)
+                hint:qsTr("Show or hide streaming destinations")
+                onClicked:panel.expanded=!panel.expanded
+            }
+            Txt {
+                Layout.fillWidth:true
+                visible:!panel.expanded
+                horizontalAlignment:Text.AlignRight
+                text:(panel.desk.enabledChannels.length?panel.desk.enabledChannels:panel.desk.channels)
+                    .map(c=>panel.desk.serviceName(c.service)).join(" · ")
+                color:panel.connectionProblem?ui.orange:panel.air.active?ui.green:ui.soft;font.pixelSize:ui.sm
+                TapHandler {onTapped:panel.expanded=true}
+                HoverHandler {cursorShape:Qt.PointingHandCursor}
+            }
+            Item {visible:panel.expanded;Layout.fillWidth:true}
+            Btn {
+                visible:!panel.expanded&&!panel.desk.enabledChannels.length&&panel.width>=ui.px(370)
+                text:qsTr("Set up");kind:"outline";pad:ui.px(8)
+                textSize:ui.sm;implicitHeight:ui.px(26)
+                onClicked:panel.expanded=true
+            }
             Tagline {
+                visible:panel.expanded||panel.air.active
                 color:panel.desk.enabledChannels.length?ui.active:ui.muted
                 text:panel.air.active?panel.air.liveCount+" / "+panel.desk.enabledChannels.length:
                      panel.desk.enabledChannels.length+" / 3"
@@ -58,6 +77,7 @@ ColumnLayout {
         Txt {
             Layout.fillWidth:true;wrapMode:Text.Wrap
             color:ui.muted;font.pixelSize:ui.px(13)
+            visible:panel.expanded
             text:panel.air.loading?qsTr("Checking keyring…"):panel.air.active?
                 qsTr("Live indicates a connection to the server. Check your event for public visibility."):
                 panel.desk.enabledChannels.length>1?qsTr("Simulcast to all selected services."):
@@ -67,6 +87,7 @@ ColumnLayout {
             model:panel.desk.channels
             delegate:ColumnLayout {
                 id:row
+                visible:panel.expanded
                 required property var modelData
                 readonly property var channel:modelData
                 readonly property string service:channel.service
@@ -160,7 +181,9 @@ ColumnLayout {
             Layout.fillWidth:true;wrapMode:Text.Wrap
             color:ui.orange;font.pixelSize:ui.sm
             visible:!!text
-            text:panel.air.error||(!player.hasSong?qsTr("Play or import a track before going live."):
+            text:panel.air.error||(panel.desk.videoSound&&!panel.desk.sendsVideo?
+                qsTr("Choose YouTube or X to stream this video."):
+                !panel.desk.hasAudio&&panel.desk.enabledChannels.length?qsTr("Add to the broadcast queue or enable an audio input."):
                 panel.desk.sendsVideo&&!panel.desk.feed.ready?qsTr("Set up a video source to go live."):"")
         }
         Txt {
@@ -170,94 +193,7 @@ ColumnLayout {
         }
     }
     Card {
-        RowLayout {
-            Layout.fillWidth:true
-            Heading {text:qsTr("Program audio")}
-            Glyph {name:"audio-lines";tint:player.playing?ui.active:ui.muted;edge:ui.px(19)}
-        }
-        RowLayout {
-            Layout.fillWidth:true
-            spacing:ui.px(10)
-            Cover { meta:player.current?.meta||null;edge:ui.px(42);rounding:ui.radius }
-            ColumnLayout {
-                Layout.fillWidth:true;spacing:ui.px(2)
-                Txt {
-                    Layout.fillWidth:true;font.weight:Font.DemiBold
-                    text:player.current?.meta?.title||qsTr("Nothing playing")
-                }
-                Txt {
-                    Layout.fillWidth:true
-                    text:player.current?.meta?.artist||player.current?.meta?.genre||qsTr("Main player")
-                    color:ui.muted;font.pixelSize:ui.sm
-                }
-            }
-            Btn {
-                objectName:"broadcastPlay"
-                symbol:player.playing?"pause":"play";solid:true
-                enabled:player.hasSong
-                hint:player.playing?qsTr("Pause"):qsTr("Play")
-                ink:ui.active;fill:ui.selected;corners:height/2
-                onClicked:player.toggleCurrent()
-            }
-        }
-        ColumnLayout {
-            Layout.fillWidth:true
-            spacing:3
-            visible:panel.air.active
-            Level {signalLevel:panel.air.left}
-            Level {signalLevel:panel.air.right}
-        }
-        Pick {
-            objectName:"broadcastPlaylist"
-            Layout.fillWidth:true
-            menuWidth:ui.px(293)
-            items:panel.listChoices
-            value:player.sourcePlaylist||(!player.order.length?"":player.order.length===win.activeTracks.length?0:"")
-            placeholder:qsTr("Current queue")
-            hint:qsTr("Play a playlist")
-            onSelected:id=>panel.desk.playList(id)
-        }
-        RowLayout {
-            Layout.fillWidth:true
-            spacing:ui.px(6)
-            Btn {
-                Layout.fillWidth:true
-                objectName:"broadcastAutoDj"
-                symbol:"auto-dj";kind:autoDj.active?"plain":"outline"
-                active:autoDj.active
-                text:autoDj.active?qsTr("Auto DJ · %1").arg(autoDj.preset.label):qsTr("Auto DJ")
-                hint:qsTr("Mix songs during playback")
-                onClicked:autoDjDialog.show()
-            }
-            Btn {
-                visible:autoDj.active
-                objectName:"broadcastMixNow"
-                enabled:autoDj.canMix
-                symbol:"blend";hint:qsTr("Mix now")
-                onClicked:autoDj.mixNow()
-            }
-        }
-        Txt {
-            Layout.fillWidth:true
-            visible:!!autoDj.next
-            text:qsTr("Up next · %1").arg(autoDj.next?.meta.title||"")
-            color:ui.muted;font.pixelSize:ui.sm
-        }
-        Flip {
-            Layout.fillWidth:true
-            objectName:"broadcastRepeat"
-            text:qsTr("Loop queue on air")
-            on:panel.air.active?player.repeatMode===1:panel.desk.loop
-            onToggledTo:value=>{
-                if(panel.air.active)player.repeatMode=value?1:0
-                else panel.desk.loop=value
-            }
-        }
-        Txt {
-            Layout.fillWidth:true;wrapMode:Text.Wrap
-            color:ui.muted;font.pixelSize:ui.sm
-            text:qsTr("Only Gen Tracks audio goes out. Speaker volume and mute are local.")
-        }
+        BroadcastQueueCard {}
     }
     Card {
         Heading {text:qsTr("Station name")}

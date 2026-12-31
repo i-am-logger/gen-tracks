@@ -15,6 +15,7 @@ struct Hooks {
     void (*start)(void *, void *, EventFn) = nullptr;
     void (*send)(void *, const unsigned char *, size_t) = nullptr;
     void (*stop)(void *) = nullptr;
+    bool (*restart)(void *) = nullptr;
 };
 
 // Qt handles desktop services and publishes Rust's event-driven state.
@@ -46,11 +47,13 @@ public:
 
     void start();
     void receive(const QVariantMap &event);
+    Q_INVOKABLE bool prepareUpdateRestart();
     Q_INVOKABLE void request(const QVariantMap &action);
     Q_INVOKABLE void importFiles();
     Q_INVOKABLE void pickReference();
     Q_INVOKABLE void pickArtwork(quint64 token);
     Q_INVOKABLE void pickStationCover();
+    Q_INVOKABLE void pickStationVideo();
     Q_INVOKABLE void artworkUrl(const QUrl &url, quint64 token);
     Q_INVOKABLE void pickLyrics();
     Q_INVOKABLE void referenceUrl(const QUrl &url);
@@ -63,6 +66,7 @@ public:
     Q_INVOKABLE void openFolder(const QString &path);
 
 signals:
+    void stationVideoPicked(QUrl url);
     void libraryChanged();
     void statusChanged();
     void queueChanged();

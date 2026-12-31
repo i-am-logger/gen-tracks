@@ -1,4 +1,5 @@
 #pragma once
+#include "airinputs.h"
 #include <QElapsedTimer>
 #include <QImage>
 #include <QJsonObject>
@@ -78,11 +79,43 @@ class Broadcast final : public QObject {
     Q_PROPERTY(int drops READ drops NOTIFY tick)
     Q_PROPERTY(double left READ left NOTIFY meter)
     Q_PROPERTY(double right READ right NOTIFY meter)
+    Q_PROPERTY(bool overloaded READ overloaded NOTIFY meter)
+    Q_PROPERTY(bool silent READ silent NOTIFY meter)
+    Q_PROPERTY(double reduction READ reduction NOTIFY meter)
+    Q_PROPERTY(double adjustment READ adjustment NOTIFY meter)
+    Q_PROPERTY(double musicPeak READ musicPeak NOTIFY meter)
+    Q_PROPERTY(double micPeak READ micPeak NOTIFY meter)
+    Q_PROPERTY(double desktopPeak READ desktopPeak NOTIFY meter)
+    Q_PROPERTY(double ducking READ ducking NOTIFY meter)
+    Q_PROPERTY(AirInputs *inputs READ inputs CONSTANT)
+    Q_PROPERTY(Equalizer *deck READ deck CONSTANT)
+    Q_MOC_INCLUDE("equalizer.h")
+    Q_PROPERTY(Spectrum *spectrum READ spectrum CONSTANT)
+    Q_MOC_INCLUDE("spectrum.h")
+    Q_PROPERTY(double musicGain READ musicGain WRITE setMusicGain NOTIFY mixChanged)
+    Q_PROPERTY(bool musicMuted READ musicMuted WRITE setMusicMuted NOTIFY mixChanged)
+    Q_PROPERTY(bool lowerMusic READ lowerMusic WRITE setLowerMusic NOTIFY mixChanged)
+    Q_PROPERTY(bool autoDuck READ autoDuck WRITE setAutoDuck NOTIFY mixChanged)
+    Q_PROPERTY(bool duckDesktop READ duckDesktop WRITE setDuckDesktop NOTIFY mixChanged)
+    Q_PROPERTY(double duckAmount READ duckAmount WRITE setDuckAmount NOTIFY mixChanged)
+    Q_PROPERTY(int threshold READ threshold WRITE setThreshold NOTIFY mixChanged)
+    Q_PROPERTY(int attack READ attack WRITE setAttack NOTIFY mixChanged)
+    Q_PROPERTY(int release READ release WRITE setRelease NOTIFY mixChanged)
+    Q_PROPERTY(double voiceGain READ voiceGain WRITE setVoiceGain NOTIFY mixChanged)
+    Q_PROPERTY(double voicePeak READ voicePeak NOTIFY meter)
+    Q_PROPERTY(double videoPeak READ videoPeak NOTIFY meter)
+    Q_PROPERTY(int voiceId READ voiceId NOTIFY voiceChanged)
+    Q_PROPERTY(bool privateVoice READ privateVoice NOTIFY voiceChanged)
+    Q_PROPERTY(double voicePosition READ voicePosition NOTIFY voiceTime)
+    Q_PROPERTY(double streamGain READ streamGain WRITE setStreamGain NOTIFY mixChanged)
+    Q_PROPERTY(bool streamMuted READ streamMuted WRITE setStreamMuted NOTIFY mixChanged)
+    Q_PROPERTY(bool autoLevel READ autoLevel WRITE setAutoLevel NOTIFY mixChanged)
+    Q_PROPERTY(bool locked READ locked WRITE setLocked NOTIFY mixChanged)
     Q_PROPERTY(QString error READ error NOTIFY changed)
     Q_PROPERTY(ProgramFeed *feed READ feed CONSTANT)
     Q_MOC_INCLUDE("programfeed.h")
 public:
-    Broadcast(Spectrum *spectrum,Equalizer *eq,QObject *parent=nullptr, const QString &program={});
+    explicit Broadcast(Equalizer *monitor,QObject *parent=nullptr, const QString &program={});
     ~Broadcast() override;
     QList<Destination *> channels()const{return m_channels;}
     bool loading()const{return m_loading;}
@@ -92,8 +125,61 @@ public:
     int liveCount()const;
     int elapsed()const{return active()?int(m_clock.elapsed()/1000):0;}
     int drops()const{return m_drops;}
-    double left()const{return m_left;}
-    double right()const{return m_right;}
+    double left()const{return m_levels.left;}
+    double right()const{return m_levels.right;}
+    bool overloaded()const{return m_peakHold>0;}
+    bool silent()const{return active() && !streamMuted() && m_levels.silent;}
+    double reduction()const{return m_levels.reduction;}
+    double adjustment()const{return m_levels.adjustment;}
+    double musicPeak()const{return m_levels.music;}
+    double micPeak()const{return m_levels.mic;}
+    double desktopPeak()const{return m_levels.desktop;}
+    double ducking()const{return m_levels.ducking;}
+    AirInputs *inputs(){return &m_inputs;}
+    Spectrum *spectrum()const{return m_visual;}
+    Equalizer *deck()const{return m_deck;}
+    Q_INVOKABLE void visualize(bool enabled);
+    double musicGain()const{return m_settings.musicGain;}
+    bool musicMuted()const{return m_settings.musicMuted;}
+    bool lowerMusic()const{return m_settings.lowerMusic;}
+    bool autoDuck()const{return m_settings.autoDuck;}
+    bool duckDesktop()const{return m_settings.duckDesktop;}
+    double duckAmount()const{return m_settings.duckAmount;}
+    Q_INVOKABLE double musicPercent(double depth)const;
+    Q_INVOKABLE double musicReduction(double percent)const;
+    int threshold()const{return m_settings.threshold;}
+    int attack()const{return m_settings.attack;}
+    int release()const{return m_settings.release;}
+    double voiceGain()const{return m_settings.voiceGain;}
+    double voicePeak()const{return m_levels.voice;}
+    double videoPeak()const{return m_levels.video;}
+    int voiceId()const{return m_voiceId;}
+    bool privateVoice()const{return m_privateVoice;}
+    double voicePosition()const;
+    void setAttack(int value);
+    void setRelease(int value);
+    void setVoiceGain(double value);
+    Q_INVOKABLE void monitorVolume(double volume);
+    Q_INVOKABLE void previewVolume(double volume);
+    Q_INVOKABLE bool playVoice(int id,const QString &file,bool headphones);
+    Q_INVOKABLE void stopVoice();
+    void setMusicGain(double value);
+    void setMusicMuted(bool muted);
+    void setLowerMusic(bool lower);
+    void setAutoDuck(bool enabled);
+    void setDuckDesktop(bool enabled);
+    void setDuckAmount(double value);
+    void setThreshold(int value);
+    Q_INVOKABLE void closeInputs();
+    double streamGain()const{return m_settings.gain;}
+    bool streamMuted()const{return m_settings.muted;}
+    bool autoLevel()const{return m_settings.autoLevel;}
+    bool locked()const{return m_locked;}
+    void setStreamGain(double value);
+    void setStreamMuted(bool muted);
+    void setAutoLevel(bool enabled);
+    void setLocked(bool locked);
+    Q_INVOKABLE void previewAudio(bool enabled);
     QString error()const{return m_error;}
     ProgramFeed *feed()const{return m_feed;}
     Q_INVOKABLE void loadProfiles(bool retry=false);
@@ -104,6 +190,10 @@ signals:
     void changed();
     void tick();
     void meter();
+    void mixChanged();
+    void voiceChanged();
+    void voiceTime();
+    void voiceEnded(int id);
     void failed(QString text);
 private:
     friend class Destination;
@@ -112,15 +202,28 @@ private:
     void failure(const QString &reason);
     void finish(bool reset);
     void checkProfiles(const QJsonArray &profiles);
+    void updateMix();
+    void endVoice(bool discard);
+    void attachAudio(AirEncoder *encoder);
+    void releaseEncoder(AirEncoder *encoder);
     QString m_program,m_station,m_error;
     QList<Destination*> m_channels;
-    Spectrum *m_spectrum;
-    Equalizer *m_eq;
+    Spectrum *m_visual;
+    Equalizer *m_monitor,*m_deck;
+    Equalizer *m_voice;
+    int m_voiceId=0;
+    double m_monitorVolume=.72,m_previewVolume=.72;
+    bool m_privateVoice=false;
     ProgramFeed *m_feed;
-    AirEncoder *m_encoder=nullptr;
+    AirEncoder *m_encoder=nullptr,*m_preview=nullptr;
     QTimer m_timer;
     QElapsedTimer m_clock;
     int m_height=0,m_drops=0;
-    double m_left=0,m_right=0;
+    AirSettings m_settings;
+    AirInputs m_inputs;
+    AirMeter m_levels;
+    int m_peakHold=0;
+    bool m_locked=false;
+    bool m_visualize=false;
     bool m_loading=false,m_loaded=false,m_keyringUnavailable=false;
 };

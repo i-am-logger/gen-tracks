@@ -24,6 +24,10 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 **Ctrl+1** · Open Track details in Studio or Mix settings in a DJ set. Random picks a fresh number for each take. Fixed reuses one number, including zero. Sequence counts up from the first seed. Only local music models offer these controls.
 
+## Name your tracks
+
+**Ctrl+,** · In Settings → General → Title writer, choose Auto, a local writer, OpenRouter or Instant. Auto stays local. Leave a title blank or use Suggest titles to review each take. The same action in a playlist or Media manager lets you rename generated songs together. Ctrl+Z undoes the edit.
+
 ## Find a saved prompt
 
 **Ctrl+5** · Open Saved prompts. Press Ctrl+F to search names, titles, prompts and lyrics, then narrow the results by genre or model. Use prompt restores its settings and seed choice.
@@ -42,7 +46,7 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Write prompts and lyrics
 
-**Ctrl+J** · Use Inspire me for an idea or Enhance to refine your prompt with a local 5Hz model or OpenRouter. Switch to vocals to write or draft lyrics. Bookmark a prompt to reuse it. Track info keeps the recipe for each take.
+**Ctrl+J** · Enter an idea and choose Enhance for the selected music model. Use the arrow beside Enhance to choose a local writer or OpenRouter. Review the suggestion and choose Apply. Switch to vocals to draft lyrics. Bookmark a prompt to reuse it.
 
 ## Reference audio and variations
 
@@ -100,13 +104,49 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 **Ctrl+9** · Connect Icecast, YouTube or X. Choose one or several destinations. For video, pick a Party mode effect, radio theme, image, screen or region. Zoom and pan Party mode, Radio or Cover locally. Fit shows the full frame. Review the preview and streaming rights before going live. Stop all connections when finished.
 
+## Broadcast queue
+
+**Ctrl+9** · Choose Add to find tracks, playlists or speech. Open a playlist for individual tracks or choose Add all. Adding keeps the current audio playing. Press Play to start. Drag to reorder or use the row menu. Clear removes upcoming items. The queue and Auto DJ work independently of the player.
+
+## Private preview
+
+**Ctrl+9** · The bottom player and headphone buttons are private. Listen to a track, then use Add to queue to put it at the end of the show. Adjust the player volume for previews and Monitor for the show. Use headphones when a microphone is open.
+
+## Stream an MP4
+
+**Ctrl+9** · In Broadcast, choose Video or drop an MP4 onto the desk. Check the preview, Loop and Fill frame. The video starts from the beginning when you go live. Video audio starts muted. Turn it on to mix in the soundtrack, then choose Mute music if you want it to replace the song. Icecast receives the same audio during a simulcast.
+
+## Monitor and stream volume
+
+**Ctrl+9** · Monitor sets your listening level for the show. On air sets the level for listeners and locks when you go live. Unlock it to adjust or mute the stream. Open Audio settings to choose headphones or enable automatic leveling. The stereo meters show the signal after peak limiting. Pause the broadcast queue to stop the music for listeners.
+
+## Talk over music
+
+**Ctrl+Shift+H** · In Broadcast, set Music level next to Talk over. At 0% the music goes silent under speech. At 100% it stays at its original level. Click the percentage to see or edit the exact dB value. Hold Talk over while speaking or tap it to keep music low. This leaves the mic as set. In Inputs, enable a mic or app, check the meters and set automatic lowering, sensitivity and fade timing. Use headphones.
+
+## Create a voice-over
+
+**Ctrl+9** · Choose New voice in Broadcast or Media manager → Speech. Type the words, choose a voice and generate. Preview in headphones, then save the take to your library, a playlist or a pad. In Podcast, Save voice-over keeps the take you just heard.
+
+## Voice drops
+
+**Alt+1–6** · Open Voice drops in Broadcast. Assign a recording to a pad or drag speech onto one in Media manager. Turn on Preview for headphones only. Otherwise a pad plays over music and goes on air when live. After current track inserts a separate slot in Up next. Stop ends the live drop.
+
+## Playlist voice-overs
+
+**Ctrl+P** · Open a manual playlist and choose Voice-overs. Place a recording before a song, over its intro or outro, or after it. Set the voice level and music reduction. Press Play all to hear it. Auto DJ keeps each placement with its song.
+
 ## Backups and recovery
 
 **Ctrl+,** · Settings → Backups creates library and artwork snapshots. Keep a separate backup of your audio. To restore, close Gen Tracks and run gen-tracks restore-backup with a snapshot and a new destination folder.
 
 ## Appearance and updates
 
-**Ctrl+,** · Press Ctrl+. to choose Classic, Compact or Adaptive, then set zoom, spacing, accent and motion. About shows your version and update controls. After a verified update, close all Gen Tracks windows and launch again.
+**Ctrl+,** · Press Ctrl+. to choose Classic, Compact or Adaptive and adjust zoom, spacing, accent and motion. Click Update available or Update ready in the sidebar to open Settings → About. Download the update, then restart when ready or install it on your next launch.
+
+## Update channel
+
+**Ctrl+,** · Open Settings → About and choose Stable for everyday use or Beta to try early builds. Back up before testing. Switching channels clears pending downloads. Stable waits for a newer release if your beta is ahead. Copy the installed version from the banner when reporting a bug.
 
 ## Keyboard shortcuts
 
@@ -201,6 +241,10 @@ Start in the main window unless a row names a player or dialog. Select a track t
 | Seek 10 seconds | `←` / `→` |
 | Previous or next | `Ctrl+←` / `Ctrl+→` |
 | Auto DJ | `Ctrl+Shift+D` |
+| Mute or unmute an enabled broadcast microphone | `Ctrl+Shift+B` |
+| Toggle Talk over | `Ctrl+Shift+H` |
+| Play or stop a soundboard pad | `Alt+1–6` |
+| Stop the voice drop | `Ctrl+Shift+X` |
 | Equalizer | `Ctrl+Alt+E` |
 | Reset the focused EQ band | `0` / `Delete` |
 | Full-screen player | `F11` |

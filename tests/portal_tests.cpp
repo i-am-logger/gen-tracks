@@ -90,6 +90,15 @@ private slots:
         QCOMPARE(opened.takeFirst().first().value<QList<QUrl>>(), QList<QUrl>{art});
 
         service.path.clear();
+        picker.openVideo();
+        QTRY_VERIFY(!service.path.isEmpty());
+        QVERIFY(!service.options.value("multiple").toBool());
+        const auto video=QUrl::fromLocalFile(dir.filePath("station.mp4"));
+        QVERIFY(service.answer(service.path,{video}));
+        QTRY_COMPARE(opened.count(),1);
+        QCOMPARE(opened.takeFirst().first().value<QList<QUrl>>(),QList<QUrl>{video});
+
+        service.path.clear();
         picker.folder(dir.path());
         QTRY_VERIFY(!service.path.isEmpty());
         QVERIFY(service.options.value("directory").toBool());

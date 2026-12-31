@@ -1,7 +1,9 @@
 //! Updates belong to the user installation, never to a music library.
 //! Downloads are staged as untrusted data. Only a later, idle launch can
 //! activate a signed build, after checking the bytes a second time.
+mod channel;
 mod github;
+pub use channel::Channel;
 #[cfg(test)]
 mod tests;
 
@@ -48,6 +50,11 @@ pub enum Request {
     /// Verify and stage the latest release for the next desktop launch.
     #[default]
     Download,
+    /// Follow stable builds only or opt into beta builds. Does not contact GitHub.
+    Channel {
+        #[arg(value_enum)]
+        name: Channel,
+    },
     /// Automatically check for signed releases on desktop launch.
     Enable,
     /// Stop automatic checks and remove any pending update.
@@ -93,6 +100,11 @@ struct Manifest {
     version: String,
     build: u64,
     tag: String,
+    // Manifests from before channel selection were always stable.
+    #[serde(default)]
+    channel: Channel,
+    #[serde(default)]
+    commit: String,
     binary: Binary,
 }
 #[derive(Deserialize)]
@@ -135,7 +147,7 @@ impl Manifest {
             meta.schema == 1
                 && meta.repository == REPO
                 && meta.build > 0
-                && meta.tag == format!("v{}-build.{}", meta.version, meta.build)
+                && meta.tag == meta.channel.tag(&meta.version, meta.build, &meta.commit)?
                 && meta.binary.name == ASSET
                 && (1..=MAX_BYTES).contains(&meta.binary.size)
                 && meta.binary.sha256.len() == 64
@@ -143,6 +155,12 @@ impl Manifest {
             Issue::Invalid
         );
         Ok(meta)
+    }
+    fn display_version(&self) -> &str {
+        match self.channel {
+            Channel::Stable => &self.version,
+            Channel::Beta => &self.tag[1..],
+        }
     }
     fn newer(&self) -> Result<bool> {
         Ok((version(&self.version)?, self.build) > (version(VERSION)?, build()))
@@ -158,9 +176,42 @@ impl Manifest {
     }
 }
 
+fn identity() -> Value {
+    json!({"version":VERSION, "build":build(), "installedChannel":Channel::installed(),
+        "installedTag":channel::installed_tag(), "commit":channel::COMMIT})
+}
+
 struct Install {
     target: PathBuf,
     dir: PathBuf,
+}
+
+// Keep the checked download in place while the GUI saves its draft and joins
+// workers. Both locks close on exec. Normal startup rechecks the signature,
+// hash and compatibility before it can replace the installed binary.
+pub(crate) struct Restart {
+    target: PathBuf,
+    _check: CheckLock,
+}
+
+// A concurrently spawned worker can briefly inherit this descriptor before
+// exec. Release the lock explicitly so the next check can start immediately.
+struct CheckLock(File);
+impl Drop for CheckLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
+
+impl Restart {
+    pub(crate) fn prepare(session: &File) -> Result<Self> {
+        Install::detect()?.reserve_restart(session, &publisher()?)
+    }
+
+    pub(crate) fn reopen(self) -> Result<()> {
+        // Do not replay an initial file-open request on a manual restart.
+        Err(Command::new(self.target).arg("open").exec()).context("Could not reopen Gen Tracks")
+    }
 }
 
 fn private_dir(path: &Path) -> Result<()> {
@@ -243,15 +294,61 @@ impl Install {
     fn automatic(&self) -> bool {
         matches!(self.dir.join("disabled").try_exists(), Ok(false))
     }
+    fn channel(&self) -> Channel {
+        // An absent, damaged or unreadable preference never opts a user in.
+        match read(&self.dir.join("channel"), 16).as_deref() {
+            Ok(b"beta\n") => Channel::Beta,
+            _ => Channel::Stable,
+        }
+    }
+    fn select_channel(&self, channel: Channel) -> Result<()> {
+        if self.channel() == channel {
+            return Ok(());
+        }
+        let mut file = tempfile::NamedTempFile::new_in(&self.dir)?;
+        file.write_all(match channel {
+            Channel::Stable => b"stable\n",
+            Channel::Beta => b"beta\n",
+        })?;
+        file.as_file().sync_all()?;
+        self.discard()?;
+        for name in ["checked", "failed"] {
+            let path = self.dir.join(name);
+            if path.try_exists()? {
+                fs::remove_file(path)?;
+            }
+        }
+        file.persist(self.dir.join("channel"))?;
+        File::open(&self.dir)?.sync_all()?;
+        Ok(())
+    }
     fn pending_meta(&self, key: &[u8]) -> Result<Manifest> {
-        Manifest::verify(
+        let meta = Manifest::verify(
             &read(&self.pending().join(MANIFEST), 8192)?,
             &read(&self.pending().join(SIGNATURE), 64)?,
             key,
-        )
+        )?;
+        // Restart and startup independently recheck the user's current choice.
+        ensure!(self.channel().accepts(meta.channel), Issue::Invalid);
+        // A missing or truncated package must not offer a restart or
+        // suppress a replacement download. Activation rechecks the hash.
+        let file = self
+            .pending()
+            .join(ASSET)
+            .symlink_metadata()
+            .context(Issue::Invalid)?;
+        ensure!(
+            file.is_file() && file.len() == meta.binary.size as u64,
+            Issue::Invalid
+        );
+        Ok(meta)
     }
     fn status(&self) -> Value {
-        let mut result = json!({"managed":true,"automatic":self.automatic(),"version":VERSION,"build":build(),"phase":"idle"});
+        let mut result = identity();
+        result["managed"] = json!(true);
+        result["automatic"] = json!(self.automatic());
+        result["channel"] = json!(self.channel());
+        result["phase"] = json!("idle");
         if let Ok(time) = self
             .dir
             .join("checked")
@@ -261,7 +358,9 @@ impl Install {
         {
             result["checked"] = json!(t.as_millis() as i64);
         }
-        if let Ok(meta) = publisher().and_then(|k| self.pending_meta(&k)) {
+        if let Ok(meta) = publisher().and_then(|k| self.pending_meta(&k))
+            && meta.newer().unwrap_or(false)
+        {
             result["phase"] = json!("ready");
             result["latest"] = json!(meta.tag);
         } else if let Ok(reason) = read(&self.dir.join("failed"), 64)
@@ -273,6 +372,7 @@ impl Install {
         result
     }
     fn stage(&self, meta: &Manifest, raw: &[u8], sig: &[u8], data: &[u8]) -> Result<()> {
+        ensure!(self.channel().accepts(meta.channel), Issue::Invalid);
         meta.check(data)?;
         let stage = tempdir_in(&self.dir)?;
         save(&stage.path().join(ASSET), data)?;
@@ -284,12 +384,24 @@ impl Install {
         Ok(())
     }
     fn request(&self, request: Request) -> Result<Value> {
+        self.request_with_progress(request, &mut |_, _| {})
+    }
+    fn request_with_progress(
+        &self,
+        request: Request,
+        progress: &mut dyn FnMut(&str, usize),
+    ) -> Result<Value> {
         if request == Request::Status {
             return Ok(self.status());
         }
         let lock = self.lock("check.lock")?;
         lock.try_lock().context(Issue::Busy)?;
+        let _check = CheckLock(lock);
         match request {
+            Request::Channel { name } => {
+                self.select_channel(name)?;
+                return Ok(self.status());
+            }
             Request::Enable => {
                 let path = self.dir.join("disabled");
                 if path.try_exists()? {
@@ -302,12 +414,18 @@ impl Install {
             }
             Request::Discard => self.discard()?,
             Request::Download | Request::Check => {
-                let github = github::Github::latest()?;
-                let raw = github.asset(MANIFEST, 8192)?;
-                let sig = github.asset(SIGNATURE, 64)?;
+                let channel = self.channel();
+                let github = github::Github::latest(channel)?;
+                let raw = github.asset(MANIFEST, 8192, &mut |_| {})?;
+                let sig = github.asset(SIGNATURE, 64, &mut |_| {})?;
                 let key = publisher()?;
                 let meta = Manifest::verify(&raw, &sig, &key)?;
-                ensure!(meta.tag == github.release.tag_name, Issue::Invalid);
+                ensure!(
+                    channel.accepts(meta.channel)
+                        && meta.channel == github.release.channel()
+                        && meta.tag == github.release.tag_name,
+                    Issue::Invalid
+                );
                 let newer = meta.newer()?;
                 let staged = self.pending_meta(&key).ok();
                 let already = if let Some(p) = staged {
@@ -316,7 +434,17 @@ impl Install {
                     false
                 };
                 if newer && !already && request == Request::Download {
-                    let bytes = github.asset(ASSET, MAX_BYTES)?;
+                    // Announce only authenticated versions. A download is never
+                    // ready until all bytes have been verified and saved.
+                    progress(&meta.tag, 0);
+                    let mut last = 0;
+                    let bytes = github.asset(ASSET, MAX_BYTES, &mut |received| {
+                        let percent = (received * 100 / meta.binary.size).min(99);
+                        if percent > last {
+                            last = percent;
+                            progress(&meta.tag, percent);
+                        }
+                    })?;
                     self.stage(&meta, &raw, &sig, &bytes)?;
                 }
                 File::create(self.dir.join("checked"))?;
@@ -333,6 +461,21 @@ impl Install {
         let _ = fs::remove_file(self.dir.join("failed"));
         Ok(self.status())
     }
+    fn reserve_restart(&self, session: &File, key: &[u8]) -> Result<Restart> {
+        let check = self.lock("check.lock")?;
+        check.try_lock().context(Issue::Busy)?;
+        let check = CheckLock(check);
+        ensure!(self.pending_meta(key)?.newer()?, Issue::Invalid);
+        if session.try_lock().is_err() {
+            // A failed shared-to-exclusive conversion can lose our read lock.
+            session.lock_shared()?;
+            return Err(Issue::Busy.into());
+        }
+        Ok(Restart {
+            target: self.target.clone(),
+            _check: check,
+        })
+    }
     fn try_activate(&self, session: &File, key: &[u8]) -> Result<bool> {
         if !self.pending().try_exists()? || session.try_lock().is_err() {
             return Ok(false);
@@ -341,6 +484,7 @@ impl Install {
         if lock.try_lock().is_err() {
             return Ok(false);
         }
+        let _check = CheckLock(lock);
         let result = self.activate(key);
         let _ = self.discard();
         if let Err(err) = &result {
@@ -372,7 +516,7 @@ impl Install {
         ensure!(
             probe.status.success()
                 && String::from_utf8_lossy(&probe.stdout).trim()
-                    == format!("gen-tracks {}", meta.version),
+                    == format!("gen-tracks {}", meta.display_version()),
             Issue::Incompatible
         );
         let old = stage.path().join("previous");
@@ -387,7 +531,11 @@ pub fn status() -> Value {
     match Install::detect() {
         Ok(install) => install.status(),
         Err(_) => {
-            json!({"version":VERSION,"build":build(),"phase":"unsupported","managed":false,"automatic":false})
+            let mut result = identity();
+            result["phase"] = json!("unsupported");
+            result["managed"] = json!(false);
+            result["automatic"] = json!(false);
+            result
         }
     }
 }
@@ -399,9 +547,26 @@ pub fn command(request: Request) -> Result<Value> {
     Install::detect()?.request(request)
 }
 
-pub fn response(request: Request) -> Value {
-    command(request).unwrap_or_else(|err| {
+pub fn response(request: Request, mut download: impl FnMut(&str, usize)) -> Value {
+    let mut latest = None;
+    let result = if request == Request::Download {
+        Install::detect().and_then(|app| {
+            app.request_with_progress(request, &mut |tag, percent| {
+                if percent == 0 {
+                    latest = Some(tag.to_owned());
+                }
+                download(tag, percent);
+            })
+        })
+    } else {
+        command(request)
+    };
+    result.unwrap_or_else(|err| {
         let mut state = status();
+        // A failed transfer can be retried from the same sidebar notice.
+        if let Some(tag) = latest {
+            state["latest"] = json!(tag);
+        }
         state["phase"] = json!("error");
         state["reason"] = json!(err.downcast_ref::<Issue>().unwrap_or(&Issue::Storage));
         state

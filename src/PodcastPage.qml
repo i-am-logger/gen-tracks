@@ -16,6 +16,8 @@ ColumnLayout {
     property bool dirty:false
     property int token:0
     property int previewId:0
+    property var previewTrack:null
+    property var lastSpeaker:({})
     property string action:""
     property string stage:""
     property real progress:0
@@ -257,6 +259,17 @@ ColumnLayout {
             if(!visible)win.notice(qsTr("Your episode is ready"),qsTr("View"),()=>win.go("podcast"))
         })
     }
+    function installWriter(item,reportProblem){
+        win.ask(item.ready?qsTr("Check and repair %1?").arg(item.name):qsTr("Set up %1?").arg(item.name),
+            qsTr("Download up to %1 into the models folder. Gen Tracks checks every weight file and reuses compatible files already on this computer.").arg(ui.modelSize(item.ready?item.bytes:item.downloadBytes))+
+            "\n\n"+item.license,item.ready?qsTr("Repair"):qsTr("Set up"),()=>{
+                reportProblem("")
+                run({action:"installWriter",model:item.id},()=>{
+                    backend.request({op:"scanModels"})
+                    win.notice(qsTr("%1 is ready").arg(item.name))
+                },reportProblem)
+            },false)
+    }
     function install(engine){
         const setup=()=>{
             installId=engine.id
@@ -269,12 +282,15 @@ ColumnLayout {
             engine.cudaUpgrade?qsTr("Reuse the verified voice files and install CUDA support. Allow %1 for setup.").arg(ui.modelSize(engine.spaceNeeded)):
             qsTr("Download %1 of voice files plus a private %2 runtime. Allow %3 for setup. Gen Tracks verifies the weights with SHA-256.").arg(ui.modelSize(engine.downloadBytes??engine.bytes)).arg(engine.setupBackend||engine.device?.backend||"CPU").arg(ui.modelSize(engine.spaceNeeded??engine.space)),qsTr("Set up"),setup,false)
     }
-    function stopSample(){
-        if(action==="sample")cancel()
+    function stopSample(keep=false){
+        if(action==="sample"&&!voiceStudio.visible)cancel()
         if(sampleSound.item)sampleSound.item.stop()
         sampleSound.active=false
-        if(previewId)backend.request({op:"closeEdit",token:previewId})
-        previewId=0;previewing=""
+        if(!keep){
+            if(previewId)backend.request({op:"closeEdit",token:previewId})
+            previewId=0;previewTrack=null
+        }
+        previewing=""
     }
     function listen(track,source){
         if(backend.broadcast.active||!track){stopSample();return}
@@ -285,11 +301,13 @@ ColumnLayout {
         sampleSound.item.begin(track,0)
     }
     function sample(h,text,source){
-        if(previewing===source&&!busy){stopSample();return}
+        if(previewing===source&&!busy){stopSample(true);return}
         stopSample()
         previewing=source
         run({action:"sample",host:h,text:text.slice(0,320),cpu:project.cpu,seed:project.seed},v=>{
             previewId=token
+            previewTrack=v.track
+            lastSpeaker=Object.assign({},h)
             listen(v.track,source)
         })
     }
@@ -298,7 +316,7 @@ ColumnLayout {
     Binding{target:sampleSound.item;property:"level";value:player.volume;when:!!sampleSound.item}
     Connections{
         target:sampleSound.item;ignoreUnknownSignals:true
-        function onFinished(){workspace.stopSample()}
+        function onFinished(){workspace.stopSample(true)}
         function onErrorMessage(message){workspace.stopSample();win.error(message)}
     }
     Connections{
@@ -330,7 +348,7 @@ ColumnLayout {
                 workspace.previewing=""
                 if(fail)fail(e.error)
                 else win.error(e.error,action==="write"&&project.writer==="managed"?project.model:"")
-            }else if(action==="sample"&&!workspace.visible){
+            }else if(action==="sample"&&!workspace.visible&&!voiceStudio.visible){
                 backend.request({op:"closeEdit",token:e.token})
             }else if(done)done(e.value)
         }
@@ -355,9 +373,17 @@ ColumnLayout {
         }
         Item{Layout.fillWidth:true}
         Txt{
-            visible:!workspace.narrow&&!workspace.busy
+            visible:workspace.width>=ui.px(943)&&!workspace.busy
             font.pixelSize:ui.sm;color:ui.muted
             text:workspace.dirty?qsTr("Saving…"):workspace.hasInput?qsTr("Draft saved locally"):""
+        }
+        Btn {
+            objectName:"podcastVoiceOver";symbol:workspace.previewId?"bookmark":"mic"
+            text:workspace.narrow?"":hint
+            hint:workspace.previewId?qsTr("Save voice-over"):qsTr("New voice")
+            ink:ui.active;textSize:ui.sm;pad:ui.px(9);implicitHeight:ui.px(36)
+            enabled:!workspace.busy
+            onClicked:if(workspace.previewId)voiceStudio.useTake();else voiceStudio.show()
         }
         Btn {
             objectName:"podcastSources";symbol:"files";text:workspace.tight?"":workspace.sourceLabel

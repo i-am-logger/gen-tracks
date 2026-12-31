@@ -10,6 +10,23 @@ ColumnLayout {
     spacing:0
     readonly property bool all:collection.rows.length>0&&collection.rows.length===desk.selected.length
     readonly property var checked:new Set(desk.selected)
+    readonly property bool assigning:desk.mediaKind==="speech"&&desk.scope==="active"
+    Rectangle {
+        id:badge
+        parent:win.contentItem
+        z:500
+        property int voiceId:0
+        visible:Drag.active
+        Drag.keys:["gen-tracks-speech"]
+        Drag.hotSpot.x:width/2;Drag.hotSpot.y:height/2
+        color:ui.modal;border.color:ui.active;radius:ui.radius
+        implicitWidth:ui.px(188);implicitHeight:ui.px(34)
+        Txt {
+            anchors.fill:parent;anchors.margins:ui.px(8)
+            font.pixelSize:ui.sm;color:ui.active
+            text:win.findTrack(badge.voiceId)?.meta.title||""
+        }
+    }
     readonly property real available:width/ui.px(100)*100
     readonly property var fields:[
         {key:"album",label:qsTr("Album"),size:130,min:1100},
@@ -80,7 +97,7 @@ ColumnLayout {
                 Layout.preferredWidth:ui.px(44);iconSize:ui.px(16)
                 onClicked:if(table.all)collection.endSelection();else collection.selectAll()
             }
-            Header {fieldKey:"title";text:qsTr("Title");Layout.fillWidth:true;Layout.leftMargin:ui.px(3)}
+            Header {fieldKey:"title";text:qsTr("Title");Layout.fillWidth:true;Layout.leftMargin:ui.px(table.assigning?29:3)}
             Repeater {
                 model:table.columns
                 delegate:Header {
@@ -153,6 +170,30 @@ ColumnLayout {
                             anchors.fill:parent;cursorShape:Qt.PointingHandCursor
                             onClicked:e=>table.desk.choose(line.track.id,e.modifiers,true)
                         }
+                    }
+                    MouseArea {
+                        id:grip
+                        objectName:"speechGrip"+line.index
+                        Layout.preferredWidth:ui.px(26);Layout.fillHeight:true
+                        visible:table.assigning&&line.track.meta.kind==="speech"
+                        preventStealing:true
+                        cursorShape:pressed?Qt.ClosedHandCursor:Qt.OpenHandCursor
+                        hoverEnabled:true
+                        ToolTip.visible:containsMouse&&!pressed;ToolTip.delay:430
+                        ToolTip.text:qsTr("Drag speech to a pad")
+                        Glyph {anchors.centerIn:parent;name:"grip-vertical";tint:grip.containsMouse?ui.active:ui.faint}
+                        function moveBadge(){
+                            const p=mapToItem(badge.parent,mouseX,mouseY)
+                            badge.x=p.x-badge.width/2;badge.y=p.y-badge.height/2
+                        }
+                        onPressed:{
+                            badge.voiceId=line.track.id
+                            moveBadge()
+                            badge.Drag.active=true
+                        }
+                        onPositionChanged:if(pressed)moveBadge()
+                        onReleased:{moveBadge();badge.Drag.drop()}
+                        onCanceled:badge.Drag.cancel()
                     }
                     RowLayout {
                         Layout.fillWidth:true;Layout.leftMargin:ui.px(3);Layout.rightMargin:ui.px(15)

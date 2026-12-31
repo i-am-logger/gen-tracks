@@ -19,6 +19,8 @@ Item {
     readonly property bool narrow: width<ui.px(760)
     readonly property int art: ui.rowArt
     readonly property var meta: track.meta
+    readonly property int placements:win.manualPage&&meta.kind==="speech"?
+        (win.playlist.cues||[]).filter(c=>c.voice===track.id).length:0
     function toggle() {if(collection.choosing)collection.toggle(track.id);else if(!meta.trashed)player.toggle(track,collection.rows)}
     Rectangle {
         anchors.fill:parent;anchors.topMargin:2;anchors.bottomMargin:2
@@ -131,8 +133,8 @@ Item {
             Txt {
                 Layout.fillWidth:true
                 font.pixelSize:ui.px(12.5)
-                color:ui.muted
-                text: [lineItem.meta.artist,lineItem.meta.genre,lineItem.meta.bpm?lineItem.meta.bpm+" BPM":"",lineItem.meta.key]
+                color:lineItem.placements?ui.active:ui.muted
+                text: [lineItem.placements?qsTr("Placements")+" · "+lineItem.placements:"",lineItem.meta.artist,lineItem.meta.genre,lineItem.meta.bpm?lineItem.meta.bpm+" BPM":"",lineItem.meta.key]
                           .filter(Boolean).join("  ·  ") || lineItem.track.format
             }
         }

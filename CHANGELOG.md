@@ -15,6 +15,33 @@ Each tested push to `main` gets a unique build number. Multiple builds can share
 - The [Broadcast preview](docs/broadcast.md#choose-the-picture) fits above the player in short windows. Zoom and pan Party mode, Radio and Cover locally without changing the outgoing picture.
 - Small windows and enlarged text keep Media manager filters, podcast voice fields, queue actions and dialog controls within reach.
 
+## 0.16.0 · 2026-12-31
+
+### Run a live show
+
+- Open **Broadcast** with **Ctrl+9**. [Add an entire playlist](docs/broadcast.md#build-your-broadcast-queue), a song or a speech recording to the show. Drag to reorder, choose **Play next** or clear upcoming tracks without interrupting the current song. The queue has its own Auto DJ, loop and playback controls.
+- Audition another track in **Private preview** while the show continues. To hear the preview alone, mute **Monitor**. [On air](docs/broadcast.md#set-your-levels) controls what listeners hear. The two levels are independent.
+- Choose a monitor output or follow the system default. Changing or disconnecting headphones leaves the broadcast running. Check stereo peaks before going live, lock the mix and optionally turn on automatic leveling. A limiter and silence alerts help catch problems.
+- [Mix a microphone or desktop audio](docs/broadcast.md#talk-over-music) into the show. Choose one app or all other apps. Use **Ctrl+Shift+B** to mute or unmute an enabled microphone.
+- Lower the music automatically when you speak, hold **Talk over** for a quick announcement or tap to keep the music low. **Ctrl+Shift+H** toggles it. Set the music level from 0% to 100%, click the percentage for exact dB control, and adjust sensitivity and fade timing in **Inputs**.
+
+### Voice-overs and video
+
+- [Save a voice-over](docs/podcasts.md#save-a-voice-over) with Kokoro, Qwen3-TTS or Chatterbox. Preview recordings privately, trigger them from [soundboard pads](docs/broadcast.md#play-a-voice-drop) or queue a clip after the current song.
+- [Place speech in a playlist](docs/auto-dj.md#place-voice-overs-in-a-playlist) over a song’s intro or outro, or between tracks. Placements follow the song during regular playback and Auto DJ.
+- [Stream a local MP4](docs/broadcast.md#stream-an-mp4) to YouTube and X. Loop, seek, fit or crop the video and optionally include its soundtrack in the mix sent to every destination.
+
+### Studio writing tools
+
+- [Enhance a prompt](docs/manual.md#write-a-prompt-or-draft-lyrics) for the selected music model with an installed writer or an approved OpenRouter request. Compare the result with your original and edit it before applying.
+- [Name each take](docs/manual.md#track-titles) using its prompt, lyrics or DJ set notes. Choose **Auto**, a local writer, OpenRouter or **Instant** in **Settings → General → Title writer**. Review names before generating or rename existing songs in bulk and undo the whole edit at once.
+
+### Installation and updates
+
+- Click the [update notice](docs/install.md#updates) in the sidebar to download a verified build or restart when it’s ready. Gen Tracks checks for live broadcasts, playback, unfinished tasks and unsaved settings before restarting.
+- Choose **Settings → About → Update channel** to [join Beta](docs/install.md#update-channels). Stable remains the default. Switching back to Stable stops future beta downloads and keeps the current build until a newer Stable release arrives.
+- [Run or install Gen Tracks with Nix](docs/install.md#nixos-and-nix) on x86_64 Linux. The flake and devenv share the same CPU and Vulkan package. Thanks to [Logger (@i-am-logger)](https://github.com/i-am-logger) for [PR #2](https://github.com/marcho78/gen-tracks/pull/2).
+
 ## 0.15.0 · 2026-12-30
 
 Thanks to [Logger (@i-am-logger)](https://github.com/i-am-logger) for [PR #1](https://github.com/marcho78/gen-tracks/pull/1). Find contributor credits in **Settings → About**.

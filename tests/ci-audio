@@ -23,13 +23,14 @@ export PULSE_SERVER="unix:$runtime/pulse/native"
 pipewire >"$runtime/core.log" 2>&1 &
 pids+=("$!")
 for i in {1..100}; do [[ -S $runtime/pipewire-0 ]] && break; sleep 0.1; done
-wireplumber >"$runtime/session.log" 2>&1 &
+# Route only the test sinks. Never enumerate host audio or Bluetooth devices.
+wireplumber --profile policy >"$runtime/session.log" 2>&1 &
 pids+=("$!")
 pipewire-pulse >"$runtime/pulse.log" 2>&1 &
 pids+=("$!")
 for i in {1..100}; do pactl info &>/dev/null && break; sleep 0.1; done
 pactl load-module module-null-sink sink_name=GT_Test channels=2 rate=48000 \
-  'sink_properties=device.description="Isolated Gen Tracks Test"' >/dev/null
+  "sink_properties=\"device.description='Isolated Gen Tracks Test'\"" >/dev/null
 # Pulse can accept connections before WirePlumber has registered the default
 # device metadata. Wait for the selected sink to be readable before testing.
 for i in {1..150}; do
@@ -44,4 +45,6 @@ if [[ $(pactl get-default-sink) != GT_Test ]]; then
   exit 1
 fi
 export PULSE_SINK=GT_Test
+export GEN_TRACKS_TEST_ISOLATED=1
+export GEN_TRACKS_TEST_SERVER="$PULSE_SERVER"
 "$@"

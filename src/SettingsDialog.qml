@@ -64,6 +64,7 @@ Modal {
     }
     readonly property bool changed:modelPathChanged || modelPanel.deviceChanged || musicRoot.text.trim()!==backend.status.config?.music ||
         automaticBackups!==(backend.status.config?.automatic_backups!==false) || notifications!==!!backend.status.config?.notifications
+    readonly property bool unsaved:changed||cloudPane.hasInput||cloudPane.saving
     function saveOptions(){
         if(!changed && instant){close();return}
         savedRoot=pane===1&&(modelPathChanged||modelPanel.deviceChanged)
@@ -164,6 +165,32 @@ Modal {
             enabled:backend.status.canNotify!==false
             text:enabled?qsTr("Notify me when a batch finishes"):qsTr("Install notify-send for desktop notifications")
             on:dialog.notifications;onToggledTo:b=>dialog.notifications=b
+        }
+        RowLayout {
+            Layout.fillWidth:true
+            Btn {
+                objectName:"titleSettings"
+                text:qsTr("Title writer")
+                kind:"outline";symbol:"wand-sparkles"
+                onClicked:trackTitles.settings()
+            }
+            Txt {
+                Layout.fillWidth:true;Layout.leftMargin:6;font.pixelSize:ui.sm;color:ui.muted
+                text:trackTitles.settingLabel
+            }
+        }
+        RowLayout {
+            Layout.fillWidth:true
+            Btn {
+                objectName:"promptSettings"
+                text:qsTr("Prompt writer")
+                kind:"outline";symbol:"wand-sparkles"
+                onClicked:assistDialog.show("settings")
+            }
+            Txt {
+                Layout.fillWidth:true;Layout.leftMargin:6;font.pixelSize:ui.sm;color:ui.muted
+                text:promptWriter.settingsLabel
+            }
         }
         Tagline{text:qsTr("Generated audio")}
         RowLayout {

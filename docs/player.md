@@ -75,11 +75,11 @@ Controls fade after a few seconds. Move the pointer to bring them back. **Reduce
 
 OpenGL and Vulkan draw the four new scenes in real time. On Qt’s software renderer, each uses a still from the same scene with animated lights, reflections or particles responding to the track. Both paths work offline. Only the selected scene runs. The animation clock stops while paused, minimized or browsing the gallery. [Player artwork and shader notes](player-art.md) cover the assets and how to rebuild them.
 
-For the cover, spectrum and timed lyrics view, press **F11** from the main window. To create a continuous audio file with transitions and keep the individual tracks, use [DJ sets](dj-sets.md). To stream the music and choose a party effect or a radio theme for viewers, open [Broadcast](broadcast.md) with **Ctrl + 9**. Your full-screen player can use a different effect.
+For the cover, spectrum and timed lyrics view, press **F11** from the main window. To create a continuous audio file with transitions and keep the individual tracks, use [DJ sets](dj-sets.md). To stream the music and choose a party effect or a radio theme for viewers, open [Broadcast](broadcast.md) with **Ctrl + 9**. Use **Add to broadcast queue** on a track or playlist to put it in the show. The bottom player, mini player and EQ stay private while the show runs. Your full-screen player can use a different effect.
 
 ## Audio requirements
 
-On supported outputs Gen Tracks uses FFmpeg to decode the playing file into 48 kHz stereo floating-point samples for the Qt audio sink. EQ and bypass share this stream. Gain changes ramp over a short interval and a soft limiter rounds off boosted peaks. One spectrum analyzer reads the filtered samples before playback volume, so muting the speakers keeps the visuals running. There is no microphone input or online service.
+On supported outputs Gen Tracks uses FFmpeg to decode the playing file into 48 kHz stereo floating-point samples for the Qt audio sink. EQ and bypass share this stream. Gain changes ramp over a short interval and a soft limiter rounds off boosted peaks. One spectrum analyzer reads the filtered samples before playback volume, so muting the speakers keeps the visuals running. The local player processes only the track. [Broadcast](broadcast.md#talk-over-music) has separate controls for optional microphone and desktop inputs.
 
 If the audio output lacks the required format, switch EQ off to use ordinary Qt Multimedia playback. If the audio device changes during a song, pause and resume to reopen the output.
 

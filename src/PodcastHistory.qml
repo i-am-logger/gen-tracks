@@ -40,7 +40,7 @@ Modal{
                 Btn {
                     objectName:"playEpisode"+show.index
                     symbol:player.playing&&player.idNow===show.modelData.id?"pause":"play"
-                    enabled:!!show.track&&!backend.broadcast.active;solid:true;hint:qsTr("Play episode")
+                    enabled:!!show.track;solid:true;hint:backend.broadcast.active?qsTr("Private preview"):qsTr("Play episode")
                     onClicked:player.toggle(show.track,[show.track])
                 }
                 Btn{

@@ -9,6 +9,7 @@ Item {
     objectName:"partyCanvas"
     required property var scene
     required property bool live
+    property var analyzer:backend.spectrum
     readonly property bool gpu:GraphicsInfo.api===GraphicsInfo.OpenGL||GraphicsInfo.api===GraphicsInfo.Vulkan
     readonly property bool cinematic:!!scene.cinematic
     readonly property bool accelerated:gpu&&cinematic&&!failed
@@ -30,7 +31,7 @@ Item {
             function paint(delta=0){
                 if(surface)surface.advance(canvas.scene.id,delta,canvas.live)
             }
-            Component.onCompleted:{surface=backend.spectrum.createScene(art);paint()}
+            Component.onCompleted:{surface=canvas.analyzer.createScene(art);paint()}
             Connections{
                 target:canvas
                 function onSceneChanged(){art.paint()}
@@ -74,7 +75,7 @@ Item {
                     if(pending<1/61)return
                     const dt=pending
                     pending=0
-                    const bins=backend.spectrum.bands
+                    const bins=canvas.analyzer.bands
                     const last=screen.music
                     const bass=Math.max(bins[0]||0,bins[1]||0,bins[2]||0)
                     const mid=Math.max(bins[3]||0,bins[4]||0,bins[5]||0,bins[6]||0)

@@ -22,9 +22,13 @@ def signal(path, expression, duration, rate=RATE):
     return str(path)
 
 
-def render(app, songs, *, until_pass=False, stereo=False, edit_during_blend=None, **options):
+def render(app, songs, *, until_pass=False, stereo=False, edit_during_blend=None,
+           radio=False, straight=False, offset=0, commands=(), **options):
     settings = dict(DEFAULTS, **options)
-    request = dict(track=songs[0], offset=0, queue=dict(tracks=songs, settings=settings))
+    request = dict(track=songs[0], offset=offset, queue=dict(tracks=songs, settings=settings))
+    if radio:
+        request.update(radio=True, straight=straight)
+    channels = 5 if radio else 2
     process = Popen([app, "--auto-dj-worker"], stdin=PIPE, stdout=PIPE, stderr=PIPE)
     events, body = [], array("f")
 
@@ -36,18 +40,20 @@ def render(app, songs, *, until_pass=False, stereo=False, edit_during_blend=None
     reader.start()
     try:
         process.stdin.write(json.dumps(request).encode() + b"\n")
+        for command in commands:
+            process.stdin.write(json.dumps(command).encode() + b"\n")
         process.stdin.flush()
         edited = False
         # Simulate the pull from Qt. Allow time for the independent cueing
         # thread even under load. No tests rely on an actual audio device.
-        while packet := process.stdout.read(RATE * 8 // 20):
+        while packet := process.stdout.read(RATE * channels * 4 // 20):
             body.frombytes(packet)
             if edit_during_blend and not edited and events and events[-1]["fading"]:
                 process.stdin.write(json.dumps(edit_during_blend).encode() + b"\n")
                 process.stdin.flush()
                 edited = True
             if until_pass and not process.stdin.closed:
-                assert len(body) < 2 * RATE * 35, "Loop did not start a new pass"
+                assert len(body) < channels * RATE * 35, "Loop did not start a new pass"
                 if any(e["pass"] for e in events):
                     process.stdin.close()
             if events and events[-1]["waiting"]:
@@ -62,12 +68,15 @@ def render(app, songs, *, until_pass=False, stereo=False, edit_during_blend=None
             process.wait()
         for stream in [process.stdin, process.stdout, process.stderr]:
             stream.close()
-    assert events and len(body) > 0 and len(body) % 2 == 0
+    assert events and len(body) > 0 and len(body) % channels == 0
     if not stereo:
-        assert body[0::2] == body[1::2]
+        assert body[0::channels] == body[1::channels]
     assert max(body) <= 1 and min(body) >= -1
-    print("Stream", round(len(body) / (2 * RATE), 3), "seconds",
+    print("Stream", round(len(body) / (channels * RATE), 3), "seconds",
           [(e["id"], e["next"], e["sync"]) for e in events if e["fading"]], flush=True)
+    if radio:
+        assert body[2::5] == body[3::5]
+        return (body[0::5], body[2::5], body[4::5]), events
     return (body if stereo else body[0::2]), events
 
 
@@ -77,6 +86,50 @@ def amplitude(mono, start, hz, seconds=.1):
     angle = tau * hz / RATE
     return 2 * hypot(sum(x * cos(i * angle) for i, x in enumerate(samples)),
                      sum(x * sin(i * angle) for i, x in enumerate(samples))) / len(samples)
+
+
+def test_voices(app, folder):
+    bed = signal(folder / "bed.flac", "0.08*sin(2*PI*400*t)", 6)
+    tag = signal(folder / "id.flac", "0.1*sin(2*PI*1550*t)", 1, 24000)
+    first = dict(id=10, path=bed, duration=6)
+    second = dict(first, id=20)
+    drop = dict(id=30, path=tag, duration=1, placement="intro", gain=-6, duck=12.5)
+    before, intro, outro, after = [dict(drop, placement=p) for p in ("before", "intro", "outro", "after")]
+    song = dict(first, voices=[before, outro, intro, after])
+    (music, voice, cut), events = render(app, [song], radio=True, straight=True, trim=False)
+    assert len(music) == RATE * 8
+    assert not any(music[:RATE]) and not any(music[-RATE:])
+    assert not any(voice[2*RATE:6*RATE])
+    assert [e["offset"] for e in events if e["break"]] == [0, 6]
+    assert all(e["speed"] == 0 and e["voice"] == 30 for e in events if e["break"])
+    for start in [.3, 1.3, 6.3, 7.3]:
+        assert abs(amplitude(voice, start, 1550) - .1 * 10**(-6/20)) < .0001
+    for start in [1.3, 6.3]:
+        assert abs(amplitude(music, start, 400)-.08) < .0001
+        assert abs(cut[round(RATE*start)] - (1 - 10**(-12.5/20))) < 1.e-6
+    assert cut[RATE] < .002 and cut[RATE*2 - 1] < .002 and cut[RATE*4] == 0
+    # Seeking into an intro resumes at that point, without the opening break.
+    (music, voice, _), events = render(app, [song], radio=True, straight=True, trim=False, offset=.6)
+    assert len(music) == round(RATE * 6.4)
+    assert amplitude(voice, .1, 1550) > .049
+    assert not any(voice[round(RATE*.4):RATE])
+    assert [e["offset"] for e in events if e["break"]] == [6]
+    # The same clip can be used on both sides. Only occupied edges lose
+    # their blend. A broken recording cannot cut off the music that follows.
+    missing = dict(drop, id=40, path=str(folder / "missing.flac"))
+    (music, voice, _), events = render(app, [dict(first, voices=[intro, after]),
+        dict(second, voices=[missing, before, outro])], radio=True, trim=False)
+    assert len(music) == 14 * RATE and not any(music[6*RATE:8*RATE])
+    assert all(amplitude(voice, s, 1550) > .049 for s in [.4, 6.4, 7.4, 13.4])
+    assert not any(e["fading"] for e in events) and events[-1]["skipped"] == 1
+    (music, voice, _), events = render(app, [dict(first, voices=[intro]), dict(second, voices=[outro])],
+                                      radio=True, sync=0, trim=False)
+    assert len(music) == 10 * RATE and any(e["fading"] for e in events)
+    assert all(amplitude(voice, s, 1550) > .049 for s in [.4, 9.4])
+    for commands, duration in [([{"reserve": 10}], 12), ([{"reserve": 10}, {"reserve": 0}], 10)]:
+        (music, voice, _), events = render(app, [first, second], radio=True, trim=False, sync=0,
+                                          commands=commands)
+        assert len(music) == duration * RATE and not any(voice)
 
 
 def test_stems(app, folder):
@@ -238,6 +291,7 @@ def test_local_separator(app, folder):
 
 if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as directory:
+        test_voices(sys.argv[1], Path(directory))
         test_stems(sys.argv[1], Path(directory))
         test_tempo(sys.argv[1], Path(directory))
         test_queue_recovery(sys.argv[1], Path(directory))

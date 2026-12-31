@@ -15,11 +15,11 @@ Modal {
     readonly property var failures:visible?win.errors.concat(win.jobs.filter(j=>!!j.error).map(j=>({
         message:j.error,model:j.recipe.model,time:j.finished,id:j.id
     }))).sort((a,b)=>(b.time||0)-(a.time||0)):[]
-    readonly property bool canTrim:player.order.length>1 && !autoDj.active && !player.broadcasting && !win.party
+    readonly property bool canTrim:player.order.length>1 && !autoDj.active && !win.party
     readonly property var choices:[
         {key:"waiting",title:qsTr("Waiting tracks"),note:qsTr("Cancel pending takes. The current track keeps rendering."),on:win.jobs.some(j=>j.state==="queued")},
         {key:"covers",title:qsTr("Waiting covers"),note:qsTr("Remove pending artwork and keep any cover in progress."),on:!!win.coverJob&&(win.coverJob.stage==="queued"||win.coverJob.count>1)},
-        {key:"playback",title:qsTr("Playback queue"),note:autoDj.active||player.broadcasting||win.party?qsTr("End Auto DJ, Party mode or the broadcast first."):qsTr("Keep the current track and stop at the end."),on:canTrim},
+        {key:"playback",title:qsTr("Playback queue"),note:autoDj.active||win.party?qsTr("End Auto DJ or Party mode first."):qsTr("Keep the current track and stop at the end."),on:canTrim},
         {key:"errors",title:qsTr("Error logs"),note:qsTr("Erase saved error details. Failed jobs can still be retried."),on:win.jobs.some(j=>!!j.error)||win.errors.length>0},
         {key:"jobs",title:qsTr("Queue history"),note:qsTr("Remove completed, canceled and failed jobs, including their retry links. Active DJ sets are protected."),on:win.jobs.length>win.pending.length||chosen.includes("waiting")},
         {key:"listening",title:qsTr("Recently played"),note:qsTr("Clear listening dates and keep play counts."),on:win.availableTracks.some(t=>(win.recentPlays[t.id]||t).played>0)},

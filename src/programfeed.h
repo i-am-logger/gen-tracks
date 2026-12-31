@@ -1,4 +1,5 @@
 #pragma once
+#include "stationvideo.h"
 #include <QElapsedTimer>
 #include <QImage>
 #include <QPointer>
@@ -31,6 +32,7 @@ class ProgramFeed final : public QObject {
     Q_PROPERTY(QString mode READ mode NOTIFY changed)
     Q_PROPERTY(QRectF crop READ crop NOTIFY changed)
     Q_PROPERTY(QUrl cover READ cover NOTIFY changed)
+    Q_PROPERTY(StationVideo *movie READ movie CONSTANT)
 public:
     explicit ProgramFeed(QObject *parent=nullptr);
     ~ProgramFeed() override;
@@ -46,6 +48,7 @@ public:
     QString mode() const { return m_mode; }
     QRectF crop() const { return m_crop; }
     QUrl cover() const { return m_cover; }
+    StationVideo *movie() const { return m_movie; }
     QImage image() const { return m_image; }
     bool setOnAir(int height);
     Q_INVOKABLE void prepare(QQmlComponent *component,QQuickWindow *host);
@@ -58,6 +61,7 @@ public:
     Q_INVOKABLE bool setCrop(QRectF area);
     Q_INVOKABLE void previewArea(bool show);
     Q_INVOKABLE void chooseCover(const QUrl &path);
+    Q_INVOKABLE void chooseVideo(const QUrl &path);
     static QImage fitScreen(const QImage &frame,const QRectF &crop,const QSize &output);
 signals:
     void changed();
@@ -74,6 +78,7 @@ private:
     QPointer<QQmlComponent> m_component;
     QPointer<QQuickWindow> m_host;
     std::unique_ptr<ProgramScene> m_scene;
+    StationVideo *m_movie;
     QTimer m_timer,m_pending;
     QElapsedTimer m_lastFrame;
     QImage m_image,m_raw;

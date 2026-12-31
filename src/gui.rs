@@ -1,7 +1,7 @@
 //! Narrow C boundary. The Qt object lives until after all Rust workers have
 //! joined. Qt copies event bytes immediately and schedules delivery on its
-//! own GUI thread. Only that GUI thread calls start, send and stop.
-use crate::{config, controller::Controller};
+//! own GUI thread. Only that GUI thread calls the host hooks.
+use crate::{config, controller::Controller, updates};
 use anyhow::{Result, ensure};
 use std::{
     ffi::{c_char, c_int, c_void},
@@ -17,12 +17,15 @@ struct Hooks {
     start: extern "C" fn(*mut c_void, *mut c_void, Receiver),
     send: extern "C" fn(*mut c_void, *const u8, usize),
     stop: extern "C" fn(*mut c_void),
+    restart: extern "C" fn(*mut c_void) -> bool,
 }
 
 struct Host {
     dir: PathBuf,
     files: Vec<PathBuf>,
     controller: Option<Controller>,
+    session: Option<std::fs::File>,
+    restart: Option<updates::Restart>,
 }
 
 extern "C" fn start(user: *mut c_void, receiver: *mut c_void, post: Receiver) {
@@ -56,6 +59,17 @@ extern "C" fn stop(user: *mut c_void) {
     host.controller.take();
 }
 
+extern "C" fn restart(user: *mut c_void) -> bool {
+    let host = unsafe { &mut *user.cast::<Host>() };
+    if let Some(session) = &host.session
+        && let Ok(restart) = updates::Restart::prepare(session)
+    {
+        host.restart = Some(restart);
+        return true;
+    }
+    false
+}
+
 unsafe extern "C" {
     fn gen_tracks_open(
         argc: c_int,
@@ -66,22 +80,28 @@ unsafe extern "C" {
 }
 
 pub fn open(files: Vec<PathBuf>) -> Result<()> {
-    let _session = crate::updates::launch();
+    let session = updates::launch();
     let mut host = Host {
         dir: config::data_dir()?,
         files,
         controller: None,
+        session,
+        restart: None,
     };
     let hooks = Hooks {
         user: (&raw mut host).cast(),
         start,
         send,
         stop,
+        restart,
     };
     let mut arg = b"gen-tracks\0".to_vec();
     let mut argv = [arg.as_mut_ptr().cast(), std::ptr::null_mut()];
-    let version = concat!(env!("CARGO_PKG_VERSION"), "\0");
+    let version = concat!(env!("GT_DISPLAY_VERSION"), "\0");
     let code = unsafe { gen_tracks_open(1, argv.as_mut_ptr(), hooks, version.as_ptr().cast()) };
     ensure!(code == 0, "The desktop window could not be opened.");
+    if let Some(restart) = host.restart {
+        return restart.reopen();
+    }
     Ok(())
 }

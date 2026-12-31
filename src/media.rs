@@ -15,16 +15,47 @@ use std::{
 #[serde(default, deny_unknown_fields)]
 pub struct Transform {
     pattern: Option<String>,
+    titles: Vec<TitleEdit>,
     first: u32,
     append_tags: bool,
 }
 
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct TitleEdit {
+    before: String,
+    title: String,
+}
+
 impl Transform {
+    pub fn validate_titles(&self, ids: &[i64]) -> Result<()> {
+        if !self.titles.is_empty() {
+            ensure!(
+                self.pattern.is_none()
+                    && ids.len() == self.titles.len()
+                    && ids.len() <= 100
+                    && ids.iter().collect::<HashSet<_>>().len() == ids.len(),
+                "Choose one title per selected song."
+            );
+        }
+        Ok(())
+    }
     /// Expand against each original inside the same transaction as the edit.
     /// A title containing braces is literal. Numbering follows visual order.
     pub fn patch(&self, old: &Metadata, fields: &Value, index: usize) -> Result<Metadata> {
         let mut data = fields.clone();
         ensure!(data.is_object(), "Expected track fields.");
+        if let Some(change) = self.titles.get(index) {
+            ensure!(
+                old.title == change.before,
+                "A title changed while you were reviewing. Reopen the suggestions."
+            );
+            ensure!(
+                !change.title.chars().any(char::is_control),
+                "Use a single line for the title."
+            );
+            data["title"] = change.title.clone().into();
+        }
         if let Some(pattern) = &self.pattern {
             ensure!(
                 self.first <= 9999 && pattern.chars().count() <= 240,
@@ -174,6 +205,7 @@ mod tests {
             first: 9,
             pattern: Some("{number} – {title}".into()),
             append_tags: true,
+            ..Default::default()
         };
         let changes = lib.edit_tracks(
             &[2, 1, 2],
@@ -201,6 +233,7 @@ mod tests {
             first: 1,
             pattern: Some("a".repeat(229) + "{title}"),
             append_tags: false,
+            ..Default::default()
         };
         assert!(
             lib.edit_tracks(&[2, 1], &json!({"genre":"New"}), &long)

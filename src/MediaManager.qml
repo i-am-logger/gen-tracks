@@ -142,17 +142,22 @@ ColumnLayout {
         const ids=selected.slice()
         const allLiked=ids.every(id=>win.findTrack(id)?.meta.favorite)
         const items=[
+            {key:"broadcast",label:qsTr("Add to broadcast queue"),icon:"list-end",disabled:scope==="archive"},
             {key:"mark",label:qsTr("Set media type"),icon:"audio-lines",items:kinds},
             {key:"review",label:qsTr("Rate & review"),icon:"star"},
             {key:"favorite",label:allLiked?qsTr("Remove from favorites"):qsTr("Add to favorites"),icon:"heart"},
             {key:"album",label:qsTr("Create album"),icon:"disc-album"}]
+        if(ids.some(id=>trackTitles.eligible(win.findTrack(id))))
+            items.push({key:"titles",label:qsTr("Suggest titles"),icon:"wand-sparkles"})
         if(listId>0)items.push({key:"remove",label:qsTr("Remove from playlist"),icon:"minus"})
         if(ids.length===1)items.push({key:"file",label:qsTr("Show in folder"),icon:"folder-open"})
         if(ids.length>1)items.push({key:"compare",label:qsTr("Compare takes"),icon:"columns-2"})
         if(missing.length)items.unshift({key:"relink",label:qsTr("Relink missing files"),icon:"folder-input"})
         options.show(anchor,items,k=>{
+            if(k==="broadcast")showQueue.append(ids.map(id=>({id:id})))
             if(kinds.some(s=>s.key===k))collection.editGroup({kind:k})
             if(k==="review")reviewDialog.show(ids)
+            if(k==="titles")trackTitles.saved(ids)
             if(k==="favorite")collection.editGroup({favorite:!allLiked})
             if(k==="album")albumDialog.show(ids)
             if(k==="compare")compareDialog.show(ids)
@@ -374,6 +379,12 @@ ColumnLayout {
                 onClicked:manager.remove()
             }
         }
+    }
+    VoicePads {
+        media:true
+        Layout.topMargin:ui.px(7)
+        Layout.bottomMargin:ui.px(13)
+        visible:manager.mediaKind==="speech"&&manager.scope==="active"
     }
     MediaTable {
         id:table

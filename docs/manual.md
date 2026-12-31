@@ -4,8 +4,9 @@
 
 | What would you like to do? | Start here |
 | --- | --- |
-| Make music | [First track](#make-a-track) · [Prompt tools](#write-a-prompt-or-draft-lyrics) · [Reference](#guide-a-new-track-with-a-recording) · [Queue](#queue) |
-| Create a podcast or radio show | [Script, hosts and voices](podcasts.md) · [Episode files](podcasts.md#find-the-finished-show) |
+| Make music | [First track](#make-a-track) · [Track titles](#track-titles) · [Prompt tools](#write-a-prompt-or-draft-lyrics) · [Reference](#guide-a-new-track-with-a-recording) · [Queue](#queue) |
+| Create a podcast or radio show | [Script, hosts and voices](podcasts.md) · [Save a voice-over](podcasts.md#save-a-voice-over) · [Episode files](podcasts.md#find-the-finished-show) |
+| Host a live show | [Talk over music](broadcast.md#talk-over-music) · [Play a voice drop](broadcast.md#play-a-voice-drop) · [Playlist voice-overs](auto-dj.md#place-voice-overs-in-a-playlist) · [Stream an MP4](broadcast.md#stream-an-mp4) |
 | Set up a model | [Local](local-models.md) · [Cloud and API usage](cloud.md) · [Artwork](artwork.md) |
 | Organize recordings | [Playlists](#generate-into-a-playlist) · [Media manager](media-manager.md) · [Review and compare](#review-takes) |
 | Edit | [Audio](#edit-audio) · [Extension and replacement](#extend-or-regenerate-a-section) · [Stems](#separate-vocals-and-instruments) · [Time lyrics](#time-lyrics) |
@@ -24,9 +25,34 @@ To generate music on your computer, press **Ctrl + Alt + M** to open **Local mod
 
 1. Launch **Gen Tracks** from **Super + Space**. Press **Ctrl + N** and describe the music. For example, try *Soft electric piano, a loose halftime beat and brushed cymbals. Let the bass enter after a sparse intro.* Choose a title and genre, or leave them open.
 2. Select a model and duration. **Ctrl + M** opens its settings. For local models, uncheck **Remember for this model** to tune only this draft. The sliders icon beside the duration opens the same controls.
-3. Use **Ctrl + D** for tempo, key, target duration, a destination playlist and a starting seed for local models. For vocals, use **Ctrl + L** to enter lyrics and select a language.
+3. Use **Ctrl + D** for tempo, key, target duration, a destination playlist and a starting seed for local models. For vocals, use **Ctrl + L** to enter lyrics and select a language. To [refine the idea for your model](#write-a-prompt-or-draft-lyrics), press **Ctrl + J**.
 4. Set **Tracks** to 1–100 and press **Ctrl + Enter**. A batch renders **one take at a time**. Each finished track is ready to play immediately. For local batches choose [random, fixed or consecutive seeds](#seeds-and-saved-prompts). Cloud batches ask for confirmation before the first take.
 5. Click a cover to play, click a waveform to seek, or choose **Track info** from the track menu. **F2** opens its editor. Choose **Reuse prompt** to load a previous take's settings or click the bookmark to keep a named prompt.
+
+## Track titles
+
+Leave the title blank in **Studio** to name each take when you choose **Generate**. Gen Tracks uses the musical idea, genre and any lyrics. A subject like *a riverboat crossing at midnight* or a short chorus gives the writer something specific to draw on. Your typed title takes priority. In a batch, a single typed name gets a take number.
+
+In [Settings → General](writer-settings.png), select **Title writer** for song names. Pick a model, then choose **Use writer** to save it for this library. The **Prompt writer** directly underneath controls [Enhance](#write-a-prompt-or-draft-lyrics).
+
+| Choice | What happens |
+| --- | --- |
+| **Auto** | Uses an installed local writer, preferring Qwen3 4B. Falls back to instant titles if no writer is ready, the device is busy or writing fails. Auto stays offline. |
+| **Local model** | Choose a particular Qwen, Llama, Gemma or Neutrino writer. If it needs setup, review the download size and model terms, choose **Set up**, then **Use writer**. Local writers run once per batch and unload before music generation. |
+| **OpenRouter** | Pick a text model or enter a model ID. Add your key in **Settings → Cloud**. Confirm each [text submission](cloud.md#use-openrouter-for-text) separately. Enhance follows this choice unless you set a separate prompt writer. Your podcast and music models stay the same. |
+| **Instant** | Builds titles from lyric hooks, images in the prompt and musical details without loading a model. Very short prompts can result in numbered variations. |
+
+![Title writer choices showing an installed Qwen writer, OpenRouter, Instant and available downloads](title-writer.png)
+
+**Review before generating.** Enter a prompt, set **Tracks**, then choose **Suggest titles** beside the title field. You get editable instant suggestions first. Choose a writer for this batch and click **Suggest titles** or **Send to OpenRouter** for another pass. Edit any row, then choose **Use titles**. The approved names stay in your draft. Changing the track count clears a multi-title list. **Auto titles** clears it manually.
+
+![Editing three titles for a single prompt in Studio](track-titles.png)
+
+While automatic naming runs, **Use instant titles** skips the wait and continues. **Stop** cancels the operation and leaves the draft in place. In a [DJ set](dj-sets.md#review-and-generate), naming happens when you choose **Review set**. You can still change any title before creating the playlist.
+
+**Rename existing songs.** Choose **••• → Suggest titles** on a generated song or playlist, or select songs in [Media manager](media-manager.md#edit-one-or-many). Compare up to 100 songs at a time, uncheck anything you want to keep and choose **Save titles**. This updates the library everywhere those tracks appear. It preserves the original prompts, files, embedded tags and playlist order. **Ctrl + Z** undoes the entire edit.
+
+The command line uses instant titles by default. Specify `--title` when you need an exact name.
 
 ## Seeds and saved prompts
 
@@ -74,7 +100,7 @@ Open a playlist with two or more songs, press **Ctrl + Shift + D** and choose **
 
 ![Auto DJ with the Festival profile and live mixing controls](auto-dj.png)
 
-The second deck cues the next track while you listen. Use **Mix now** to bring it in early. Auto DJ can use saved vocals and bass from **Separate stems**. It also works with full recordings and uses no generation credits. The same mix plays through Party mode and Broadcast. The [Auto DJ guide](auto-dj.md) explains the controls, preparation and tempo limits.
+The second deck cues the next track while you listen. Use **Mix now** to bring it in early. Auto DJ can use saved vocals and bass from **Separate stems**. It also works with full recordings and uses no generation credits. Party mode follows your private player. To mix for an audience, add the playlist to **Broadcast queue** and start **Auto DJ** there. The [Auto DJ guide](auto-dj.md) explains the controls, preparation and tempo limits.
 
 ## Create a DJ set
 
@@ -98,19 +124,31 @@ With five-minute tracks and 16-second crossfades, the planner requests 13 tracks
 
 The [cloud guide](cloud.md) covers setup, model limits, what gets sent, retrying a download and checking costs. Local generation remains the default.
 
-### Write a prompt or draft lyrics
+## Write a prompt or draft lyrics
 
-**Enhance** (**Ctrl + J**) turns a short idea into an editable description. ACE-Step Turbo and SFT GGUF include a 0.6B 5Hz language model. XL SFT GGUF includes the 4B model. Gen Tracks can also use the 0.6B and 1.7B models in existing Python setups. You can choose to use the suggested tempo or key, shorten an overlong description with **Fit prompt**, or keep your draft. The first request loads the tokenizer and weights, which can take a minute.
+1. Pick a music model in **Studio**, then type an idea such as *Late-night house on a ferry, electric piano and a soft 909 kick*.
+2. Press **Enhance** or **Ctrl + J**. A ready local writer starts immediately. OpenRouter waits for **Send to OpenRouter**. A blank prompt opens the editor so you can type first.
+3. Compare the suggestion with your original. Edit the text, try another pass or use **Fit prompt** if it exceeds the generator’s limit. **Apply** copies the suggestion into Studio. Use **Undo** in the confirmation to restore your previous prompt and any tempo or key you changed. **Cancel** keeps your original. Neither action starts a music job.
 
-If a local suggestion changes a single explicit tempo such as `124 BPM`, Gen Tracks restores it. Check the warning if the suggestion leaves out a recognized genre. Before generation, Studio also flags a genre selection that conflicts with a style in the prompt. Pick the intended genre or keep both. A fixed seed helps compare prompts at the same duration. Changing the length can change the composition.
+![Comparing a house music prompt with an editable Qwen3 4B suggestion for ACE Music Flash](prompt-review.png)
+
+**Choose a writer.** Click the arrow beside **Enhance** or open [Settings → General → Prompt writer](writer-settings.png). Pick a text model and choose **Use writer**. To try another model just once, change it while reviewing the suggestion and choose **Try again**.
+
+By default, **Same as titles** follows the [title writer](#track-titles). When titles use **Auto** or **Instant**, Enhance looks for a local text model, preferring Qwen3 4B. It can also use an installed ACE-Step 5Hz model. If you need a download, review the size and terms before confirming. Choose **Auto** in Prompt writer to keep enhancements local even when you use OpenRouter for titles.
+
+**How the result changes.** Qwen, Llama, Gemma, Neutrino and OpenRouter use your music model, genre, duration, tempo, key and vocal settings. Compare the same idea above with [Qwen3’s suggestion for ACE-Step Turbo](prompt-turbo.png). With Flash, the writer describes how the piano line develops. With Turbo, it gives short musical descriptors that fit the 511-character limit. Stable Audio gets instrumental production details. The built-in ACE-Step 5Hz writers work directly on music captions and can also use your enabled lyrics.
+
+Local writers unload after each pass. **Stop** cancels a request and leaves the Studio draft intact. Track settings stay in place unless you opt into a suggested tempo or key.
+
+Check any warning about a missing style, meter or number. Gen Tracks preserves the tempo in Track details or a single explicit tempo in the prompt. Studio also flags a genre selection that conflicts with a style in the prompt before generation. A fixed seed helps compare prompts at the same duration.
 
 For vocals, choose **Ctrl + L → With vocals → Draft lyrics**. Describe the story and mood. Apply a draft, then use **Section** to insert headings and the arrows to move the current section. Existing words are kept by default when adding another draft. The lyric editor only updates Studio when you press **Apply**.
 
 **Ctrl + Shift + J** opens **Suggest tags** for the selected recording. An installed ACE-Step GGUF model or the Python Turbo model encodes the central minute of audio or the whole file if shorter. The 5Hz model describes the recording. Gen Tracks looks for genre, mood and instrument names in that description. Suggestions can vary. Choose a genre, edit the suggested tags, then save in **Edit track**. Existing tags are merged and an existing genre stays selected by default. The local tools share the queue’s render lock. Audio tag suggestions always run locally.
 
-For text help from **OpenRouter**, open **Enhance** or **Draft lyrics**, select **OpenRouter** and choose a text model. Search the catalog, filter for free models or type a model ID. **Send to OpenRouter** shares your idea and the writing instructions. Review and edit its response before pressing **Apply**. Generating the music is a separate step.
+For text help from **OpenRouter**, open **Prompt writer** or **Draft lyrics**, select **OpenRouter** and choose a text model. Search the catalog, filter for free models or type a model ID. **Send to OpenRouter** shares your idea, writing instructions and the [details for this task](cloud.md#use-openrouter-for-text). Review and edit its response before pressing **Apply**. Generating the music is a separate step.
 
-### Guide a new track with a recording
+## Guide a new track with a recording
 
 Press **Ctrl + R** or drop one local file on the upper part of Studio. Choose a file or a track from your library, preview it, then select **Use reference**. You can also open a track's ••• menu and choose **Use as reference**.
 
@@ -167,7 +205,7 @@ Open **Clear queues and logs** to review errors and choose exactly what to remov
 
 ![Selective cleanup of queues and local history](queue-cleanup.png)
 
-Clearing **Playback queue** keeps the current track and stops at its end. End Auto DJ, Party mode or a broadcast first. **Recently played** clears dates and keeps play counts. Clearing **API usage logs** resets finished local totals, with no effect on provider billing. Recordings, playlists, prompts and stored credentials remain in place. From the terminal, `gen-tracks clear errors listening` clears just those two histories. Run `gen-tracks clear --help` for other choices.
+Clearing **Playback queue** keeps the current track and stops at its end. End local Auto DJ or Party mode first. Clear upcoming broadcast items separately in **Broadcast queue**. **Recently played** clears dates and keeps play counts. Clearing **API usage logs** resets finished local totals, with no effect on provider billing. Recordings, playlists, prompts and stored credentials remain in place. From the terminal, `gen-tracks clear errors listening` clears just those two histories. Run `gen-tracks clear --help` for other choices.
 
 The queue shows elapsed times and approximate time remaining. A speed of 2× means two seconds of audio for each second spent rendering. Estimates use the ten most recent successful jobs for each model, including model loading. They appear once each pending model has history. Changes in tuning, clip length and other GPU workloads affect these estimates. Clearing queue history also clears speed estimates.
 
@@ -227,9 +265,9 @@ By default the checkpoint lives in `~/.cache/gen-tracks/models/htdemucs/`. The a
 
 ## Broadcast a set
 
-Open **Broadcast** in the sidebar or press **Ctrl + 9**. Play your queue, a playlist or a finished DJ mix. Set up Icecast, YouTube, X or any combination, check the preview and confirm **Go live**. Icecast receives audio. YouTube and X share the same video feed. Choose from eight party effects, nine radio themes, an image, a screen or a rectangle you draw on the shared display.
+Open **Broadcast** in the sidebar or press **Ctrl + 9**. Choose **Broadcast queue → Add** to append songs, speech, a playlist or a finished DJ mix. Set up Icecast, YouTube, X or any combination, check the preview and confirm **Go live**. Icecast receives audio. YouTube and X share the same video feed. Choose from eight party effects, nine radio themes, an image, a [local MP4](broadcast.md#stream-an-mp4), a screen or a rectangle you draw on the shared display.
 
-The [broadcast guide](broadcast.md) covers server addresses, stream keys, visibility, screen sharing and upload bandwidth. Speaker mute is local. The broadcast follows the main player and its EQ.
+The [broadcast guide](broadcast.md) covers server addresses, stream keys, visibility, screen sharing and upload bandwidth. In [Program audio](broadcast.md#set-your-levels), use **Monitor** for your speakers and **On air** for the audience. The [broadcast queue](broadcast.md#build-your-broadcast-queue) plays the show. Use the bottom player and EQ for private listening. On air locks when you go live. Open [Inputs](broadcast.md#talk-over-music) for microphone and desktop audio. Set the reduction slider, then hold **Talk over** while speaking or tap to keep the music low. For recorded announcements, use [Voice drops](broadcast.md#play-a-voice-drop) or [place a clip on a song](auto-dj.md#place-voice-overs-in-a-playlist).
 
 ## Listen and organize
 
@@ -297,7 +335,13 @@ Open **Help** with **F1**, then choose **Keyboard shortcuts**. Press **?** to op
 
 ## Installation and updates
 
-Follow the [Omarchy setup guide](install.md) for signed builds, compiling from source, automatic updates and removal.
+Click [**Update available** or **Update ready** in the sidebar](update-notice.png) to go straight to **Settings → About**. In a narrow window, click the highlighted arrow with a dot. Choose **Download update** if needed. Once Gen Tracks verifies the release, select **Restart to update** or wait for your next launch. Automatic updates leave playback and broadcasts running.
+
+![Settings showing the installed build and the verified update with the Restart to update button](update-ready.png)
+
+Choose **Settings → About → Update channel** to stay on Stable or opt in to [Beta builds](install.md#update-channels). The banner always shows the installed version. Use the copy icon beside it to include the full version and short commit hash in a beta bug report.
+
+Use **Settings → About → Check now** to check manually. The [Omarchy setup guide](install.md#updates) covers signed builds, update preferences, other installation methods and removal.
 
 ## Local models and storage
 
@@ -398,7 +442,7 @@ Use `generate --enqueue` to submit without waiting. Use `pause` before staging a
 
 ## Development
 
-Rust owns the library, queue, model workers, media processing and CLI. A C++ bridge connects Qt Quick, Qt Multimedia, D-Bus and the desktop file chooser. Embedded workers call the selected ACE, MiniMax or stable-diffusion.cpp runtime. The [contributor notes](local-models.md#maintaining-the-catalog) explain the catalog and runtime pins. The English, Danish and Arabic interface catalogs live in `src/i18n`. Model errors may include English diagnostics from the local runtime.
+Rust owns the library, queue, model workers, media processing and CLI. A C++ bridge connects Qt Quick, Qt Multimedia, D-Bus and the desktop file chooser. The broadcast mixer captures microphone and app audio through PipeWire and sends the mix to FFmpeg. Embedded workers call the selected ACE, MiniMax or stable-diffusion.cpp runtime. The [contributor notes](local-models.md#maintaining-the-catalog) explain the catalog and runtime pins. The English, Danish and Arabic interface catalogs live in `src/i18n`. Model errors may include English diagnostics from the local runtime.
 
 ```sh
 bin/test
@@ -407,7 +451,7 @@ cargo clippy --locked --all-targets -- -D warnings
 /usr/lib/qt6/bin/qmllint --unqualified disable src/*.qml
 ```
 
-The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. The [Auto DJ test](../tests/test_autodj.py) checks audio levels, pitch, transitions, saved parts and recovery with synthetic signals. The [broadcast test](../tests/test_broadcast.py) connects real encoders to three local receivers, decodes each signal and checks reconnection after a disconnect. These tests require no account or provider credits. To verify migration and recovery with a v0.1 through v0.14 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.14 ./build/gen-tracks`. The optional render checks use installed local models in isolated libraries. The speech check uses Kokoro on CPU. The artwork check defaults to FLUX. Add `--both` if Qwen-Image is installed too. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
+The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. The [Auto DJ test](../tests/test_autodj.py) checks audio levels, pitch, transitions, saved parts and recovery with synthetic signals. The [broadcast test](../tests/test_broadcast.py) connects real encoders to three local receivers, decodes each signal and checks reconnection after a disconnect. These tests require no account or provider credits. To verify migration and recovery with a v0.1 through v0.15 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.15 ./build/gen-tracks`. The optional render checks use installed local models in isolated libraries. The speech check uses Kokoro on CPU. The artwork check defaults to FLUX. Add `--both` if Qwen-Image is installed too. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
 
 ```sh
 cargo test --locked engine::tests::local_render -- --ignored --nocapture

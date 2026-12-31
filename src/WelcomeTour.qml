@@ -39,7 +39,7 @@ Popup {
     ]
     readonly property var intro: [
         qsTr("Choose a starting point or select Podcast to set up a show."),
-        qsTr("Describe the sound, instruments and mood. Save a prompt or reuse the exact settings from a track."),
+        qsTr("Describe the sound, then choose Enhance to refine it. The arrow beside Enhance lets you pick a writer."),
         qsTr("Start with a topic or paste your script. Gen Tracks unloads its own writer before music or speech starts."),
         qsTr("Tracks keep their prompts and settings. Use the track menu to compare versions, rate takes or mark a favorite."),
         qsTr("Click a cover to play and the waveform to seek. Press Space to pause or resume."),
@@ -75,14 +75,14 @@ Popup {
         ]
         case 2: return [
             ["wand-sparkles",sample?qsTr("Sample prompt added"):compose.prompt?qsTr("Your draft is ready"):qsTr("Try a sample prompt"),
-             sample?compose.prompt:compose.prompt?qsTr("Enhance your idea with a local assistant or OpenRouter. Review the result before applying it."):
+             sample?compose.prompt:compose.prompt?qsTr("Choose Enhance to refine your idea for the selected music model. The arrow beside it opens Prompt writer."):
              qsTr("Put an editable idea in Studio. No audio will be generated."),
              compose.prompt?null:()=>compose.applyIdea(false),sample],
             ["sliders-horizontal",qsTr("Track details"),
              qsTr("Choose a playlist, tempo, key and duration. Use Lyrics for vocals or Reference to guide a compatible model."),
              ()=>detailsDialog.show()],
             ["layers",qsTr("Generate one take or a batch"),
-             qsTr("Select a model and set Tracks to 1–100. Generate renders one at a time. Follow progress in Queue.")]
+             qsTr("Choose 1–100 tracks. Leave titles blank or review them with Suggest titles. Change the title writer in Settings → General. Follow each take in Queue.")]
         ]
         case 7: return [
             ["monitor",writerReady?qsTr("Script writer · %1").arg(podcast.writerName):qsTr("Choose a script writer"),
@@ -93,7 +93,7 @@ Popup {
              qsTr("Choose Kokoro, Qwen3-TTS or Chatterbox Turbo for speech. In Voices, preview and assign voices to one to three hosts."),
              ()=>podcast.engines(),podcast.enginesList.some(e=>e.ready)],
             ["mic",firstRun?qsTr("Finish and open Podcast"):qsTr("Open Podcast"),
-             qsTr("Check sources, then add songs and station IDs in Show order. Keep the mix and clips. Ctrl + 0 reopens Podcast."),
+             qsTr("Add songs and station IDs in Show order. Use Save voice-over to keep a take for a playlist or pad. Ctrl + 0 reopens Podcast."),
              ()=>{tour.finish();win.go("podcast")}]
         ]
         case 3: return [
@@ -105,7 +105,7 @@ Popup {
              qsTr("Use F2 to edit titles, genres and covers. Drop in an image or install FLUX or Qwen-Image for custom artwork."),
              ()=>settingsDialog.show(1,true)],
             ["files",qsTr("Media manager"),
-             qsTr("Use Ctrl + 8 to tag, move or export a selection and reconnect missing files. Group releases into albums.")]
+             qsTr("Press Ctrl + 8 to tag, move or export files. Filter by Speech to create a voice-over or drag a recording onto a pad.")]
         ]
         case 4: return [
             ["sliders-horizontal",qsTr("Equalizer"),
@@ -117,11 +117,11 @@ Popup {
         ]
         case 5: return [
             ["auto-dj",qsTr("Auto DJ"),
-             qsTr("Blend an existing queue or playlist with a profile like House or Festival. Use saved stems for transitions."),()=>autoDjDialog.show()],
+             qsTr("Mix a playlist with a profile like House or Festival. In Voice-overs, place a station ID over a song or between tracks."),()=>autoDjDialog.show()],
             ["disc-3",qsTr("Create DJ set"),
              qsTr("Describe the intro, middle and ending. Choose a length and keep both the playlist and a continuous mix."),()=>djDialog.show()],
             ["radio",qsTr("Broadcast"),
-             qsTr("Ctrl + 9 opens Icecast, YouTube and X. Choose a visual, image or screen region and stream to one or more destinations.")]
+             qsTr("Press Ctrl + 9. Add songs, playlists or speech to the broadcast queue. Preview privately in the bottom player. Set Monitor for you and On air for listeners.")]
         ]
         default: return [
             ["settings",qsTr("Settings"),

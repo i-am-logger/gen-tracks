@@ -7,6 +7,9 @@ import socket
 import subprocess as sp
 import sys
 import tempfile
+from array import array
+from math import cos, hypot, sin, sqrt, tau
+from statistics import median
 from threading import Thread
 
 HOST = "127.0.0.1"
@@ -67,6 +70,112 @@ def icecast_stop(directory, app, env):
             proc.wait()
 
 
+def check_mix(pcm):
+    # The three receivers join at different times. Find the fader changes
+    # in each decoded signal independently, in 100 ms stereo windows.
+    samples = array("h", pcm)
+    stride = 4800 * 2
+    rms = [sqrt(sum(v*v for v in samples[i:i+stride]) / stride) / 32768
+           for i in range(0, len(samples)-stride, stride)]
+    # Do not count the half-full window at unmute as a second fader move.
+    muted = next((i for i in range(5, len(rms)-5)
+                  if max(rms[i:i+5]) < .0001 and max(rms[:i]) > .05), None)
+    assert muted is not None, ("Missing stream mute", rms)
+    start = next(i for i, level in enumerate(rms) if level > .05)
+    quiet = [i for i in range(start, muted) if .004 < rms[i] < .035]
+    assert len(quiet) >= 5, ("Missing reduced stream level", rms)
+    baseline = [v for v in rms[:quiet[0]] if v > .05]
+    assert baseline, ("Missing untrimmed signal", rms)
+    ratio = median(rms[i] for i in quiet) / median(baseline)
+    assert .085 < ratio < .18, ("Expected -18 dB trim", ratio)
+    assert median(rms[-5:]) > .05, ("Muted monitor silenced the stream", rms)
+
+
+def carriers(path, frequencies):
+    """Measure the synthetic test sources separately after decoding."""
+    samples = array("f", sp.check_output(["ffmpeg", "-v", "error", "-i", path, "-vn",
+        "-ac", "1", "-ar", "8000", "-f", "f32le", "-"]))
+    size = 800
+    def basis(f):
+        return [(cos(i*tau*f/8000), sin(i*tau*f/8000)) for i in range(size)]
+    bank = [basis(f) for f in frequencies]
+    def tone(block, ref):
+        return 2 * hypot(sum(x*c for x,(c,_) in zip(block, ref)),
+                         sum(x*s for x,(_,s) in zip(block, ref))) / size
+    return [tuple(tone(samples[i:i+size], ref) for ref in bank)
+            for i in range(0, len(samples)-size, size)]
+
+
+def check_inputs(path):
+    # The queue sends 700 Hz, the private player 3700 Hz, a virtual
+    # microphone 1400 Hz and a browser 2100 Hz. A second app stays private.
+    measured = carriers(path, (700, 1400, 2100, 2800, 3400, 3100, 2500, 3700))
+    levels = [row[:4] for row in measured]
+    assert max(row[7] for row in measured) < .008, "Private player audio reached a listener"
+    assert max(row[5] for row in measured) < .008, "A private voice preview was broadcast"
+    assert max(other for *_,other in levels) < .008, "An unselected app was broadcast"
+    with_voice = [music for music,mic,app,_ in levels if mic > .05 and app > .05 and music > .01]
+    restored = [music for music,mic,app,_ in levels if mic < .003 and app > .05 and music > .06]
+    assert len(with_voice) >= 5 and len(restored) >= 4, ("Missing live inputs", levels)
+    ratio = median(with_voice) / median(restored)
+    assert .20 < ratio < .31, ("Expected a 12 dB music dip", ratio)
+    assert sum(music < .001 and mic > .05 and app > .05 for music,mic,app,_ in levels) >= 3, \
+        "Pausing music stopped mic or desktop audio"
+    # Mono decoding changes absolute amplitude. Compare the manual dip to
+    # the same receiver's unducked carrier, exactly as for automatic dipping.
+    baseline = median(restored)
+    drops = [music for music, mic, app, _, clip, *_ in measured
+             if mic > .05 and app > .05 and clip > .05]
+    assert len(drops) >= 5, "Missing voice drop over microphone and app audio"
+    assert .20 < median(drops) / baseline < .31, "Mic and voice reductions stacked"
+    assert all(row[4] < .002 for row in measured[-5:]), "Stop left a voice drop on air"
+    assert sum(.20 < music / baseline < .31 and mic < .002 and app < .002
+               for music,mic,app,_ in levels) >= 3, "Manual music dip missing"
+    assert all(mic < .002 and app < .002 for _,mic,app,_ in levels[-5:]), "Mute leaked audio"
+    # A 44.1 kHz mono AAC test signal enters the MP4 during the live source
+    # switch. It should join the music only for the enabled second.
+    film = [i for i, row in enumerate(measured) if row[6] > .035]
+    assert 6 <= len(film) <= 17, ("Unexpected MP4 audio duration", film)
+    assert all(measured[i][0] > .05 for i in film), "The MP4 silenced the music"
+    assert all(row[6] < .008 for row in measured[-5:]), "Muted MP4 audio leaked"
+
+
+def check_movie(path):
+    # The moving MP4 carries known corner markers. Decode the received
+    # picture so a frozen preview, cropped source or desk UI fails the test.
+    data = sp.check_output(["ffmpeg", "-v", "error", "-i", path, "-an",
+        "-vf", "fps=8,scale=24:14:flags=area", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
+    stride = 24 * 14 * 3
+    def near(pixel, color):
+        return all(abs(x-y) < 16 for x,y in zip(pixel, color))
+    images = [data[i:i+stride] for i in range(0, len(data), stride)]
+    clip = [im for im in images if near(im[:3], (59, 212, 195)) and near(im[-3:], (236, 109, 168))]
+    assert len(clip) >= 11 and len(set(clip)) >= 6, ("Missing moving MP4", path.name, len(clip))
+
+
+def check_video_sync(path, pcm, audio_start):
+    """The solo MP4 flashes and sounds together, including after a loop."""
+    times = sp.check_output(["ffprobe", "-v", "error", "-select_streams", "v:0",
+        "-show_entries", "packet=pts_time", "-of", "csv=p=0", path]).splitlines()
+    pixels = sp.check_output(["ffmpeg", "-v", "error", "-i", path, "-an",
+        "-vf", "crop=4:4,scale=1:1:flags=area", "-fps_mode", "passthrough",
+        "-pix_fmt", "gray", "-f", "rawvideo", "-"])
+    assert len(pixels) == len(times)
+    flashes = [float(times[i]) for i in range(1, len(pixels)) if pixels[i-1] < 180 <= pixels[i]]
+    # Decoded stereo at 48 kHz. Compare presentation times, since AAC and
+    # H.264 may start on different packet boundaries when the target joins.
+    samples = array("h", pcm)
+    stride = 480 * 2
+    audible = [max(map(abs, samples[i:i+stride])) > 500 for i in range(0, len(samples), stride)]
+    pulses = [audio_start+i*.01 for i in range(1, len(audible)) if audible[i] and not audible[i-1]]
+    assert len(flashes) >= 2 and len(pulses) >= 2, (flashes, pulses)
+    offsets = [min(abs(t-a) for a in pulses) for t in flashes
+               if audio_start+.1 < t < audio_start+len(audible)*.01-.1]
+    assert len(offsets) >= 2 and median(offsets) < .067, ("MP4 lip sync", flashes, pulses)
+    assert sum(audible) < len(audible)*.32, "Music leaked into the film-only mix"
+    print("MP4 median offset", round(median(offsets)*1000), "ms", flush=True)
+
+
 def inspect(path, audio, video=False, gop=0):
     info = json.loads(sp.check_output(["ffprobe", "-v", "error", "-show_streams",
                                        "-show_format", "-of", "json", path]))
@@ -75,6 +184,8 @@ def inspect(path, audio, video=False, gop=0):
     assert streams["audio"]["codec_name"] == audio, info
     assert streams["audio"]["sample_rate"] == "48000", info
     assert streams["audio"]["channels"] == 2, info
+    timing = (gop == 90 and not os.getenv("GEN_TRACKS_TEST_AUTODJ")
+              and os.getenv("GEN_TRACKS_TEST_ISOLATED") and os.getenv("GEN_TRACKS_TEST_SERVER"))
     if video:
         picture = streams["video"]
         assert picture["codec_name"] == "h264", info
@@ -86,10 +197,11 @@ def inspect(path, audio, video=False, gop=0):
                 "-show_entries", "packet=flags", "-of", "csv=p=0", path]).splitlines()
             keyframes = [i for i, flag in enumerate(flags) if b"K" in flag]
             assert keyframes[:2] == [0, gop], (path.name, keyframes, len(flags))
-        # The final scene is static #376492 artwork. Decode a real frame to
-        # catch blank render targets and RGB/BGR or color matrix mistakes.
+        # The centered artwork has bars at the edges. In the timing clip
+        # the center flashes white, so sample its solid background instead.
+        crop = "crop=4:4:0:0" if timing else "crop=4:4"
         rgb = sp.check_output(["ffmpeg", "-v", "error", "-sseof", "-0.4", "-i", path,
-            "-frames:v", "1", "-vf", "crop=4:4,scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
+            "-frames:v", "1", "-vf", f"{crop},scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
         assert len(rgb) == 3 and max(abs(a-b) for a,b in zip(rgb, (55, 100, 146))) < 7, rgb
     duration = float(info["format"]["duration"])
     assert duration >= 1, info
@@ -99,17 +211,16 @@ def inspect(path, audio, video=False, gop=0):
         # studio_tests uses test noise only if the output is the private null device.
         pcm = sp.check_output(["ffmpeg", "-v", "error", "-i", path, "-vn", "-f", "s16le", "-"])
         assert any(pcm), "Muted speakers silenced the feed"
+        if timing:
+            check_video_sync(path, pcm, float(streams["audio"]["start_time"]))
+        if not os.getenv("GEN_TRACKS_TEST_AUTODJ") and not gop:
+            check_mix(pcm)
+            if os.getenv("GEN_TRACKS_TEST_SERVER"):
+                check_inputs(path)
+                if video:
+                    check_movie(path)
         if os.getenv("GEN_TRACKS_TEST_AUTODJ") and not gop:
-            from array import array
-            from math import sin, cos, hypot, tau
-            samples = array("f", sp.check_output(["ffmpeg", "-v", "error", "-i", path, "-vn",
-                "-ac", "1", "-ar", "8000", "-f", "f32le", "-"]))
-            def tone(block, frequency):
-                step = tau * frequency / 8000
-                return 2 * hypot(sum(x*cos(i*step) for i,x in enumerate(block)),
-                                 sum(x*sin(i*step) for i,x in enumerate(block))) / len(block)
-            levels = [tuple(tone(samples[i:i+800], f) for f in (700, 1100))
-                      for i in range(0, len(samples)-800, 800)]
+            levels = carriers(path, (700, 1100))
             assert any(a > .04 and b < .01 for a,b in levels[:15]), "Missing first deck"
             assert any(a > .04 and b > .04 for a,b in levels), "Missing live overlap"
             assert any(b > .04 and a < .01 for a,b in levels[-15:]), "Missing second deck"
@@ -134,10 +245,10 @@ def run(directory, executable):
                 # Explicit IPv4 loopback. The client is never given any public URL.
                 url = f"rtmp://{HOST}:{ports[i]}/live/{TOKEN}"
                 receivers.append(sp.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y",
-                    "-listen", "1", "-timeout", "35", "-i", url, "-c", "copy",
+                    "-listen", "1", "-timeout", "40", "-i", url, "-c", "copy",
                     directory / f"video{i}.flv"], stderr=sp.DEVNULL))
             sp.run([executable, "-nocrashhandler", "broadcastReceivers", "broadcastRecovery"],
-                   env=env, check=True, timeout=45)
+                   env=env, check=True, timeout=55)
             for proc in receivers:
                 proc.wait(timeout=6)
             source.join(6)

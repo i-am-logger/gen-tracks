@@ -7,13 +7,13 @@ Rectangle {
     id:monitor
     objectName:"broadcastAudioOnly"
     required property var desk
-    readonly property bool animate:visible&&win.motion&&player.playing
-    readonly property var levels:animate?backend.spectrum.levels:[]
+    readonly property bool animate:visible&&desk.animate
+    readonly property var levels:animate?desk.air.spectrum.levels:[]
     readonly property int margin:Math.round(Math.min(width*.065,height*.10))
     color:"#10121b"
     Image {
         anchors.fill:parent
-        source:player.current?"image://cover/"+art.cover+"/wash"+art.filePart:""
+        source:monitor.desk.programMeta?"image://cover/"+art.cover+"/wash"+art.filePart:""
         smooth:true
         opacity:.63
     }
@@ -40,29 +40,49 @@ Rectangle {
         Item {Layout.fillHeight:true}
         RowLayout {
             Layout.fillWidth:true;spacing:monitor.margin*.73
-            Cover {
-                id:art
-                meta:player.current?.meta||null
-                edge:Math.round(Math.min(monitor.width*.29,monitor.height*.43))
-                rounding:ui.px(10)
+            Item {
+                implicitWidth:Math.round(Math.min(monitor.width*.29,monitor.height*.43))
+                implicitHeight:implicitWidth
+                Cover {
+                    id:art
+                    visible:!!meta||(!monitor.desk.micOpen&&!monitor.desk.hasCover)
+                    meta:monitor.desk.programMeta
+                    station:true
+                    edge:parent.width
+                    rounding:ui.px(10)
+                }
+                Image {
+                    anchors.fill:parent
+                    visible:!art.visible&&monitor.desk.hasCover
+                    source:visible?monitor.desk.feed.cover:""
+                    sourceSize:Qt.size(600,600)
+                    autoTransform:true
+                    fillMode:Image.PreserveAspectCrop
+                }
+                Loader {
+                    anchors.fill:parent
+                    active:!art.visible&&!monitor.desk.hasCover
+                    sourceComponent:PodcastArt {centered:true;bright:false;tint:"#fdac87"}
+                }
             }
             ColumnLayout {
                 Layout.fillWidth:true;spacing:ui.px(8)
                 Tagline {
                     Layout.fillWidth:true
-                    text:player.playing?qsTr("Now playing").toUpperCase():qsTr("Paused").toUpperCase()
+                    text:monitor.desk.inputsOnly?qsTr("On air").toUpperCase():
+                         showQueue.playing?qsTr("Now playing").toUpperCase():qsTr("Paused").toUpperCase()
                     color:"#f5bd92";font.letterSpacing:1.2
                 }
                 Txt {
                     Layout.fillWidth:true
-                    text:player.current?.meta?.title||qsTr("Nothing playing")
+                    text:monitor.desk.programTitle
                     color:"white";font.pixelSize:Math.round(Math.min(ui.px(42),monitor.width*.054))
                     font.weight:Font.Bold;font.letterSpacing:-.9
                     wrapMode:Text.Wrap;maximumLineCount:2
                 }
                 Txt {
                     Layout.fillWidth:true
-                    text:[player.current?.meta?.artist,player.current?.meta?.genre].filter(Boolean).join("   ·   ")
+                    text:monitor.desk.programDetail
                     color:"#dbdce5";font.pixelSize:ui.px(16)
                 }
             }

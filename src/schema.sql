@@ -54,6 +54,19 @@ CREATE TABLE IF NOT EXISTS members (
     track INTEGER NOT NULL REFERENCES tracks ON DELETE CASCADE,
     position INTEGER NOT NULL, PRIMARY KEY(playlist,track)
 );
+-- A playlist owns its cue positions. The voice remains one library file
+-- even when the presenter uses it over several different tracks.
+CREATE TABLE IF NOT EXISTS voice_cues (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    playlist INTEGER NOT NULL, voice INTEGER NOT NULL, anchor INTEGER NOT NULL,
+    placement TEXT NOT NULL CHECK(placement IN ('before','intro','outro','after')),
+    gain REAL NOT NULL CHECK(gain BETWEEN -36 AND 6),
+    duck REAL NOT NULL CHECK(duck BETWEEN 0 AND 30),
+    CHECK (anchor != voice),
+    FOREIGN KEY(playlist, voice) REFERENCES members(playlist, track) ON DELETE CASCADE,
+    FOREIGN KEY(playlist, anchor) REFERENCES members(playlist, track) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS voice_cues_by_list ON voice_cues(playlist, anchor);
 CREATE TABLE IF NOT EXISTS presets (
     id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE COLLATE NOCASE,
     recipe TEXT NOT NULL CHECK(json_valid(recipe))

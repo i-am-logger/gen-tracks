@@ -15,6 +15,7 @@ ApplicationWindow {
     font.family: ui.family
     font.pixelSize: ui.body
     color: ui.base
+    background: Rectangle { color: ui.base }
     Material.theme: theme.light ? Material.Light : Material.Dark
     Material.accent: ui.accent
     Material.background: ui.modal
@@ -22,6 +23,7 @@ ApplicationWindow {
     Design { id: ui }
     Listening {id:listening;onEdited:draftTimer.restart()}
     AutoDj {id:autoDj}
+    BroadcastQueue {id:showQueue}
     property int operation:10000
     readonly property bool rtl: translator.rtl
     readonly property string layoutMode: appearance.layout
@@ -85,6 +87,23 @@ ApplicationWindow {
     property var updates:({})
     property bool checkingUpdates:false
     property double updateTime:0
+    readonly property bool updateReady:!!updates.managed&&updates.phase==="ready"
+    readonly property bool hasUpdate:updateReady||(!!updates.managed&&(updates.phase==="available"||
+        (updates.phase==="error"&&!!updates.latest)))
+    property int updatePercent:-1
+    readonly property bool downloadingUpdate:updatePercent>=0
+    readonly property string updateProgressLabel:updatePercent>0?
+        qsTr("Downloading %1%").arg(updatePercent):qsTr("Downloading…")
+    readonly property string updateTitle:updateReady?qsTr("Update ready"):qsTr("Update available")
+    readonly property string updateVersion:{
+        const tag=updates.latest||""
+        const parts=tag.split("-build.")
+        return parts.length===2?parts[0]+"  ·  "+qsTr("Build %1").arg(parts[1]):tag
+    }
+    function showUpdates(){
+        if(toast.updateNotice)toast.requested=false
+        settingsDialog.show(4)
+    }
     function updateApp(request) {
         if(checkingUpdates || !updates.managed)return
         checkingUpdates=true
@@ -175,7 +194,7 @@ ApplicationWindow {
         requestActivate()
         if(party&&list&&(player.sourcePlaylist!==list.id||!player.order.includes(player.idNow))) {
             const songs=list.members.map(id=>trackMap[id]).filter(t=>autoDj.active?autoDj.song(t):t&&!t.meta.trashed&&t.meta.review!=="archive")
-            if(songs.length){player.play(songs[0],0,songs);player.sourcePlaylist=list.id}
+            if(songs.length)player.play(player.firstIn(songs,list.id),0,songs,list.id)
         } else if(party&&!player.playing)player.toggleCurrent()
     }
     function toggleParty(){
@@ -195,12 +214,11 @@ ApplicationWindow {
         if(returnToMini&&player.current)miniPlayer.toggle()
         returnToMini=false
     }
-    // All visible meters share a single FFT. Hidden windows don't receive
-    // decoder samples or request frames from the equalizer.
+    // Local meters share the player's FFT. The broadcast analyzes its mix
+    // separately so a mic or a muted song never changes the local meters.
     readonly property bool meters: (visible&&visibility!==Window.Minimized&&
         ((fullView&&(party?motion:visualizer)&&!dialogDepth)||(equalizerDialog.visible&&motion)))
         ||(miniPlayer.visible&&miniPlayer.visibility!==Window.Minimized&&miniPlayer.meters)
-        ||(motion && (backend.broadcast.video || (page==="broadcast" && visibility!==Window.Minimized && !fullView)))
     readonly property var spectrumSource:player.sound?.playback||null
     onSpectrumSourceChanged:backend.spectrum.observe(spectrumSource)
     onMetersChanged:{
@@ -338,6 +356,7 @@ ApplicationWindow {
         confirm.open()
     }
     function notice(message,action="",handler=null) {
+        toast.updateNotice=false
         toast.message=message
         toast.action=action
         toast.fn=handler
@@ -377,16 +396,23 @@ ApplicationWindow {
             {line:true},{key:"delete",label:qsTr("Delete playlist"),icon:"trash-2",danger:true}]
         if(!p.rule)entries.splice(3,0,
             {key:"manage",label:qsTr("Manage tracks"),icon:"files"},
+            {key:"voices",label:qsTr("Voice-overs"),icon:"mic"},
             {key:"mix",label:qsTr("Mix playlist"),icon:"disc-3",disabled:mixTracks(p).length<2},
             {key:"generate",label:qsTr("Generate DJ set"),icon:"sparkles"})
-        entries.splice(3,0,{key:"autoDj",label:qsTr("Auto DJ"),icon:"auto-dj"},
+        entries.splice(3,0,{key:"broadcast",label:qsTr("Add to broadcast queue"),icon:"list-plus",disabled:!p.members.length},
+            {key:"autoDj",label:qsTr("Auto DJ"),icon:"auto-dj"},
             {key:"party",label:qsTr("Party mode"),icon:"audio-lines",
             disabled:!p.members.some(n=>win.trackMap[n]&&!win.trackMap[n].meta.trashed&&win.trackMap[n].meta.review!=="archive")})
+        if(p.members.some(n=>trackTitles.eligible(win.trackMap[n])))
+            entries.splice(3,0,{key:"titles",label:qsTr("Suggest titles"),icon:"wand-sparkles"})
         if(mix?.dj&&!mix.meta.trashed)entries.unshift({key:"cues",label:qsTr("Cue points"),icon:"disc-3"},
             {key:"bundle",label:qsTr("Export DJ set"),icon:"download"},{line:true})
         options.show(anchor,entries,key=>{
             if(key==="cues")cueDialog.show(mix)
+            if(key==="titles")trackTitles.saved(p.members)
             if(key==="autoDj")autoDjDialog.show(p.id)
+            if(key==="broadcast")showQueue.addList(p)
+            if(key==="voices")playlistVoices.show(p,null)
             if(key==="party")win.showStage(true,p)
             if(key==="manage"){win.go("media");collection.media.listId=p.id}
             if(key==="mix")playlistMix.show(p)
@@ -414,6 +440,14 @@ ApplicationWindow {
             rows=[{key:"info",label:qsTr("Track info"),icon:"info"},{key:"edit",label:qsTr("Edit details"),icon:"pencil"},
                 {key:"cover",label:qsTr("Generate cover"),icon:"image"},
                 {key:"playlist",label:qsTr("Add to playlist"),icon:"list-plus"}]
+            if(trackTitles.eligible(t))rows.splice(2,0,{key:"titles",label:qsTr("Suggest titles"),icon:"wand-sparkles"})
+            if(t.meta.review!=="archive")rows.push({key:"broadcast",label:qsTr("Add to broadcast queue"),icon:"list-end"})
+            if(t.meta.kind==="speech"&&t.meta.review!=="archive"){
+                rows.push({key:"board",label:qsTr("Add to soundboard"),icon:"layout-grid"})
+                rows.push({key:"drop",label:backend.broadcast.active?qsTr("Play on air"):qsTr("Play over music"),icon:"radio"})
+            }
+            if(manualPage&&(t.meta.kind==="speech"||autoDj.song(t)))
+                rows.push({key:"voices",label:qsTr("Place voice-over"),icon:"mic"})
             if(t.dj)rows.unshift({key:"cues",label:qsTr("Cue points"),icon:"list-music"},{key:"bundle",label:qsTr("Export DJ set"),icon:"files"})
             if(page==="playlist" && playlist && !playlist.rule){
                 rows.push({label:qsTr("Playlist actions"),icon:"list-music",items:[
@@ -450,12 +484,17 @@ ApplicationWindow {
     function handleTrack(t,k) {
         switch(k) {
         case "info": inspect(t); break
+        case "broadcast":showQueue.addTrack(t);break
         case "cues":cueDialog.show(t);break
         case "bundle":exportSet.showMix(t);break
         case "edit": editor.show(t); break
+        case "titles":trackTitles.saved([t.id]);break
         case "podcast": podcast.fromLibrary(t);break
         case "cover": coverDialog.show(t); break
         case "playlist": addDialog.show(t); break
+        case "board":voicePicker.pin(t);break
+        case "drop":voiceBoard.play(t);break
+        case "voices":playlistVoices.show(playlist,t);break
         case "remove": backend.request({op:"membership",list:playlistId,id:t.id,present:false});break
         case "up": case "down": collection.sortMode="position"; backend.request({op:"moveTrack",list:playlistId,id:t.id,up:k==="up"});break
         case "review": reviewDialog.show([t.id]);break
@@ -537,7 +576,7 @@ ApplicationWindow {
     }
     function saveDraft() {
         if(!ready)return
-        backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{djBrief:djDialog.draft,volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer,listening:listening.saved,broadcast:station.saved,autoDj:autoDj.saved})})
+        backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{djBrief:djDialog.draft,titleWriter:trackTitles.preferenceState,promptWriter:promptWriter.preferenceState,volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer,listening:listening.saved,broadcast:station.saved,autoDj:autoDj.saved})})
     }
     onClosing: event=>{
         podcast.save()
@@ -582,6 +621,7 @@ ApplicationWindow {
             if(win.ready&&compose.destination&&!win.destinationList)compose.destination=0
             if(win.page==="playlist"&&!win.playlist)win.go("all")
             player.refreshOrder()
+            showQueue.reconcile()
             autoDj.changed()
             if(player.idNow && !win.availableTracks.some(t=>t.id===player.idNow))player.stop()
         }
@@ -616,13 +656,30 @@ ApplicationWindow {
                 else win.error(e.message,e.model)
                 break
             case "checkingUpdates":win.checkingUpdates=true;break
-            case "updates":
+            case "updateDownload":
+                if(win.updates.phase!=="available"||win.updates.latest!==e.latest)
+                    win.updates=Object.assign({},win.updates,{phase:"available",latest:e.latest})
+                win.checkingUpdates=true
+                win.updatePercent=e.percent
+                break
+            case "updates":{
+                win.updatePercent=-1
+                const changed=win.updates.phase!==e.value.phase||win.updates.latest!==e.value.latest
+                const changedChannel=!!win.updates.managed&&!!e.value.channel&&
+                    (win.updates.channel||"stable")!==e.value.channel
                 win.updates=e.value
                 win.updateTime=Date.now()
-                if(win.checkingUpdates&&e.value.phase==="ready"&&!win.modalOpen)
-                    win.notice(qsTr("Update ready for the next launch"),qsTr("About"),()=>settingsDialog.show(4))
                 win.checkingUpdates=false
+                if(changedChannel&&e.value.automatic&&e.value.phase==="idle")win.updateApp("download")
+                // The sidebar stays actionable even when the transient notice
+                // would cover a menu or displace an existing Undo action.
+                if(changed&&toast.updateNotice)toast.requested=false
+                if(win.hasUpdate&&changed&&!win.modalOpen&&!toast.requested){
+                    win.notice(win.updateTitle+"  ·  "+win.updateVersion,qsTr("View update"),()=>win.showUpdates())
+                    toast.updateNotice=true
+                }
                 break
+            }
             case "modelSetup":
                 win.installingId=e.model
                 win.installProgress=e.value
@@ -667,9 +724,14 @@ ApplicationWindow {
             }
             case "draft":
                 if(e.podcast)podcast.restore(e.podcast)
+                trackTitles.restore(e.value?.titleWriter)
+                promptWriter.restore(e.value?.promptWriter)
                 compose.loadDraft(e.value)
                 listening.restore(e.value?.listening)
+                if(!win.ready&&Number.isFinite(e.value?.volume))
+                    station.monitorLevel=Math.max(0,Math.min(1,e.value.volume))
                 station.restore(e.value?.broadcast)
+                voiceBoard.restore(e.voiceBoards)
                 autoDj.restore(e.value?.autoDj)
                 if(e.value) {
                     djDialog.draft=e.value.djBrief||null
@@ -979,9 +1041,12 @@ ApplicationWindow {
             enabled: !win.modalOpen
             property bool singleFile:false
             property bool imageFile:false
+            property bool videoFile:false
             onEntered: e=>{
                 singleFile=e.hasUrls&&e.urls.length===1
                 imageFile=win.isCoverFile(e)
+                videoFile=singleFile&&station.viewing&&/\.mp4$/i.test(String(e.urls[0]))
+                if(videoFile){e.accepted=station.canDropVideo;return}
                 e.accepted=e.hasUrls&&(!imageFile||station.canDrop||(win.isCollection&&!collection.bin&&collection.rows.length>0))
             }
             readonly property var targets:containsDrag&&imageFile?collection.coverTargets(drop,drag.x,drag.y):[]
@@ -989,6 +1054,10 @@ ApplicationWindow {
             readonly property bool asReference: canReference && drag.y <= height*0.44
             onDropped: e=>{
                 if(!e.hasUrls)return
+                if(videoFile&&e.urls.length===1){
+                    if(station.canDropVideo){station.dropVideo(e.urls[0]);e.acceptProposedAction()}
+                    return
+                }
                 if(win.isCoverFile(e)){
                     if(station.canDrop){station.dropCover(e.urls[0]);e.acceptProposedAction();return}
                     const ids=collection.coverTargets(drop,e.x,e.y)
@@ -1006,26 +1075,26 @@ ApplicationWindow {
                 Empty { anchors.fill:parent;symbol:"audio-waveform";heading:qsTr("Drop to use as a reference") }
             }
             Rectangle {
-                visible:drop.containsDrag&&!drop.imageFile
+                visible:drop.containsDrag&&!drop.imageFile&&!drop.videoFile
                 x:16;y:drop.canReference?parent.height*0.44+4:16;width:parent.width-32;height:parent.height-y-16
                 radius:ui.panel;border.width:2;border.color:drop.asReference?ui.border:ui.active;color:ui.alpha(ui.base,0.96)
                 Empty {anchors.fill:parent;symbol:"import";heading:qsTr("Drop audio to import")}
             }
             Rectangle {
-                visible:drop.containsDrag&&drop.imageFile
+                visible:drop.containsDrag&&(drop.imageFile||drop.videoFile)
                 anchors.horizontalCenter:parent.horizontalCenter
                 y:drop.drag.y<ui.px(86)?parent.height-height-ui.px(16):ui.px(16)
                 width:Math.min(parent.width-32,ui.px(464));height:ui.px(66);radius:ui.panel
                 color:ui.modal;border.color:ui.active
                 RowLayout {
                     anchors.fill:parent;anchors.margins:ui.px(12);spacing:ui.px(12)
-                    Glyph {name:"image";tint:ui.active;edge:ui.px(24)}
+                    Glyph {name:drop.videoFile?"video":"image";tint:ui.active;edge:ui.px(24)}
                     ColumnLayout {
                         Layout.fillWidth:true;spacing:ui.px(3)
-                        Txt {Layout.fillWidth:true;text:qsTr("Drop to preview cover");font.weight:Font.DemiBold}
+                        Txt {Layout.fillWidth:true;text:drop.videoFile?qsTr("Drop MP4 video"):qsTr("Drop to preview cover");font.weight:Font.DemiBold}
                         Txt {
                             Layout.fillWidth:true;font.pixelSize:ui.sm;color:ui.active
-                            text:station.canDrop?qsTr("Broadcast cover"):drop.targets.length>1?qsTr("%Ln tracks selected","",drop.targets.length):
+                            text:drop.videoFile?qsTr("Video audio starts muted"):station.canDrop?qsTr("Broadcast cover"):drop.targets.length>1?qsTr("%Ln tracks selected","",drop.targets.length):
                                 win.trackMap[drop.targets[0]]?.meta.title||qsTr("Select tracks")
                         }
                     }
@@ -1033,19 +1102,21 @@ ApplicationWindow {
             }
         }
     }
-    // These dialogs are only accessed through show(). Create each on its
-    // first use and keep it for subsequent opens and in-flight replies.
+    // Create these dialogs on first use and keep them for subsequent opens
+    // and in-flight replies.
     component OnDemandDialog: Loader {
         active:false
-        function show(...args) {
+        function instance() {
             active=true
-            item.show(...args)
+            return item
         }
+        function show(...args) { instance().show(...args) }
     }
     Options{id:options}
     NameDialog{id:nameDialog}
     TrackEditor{id:editor}
     MediaEditor{id:mediaEditor}
+    TrackTitles{id:trackTitles}
     OnDemandDialog { id:reviewDialog; sourceComponent:ReviewDialog {} }
     AudioEditDialog{id:audioEditor}
     ChangeDialog{id:changeDialog}
@@ -1057,7 +1128,13 @@ ApplicationWindow {
     }
     MiniPlayer{id:miniPlayer}
     EqualizerDialog{id:equalizerDialog}
-    OnDemandDialog { id:autoDjDialog; sourceComponent:AutoDjDialog {} }
+    OnDemandDialog {
+        id:autoDjDialog
+        sourceComponent:AutoDjDialog {}
+        function showProgram() { instance().showProgram() }
+    }
+    BroadcastQueuePicker{id:showPicker}
+    PromptWriter{id:promptWriter}
     AssistDialog{id:assistDialog}
     RouterPicker{id:routerPicker}
     OnDemandDialog { id:analysisDialog; sourceComponent:AnalysisDialog {} }
@@ -1074,6 +1151,10 @@ ApplicationWindow {
     ArtworkDialog{id:coverDialog}
     SmartDialog{id:smartDialog}
     AddDialog{id:addDialog}
+    VoiceBoard{id:voiceBoard}
+    VoicePicker{id:voicePicker}
+    VoiceStudio{id:voiceStudio}
+    PlaylistVoices{id:playlistVoices}
     ExportSetDialog{id:exportSet}
     OnDemandDialog { id:exportDialog; sourceComponent:ExportDialog {} }
     LyricsDialog{id:lyricsDialog}
@@ -1177,6 +1258,7 @@ ApplicationWindow {
         // Only the most recent notice waits for a menu or dialog to close.
         // A render completing must never replace a menu item under the cursor.
         property bool requested:false
+        property bool updateNotice:false
         visible:requested&&!win.modalOpen
         onVisibleChanged:if(visible)toastTimer.restart();else toastTimer.stop()
         exit:Transition {}
@@ -1196,8 +1278,8 @@ ApplicationWindow {
             spacing:win.compactHeight?6:10
             Glyph{name:"circle-check";tint:ui.green}
             Txt{text:toast.message;Layout.maximumWidth:win.width*0.48;Layout.fillWidth:true}
-            Btn{visible:!!toast.action;text:toast.action;ink:ui.active;implicitHeight:ui.px(win.compactHeight?30:36);onClicked:{toast.requested=false;if(toast.fn)toast.fn()}}
-            Btn{symbol:"x";iconSize:15;hint:qsTr("Close");implicitHeight:28;onClicked:toast.requested=false}
+            Btn{objectName:"noticeAction";visible:!!toast.action;text:toast.action;ink:ui.active;implicitHeight:ui.px(win.compactHeight?30:36);onClicked:{toast.requested=false;if(toast.fn)toast.fn()}}
+            Btn{objectName:"noticeClose";symbol:"x";iconSize:15;hint:qsTr("Close");implicitHeight:28;onClicked:toast.requested=false}
         }
     }
     Timer{id:toastTimer;interval:4200;onTriggered:toast.requested=false}
@@ -1212,6 +1294,35 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+7";enabled:!win.modalOpen;onActivated:win.go("albums")}
     Shortcut {sequence:"Ctrl+8";enabled:!win.modalOpen;onActivated:win.go("media")}
     Shortcut {sequence:"Ctrl+9";enabled:!win.modalOpen;onActivated:win.go("broadcast")}
+    Shortcut {
+        sequence:"Ctrl+Shift+B"
+        enabled:station.mic.enabled&&!win.modalOpen
+        autoRepeat:false
+        onActivated:station.mic.muted=!station.mic.muted
+    }
+    Shortcut {
+        sequence:"Ctrl+Shift+H"
+        enabled:!win.modalOpen&&(station.viewing||backend.broadcast.active)
+        autoRepeat:false
+        onActivated:backend.broadcast.lowerMusic=!backend.broadcast.lowerMusic
+    }
+    Instantiator {
+        model:["Alt+1","Alt+2","Alt+3","Alt+4","Alt+5","Alt+6"]
+        delegate:Shortcut {
+            required property int index
+            required property string modelData
+            sequence:modelData
+            autoRepeat:false
+            enabled:win.freeKeys&&(station.viewing||backend.broadcast.active||voiceBoard.managing)
+            onActivated:voiceBoard.fire(index)
+        }
+    }
+    Shortcut {
+        sequence:"Ctrl+Shift+X"
+        enabled:backend.broadcast.voiceId>0||voiceBoard.pending>0
+        autoRepeat:false
+        onActivated:{voiceBoard.cancelQueue();backend.broadcast.stopVoice()}
+    }
     Shortcut {sequence:"Ctrl+0";enabled:!win.modalOpen;onActivated:win.go("podcast")}
     Shortcut {sequence:"Ctrl+Shift+M";enabled:!win.modalOpen;onActivated:smartDialog.show()}
     Shortcut {sequence:"Ctrl+Shift+A";enabled:!win.modalOpen&&!!win.reviewTarget;onActivated:albumDialog.show(win.reviewTarget)}
@@ -1262,7 +1373,7 @@ ApplicationWindow {
     Shortcut {sequence:"Ctrl+Alt+0";enabled:!win.modalOpen;onActivated:win.changeZoom(0)}
     Shortcut {sequence:"Ctrl+Alt+M";enabled:!win.modalOpen;onActivated:settingsDialog.show(1)}
     Shortcut {sequence:"Ctrl+Alt+D";enabled:!win.modalOpen;onActivated:win.createSet()}
-    Shortcut {sequence:"Ctrl+Shift+D";enabled:!win.modalOpen;onActivated:autoDjDialog.show(win.page==="playlist"?win.playlistId:0)}
+    Shortcut {sequence:"Ctrl+Shift+D";enabled:!win.modalOpen;onActivated:if(win.page==="broadcast")autoDjDialog.showProgram();else autoDjDialog.show(win.page==="playlist"?win.playlistId:0)}
     Shortcut {sequence:"Ctrl+Return";autoRepeat:false;enabled:djDialog.opened&&win.dialogDepth===1&&!options.visible&&djDialog.canAccept;onActivated:djDialog.advance()}
     Shortcut {sequence:"Ctrl+Enter";autoRepeat:false;enabled:djDialog.opened&&win.dialogDepth===1&&!options.visible&&djDialog.canAccept;onActivated:djDialog.advance()}
     Shortcut {sequence:"Ctrl+Alt+K";enabled:!win.modalOpen;onActivated:settingsDialog.show(3)}

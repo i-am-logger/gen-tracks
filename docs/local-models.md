@@ -29,6 +29,8 @@ MiniMax Music 3 prepares its encoder. GGUF music models check the device and ver
 
 Enabling several models makes them available for selection. Music, speech and artwork share one render lock per library. When the queue switches models, it releases the previous music worker before checking memory for the next take. Automatic artwork waits for music to finish. Separate libraries and other applications can still compete for the same GPU.
 
+Choose [Title writer](manual.md#track-titles) or [Prompt writer](manual.md#write-a-prompt-or-draft-lyrics) in **Settings → General** to set up a local writer for Studio. Studio and Podcast can reuse the same installed files. Each has its own model selection.
+
 Open **Podcast → Script → Local models** to [set up a script writer](podcasts.md#local-script-writers) or manage an Omarchy text service. Gen Tracks starts its own writer for a single draft. It holds the same render lock as local music and speech until the writer exits, including after **Stop** or a failed draft. If a music model is already warm, release it with **Stop** in Model controls before drafting.
 
 ## Checking model memory

@@ -26,17 +26,27 @@ class ReleaseTest(unittest.TestCase):
         self.app = self.root / 'studio'
         self.version = release.tomllib.loads((setup.ROOT / 'Cargo.toml').read_text())['package']['version']
         self.commit = 'a' * 40
-        self.tag = f'v{self.version}-build.51'
-        self.app.write_text('#!/bin/sh\nif test "$1" = --version; then\n'
-                            f'  echo "gen-tracks {self.version}"\nelse\n'
-                            f"  echo '{{\"version\":\"{self.version}\",\"build\":51}}'\nfi\n")
-        self.app.chmod(0o755)
-        release.prepare(self.app, self.dist, 51, self.commit)
-        key = sp.check_output(['openssl', 'genpkey', '-algorithm', 'ED25519'])
+        self.key = sp.check_output(['openssl', 'genpkey', '-algorithm', 'ED25519'])
         self.pub = self.root / 'test.pub'
-        sp.run(['openssl', 'pkey', '-pubout', '-out', self.pub], input=key, check=True)
+        sp.run(['openssl', 'pkey', '-pubout', '-out', self.pub], input=self.key, check=True)
+        self.prepare('stable')
+
+    def prepare(self, channel):
+        self.tag = (f'v{self.version}-beta.51+gaaaaaaa' if channel == 'beta'
+                    else f'v{self.version}-build.51')
+        display = self.tag[1:] if channel == 'beta' else self.version
+        status = {'version': self.version, 'build': 51, 'commit': self.commit,
+                  'installedChannel': channel, 'installedTag': self.tag}
+        self.app.write_text('#!/bin/sh\nif test "$1" = --version; then\n'
+                            f'  echo "gen-tracks {display}"\nelse\n'
+                            f"  echo '{json.dumps(status)}'\nfi\n")
+        self.app.chmod(0o755)
+        release.prepare(self.app, self.dist, 51, self.commit, channel)
+        self.sign()
+
+    def sign(self):
         sp.run(['openssl', 'pkeyutl', '-sign', '-rawin', '-inkey', '/dev/stdin',
-                '-in', self.dist / 'release.json', '-out', self.dist / 'release.sig'], input=key, check=True)
+                '-in', self.dist / 'release.json', '-out', self.dist / 'release.sig'], input=self.key, check=True)
 
     def test_verified_install_and_uninstall_preserve_personal_files(self):
         library = self.prefix / 'share/gen-tracks/library.sqlite3'
@@ -162,10 +172,130 @@ class ReleaseTest(unittest.TestCase):
             result = invoke('--from-dir', str(self.dist))
             self.assertEqual(result['path'], str(self.prefix / setup.EXE))
             self.assertEqual(result['tag'], self.tag)
+            self.assertEqual(result['channel'], 'stable')
             self.assertTrue((self.prefix / setup.EXE).exists())
+            self.prepare('beta')
+            self.assertFalse(invoke('--from-dir', str(self.dist))['ok'])
+            result = invoke('--channel', 'beta', '--from-dir', str(self.dist))
+            self.assertEqual(result['channel'], 'beta')
+            self.assertEqual(result['installedChannel'], 'beta')
+            self.assertEqual(result['tag'], self.tag)
             self.assertTrue(invoke('--uninstall')['data_kept'])
             self.assertFalse((self.prefix / setup.EXE).exists())
             self.assertTrue(invoke('--uninstall')['ok'])
+
+    def test_beta_installer_requires_opt_in_and_keeps_manual_mode(self):
+        self.prepare('beta')
+        prefs = self.prefix / 'state/gen-tracks/updates'
+        with setup.idle(self.prefix):
+            (prefs / 'disabled').touch()
+            with self.assertRaisesRegex(ValueError, 'opt in'):
+                setup.install(self.prefix, self.dist, self.pub)
+            with self.assertRaisesRegex(ValueError, 'requested tag'):
+                setup.install(self.prefix, self.dist, self.pub, channel='beta', expected='other')
+            self.assertFalse((self.prefix / setup.EXE).exists())
+            setup.install(self.prefix, self.dist, self.pub, channel='beta')
+        self.assertEqual((prefs / 'channel').read_text(), 'beta\n')
+        self.assertTrue((prefs / 'disabled').exists())
+        version = sp.check_output([self.prefix / setup.EXE, '--version'], text=True).strip()
+        self.assertEqual(version, f'gen-tracks {self.tag[1:]}')
+        self.prepare('stable')
+        # Older releases did not have the channel field.
+        path = self.dist / 'release.json'
+        meta = json.loads(path.read_text())
+        del meta['channel']
+        path.write_text(json.dumps(meta))
+        self.sign()
+        with setup.idle(self.prefix):
+            (prefs / 'pending').mkdir()
+            setup.install(self.prefix, self.dist, self.pub)
+        self.assertFalse((prefs / 'pending').exists())
+        self.assertEqual((prefs / 'channel').read_text(), 'stable\n')
+        self.assertTrue((prefs / 'disabled').exists())
+
+    def test_beta_download_filters_drafts_and_pins_the_encoded_tag(self):
+        self.prepare('beta')
+        dst = self.root / 'beta'
+        dst.mkdir()
+        entries = [
+            {'tag_name': f'v{self.version}-beta.99+gffffff0', 'prerelease': True, 'draft': True},
+            {'tag_name': f'v{self.version}-beta.69+gabcdef0', 'prerelease': False, 'draft': False},
+            {'tag_name': f'v{self.version}-alpha.98+g1234567', 'prerelease': True, 'draft': False},
+            {'tag_name': f'v{self.version}-build.9', 'prerelease': False, 'draft': False},
+            {'tag_name': self.tag, 'prerelease': True, 'draft': False},
+            {'tag_name': f'v{self.version}-beta.9+gfffffff', 'prerelease': True, 'draft': False},
+        ]
+        urls = []
+
+        def fetch(argv, **options):
+            target = argv[argv.index('--output') + 1]
+            urls.append(argv[-1])
+            if target.name == 'releases.json':
+                target.write_text(json.dumps(entries))
+            else:
+                target.write_bytes((self.dist / target.name).read_bytes())
+            return sp.CompletedProcess(argv, 0, '200')
+
+        with patch.object(setup.sp, 'run', fetch):
+            self.assertEqual(setup.download(dst, 'beta'), self.tag)
+            self.assertIn('releases?per_page=50', urls[0])
+            self.assertEqual(len(urls), 4)
+            for url in urls[1:]:
+                self.assertIn(f'/download/v{self.version}-beta.51%2Bgaaaaaaa/', url)
+            entries.append({'tag_name': f'v{self.version}-build.52', 'prerelease': False, 'draft': False})
+            self.assertEqual(setup.beta_candidate(dst)[0], f'v{self.version}-build.52')
+        self.assertEqual(setup.verify(dst, self.pub)[0]['tag'], self.tag)
+
+    def test_private_beta_download_uses_the_exact_tag(self):
+        self.prepare('beta')
+        dst = self.root / 'private'
+        dst.mkdir()
+        entries = [{'tag_name': self.tag, 'draft': False, 'prerelease': True}]
+        with patch.object(setup, 'public_fetch', return_value=False), \
+                patch.object(setup.shutil, 'which', return_value='/usr/bin/gh'), \
+                patch.object(setup.sp, 'check_output', return_value=json.dumps(entries)) as listing, \
+                patch.object(setup.sp, 'run', return_value=sp.CompletedProcess([], 0)) as fetch:
+            self.assertEqual(setup.download(dst, 'beta'), self.tag)
+            self.assertEqual(listing.call_args.args[0][:4], ['gh', 'api', '--hostname', 'github.com'])
+            self.assertEqual(fetch.call_args.args[0][:4], ['gh', 'release', 'download', self.tag])
+
+    def test_signed_beta_tag_must_match_build_channel_and_hash(self):
+        self.prepare('beta')
+        path = self.dist / 'release.json'
+        meta = json.loads(path.read_text())
+        for change in [{'build': 52}, {'commit': '0' * 40}, {'channel': 'stable'}, {'channel': 'nightly'}]:
+            path.write_text(json.dumps({**meta, **change}))
+            self.sign()
+            with self.assertRaises(ValueError):
+                setup.verify(self.dist, self.pub)
+
+    def test_beta_only_publishes_a_prerelease_and_cannot_move_latest(self):
+        with self.assertRaises(ValueError):
+            release.prepare(self.app, self.dist, 51, self.commit, 'beta')
+        self.prepare('beta')
+        with patch.object(release, 'gh', return_value='[]') as gh, \
+                patch.object(release, 'verify', lambda d: setup.verify(d, self.pub)), \
+                patch.dict(os.environ, GITHUB_REPOSITORY=setup.REPO, GITHUB_REF='refs/heads/main'):
+            with self.assertRaises(ValueError):
+                release.publish(self.dist, 51, self.commit)
+            gh.assert_not_called()
+            os.environ['GITHUB_REF'] = 'refs/heads/beta'
+            release.publish(self.dist, 51, self.commit)
+            calls = [c.args for c in gh.call_args_list]
+            self.assertEqual([a[1] for a in calls], ['list', 'create', 'upload', 'edit'])
+            for call in [calls[1], calls[3]]:
+                self.assertIn('--prerelease', call)
+                self.assertIn(self.tag, call)
+            self.assertIn('--draft', calls[1])
+            self.assertIn('--latest=false', calls[3])
+            self.assertTrue(all('--latest' not in a for a in calls))
+            gh.reset_mock()
+            gh.return_value = json.dumps([{'tagName': self.tag, 'isDraft': False, 'isPrerelease': True}])
+            release.publish(self.dist, 51, self.commit)
+            self.assertEqual(gh.call_count, 1)
+            os.environ['GITHUB_REPOSITORY'] = 'fork/gen-tracks'
+            with self.assertRaises(ValueError):
+                release.publish(self.dist, 51, self.commit)
 
     def test_publication_is_gated_and_does_not_rollback_a_faster_build(self):
         with patch.dict(os.environ, GITHUB_REPOSITORY=setup.REPO, GITHUB_REF='refs/pull/3/merge'):

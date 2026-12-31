@@ -6,9 +6,11 @@ Built by [Martin M](https://x.com/devsec_ai) at [DevsecAI](https://devsecai.sh) 
 
 Write a prompt, generate a few takes, keep the best ones in a playlist and mix them live. You can start with recordings you already own. The library, player, audio tools and Auto DJ work without a model or cloud account.
 
-[Website](https://aimusic.devsecai.sh/) · [Install](#install-on-omarchy) · [Uninstall](#uninstall) · [For agents](docs/install-agent.txt) · [User guide](docs/help.md) · [Shortcuts](docs/help.md#keyboard-shortcuts) · [Changelog](CHANGELOG.md) · [Troubleshooting](docs/troubleshooting.md)
+[Website](https://aimusic.devsecai.sh/) · [Install on Omarchy](#install-on-omarchy) · [NixOS and Nix](#nixos-and-nix) · [Uninstall](#uninstall) · [For agents](docs/install-agent.txt) · [User guide](docs/help.md) · [Shortcuts](docs/help.md#keyboard-shortcuts) · [Changelog](CHANGELOG.md) · [Troubleshooting](docs/troubleshooting.md)
 
 ![Studio set to generate three four-minute takes into the Copper Harbor playlist](docs/studio.png)
+
+**[What’s new in 0.16.0](CHANGELOG.md#0160--2026-12-31)** · Queue a whole playlist for a [live show](docs/broadcast.md#build-your-broadcast-queue), preview the next song privately and talk over the music. Studio can also [refine prompts](docs/manual.md#write-a-prompt-or-draft-lyrics) and [suggest titles](docs/manual.md#track-titles) for each take.
 
 ## Install on Omarchy
 
@@ -19,7 +21,7 @@ Use **Omarchy on x86_64**. Gen Tracks is [open source under MIT](LICENSE). The s
 ```sh
 omarchy pkg add git python openssl curl sqlite dbus libsecret desktop-file-utils \
   qt6-base qt6-declarative qt6-svg qt6-imageformats qt6-multimedia \
-  qt6-multimedia-ffmpeg qt6-wayland ffmpeg adwaita-fonts vulkan-icd-loader
+  qt6-multimedia-ffmpeg qt6-wayland ffmpeg libpipewire adwaita-fonts vulkan-icd-loader
 ```
 
 **2. Install the signed app.** Run this once as your normal desktop user. Keep the checkout for uninstall. Already cloned the project? Run `python tools/setup.py` from that trusted folder instead.
@@ -30,11 +32,23 @@ git clone --depth 1 https://github.com/marcho78/gen-tracks.git "$HOME/.local/src
   "$HOME/.local/bin/gen-tracks" --version
 ```
 
-**3. Open Gen Tracks.** Press **Super + Space** and search for **Gen Tracks**. The tour lets you import music, choose local models or connect a service. No model downloads start during installation. The app verifies updates and applies them on a later launch.
+**3. Open Gen Tracks.** Press **Super + Space** and search for **Gen Tracks**. The tour lets you import music, choose local models or connect a service. No model downloads start during installation. Click [**Update ready**](docs/install.md#updates) in the sidebar to restart when convenient, or let Gen Tracks install a verified build on your next launch.
+
+**Already installed?** Open **Settings → About → Check now** to [update](docs/install.md#updates). Stable is the default. To try early builds, [back up your library](docs/manual.md#library-backups) and choose **Settings → About → Update channel → Beta**. See [how to switch back](docs/install.md#update-channels).
+
+## NixOS and Nix
+
+On x86_64 Linux with flakes enabled, run `nix run .` from a checkout containing the flake. You can also open Studio directly from GitHub.
+
+```sh
+nix run github:marcho78/gen-tracks
+```
+
+The first run builds Gen Tracks with CPU and Vulkan support. Model weights download separately when you choose a model. See [Nix installation and updates](docs/install.md#nixos-and-nix) for profiles, branches and declarative installation.
 
 ## Uninstall
 
-Finish any work and close the app, including its mini player. Run this from any folder if you used the path above.
+Finish any work and close the app, including its mini player. For a [Nix installation](docs/install.md#nixos-and-nix), remove the package through Nix. For the signed Omarchy build, run this from any folder if you used the path above.
 
 ```sh
 python "$HOME/.local/src/gen-tracks/tools/setup.py" --uninstall
@@ -79,12 +93,15 @@ The [podcast guide](docs/podcasts.md) includes a sample script, local voice setu
 | --- | --- |
 | Generate on my GPU or CPU | [Stable Audio 3, ACE-Step, MiniMax Music 3 and ACE Music Flash](docs/local-models.md) |
 | Connect my accounts and check spending | [ACE Cloud, Google Lyria, ElevenLabs and OpenRouter](docs/cloud.md) |
+| Improve a prompt for the selected music model | [Enhance, writer selection and lyrics](docs/manual.md#write-a-prompt-or-draft-lyrics) |
+| Name songs or rename a whole batch | [Title writer, local models and OpenRouter](docs/manual.md#track-titles) |
 | Use a recording, reuse a prompt or compare models | [Studio and reference audio](docs/manual.md#guide-a-new-track-with-a-recording) |
 | Organize playlists, albums, artwork and tags | [Media manager](docs/media-manager.md) · [Custom covers, FLUX and Qwen-Image](docs/artwork.md) |
 | Cut audio, extend sections or separate instruments | [Editing and stems](docs/manual.md#edit-audio) |
 | Listen with EQ, a mini player or full-screen visuals | [Playback and Party mode](docs/player.md) |
 | Mix existing music live or generate a timed set | [Auto DJ](docs/auto-dj.md) · [DJ sets](docs/dj-sets.md) |
-| Stream to Icecast, YouTube or X | [Broadcast and simulcast](docs/broadcast.md) |
+| Stream to Icecast, YouTube or X | [Broadcast and simulcast](docs/broadcast.md) · [Queue and private preview](docs/broadcast.md#build-your-broadcast-queue) · [Set levels](docs/broadcast.md#set-your-levels) · [Talk over music](docs/broadcast.md#talk-over-music) |
+| Host a live radio or video show | [Create a voice-over](docs/podcasts.md#save-a-voice-over) · [Soundboard](docs/broadcast.md#play-a-voice-drop) · [Playlist timing](docs/auto-dj.md#place-voice-overs-in-a-playlist) · [Play an MP4](docs/broadcast.md#stream-an-mp4) |
 | Protect the library or use a terminal | [Backups](docs/manual.md#library-backups) · [CLI](docs/manual.md#command-line) · [Agent commands](docs/agent.md) |
 
 | Auto DJ with the Festival profile | Broadcast with the cassette radio theme |
@@ -112,5 +129,7 @@ The [studio manual](docs/manual.md#development) lists the desktop and icon credi
 ## Contributors
 
 Thanks to [Logger (@i-am-logger)](https://github.com/i-am-logger) for [pull request #1](https://github.com/marcho78/gen-tracks/pull/1). Their work brought CPU and Vulkan engines, verified downloads, model search, editing and DJ improvements, and better support for small screens.
+
+Logger also contributed [Nix packaging and installation instructions](https://github.com/marcho78/gen-tracks/pull/2), including support for NixOS and a shared development environment.
 
 Find contributor credits in **Settings → About** or press **Ctrl+Shift+P** and search for **Contributors**.

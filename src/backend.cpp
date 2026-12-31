@@ -25,12 +25,14 @@ static void postEvent(void *context, const unsigned char *bytes, size_t length) 
 }
 
 Backend::Backend(Hooks hooks, FilePicker *picker, QObject *parent, const QString &broadcastWorker)
-    : QObject(parent), m_broadcast(&m_spectrum,&m_equalizer,nullptr,broadcastWorker),
+    : QObject(parent), m_broadcast(&m_equalizer,nullptr,broadcastWorker),
       m_hooks(hooks), m_picker(picker ? picker : new PortalFilePicker(this)) {
     m_equalizer.setProgram(broadcastWorker);
     connect(m_picker, &FilePicker::failed, this, &Backend::failed);
     connect(m_picker, &FilePicker::openSelected, this, [this](const QList<QUrl> &urls) {
-        if (m_kind == "station" && !urls.isEmpty()) {
+        if (m_kind == "stationVideo" && !urls.isEmpty()) {
+            emit stationVideoPicked(urls.first());
+        } else if (m_kind == "station" && !urls.isEmpty()) {
             m_broadcast.feed()->chooseCover(urls.first());
         } else if (m_kind == "artwork" && !urls.isEmpty()) {
             artworkUrl(urls.first(), m_artworkToken);
@@ -101,6 +103,9 @@ void Backend::receive(const QVariantMap &data) {
         emit eventReceived(data);
     }
 }
+bool Backend::prepareUpdateRestart() {
+    return !m_broadcast.active() && !m_mediaJobs && m_hooks.restart && m_hooks.restart(m_hooks.user);
+}
 void Backend::request(const QVariantMap &action) {
     // Never expose a key to action observers, tests or ordinary UI state.
     if (!(action.value("op").toString() == "cloud" && action.contains("key"))
@@ -118,6 +123,10 @@ void Backend::pickLyrics() { m_kind="lyrics"; m_picker->openLyrics(); }
 void Backend::pickStationCover() {
     m_kind="station";
     m_picker->openArtwork();
+}
+void Backend::pickStationVideo() {
+    m_kind="stationVideo";
+    m_picker->openVideo();
 }
 void Backend::pickArtwork(quint64 token) {
     m_kind="artwork";

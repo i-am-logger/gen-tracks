@@ -220,8 +220,10 @@ pub(super) fn transition(
     let mut span = settings.fade.min(cap);
     let mut at = if manual { position } else { end - span };
     let mut synced = false;
+    let (matched_speed, can_sync) = sync_speed(current, &next.profile, settings.sync);
     if let (Some(a), Some(b)) = (current.profile.outro, next.profile.intro)
-        && sync_speed(current, &next.profile, settings.sync).1
+        && can_sync
+        && (matched_speed - next.speed).abs() < 0.00001
         && cap > 1.
     {
         let pulse = 60. / (a.bpm * current.speed);

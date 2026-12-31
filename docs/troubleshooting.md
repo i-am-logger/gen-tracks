@@ -42,7 +42,9 @@ Open **Settings → Cloud** and check the selected provider, model, keyring and 
 
 ## Broadcast or screen sharing fails
 
-Check the host, destination authorization and stream key privately. Start playback and verify the program preview before going live. For screen capture, confirm PipeWire and your Wayland ScreenCast portal are running and approve the intended screen. Use the area preview to exclude other windows. Stop the broadcast before changing anything private on a shared screen. Read the [broadcast guide](broadcast.md) for destination-specific requirements and reconnection behavior.
+If you hear music and the **On air** meters stay flat, check which player is running. The blue bottom player is private. Click **Add to queue**, press **Play** in the [broadcast queue](broadcast.md#build-your-broadcast-queue) and check that **Inputs → Music** and **On air** are unmuted. If the meters move but your headphones are silent, raise **Monitor** and check **Audio settings → Monitor output**.
+
+Check the host, destination authorization and stream key privately. Verify the program preview before going live. For screen capture, confirm PipeWire and your Wayland ScreenCast portal are running and approve the intended screen. Use the area preview to exclude other windows. Stop the broadcast before changing anything private on a shared screen. Read the [broadcast guide](broadcast.md) for destination-specific requirements and reconnection behavior.
 
 ## An update cannot be applied
 

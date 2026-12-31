@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstring>
 #include <memory>
+#include <utility>
 
 extern "C" {
 #include <libavcodec/avcodec.h>
@@ -15,7 +16,7 @@ extern "C" {
 
 namespace {
 constexpr int rate=48000, fps=30, stride=2*sizeof(float);
-constexpr int block=480;
+constexpr int block=AirMix::frames;
 constexpr int maxCache=rate*stride/2;
 
 struct Codec {
@@ -174,8 +175,8 @@ QByteArray record(const AVPacket &p, bool video, bool key, const Codec &h264, co
 }
 }
 
-AirEncoder::AirEncoder(int height,int bitrate,int keySeconds,bool radio,QObject *parent)
-    : QThread(parent),m_height(height),m_bitrate(bitrate),m_keySeconds(keySeconds),m_radio(radio),m_video(height>0) {}
+AirEncoder::AirEncoder(int height,int bitrate,int keySeconds,bool radio,QObject *parent,double adjustment)
+    : QThread(parent),m_adjustment(adjustment),m_height(height),m_bitrate(bitrate),m_keySeconds(keySeconds),m_radio(radio),m_video(height>0) {}
 
 AirEncoder::~AirEncoder(){finish();wait();}
 
@@ -185,16 +186,83 @@ void AirEncoder::finish(){
     m_ready.wakeAll();
 }
 
-void AirEncoder::pushImage(const QImage &image) {
+void AirEncoder::pushImage(const QImage &image,qint64 audioAheadUs) {
     QMutexLocker guard(&m_lock);
-    m_image=image;
+    // Keep the desk preview immediate, but put a film frame on the air
+    // when the matching samples leave the soundtrack's jitter buffer.
+    // Unscored video, graphics and screen shares retain just one image.
+    const auto delay=m_soundtrack.size()/stride-audioAheadUs*rate/1000000;
+    if(!image.isNull()&&!m_image.isNull()&&!m_soundtrack.isEmpty()&&delay>0){
+        // Bound the extra storage even when a decoder delivers a burst.
+        if(m_pictures.size()>=6)m_pictures.dequeue();
+        m_pictures.enqueue({m_nextSample+qMin<qint64>(delay,rate/5),image});
+    }else{
+        m_pictures.clear();
+        m_image=image;
+    }
     m_ready.wakeAll();
 }
 
-void AirEncoder::pushAudio(const QByteArray &bytes) {
+void AirEncoder::pushLayers(const QByteArray &bytes,const QByteArray &cues) {
     QMutexLocker guard(&m_lock);
+    // No extra allocation on the normal stereo path. On a change of
+    // decoder, pad the other lane for exactly the queued frame count.
+    if(!cues.isEmpty() && m_cues.isEmpty())m_cues.resize(m_audio.size()/stride*12,0);
+    if(cues.size()==bytes.size()/stride*12)m_cues.append(cues);
+    else if(!m_cues.isEmpty())m_cues.append(QByteArray(bytes.size()/stride*12,0));
     m_audio.append(bytes);
-    if(m_audio.size()>maxCache)m_audio.remove(0,m_audio.size()-maxCache);
+    if(m_audio.size()>maxCache){
+        const auto trim=m_audio.size()-maxCache;
+        m_audio.remove(0,trim);
+        if(!m_cues.isEmpty())m_cues.remove(0,trim/stride*12);
+    }
+}
+
+void AirEncoder::pushVideoAudio(const QByteArray &bytes) {
+    QMutexLocker guard(&m_lock);
+    m_soundtrack.append(bytes);
+    if(m_soundtrack.size()>maxCache)m_soundtrack.remove(0,m_soundtrack.size()-maxCache);
+    if(m_soundtrack.size()>=block*stride*4)m_soundtrackReady=true;
+}
+
+void AirEncoder::flushVideoAudio() {
+    QMutexLocker guard(&m_lock);
+    m_soundtrack.clear();
+    m_soundtrackReady=false;
+    if(!m_pictures.isEmpty())m_image=m_pictures.last().image;
+    m_pictures.clear();
+}
+
+void AirEncoder::pushVoice(const QByteArray &bytes) {
+    QMutexLocker guard(&m_lock);
+    m_voice.append(bytes);
+    if(m_voice.size()>maxCache)m_voice.remove(0,m_voice.size()-maxCache);
+    if(m_voice.size()>=block*stride*4)m_voiceReady=true;
+}
+
+void AirEncoder::endVoice(bool discard) {
+    QMutexLocker guard(&m_lock);
+    if(discard)m_voice.clear();
+    // Drain even the final partial block on a natural ending.
+    m_voiceReady=!m_voice.isEmpty();
+}
+
+void AirEncoder::setMix(AirSettings settings,AirFeeds feeds) {
+    QMutexLocker guard(&m_lock);
+    if(m_settings.muted!=settings.muted)feeds.clear();
+    m_feeds=std::move(feeds);
+    m_settings=settings;
+}
+
+void AirEncoder::visualize(bool enabled) {
+    QMutexLocker guard(&m_lock);
+    m_visualize=enabled;
+    if(!enabled)m_visual.clear();
+}
+
+QByteArray AirEncoder::takeVisual() {
+    QMutexLocker guard(&m_lock);
+    return std::exchange(m_visual,{});
 }
 
 void AirEncoder::run() {
@@ -226,7 +294,8 @@ void AirEncoder::run() {
     QElapsedTimer clock;
     clock.start();
     qint64 played=0,nextVideo=0;
-    double left=0,right=0;
+    AirMix mix(m_adjustment);
+    QByteArray visual;
     bool buffered=false;
     while(!isInterruptionRequested()) {
         // Destinations can be removed during a long set. Release the
@@ -234,7 +303,11 @@ void AirEncoder::run() {
         if(!m_video && h264.ctx){h264.close();aac.close();}
         if(!m_radio && mp3.ctx)mp3.close();
         QImage image;
-        float pcm[block*2]={};
+        AirSettings settings;
+        AirFeeds feeds;
+        float pcm[block*2]={},mic[block*2]={},desktop[block*2]={},voice[block*2]={};
+        float cue[block*3]={},soundtrack[block*2]={};
+        bool speaking=false,cued=false,film=false;
         {
             QMutexLocker guard(&m_lock);
             if(m_video && m_image.isNull()){
@@ -250,14 +323,40 @@ void AirEncoder::run() {
                 const int take=std::min<qsizetype>(sizeof(pcm),m_audio.size());
                 std::memcpy(pcm,m_audio.constData(),take);
                 m_audio.remove(0,take);
+                if(!m_cues.isEmpty()) {
+                    const int count=take/stride*12;
+                    std::memcpy(cue,m_cues.constData(),count);
+                    m_cues.remove(0,count);
+                    cued=true;
+                }
                 if(take<int(sizeof(pcm)))buffered=false;
             }
+            if(m_voiceReady) {
+                const auto take=std::min<qsizetype>(sizeof(voice),m_voice.size());
+                std::memcpy(voice,m_voice.constData(),take);
+                m_voice.remove(0,take);
+                speaking=take>0;
+                if(m_voice.isEmpty())m_voiceReady=false;
+            }
+            if(m_soundtrackReady){
+                const auto take=std::min<qsizetype>(sizeof(soundtrack),m_soundtrack.size());
+                std::memcpy(soundtrack,m_soundtrack.constData(),take);
+                m_soundtrack.remove(0,take);
+                film=take>0;
+                if(m_soundtrack.isEmpty())m_soundtrackReady=false;
+            }
+            while(!m_pictures.isEmpty()&&m_pictures.head().sample<=played+block/2)
+                m_image=m_pictures.dequeue().image;
+            m_nextSample=played+block;
             image=m_image;
+            settings=m_settings;
+            feeds=m_feeds;
         }
-        for(int i=0;i<block;++i){
-            left=std::max(left,std::abs(double(pcm[2*i])));
-            right=std::max(right,std::abs(double(pcm[2*i+1])));
-        }
+        if(feeds.mic)feeds.mic->add(mic);
+        for(const auto &app:feeds.desktop)app->add(desktop);
+        mix.process(pcm,settings,feeds.mic?mic:nullptr,feeds.desktop.isEmpty()?nullptr:desktop,
+                    speaking?voice:nullptr,cued?cue:nullptr,film?soundtrack:nullptr);
+        if(m_visualize)visual.append(reinterpret_cast<const char *>(pcm),sizeof(pcm));
         bool ok=true;
         const qint64 videoIndex=played*fps/rate;
         if(m_video && videoIndex>=nextVideo){
@@ -273,9 +372,15 @@ void AirEncoder::run() {
         if(m_radio)ok=ok && mp3.audio(pcm,block,radioPacket);
         if(!ok){emit problem(tr("The encoder could not process the live signal."));break;}
         played+=block;
-        if(played%(block*10)==0){
-            emit meter(left,right,drops);
-            left=right=0;
+        if(played%(block*5)==0) {
+            // Publish only the latest 50 ms window. A slow visualizer must
+            // never build a second audio queue on the GUI thread.
+            if(!visual.isEmpty()) {
+                QMutexLocker guard(&m_lock);
+                if(m_visualize)m_visual=std::move(visual);
+                visual.clear();
+            }
+            emit meter(mix.takeMeter(),drops);
         }
     }
 }
