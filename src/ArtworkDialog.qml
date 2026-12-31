@@ -39,7 +39,9 @@ Modal {
     readonly property bool compact:width<ui.px(680)
     readonly property bool canGenerate:opened&&valid&&ready&&!busy&&!picker.pending&&
         !settingsDialog.visible&&!modelInstallDialog.visible&&!win.installingId
-    readonly property int previewSize:Math.floor(Math.min(ui.px(compact?238:353),(width-2*inset)*(compact?1:0.45)))
+    readonly property int previewWidth:Math.floor(Math.min(ui.px(compact?238:353),(width-2*inset)*(compact?1:0.45)))
+    readonly property int previewSize:Math.min(previewWidth,
+        Math.max(1,maxBodyHeight-coverControls.implicitHeight-picker.implicitHeight-2*previewColumn.spacing))
 
     function showSelection(ids) {
         batch=ids.slice()
@@ -116,12 +118,14 @@ Modal {
         columns:dialog.compact?1:2
         columnSpacing:ui.px(24);rowSpacing:ui.px(13)
         ColumnLayout {
+            id:previewColumn
             Layout.alignment:Qt.AlignTop|Qt.AlignHCenter
-            Layout.preferredWidth:dialog.previewSize
-            Layout.maximumWidth:dialog.previewSize
+            Layout.preferredWidth:dialog.previewWidth
+            Layout.maximumWidth:dialog.previewWidth
             spacing:ui.px(9)
             Cover {
                 objectName:"coverPreview"
+                Layout.alignment:Qt.AlignHCenter
                 edge:dialog.previewSize
                 cover:dialog.tile
                 custom:dialog.take?.id||dialog.originalId
@@ -141,6 +145,7 @@ Modal {
                 }
             }
             RowLayout {
+                id:coverControls
                 Layout.fillWidth:true;spacing:ui.px(4)
                 Btn {
                     objectName:"coverPrevious";visible:dialog.takes.length>0

@@ -266,7 +266,7 @@ ColumnLayout {
             visible:!shelf.studio
             text:qsTr("%Ln tracks","",shelf.rows.length)
             Layout.fillWidth:shelf.tight
-            Layout.maximumWidth:implicitWidth
+            Layout.maximumWidth:Math.ceil(implicitWidth)
             color:ui.muted;font.pixelSize:ui.px(13)
         }
         Btn {

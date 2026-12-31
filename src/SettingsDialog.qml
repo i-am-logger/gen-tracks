@@ -92,7 +92,8 @@ Modal {
                     active:dialog.pane===index
                     Accessible.role:Accessible.PageTab
                     Accessible.checked:active
-                    text:modelData
+                    text:modelData;hint:text
+                    textSize:dialog.width<ui.px(540)?ui.sm:ui.body
                     pad:5
                     symbol:dialog.width<ui.px(630)?"":["settings","layers","database-backup","cloud","info"][index]
                     onClicked:dialog.pane=index

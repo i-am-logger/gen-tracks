@@ -210,6 +210,23 @@ ApplicationWindow {
     readonly property bool typing: !!activeFocusItem && (activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit)
     readonly property bool freeKeys: !modalOpen && !typing
 
+    // A tab stop can be inside a scrolled page or dialog. Reveal it after
+    // focus has settled, without pulling the view back on mouse clicks.
+    onActiveFocusItemChanged:Qt.callLater(revealFocus)
+    function revealFocus(){
+        const field=win.activeFocusItem
+        if(!field||!(field.focusReason===Qt.TabFocusReason||field.focusReason===Qt.BacktabFocusReason))return
+        for(let view=field.parent;view;view=view.parent){
+            if(!(view instanceof Flickable)||!view.clip||view.contentHeight<=view.height)continue
+            const y=field.mapToItem(view,0,0).y
+            const shift=y<0?y:Math.max(0,y+Math.min(field.height,view.height)-view.height)
+            if(shift){
+                view.cancelFlick()
+                view.contentY=Math.max(view.originY,Math.min(view.contentY+shift,view.originY+view.contentHeight-view.height))
+            }
+        }
+    }
+
     // A short, optional preview of the running Flash take. It has no
     // library identity and must never be entered in listening history.
     property var liveClip:null
@@ -756,6 +773,7 @@ ApplicationWindow {
                 Navigation { Layout.preferredWidth:win.narrowWindow?ui.px(56):win.rail?Math.min(72,ui.px(72)):ui.px(win.wide?240:214);Layout.fillHeight:true }
                 ColumnLayout {
                     id:pageBody
+                    readonly property bool compactActions:win.rail||width<ui.px(win.manualPage?900:650)
                     Layout.fillWidth:true;Layout.fillHeight:true
                     Layout.leftMargin:win.gutter;Layout.rightMargin:win.gutter
                     spacing:0
@@ -832,21 +850,21 @@ ApplicationWindow {
                         Btn {
                             objectName:"newDjSet"
                             visible:win.page==="studio"||win.manualPage
-                            symbol:"disc-3";text:(win.rail&&win.manualPage)||pageBody.width<ui.px(460)?"":qsTr("DJ set");kind:"outline";implicitHeight:ui.px(win.compactHeight?34:38)
+                            symbol:"disc-3";text:(pageBody.compactActions&&win.manualPage)||pageBody.width<ui.px(460)?"":qsTr("DJ set");kind:"outline";implicitHeight:ui.px(win.compactHeight?34:38)
                             ink:ui.active;hint:qsTr("Create DJ set")+"  ·  Ctrl+Alt+D"
                             onClicked:win.createSet()
                         }
                         Btn {
                             objectName:"import"
                             visible:!win.workspacePage
-                            symbol:"import";text:win.rail?"":qsTr("Import");kind:"outline";implicitHeight:ui.px(win.compactHeight?34:38)
+                            symbol:"import";text:pageBody.compactActions?"":qsTr("Import");kind:"outline";implicitHeight:ui.px(win.compactHeight?34:38)
                             hint:qsTr("Import audio files")
                             onClicked:backend.importFiles()
                         }
                         Btn {
                             objectName:"newTrack"
                             visible:win.page!=="studio"&&win.page!=="media"&&!win.workspacePage
-                            text:win.rail?"":win.composingHere?qsTr("Hide Studio"):qsTr("Create")
+                            text:pageBody.compactActions?"":win.composingHere?qsTr("Hide Studio"):qsTr("Create")
                             symbol:win.composingHere?"minus":"plus"
                             kind:win.composingHere?"outline":"primary";implicitHeight:ui.px(38)
                             hint:win.composingHere?qsTr("Hide Studio"):win.manualPage?qsTr("Create in %1").arg(win.playlist.name):qsTr("Go to Studio")
@@ -855,7 +873,7 @@ ApplicationWindow {
                         Btn {
                             objectName:"mediaImportFolder"
                             visible:win.page==="media"
-                            text:win.rail?"":qsTr("Import folder")
+                            text:pageBody.compactActions?"":qsTr("Import folder")
                             hint:qsTr("Import folder")+"   Ctrl+Shift+O";symbol:"folder-input";kind:"outline"
                             implicitHeight:ui.px(38)
                             onClicked:backend.pickFolder("import","")

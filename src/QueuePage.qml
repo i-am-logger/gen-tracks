@@ -7,9 +7,24 @@ ColumnLayout {
     id: queueScreen
     readonly property var cover:win.coverJob
     readonly property bool drawing:!!cover&&cover.stage!=="queued"
-    spacing:win.shortWindow?9:14
-    QueueStats {id:summary;Layout.fillWidth:true}
+    spacing:win.compactHeight?5:win.shortWindow?9:14
+    // A long list of loaded workers and a pending cover must leave room
+    // for a job and its controls. Only scroll the stats when necessary.
+    Flickable {
+        id:resourcesView
+        Layout.fillWidth:true
+        implicitHeight:summary.implicitHeight
+        Layout.maximumHeight:Math.max(summary.resourceHeight,queueScreen.height-actions.implicitHeight-
+            (covers.visible?covers.implicitHeight+queueScreen.spacing:0)-2*queueScreen.spacing-ui.px(108))
+        clip:true
+        boundsBehavior:Flickable.StopAtBounds
+        contentHeight:summary.implicitHeight
+        contentWidth:width
+        ScrollBar.vertical:ScrollBar {policy:resourcesView.contentHeight>resourcesView.height?ScrollBar.AlwaysOn:ScrollBar.AlwaysOff}
+        QueueStats {id:summary;width:parent.width}
+    }
     RowLayout {
+        id:actions
         Layout.fillWidth:true
         Txt {
             Layout.fillWidth:true;color:ui.muted
@@ -47,12 +62,13 @@ ColumnLayout {
         }
     }
     Rectangle {
+        id:covers
         objectName:"queuedCovers"
         visible:!!queueScreen.cover
-        Layout.fillWidth:true;implicitHeight:ui.px(74)
+        Layout.fillWidth:true;implicitHeight:ui.px(win.compactHeight?60:74)
         color:ui.selected;radius:ui.radius
         RowLayout {
-            anchors.fill:parent;anchors.margins:ui.px(12);spacing:ui.px(10)
+            anchors.fill:parent;anchors.margins:ui.px(win.compactHeight?7:12);spacing:ui.px(10)
             Glyph {name:"image";tint:ui.active;edge:ui.px(24)}
             ColumnLayout {
                 Layout.fillWidth:true;spacing:ui.px(4)

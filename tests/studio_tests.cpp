@@ -2556,6 +2556,120 @@ private slots:
         QVERIFY(item("trackList")->height()>=item("track0")->height());
     }
 
+    void compactWorkspaceControls() {
+        window->resize(600,440);
+        receive("draft",QVariantMap{{"zoom",120}});
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),120);
+        const auto bounds=[&](const QString &name){
+            auto *part=item(name);
+            return part?part->mapRectToScene(QRectF(QPointF(),part->size())):QRectF();
+        };
+        control(Qt::Key_8);
+        page("media");
+        QTRY_VERIFY(item("mediaMore0"));
+        for(const auto &size:QList<QSize>{{600,440},{1380,900}}){
+            window->resize(size);
+            QTest::qWait(60);
+            for(const auto *name:{"mediaScope","mediaKind","mediaPlaylist","mediaSource","mediaGenre",
+                                  "mediaFormat","checkFiles","mediaSort","mediaMore0"}){
+                const auto rect=bounds(name);
+                QVERIFY2(!rect.isEmpty() && bounds("mediaManager").contains(rect),name);
+            }
+        }
+        window->resize(600,440);
+        QTest::qWait(60);
+        QVERIFY(click("mediaSelectAll"));
+        QVERIFY(bounds("mediaManager").contains(bounds("mediaTrash")));
+        capture("compact-media");
+        const QVariantMap voice{{"id","kokoro"},{"name","Kokoro"},{"voices",QStringList{"af_heart"}},{"ready",true}};
+        status["podcast"]=QVariantMap{{"engines",QVariantList{voice}}};
+        receive("status",status);
+        control(Qt::Key_0);
+        page("podcast");
+        QVERIFY(click("podcastTab1"));
+        QTRY_VERIFY(item("hostSpeed0"));
+        for(const auto *name:{"hostName0","hostEngine0","hostVoice0","hostSpeed0"})
+            QVERIFY2(bounds(name).width()>=80,name);
+        QVERIFY(!bounds("hostName0").intersects(bounds("hostEngine0")));
+        QVERIFY(!bounds("hostVoice0").intersects(bounds("hostSpeed0")));
+        capture("compact-voices");
+        window->resize(740,580);
+        QTest::qWait(60);
+        QVERIFY(click("podcastTab2"));
+        QTRY_VERIFY(item("emptyAction") && bounds("showParts").contains(bounds("emptyAction")));
+        capture("compact-show-order");
+    }
+
+    void compactQueueWithCovers() {
+        window->resize(600,440);
+        receive("draft",QVariantMap{{"zoom",120}});
+        QVariantMap job{{"id",201},{"state","running"},{"recipe",recipe},{"stage","planning"},{"progress",0.2}};
+        QVariantMap cover{{"model","flux"},{"track",2},{"stage","queued"},{"count",2}};
+        receive("queue",QVariantMap{{"jobs",QVariantList{job}},{"cover",cover}});
+        control(Qt::Key_3);
+        page("queue");
+        const QVariantMap worker{{"model","flash"},{"pid",48912},{"ram",1234567},{"vram",1234567}};
+        receive("resources",QVariantMap{{"workers",QVariantList{worker,worker,worker,worker}}});
+        QTRY_VERIFY(item("workerName3") && item("job0More") && item("skipCover"));
+        auto *list=item("queueList");
+        QVERIFY(list);
+        auto *more=item("job0More");
+        QTRY_VERIFY(list->boundingRect().contains(more->mapRectToItem(list,more->boundingRect())));
+        capture("compact-queue");
+        QVERIFY(click("job0More"));
+        QTRY_VERIFY(popup("options"));
+    }
+
+    void compactModelDialogs() {
+        window->resize(600,440);
+        receive("draft",QVariantMap{{"zoom",120}});
+        artworkModels();
+        QTest::keyClick(window,Qt::Key_G,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_VERIFY(popup("coverDialog"));
+        coverInfo();
+        auto *chooser=item("coverChooseImage");
+        auto *accept=item("coverDialogAccept");
+        QVERIFY(chooser && accept);
+        QVERIFY(chooser->mapToScene(QPointF(0,chooser->height())).y()<=accept->mapToScene(QPointF()).y());
+        capture("compact-artwork");
+        chooser->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(window,Qt::Key_Tab);
+        auto *next=window->activeFocusItem();
+        QVERIFY(next && next!=chooser);
+        QTRY_VERIFY(next->mapToScene(QPointF(0,next->height())).y()<=accept->mapToScene(QPointF()).y());
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        control(Qt::Key_Comma);
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(click("settingsPane1"));
+        auto *dialog=window->findChild<QObject *>("settingsDialog");
+        const auto right=dialog->property("x").toReal()+dialog->property("width").toReal()-dialog->property("inset").toReal();
+        for(const auto *name:{"settingsPane4","scanModels","artworkModels","modelHardware"}){
+            auto *part=item(name);
+            QVERIFY2(part && part->mapToScene(QPointF(part->width(),0)).x()<=right+1,name);
+        }
+        capture("compact-models");
+    }
+
+    void compactEqualizerRtl() {
+        window->resize(600,440);
+        receive("draft",QVariantMap{{"zoom",120}});
+        connect(translator.get(),&Translator::changed,engine.get(),&QQmlEngine::retranslate);
+        QFile language(temp.filePath("language"));
+        QVERIFY(language.open(QIODevice::WriteOnly|QIODevice::Truncate));
+        language.write("ar");
+        language.close();
+        const auto restore=qScopeGuard([&]{language.remove();});
+        QTRY_VERIFY(translator->rtl());
+        QTest::keyClick(window,Qt::Key_E,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_VERIFY(popup("equalizerDialog"));
+        for(const auto *name:{"eqReset","eqBand0","eqBand10","eqPreset"}){
+            auto *part=item(name);
+            QVERIFY2(part && QRectF(QPointF(),window->size()).contains(part->mapRectToScene(part->boundingRect())),name);
+        }
+        capture("compact-equalizer-rtl");
+    }
+
     void compactPlayerAndLibraryActions() {
         window->resize(646,458);
         QTest::qWait(60);

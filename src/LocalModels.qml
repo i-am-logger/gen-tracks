@@ -41,20 +41,27 @@ ColumnLayout {
         }
     }
 
+    component ModelTab:Btn {
+        Layout.fillWidth:true
+        Layout.maximumWidth:implicitWidth
+        pad:Math.min(13,ui.px(panel.width<ui.px(540)?6:13))
+        textSize:ui.sm
+        hint:text
+    }
     RowLayout {
         Layout.fillWidth:true;Layout.topMargin:ui.px(4)
         spacing:ui.px(6)
-        Btn {
+        ModelTab {
             objectName:"musicModels";symbol:"audio-lines";text:qsTr("Music models")
-            textSize:ui.sm;active:!panel.images;onClicked:panel.artwork=false
+            active:!panel.images;onClicked:panel.artwork=false
         }
-        Btn {
+        ModelTab {
             objectName:"speechModels";symbol:"mic";text:qsTr("Speech engines")
-            textSize:ui.sm;enabled:!panel.pathChanged;onClicked:podcast.engines()
+            enabled:!panel.pathChanged;onClicked:podcast.engines()
         }
-        Btn {
+        ModelTab {
             objectName:"artworkModels";symbol:"image";text:qsTr("Artwork models")
-            textSize:ui.sm;active:panel.images;visible:win.artModels.length>0
+            active:panel.images;visible:win.artModels.length>0
             onClicked:panel.artwork=true
         }
         Item {Layout.fillWidth:true}
