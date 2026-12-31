@@ -17,7 +17,7 @@ pkg_check_modules(PIPEWIRE REQUIRED IMPORTED_TARGET libpipewire-0.3)
 add_subdirectory(native EXCLUDE_FROM_ALL)
 file(GLOB shell_sources CONFIGURE_DEPENDS src/*.cpp src/*.h)
 file(GLOB assets CONFIGURE_DEPENDS src/*.qml src/*.js src/i18n/*.json share/icons/*.svg share/LICENSE-gguf share/*.png share/*.svg
-  share/decks/*.jpg share/fonts/*.ttf share/fonts/*-OFL.txt share/scenes/*.jpg share/scenes/*.qsb)
+  share/decks/*.jpg share/fonts/*.ttf share/fonts/*-OFL.txt share/scenes/*.jpg share/scenes/*.png share/scenes/*.qsb)
 add_library(qt_shell STATIC ${shell_sources})
 add_dependencies(qt_shell gt_gguf)
 foreach(asset IN LISTS assets)

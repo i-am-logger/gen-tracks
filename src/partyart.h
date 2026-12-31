@@ -1,7 +1,9 @@
 #pragma once
+#include "nightlights.h"
 #include <QQuickPaintedItem>
 #include <QImage>
 #include <array>
+#include <memory>
 class Spectrum;
 
 // A single bounded, software-compatible surface below the player controls.
@@ -23,6 +25,7 @@ private:
     double level(double x) const;
     Spectrum *m_analyzer;
     QString m_effect;
+    std::unique_ptr<NightLights> m_night;
     QImage m_backdrop;
     double m_scale=1;
     double m_time=0,m_pending=0,m_bass=0;

@@ -87,7 +87,8 @@ Item {
         orbit:["#124054","#7ae9f9"],horizon:["#502353","#ff9cec"],vinyl:["#204038","#aff1c2"]
     })
     property bool prepared:false
-    property string effect:listening.scene
+    // The on-air scene must never follow a private Party mode change.
+    property string effect:listening.scenes[0].id
     property string skin:"sleeve"
     property int quality:0
     property bool titles:true

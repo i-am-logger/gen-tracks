@@ -6,6 +6,8 @@ Each tested push to `main` gets a unique build number. Multiple builds can share
 
 ## Unreleased
 
+- Choose [Night Lights](docs/player.md#night-lights) in **Broadcast → Party mode** or press **F10** then **9** for a live fireworks show. Music cues blend Harbor Gold, Aurora Lake and Laser Festival. Select any of the three to stay there. The eight existing scenes keep their shortcuts.
+- The broadcast picture follows the on-air mix and keeps its own scene selection even when you open Party mode privately for the first time.
 - In Studio, open **Batch** to choose **Variations**, [**Collection** or **Album**](docs/manual.md#plan-a-collection-or-album). Plan 2–100 distinct songs in one genre, adjust diversity and review each title, prompt, tempo and key before generating.
 - Choose Instant, a local writer or OpenRouter. Save a plan as a draft and generate into a new or existing playlist. Albums also get a shared album tag. The CLI supports `--plan` and `--from-plan` for edited song plans.
 

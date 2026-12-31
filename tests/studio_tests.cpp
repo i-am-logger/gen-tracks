@@ -6456,6 +6456,56 @@ private slots:
         QVERIFY(!air->active());
     }
 
+    void broadcastNightLights() {
+        meterFixture();
+        auto *air=backend->broadcast();
+        auto *feed=air->feed();
+        window->resize(1540,1080);
+        control(Qt::Key_9);
+        page("broadcast");
+        auto *desk=item("broadcastPage");
+        QTRY_VERIFY(feed->ready() && !air->loading());
+        // The initial selection must not stay bound to private listening.
+        QCOMPARE(desk->property("effect").toString(),"eclipse");
+        QTest::keyClick(window,Qt::Key_F10);
+        QTRY_VERIFY(item("partyStage"));
+        QTest::keyClick(window,Qt::Key_9);
+        QTRY_COMPARE(item("partyStage")->property("effect").toString(),"nightlights");
+        QTest::keyClick(window,Qt::Key_F10);
+        QTRY_VERIFY(item("broadcastPage") && feed->ready());
+        QCOMPARE(desk->property("effect").toString(),"eclipse");
+        QVERIFY(click("broadcastTitles"));
+        QImage previous=feed->image();
+        for(const auto &id:QStringList{"lake","festival","harbor","nightlights"}){
+            auto *choice=item("broadcastEffect"+id);
+            QVERIFY(choice);
+            QVERIFY(QMetaObject::invokeMethod(choice,"click"));
+            QTRY_COMPARE(desk->property("effect").toString(),id);
+            if(id!="nightlights")QTRY_VERIFY(feed->image()!=previous);
+            previous=feed->image();
+        }
+        capture("night-lights-desk");
+        QVERIFY(playing() && !showPlaying());
+        QTest::qWait(180);
+        const auto still=feed->image();
+        QTest::qWait(230);
+        QCOMPARE(feed->image(),still);
+        QVERIFY(air->spectrum()->levels().isEmpty());
+        QVERIFY(addMorning());
+        QVERIFY(click("broadcastPlay"));
+        QTRY_VERIFY(showPlaying());
+        QTRY_COMPARE(air->spectrum()->bands().size(),10);
+        QTRY_VERIFY(feed->image()!=still);
+        QVERIFY(playing());
+        const auto lit=feed->image();
+        QTRY_VERIFY(feed->image()!=lit);
+        QCOMPARE(feed->image().size(),QSize(960,540));
+        QVERIFY(click("broadcastPlay"));
+        QTRY_VERIFY(!showPlaying());
+        QTRY_VERIFY(air->spectrum()->bands().isEmpty());
+        QTRY_COMPARE(last("draft")["value"].toMap()["broadcast"].toMap()["effect"].toString(),"nightlights");
+    }
+
     void broadcastVideoFile() {
         if(qEnvironmentVariable("GEN_TRACKS_TEST_SERVER").isEmpty())QSKIP("Run with tests/ci-audio");
         QCOMPARE(QMediaDevices::defaultAudioOutput().description(),"Isolated Gen Tracks Test");
@@ -6668,6 +6718,8 @@ private slots:
             QVERIFY(click("broadcastQuality"));
             QVERIFY(clickOption("1080p  ·  9 Mbps"));
             QTRY_VERIFY(!modal());
+            QVERIFY(QMetaObject::invokeMethod(item("broadcastEffectnightlights"),"click"));
+            QVERIFY(click("broadcastTitles"));
         }
         QVERIFY(addMorning());
         QCOMPARE(showOrder(),QVariantList({2,1}));
@@ -6719,6 +6771,11 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(air->liveCount()==3 || !air->active(),7000);
         for(auto *c:channels)QVERIFY2(c->state()=="live",qPrintable(c->service()+": "+c->error()));
         QCOMPARE(feed->image().size(),fullHD?QSize(1920,1080):QSize(1280,720));
+        if(fullHD){
+            QCOMPARE(desk->property("effect").toString(),"nightlights");
+            const auto firstFrame=feed->image();
+            QTRY_VERIFY(feed->image()!=firstFrame);
+        }
         QTest::qWait(650);
         capture("broadcastLive");
         QVERIFY(air->locked());
@@ -6921,7 +6978,7 @@ private slots:
         QVERIFY(card.save(file));
         feed->chooseCover(QUrl::fromLocalFile(file));
         QVERIFY(click("broadcastSourcecover"));
-        QVERIFY(click("broadcastTitles"));
+        if(desk->property("titles").toBool())QVERIFY(click("broadcastTitles"));
         QTRY_COMPARE(feed->image().pixelColor(feed->image().rect().center()),QColor("#376492"));
         QTest::qWait(825);
         QVERIFY(click("broadcastDestinations"));
@@ -7523,7 +7580,8 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(backend->spectrum()->levels().size(),40,2800);
         QTest::mouseMove(window,QPoint(4,4));
         auto *stage=item("partyStage");
-        for(const auto &scene:QStringList{"halo","silk","prism","terrain","eclipse","opal","warp","aurora"}) {
+        for(const auto &scene:QStringList{"halo","silk","prism","terrain","nightlights","harbor",
+                                         "lake","festival","eclipse","opal","warp","aurora"}) {
             QTRY_COMPARE(stage->property("effect").toString(),scene);
             capture("party-"+scene);
             QTest::keyClick(window,Qt::Key_V);
@@ -7637,6 +7695,12 @@ private slots:
         QTest::keyClick(window,Qt::Key_F10);
         QTRY_VERIFY(item("partyStage"));
         QCOMPARE(item("partyStage")->property("effect").toString(),"silk");
+        for(const auto key:{Qt::Key_9,Qt::Key_0,Qt::Key_Minus,Qt::Key_Equal}){
+            QTest::keyClick(window,Qt::Key_A);
+            QTRY_VERIFY(item("partyAuto")->property("active").toBool());
+            QTest::keyClick(window,key);
+            QTRY_VERIFY(!item("partyAuto")->property("active").toBool());
+        }
     }
 
     void partyGalleryAndScenes() {
@@ -7651,7 +7715,8 @@ private slots:
         QTest::keyClick(window,Qt::Key_G);
         QTRY_VERIFY(item("partyGallery"));
         QVERIFY(!stage->property("live").toBool());
-        const QStringList names{"eclipse","opal","warp","aurora","halo","silk","prism","terrain"};
+        const QStringList names{"eclipse","opal","warp","aurora","halo","silk","prism","terrain",
+                                "nightlights","harbor","lake","festival"};
         for(const auto &scene:names) QVERIFY(item("scene"+scene));
         QTest::mouseMove(window,QPoint(4,4));
         capture("visuals");
@@ -7672,7 +7737,8 @@ private slots:
         QTest::qWait(410);
         QList<QImage> rendered;
         for(int i=0; i<names.size(); ++i) {
-            QTest::keyClick(window,Qt::Key(Qt::Key_1+i));
+            const Qt::Key extra[]={Qt::Key_0,Qt::Key_Minus,Qt::Key_Equal};
+            QTest::keyClick(window,i<9?Qt::Key(Qt::Key_1+i):extra[i-9]);
             QTRY_COMPARE(stage->property("effect").toString(),names[i]);
             QVERIFY(!stage->property("controls").toBool());
             if (i<4 && canvas->property("gpu").toBool()) {
@@ -7684,7 +7750,7 @@ private slots:
             }
             // A reused shader pack can stay in the Qt Uncompiled state.
             // Exercise actual pixels, including the software renderer.
-            if (i<4) {
+            if (i<4 || i>=8) {
                 const auto frame=[&] {
                     return window->grabWindow().scaled(64,36,Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
                 };
@@ -7701,6 +7767,8 @@ private slots:
                 }
                 QVERIFY2(bright>55 && changed>10,qPrintable(names[i]+": "+
                     QString::number(bright)+" bright, "+QString::number(changed)+" changing"));
+                // The automatic show opens on Harbor Gold.
+                if(names[i]=="nightlights")continue;
                 for(const auto &previous:rendered) {
                     int different=0;
                     for(int y=0;y<a.height();++y)for(int x=0;x<a.width();++x)
@@ -7711,7 +7779,7 @@ private slots:
             }
             capture("art-"+names[i]);
         }
-        QCOMPARE(rendered.size(),4);
+        QCOMPARE(rendered.size(),7);
         QTest::keyClick(window,Qt::Key_G);
         QTRY_VERIFY(item("partyGallery"));
         QVERIFY(click("sceneopal"));

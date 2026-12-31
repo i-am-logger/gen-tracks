@@ -27,7 +27,7 @@ Popup {
         [qsTr("Studio"), "audio-lines", "terrain", 2],
         [qsTr("Podcast"), "mic", "silk", 7],
         [qsTr("Library"), "library", "aurora", 3],
-        [qsTr("Playback"), "headphones", "halo", 4],
+        [qsTr("Playback"), "headphones", "harbor", 4],
         [qsTr("DJ & broadcast"), "radio", "warp", 5],
         [qsTr("Preferences"), "settings", "eclipse", 6]
     ]
@@ -113,7 +113,7 @@ Popup {
             ["picture-in-picture-2",qsTr("Mini player"),
              qsTr("Press Ctrl + Shift + Space to float the player. Press T there to choose from six themes.")],
             ["sparkles",qsTr("Party mode"),
-             qsTr("Press F11 for full-screen playback and timed lyrics. F10 opens Party mode. Press G to pick a visual.")]
+             qsTr("Press F11 for full-screen playback and timed lyrics. F10 opens Party mode. Press G for the gallery or 9 for the Night Lights fireworks show.")]
         ]
         case 5: return [
             ["auto-dj",qsTr("Auto DJ"),

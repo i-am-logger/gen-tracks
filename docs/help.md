@@ -94,7 +94,11 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Party mode
 
-**F10** · Start a track and open Party mode. Press G for the gallery, 1–8 to choose a scene or A to rotate automatically. Use H to hide the controls and Esc to return.
+**F10** · Press G for the gallery or 9 for Night Lights. A rotates the gallery every 30 seconds. Use H to hide the controls and Esc to return.
+
+## Night Lights
+
+**F10 → 9** · In Broadcast, choose Party mode and select Night Lights to blend three scenes with the on-air mix. Bass triggers fireworks and high notes brighten the sparks. Pick Harbor Gold, Aurora Lake or Laser Festival to stay in one scene. Turn off Show titles for a clear picture.
 
 ## Auto DJ
 
@@ -289,6 +293,8 @@ Start in the main window unless a row names a player or dialog. Select a track t
 | Action | Shortcut |
 | --- | --- |
 | Open gallery or choose a visual | `G` / `1–8` |
+| Night Lights | `9` |
+| Harbor Gold, Aurora Lake or Laser Festival | `0` / `-` / `=` |
 | Move in the gallery | `←` / `→` / `↑` / `↓` |
 | Choose the highlighted visual | `Enter` |
 | Next visual effect | `V` |

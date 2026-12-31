@@ -330,9 +330,11 @@ Open **EQ** or press **Ctrl + Alt + E** to adjust the preamp and ten frequency b
 
 ### Party mode
 
-![Party mode showing a preview of each of the eight visual effects](visuals.png)
+![Party mode showing twelve visual choices](visuals.png)
 
 Choose **Party mode** from a playlist menu, or press **F10** to loop the current queue. Click the scene name or press **G** to open the gallery. Keys **1–4** select Eclipse, Opal, Warp and Aurora. Keys **5–8** select Halo, Silk, Prism and Terrain. A saved choice carries over from previous versions.
+
+Press **9** for [Night Lights](player.md#night-lights), a fireworks show that blends scenes with the music. To stay in one scene, use **0** for Harbor Gold, **-** for Aurora Lake or **=** for Laser Festival. For a live audience, choose the effect separately in **Broadcast → Party mode**.
 
 Press **V** for the next effect, **A** to rotate effects every 30 seconds or **H** to hide the controls. **Esc** closes the gallery first, then leaves party mode while playback continues. See the [player guide](player.md) for controls, audio requirements and graphics support.
 

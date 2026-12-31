@@ -131,7 +131,7 @@ YouTube and X share the picture. If Icecast is also connected it gets the same a
 
 Broadcast visualizers follow the combined audio after the limiter. During a voice break with music paused or muted, title overlays use generic input labels so the microphone and app names stay private. A screen share still shows everything in your selected image.
 
-- **Party mode** uses the eight effects in the [party gallery](player.md#play-a-party-set). Its broadcast selection is independent of the local full-screen player. Turn **Show titles** off for uninterrupted visuals.
+- **Party mode** offers the twelve choices in the [party gallery](player.md#play-a-party-set). Choose [Night Lights](player.md#night-lights) for a fireworks and laser show that follows the outgoing mix. It blends Harbor Gold, Aurora Lake and Laser Festival. Select one of those scenes to keep it on screen. Private preview and local scene changes leave the show alone. Turn **Show titles** off for uninterrupted visuals.
 - **Radio** includes Sleeve, Pulse and Dusk plus the six mini player designs. They follow the track and its artwork. **Add image** sets a station image for the session.
 - **Cover** shows the current artwork or a photograph or illustration you choose. Drop a local JPEG, PNG or WebP (up to 64 megapixels) onto the page, or choose **Add image**. **Fill frame** crops it to 16:9. Turn off **Show titles** for an unadorned still. **Remove image** returns to the track's cover. This leaves the library unchanged.
 - **Video** plays a [local MP4](#stream-an-mp4). Use **Loop** to keep the picture moving.

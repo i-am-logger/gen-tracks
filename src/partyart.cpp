@@ -51,7 +51,7 @@ PartyArt::PartyArt(QQuickItem *host,Spectrum *analyzer)
 
 void PartyArt::resizeSurface() {
     const auto size=parentItem()->size();
-    const double ratio=std::max({1.,size.width()/1440.,size.height()/960.});
+    const double ratio=std::max({1.,size.width()/(m_night?1920.:1440.),size.height()/(m_night?1080.:960.)});
     setSize(size/ratio);
     setScale(ratio);
     prepareBackdrop();
@@ -74,12 +74,24 @@ void PartyArt::prepareBackdrop() {
 }
 
 void PartyArt::advance(const QString &effect,double delta,bool live) {
+    if(effect!=m_effect) {
+        m_effect=effect;
+        m_pending=0;
+        m_night=NightLights::supports(effect)?std::make_unique<NightLights>(effect):nullptr;
+        resizeSurface();
+    }
     if (!live) {
         m_bars.fill(0.);
         m_pending=m_bass=0.;
     } else if (delta>0) {
         m_pending+=std::min(delta,.1);
         if (m_pending<1./31.) return;
+        if(m_night) {
+            m_night->advance(m_pending,m_analyzer->recentBands());
+            m_pending=0;
+            update();
+            return;
+        }
         const auto samples=m_analyzer->levels();
         double bass=0;
         for (int i=0;i<int(m_bars.size());++i) {
@@ -94,10 +106,6 @@ void PartyArt::advance(const QString &effect,double delta,bool live) {
         m_time+=m_pending*(1.+m_bass*.7);
         m_pending=0;
     }
-    if (effect!=m_effect) {
-        m_effect=effect;
-        prepareBackdrop();
-    }
     update();
 }
 
@@ -110,6 +118,10 @@ double PartyArt::level(double x) const {
 void PartyArt::paint(QPainter *p) {
     const double w=width(),h=height();
     if (w<1 || h<1) return;
+    if(m_night){
+        m_night->paint(*p,size());
+        return;
+    }
     p->setRenderHint(QPainter::Antialiasing);
     if (!m_backdrop.isNull()) {
         p->drawImage(QRectF(0,0,w,h),m_backdrop);

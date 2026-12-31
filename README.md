@@ -99,6 +99,7 @@ The [podcast guide](docs/podcasts.md) includes a sample script, local voice setu
 | Organize playlists, albums, artwork and tags | [Media manager](docs/media-manager.md) · [Custom covers, FLUX and Qwen-Image](docs/artwork.md) |
 | Cut audio, extend sections or separate instruments | [Editing and stems](docs/manual.md#edit-audio) |
 | Listen with EQ, a mini player or full-screen visuals | [Playback and Party mode](docs/player.md) |
+| Run a music-reactive fireworks and laser show locally or on stream | [Night Lights](docs/player.md#night-lights) |
 | Mix existing music live or generate a timed set | [Auto DJ](docs/auto-dj.md) · [DJ sets](docs/dj-sets.md) |
 | Stream to Icecast, YouTube or X | [Broadcast and simulcast](docs/broadcast.md) · [Queue and private preview](docs/broadcast.md#build-your-broadcast-queue) · [Set levels](docs/broadcast.md#set-your-levels) · [Talk over music](docs/broadcast.md#talk-over-music) |
 | Host a live radio or video show | [Create a voice-over](docs/podcasts.md#save-a-voice-over) · [Soundboard](docs/broadcast.md#play-a-voice-drop) · [Playlist timing](docs/auto-dj.md#place-voice-overs-in-a-playlist) · [Play an MP4](docs/broadcast.md#stream-an-mp4) |

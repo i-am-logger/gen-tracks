@@ -40,6 +40,9 @@ Rectangle {
     function choose(id){
         effect=id
         listening.scene=id
+        // Hold a manually chosen fireworks show or setting for the set.
+        // The timer can still visit each one, and A resumes rotation.
+        if(scene.fireworks)listening.autoScenes=false
         browsing=false
         if(rotationTimer.running)rotationTimer.restart()
         if(controls)showTools()
@@ -159,7 +162,8 @@ Rectangle {
                     StageButton {
                         objectName:"sceneMenu"
                         symbol:"layout-grid";iconSize:ui.px(17);iconColor:stage.accent
-                        text:stage.scene.name;hint:qsTr("Visual effects")+"  ·  G"
+                        text:stage.scene.name
+                        hint:stage.scene.show?listening.showHint:qsTr("Visual effects")+"  ·  G"
                         textSize:ui.px(15);pad:ui.px(10);arrow:stage.tiny
                         Accessible.name:qsTr("Visual effects")+" · "+text
                         onClicked:stage.browsing=true
@@ -359,7 +363,7 @@ Rectangle {
         delegate:Item{
             required property int index
             required property var modelData
-            Shortcut{sequence:String(index+1);enabled:stage.available;onActivated:stage.choose(modelData.id)}
+            Shortcut{sequence:listening.sceneKey(index);enabled:stage.available;onActivated:stage.choose(modelData.id)}
         }
     }
     Shortcut{sequence:"Escape";enabled:stage.available;onActivated:if(stage.browsing)stage.browsing=false;else win.toggleParty()}

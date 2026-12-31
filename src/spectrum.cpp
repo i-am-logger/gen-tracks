@@ -40,6 +40,7 @@ void Spectrum::subscribe() {
     m_write=m_frames=0;
     m_levels.clear();
     m_bands.clear();
+    m_lastBuffer.invalidate();
     emit changed();
     if (m_active && m_output)
         m_connection=connect(m_output,&QAudioBufferOutput::audioBufferReceived,this,[this](const QAudioBuffer &buffer) {
@@ -115,5 +116,6 @@ void Spectrum::receive(const QAudioBuffer &buffer) {
     }
     m_levels=std::move(levels);
     m_bands=std::move(bands);
+    m_lastBuffer.start();
     emit changed();
 }
