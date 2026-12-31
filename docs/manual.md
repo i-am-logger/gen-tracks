@@ -4,7 +4,7 @@
 
 | What would you like to do? | Start here |
 | --- | --- |
-| Make music | [First track](#make-a-track) · [Track titles](#track-titles) · [Prompt tools](#write-a-prompt-or-draft-lyrics) · [Reference](#guide-a-new-track-with-a-recording) · [Queue](#queue) |
+| Make music | [First track](#make-a-track) · [Batch modes](#plan-a-collection-or-album) · [Track titles](#track-titles) · [Prompt tools](#write-a-prompt-or-draft-lyrics) · [Reference](#guide-a-new-track-with-a-recording) · [Queue](#queue) |
 | Create a podcast or radio show | [Script, hosts and voices](podcasts.md) · [Save a voice-over](podcasts.md#save-a-voice-over) · [Episode files](podcasts.md#find-the-finished-show) |
 | Host a live show | [Talk over music](broadcast.md#talk-over-music) · [Play a voice drop](broadcast.md#play-a-voice-drop) · [Playlist voice-overs](auto-dj.md#place-voice-overs-in-a-playlist) · [Stream an MP4](broadcast.md#stream-an-mp4) |
 | Set up a model | [Local](local-models.md) · [Cloud and API usage](cloud.md) · [Artwork](artwork.md) |
@@ -26,8 +26,47 @@ To generate music on your computer, press **Ctrl + Alt + M** to open **Local mod
 1. Launch **Gen Tracks** from **Super + Space**. Press **Ctrl + N** and describe the music. For example, try *Soft electric piano, a loose halftime beat and brushed cymbals. Let the bass enter after a sparse intro.* Choose a title and genre, or leave them open.
 2. Select a model and duration. **Ctrl + M** opens its settings. For local models, uncheck **Remember for this model** to tune only this draft. The sliders icon beside the duration opens the same controls.
 3. Use **Ctrl + D** for tempo, key, target duration, a destination playlist and a starting seed for local models. For vocals, use **Ctrl + L** to enter lyrics and select a language. To [refine the idea for your model](#write-a-prompt-or-draft-lyrics), press **Ctrl + J**.
-4. Set **Tracks** to 1–100 and press **Ctrl + Enter**. A batch renders **one take at a time**. Each finished track is ready to play immediately. For local batches choose [random, fixed or consecutive seeds](#seeds-and-saved-prompts). Cloud batches ask for confirmation before the first take.
+4. To make variations, set the count to 1–100 and press **Ctrl + Enter**. For distinct songs choose [Collection or Album](#plan-a-collection-or-album). A batch renders **one take at a time**. Each finished track is ready to play immediately. For local batches choose [random, fixed or consecutive seeds](#seeds-and-saved-prompts). Cloud batches ask for confirmation before the first take.
 5. Click a cover to play, click a waveform to seek, or choose **Track info** from the track menu. **F2** opens its editor. Choose **Reuse prompt** to load a previous take's settings or click the bookmark to keep a named prompt.
+
+## Plan a collection or album
+
+Open **Batch** next to the track count in Studio. The button shows your current mode when you choose multiple tracks. In the smallest windows, look for the layers, playlist or disc icon beside the count.
+
+| Mode | Best for | What goes into the queue |
+| --- | --- | --- |
+| **Variations** | Comparing different takes of one idea | 1–100 takes of the same prompt with your usual title and seed settings |
+| **Collection** | Filling a playlist with different songs in a genre | 2–100 individual songs, each with its own prompt and title |
+| **Album** | A record with a shared sound | 2–100 songs with an opening, a common palette and a finale. Finished songs carry the album title in their metadata. |
+
+For example, choose **Deep House**, type *Sunlight through the windows of a moving train*, select **Collection** and set the count to **10**. If you only have a genre in mind, choose it and leave the prompt empty.
+
+1. Choose your music model and duration per song. Leave **Tempo** and **Musical key** on **Auto** to vary them. An explicit tempo or key in Track details stays fixed across the plan. The planner also recognizes a single tempo such as *124 BPM* and a key such as *C minor* in your brief.
+2. Click **Plan tracks** or press **Ctrl + Enter**. Name the collection or album. **New playlist** creates a playlist with that name when you queue the music. To append songs, select an existing regular playlist.
+3. Move **Diversity** right for greater contrast in instrumentation, pulse, tempo and key. Move it left for closer arrangements. Each song gets a different musical direction even at the lowest setting.
+4. Select **Instant** to plan locally without loading a model, an installed local text writer, or **OpenRouter** and a text model. For an external plan, review the request count and choose **Send to OpenRouter**. The name, prompt and musical direction go to the text model. The app excludes the lyrics and reference file. The service can charge for each group of up to ten songs, even if you stop before generation.
+5. Choose **Create plan** for local planning. If a writer repeats a prompt or leaves it blank, the planner keeps that song’s original musical direction and marks the prompt **Instant**. This uses no extra requests. Select any song in the scrollable list or use the arrows to edit its title, prompt, BPM and key. **Save draft** lets you reopen the same plan with **Review tracks**. **Replan** offers to replace the songs. Changing the Studio brief, mode, model or count starts a new plan.
+6. Choose **Generate** after review. Cloud music providers have a separate confirmation. The songs render one at a time and each finished track keeps its own prompt. There is no continuous mix. Use [Auto DJ](auto-dj.md) or [DJ sets](dj-sets.md) for continuous playback.
+
+![Studio review with five individual Deep House songs and an editable prompt, tempo and key](batch-review.png)
+
+For the most contrast, use **Random** seeds and avoid a very restrictive brief. The same lyrics, reference audio, model settings and duration apply to the whole batch. Each music model interprets the suggestions differently. Distinct prompts cannot guarantee distinct recordings.
+
+### Review a plan from the terminal
+
+The first command produces editable JSON locally, even before installing the audio model. The second uses the reviewed songs with the same music settings. It queues audio and creates the playlist.
+
+```sh
+gen-tracks generate "Sunlight through the windows of a moving train" \
+  --model gguf-sft --genre "Deep House" --seconds 180 --title "Window Seat" \
+  --mode collection --count 10 --diversity 80 --plan --json > songs.json
+
+gen-tracks generate "Sunlight through the windows of a moving train" \
+  --model gguf-sft --genre "Deep House" --seconds 180 \
+  --from-plan songs.json --enqueue --json
+```
+
+Choose `--mode album` to also set the album tag, or omit `--mode` for ordinary variations. Add `--writer qwen3-4b` to the planning command for an installed local writer. Use `--openrouter MODEL_ID --allow-cloud` only for an authorized external text request. When a writer repeats an idea, `instant_prompts` lists the track numbers filled in locally, starting at 1. Loading `--from-plan` skips the writer. Pass `--playlist ID` when queuing to append to an existing playlist.
 
 ## Track titles
 
@@ -295,9 +334,11 @@ Open **EQ** or press **Ctrl + Alt + E** to adjust the preamp and ten frequency b
 
 ### Party mode
 
-![Party mode showing a preview of each of the eight visual effects](visuals.png)
+![Party mode showing twelve visual choices](visuals.png)
 
 Choose **Party mode** from a playlist menu, or press **F10** to loop the current queue. Click the scene name or press **G** to open the gallery. Keys **1–4** select Eclipse, Opal, Warp and Aurora. Keys **5–8** select Halo, Silk, Prism and Terrain. A saved choice carries over from previous versions.
+
+Press **9** for [Night Lights](player.md#night-lights), a fireworks show that blends scenes with the music. To stay in one scene, use **0** for Harbor Gold, **-** for Aurora Lake or **=** for Laser Festival. For a live audience, choose the effect separately in **Broadcast → Party mode**.
 
 Press **V** for the next effect, **A** to rotate effects every 30 seconds or **H** to hide the controls. **Esc** closes the gallery first, then leaves party mode while playback continues. See the [player guide](player.md) for controls, audio requirements and graphics support.
 

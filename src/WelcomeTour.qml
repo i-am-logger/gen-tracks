@@ -27,7 +27,7 @@ Popup {
         [qsTr("Studio"), "audio-lines", "terrain", 2],
         [qsTr("Podcast"), "mic", "silk", 7],
         [qsTr("Library"), "library", "aurora", 3],
-        [qsTr("Playback"), "headphones", "halo", 4],
+        [qsTr("Playback"), "headphones", "harbor", 4],
         [qsTr("DJ & broadcast"), "radio", "warp", 5],
         [qsTr("Preferences"), "settings", "eclipse", 6]
     ]
@@ -82,7 +82,7 @@ Popup {
              qsTr("Choose a playlist, tempo, key and duration. Use Lyrics for vocals or Reference to guide a compatible model."),
              ()=>detailsDialog.show()],
             ["layers",qsTr("Generate one take or a batch"),
-             qsTr("Choose 1–100 tracks. Leave titles blank or review them with Suggest titles. Change the title writer in Settings → General. Follow each take in Queue.")]
+             qsTr("Open Batch for variations, a collection of distinct songs or a cohesive album. Review your plan, then follow each song in Queue.")]
         ]
         case 7: return [
             ["monitor",writerReady?qsTr("Script writer · %1").arg(podcast.writerName):qsTr("Choose a script writer"),
@@ -113,7 +113,7 @@ Popup {
             ["picture-in-picture-2",qsTr("Mini player"),
              qsTr("Press Ctrl + Shift + Space to float the player. Press T there to choose from six themes.")],
             ["sparkles",qsTr("Party mode"),
-             qsTr("Press F11 for full-screen playback and timed lyrics. F10 opens Party mode. Press G to pick a visual.")]
+             qsTr("Press F11 for full-screen playback and timed lyrics. F10 opens Party mode. Press G for the gallery or 9 for the Night Lights fireworks show.")]
         ]
         case 5: return [
             ["auto-dj",qsTr("Auto DJ"),

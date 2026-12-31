@@ -4,7 +4,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 
 // Each thumbnail comes from the corresponding renderer. Load reduced versions
-// on demand so that browsing does not start eight visualizers at once.
+// on demand so that browsing does not start the other visualizers.
 Rectangle {
     id:gallery
     objectName:"partyGallery"
@@ -13,9 +13,10 @@ Rectangle {
     signal dismissed()
     color:"#be080912"
     // Scale the gallery independently for an unscaled TV or projector.
-    readonly property real pixelScale:Math.max(ui.scale,Math.min(2.08,width/1800,height/1050))
+    readonly property real pixelScale:Math.min(Math.max(ui.scale,Math.min(2.08,width/1800,height/1050)),
+        Math.max(.72,width/(columns*172+32)),Math.max(.72,height/(rows*134+114)))
     function px(size){return Math.round(size*pixelScale)}
-    readonly property int columns:width<height*1.08?2:4
+    readonly property int columns:width<height*.73?2:width<height*1.22?3:4
     property int cursor:listening.scenes.findIndex(s=>s.id===selected)
     function move(delta) {
         const count=listening.scenes.length
@@ -30,7 +31,7 @@ Rectangle {
     Keys.onReturnPressed:chosen(listening.scenes[cursor].id)
     Keys.onEnterPressed:chosen(listening.scenes[cursor].id)
     readonly property int gap:gallery.px(width<920?11:19)
-    readonly property int rows:listening.scenes.length/columns
+    readonly property int rows:Math.ceil(listening.scenes.length/columns)
     readonly property int tileWidth:Math.max(1,Math.floor(Math.min(gallery.px(345),
         (width*.91-gap*(columns-1))/columns,
         ((height-gallery.px(121)-gap*(rows-1))/rows-gallery.px(35))*16/9)))
@@ -76,6 +77,7 @@ Rectangle {
                     hoverEnabled:true;focusPolicy:Qt.TabFocus
                     padding:0
                     Accessible.name:text
+                    Accessible.description:modelData.show?listening.showHint:""
                     Accessible.role:Accessible.RadioButton
                     Accessible.checked:current
                     Keys.onReturnPressed:click()
@@ -114,6 +116,10 @@ Rectangle {
                             anchors.bottom:parent.bottom
                             anchors.left:parent.left;anchors.right:parent.right
                             anchors.bottomMargin:gallery.px(2);spacing:gallery.px(10)
+                            Glyph {
+                                visible:!!tile.modelData.show&&tile.width>=gallery.px(168)
+                                edge:gallery.px(16);name:"sparkles";tint:tile.modelData.color
+                            }
                             Txt{
                                 Layout.fillWidth:true
                                 horizontalAlignment:Text.AlignLeft
@@ -126,7 +132,7 @@ Rectangle {
                                 radius:gallery.px(5);color:"#1cffffff"
                                 Txt{
                                     anchors.centerIn:parent
-                                    text:Number(tile.index+1).toLocaleString(Qt.locale(),"f",0)
+                                    text:listening.sceneKey(tile.index)
                                     font.pixelSize:gallery.px(12);font.weight:Font.Medium;color:"#f8f5ff"
                                 }
                             }

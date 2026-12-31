@@ -20,6 +20,10 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 **Ctrl+Enter** · In Studio, describe the sound and how it changes. Pick a model, genre and length. Set Tracks to generate up to 100 takes, one at a time. Use Track details for the tempo, key and destination. Review any cloud charges before confirming.
 
+## Plan a collection or album
+
+**Ctrl+Enter** · Open Batch beside the track count. Variations reuses one prompt. Choose Collection for distinct songs in a genre or Album for a shared sound. Set 2–100 tracks, choose Plan tracks, adjust Diversity and choose Instant, a local model or OpenRouter. Review the titles, prompts, tempos and keys before generating into a new or existing playlist.
+
 ## Repeat or vary a seed
 
 **Ctrl+1** · Open Track details in Studio or Mix settings in a DJ set. Random picks a fresh number for each take. Fixed reuses one number, including zero. Sequence counts up from the first seed. Only local music models offer these controls.
@@ -90,7 +94,11 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Party mode
 
-**F10** · Start a track and open Party mode. Press G for the gallery, 1–8 to choose a scene or A to rotate automatically. Use H to hide the controls and Esc to return.
+**F10** · Press G for the gallery or 9 for Night Lights. A rotates the gallery every 30 seconds. Use H to hide the controls and Esc to return.
+
+## Night Lights
+
+**F10 → 9** · In Broadcast, choose Party mode and select Night Lights to blend three scenes with the on-air mix. Bass triggers fireworks and high notes brighten the sparks. Pick Harbor Gold, Aurora Lake or Laser Festival to stay in one scene. Turn off Show titles for a clear picture.
 
 ## Auto DJ
 
@@ -285,6 +293,8 @@ Start in the main window unless a row names a player or dialog. Select a track t
 | Action | Shortcut |
 | --- | --- |
 | Open gallery or choose a visual | `G` / `1–8` |
+| Night Lights | `9` |
+| Harbor Gold, Aurora Lake or Laser Festival | `0` / `-` / `=` |
 | Move in the gallery | `←` / `→` / `↑` / `↓` |
 | Choose the highlighted visual | `Enter` |
 | Next visual effect | `V` |

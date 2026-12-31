@@ -104,6 +104,16 @@ impl Names {
             })
     }
 
+    pub(crate) fn suggestion(&mut self, name: &str, source: &Source) -> String {
+        if let Some(name) = phrases::writer_title(name, source)
+            && self.register(&name)
+        {
+            name
+        } else {
+            self.pick(source)
+        }
+    }
+
     fn register(&mut self, name: &str) -> bool {
         if !self.reserve(name) {
             return false;
@@ -213,15 +223,7 @@ pub fn suggestions(
         proposed
             .into_iter()
             .zip(&sources)
-            .map(|(name, source)| {
-                if let Some(name) = phrases::writer_title(&name, source)
-                    && names.register(&name)
-                {
-                    name
-                } else {
-                    names.pick(source)
-                }
-            })
+            .map(|(name, source)| names.suggestion(&name, source))
             .collect()
     };
     validate(&titles, inputs.len())?;

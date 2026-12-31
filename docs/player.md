@@ -44,9 +44,9 @@ Choose **Party mode** in a playlist’s **•••** menu to play that list. **
 
 ![Eclipse with the current title, next track, playback controls and waveform](party-mode.png)
 
-Click the scene name at the top or press **G** to see the effects. Click a preview or use the arrow keys and **Enter**. Number shortcuts work even while the controls are hidden. **Esc** closes the gallery. Playback continues as you browse.
+Click the scene name at the top or press **G** to see the effects. Click a preview or use the arrow keys and **Enter**. Scene shortcuts work even while the controls are hidden. **Esc** closes the gallery. Playback continues as you browse.
 
-![The eight effects in shortcut order](visuals.png)
+![The twelve choices in the Party mode gallery](visuals.png)
 
 | Key | Scene | What you see |
 | --- | --- | --- |
@@ -58,6 +58,10 @@ Click the scene name at the top or press **G** to see the effects. Click a previ
 | 6 | Silk | Ribbons flow across the screen. |
 | 7 | Prism | The spectrum rises above its reflection. |
 | 8 | Terrain | A wireframe landscape rolls beneath a sunset. |
+| 9 | Night Lights | A continuous show blends the three fireworks scenes with the music. |
+| 0 | Harbor Gold | Gold and blue fireworks reflect in the water beyond a suspension bridge. |
+| `-` | Aurora Lake | Silver fireworks rise above the lake under moving curtains of northern lights. |
+| `=` | Laser Festival | Laser fans sweep over the crowd as the stage lights pulse with the track. |
 
 | Control | Action |
 | --- | --- |
@@ -73,7 +77,15 @@ Click the scene name at the top or press **G** to see the effects. Click a previ
 
 Controls fade after a few seconds. Move the pointer to bring them back. **Reduce motion** in Appearance freezes party visuals, disables automatic rotation and stops decorative mini player motion. Gen Tracks remembers the last manually chosen effect and the Auto setting. New libraries start on Eclipse. Existing libraries keep their choice.
 
-OpenGL and Vulkan draw the four new scenes in real time. On Qt’s software renderer, each uses a still from the same scene with animated lights, reflections or particles responding to the track. Both paths work offline. Only the selected scene runs. The animation clock stops while paused, minimized or browsing the gallery. [Player artwork and shader notes](player-art.md) cover the assets and how to rebuild them.
+OpenGL and Vulkan draw Eclipse, Opal, Warp and Aurora in real time. On Qt’s software renderer, each uses a still from the same scene with animated lights, reflections or particles responding to the track. All scenes work offline. Local animation stops while paused, minimized or browsing the gallery. [Player artwork and shader notes](player-art.md) cover the renderers and assets.
+
+### Night Lights
+
+For a local show, press **F10** and then **9**. For YouTube or X, choose **Broadcast → Party mode → Night Lights** and play the broadcast queue. Turn off **Show titles** for an unobstructed view. You can rehearse before going live.
+
+Bass hits launch fireworks, high frequencies brighten the sparks and the lasers spread as the music builds. Quiet passages can bring in Aurora Lake. A strong bass return can bring the crowd and stage into view. Gen Tracks spaces out the changes and also blends scenes during steady tracks. Choose **Harbor Gold**, **Aurora Lake** or **Laser Festival** to keep a single setting.
+
+Manually choosing any of the four fireworks options stops the separate 30-second gallery rotation. Press **A** to resume rotating through the entire gallery. The broadcast picture always follows its [own audio mix and scene selection](broadcast.md#choose-the-picture). No MP4, screen capture, microphone or model download is needed.
 
 For the cover, spectrum and timed lyrics view, press **F11** from the main window. To create a continuous audio file with transitions and keep the individual tracks, use [DJ sets](dj-sets.md). To stream the music and choose a party effect or a radio theme for viewers, open [Broadcast](broadcast.md) with **Ctrl + 9**. Use **Add to broadcast queue** on a track or playlist to put it in the show. The bottom player, mini player and EQ stay private while the show runs. Your full-screen player can use a different effect.
 

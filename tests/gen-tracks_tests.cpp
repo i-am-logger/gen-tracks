@@ -6,6 +6,7 @@
 #include <QJsonObject>
 #include <QLocalServer>
 #include <QLocalSocket>
+#include <QPainter>
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include <QQuickItem>
@@ -19,6 +20,7 @@
 #include "airmix.h"
 #include "theme.h"
 #include "artwork.h"
+#include "nightlights.h"
 #include "translator.h"
 
 namespace {
@@ -504,10 +506,109 @@ private slots:
         auto high=sine(5000);
         QCOMPARE(low.size(),40);
         QVERIFY(peak(low)<peak(high)-8);
+        QCOMPARE(spectrum.recentBands().size(),10);
+        QTRY_VERIFY(spectrum.recentBands().isEmpty());
         QVERIFY(low[peak(low)].toReal()>.7);
         for(const auto &value:sine(0))QCOMPARE(value.toReal(),0.);
         spectrum.observe(nullptr);
         QVERIFY(spectrum.levels().isEmpty());
+    }
+
+    void nightLightsFollowTheSignal() {
+        NightShow bass(u"harbor"), hats(u"harbor");
+        for(int i=0;i<180;i++){
+            bass.step(1./30,{});
+            hats.step(1./30,{});
+        }
+        QVERIFY(bass.shells().empty() && hats.shells().empty());
+        const QVariantList kick{.96,.9,.82,0,0,0,0,0,0,0};
+        const QVariantList shimmer{0,0,0,0,0,0,0,.82,.9,.96};
+        bass.step(1./30,kick);
+        hats.step(1./30,shimmer);
+        QVERIFY(bass.bass()>.8 && hats.bass()==0.);
+        QVERIFY(hats.treble()>.5 && bass.treble()==0.);
+        QVERIFY(!bass.shells().empty() && hats.shells().empty());
+        QCOMPARE(bass.shells().front().when,bass.time());
+        const auto first=bass.shells().size();
+        for(int i=0;i<10;i++)bass.step(1./30,kick);
+        QCOMPARE(bass.shells().size(),first);
+        const auto drive=bass.intensity();
+        for(int i=0;i<190;i++)bass.step(1./30,{});
+        QVERIFY(bass.intensity()<drive*.1 && bass.shells().empty());
+        QCOMPARE(hats.time(),6.+1./30);
+    }
+
+    void nightLightsMixAndHold() {
+        const QVariantList full{.91,.88,.85,.82,.77,.72,.62,.57,.55,.6};
+        const QVariantList soft{.22,.24,.22,.34,.34,.39,.34,.34,.33,.34};
+        NightShow show(u"nightlights"), pinned(u"lake");
+        auto play=[&](int ticks,const QVariantList &bands){
+            for(int i=0;i<ticks;i++){
+                show.step(.05,bands);
+                pinned.step(.05,bands);
+            }
+        };
+        play(240,{}); // Silence must not advance the automatic cuts.
+        play(25,soft);
+        play(40,full);
+        QCOMPARE(show.place(),NightShow::Harbor);
+        play(200,full);
+        play(31,soft);
+        play(1,full);
+        QCOMPARE(show.place(),NightShow::Festival);
+        QCOMPARE(show.previous(),NightShow::Harbor);
+        QCOMPARE(show.blend(),0.);
+        play(16,full);
+        QVERIFY(show.blend()>.25 && show.blend()<.65);
+        play(25,full);
+        QCOMPARE(show.blend(),1.);
+        play(260,soft);
+        QCOMPARE(show.place(),NightShow::Lake);
+        play(820,full);
+        QCOMPARE(show.place(),NightShow::Festival);
+        play(820,full);
+        QCOMPARE(show.place(),NightShow::Harbor);
+        QCOMPARE(pinned.place(),NightShow::Lake);
+        QCOMPARE(pinned.blend(),1.);
+        for(int i=0;i<3500;i++){
+            play(1,i%10==0?full:soft);
+            QVERIFY(show.shells().size()<=16);
+        }
+    }
+
+    void nightLightsDissolveBetweenLiveScenes() {
+        const QVariantList full{.91,.88,.85,.82,.77,.72,.62,.57,.55,.6};
+        const QVariantList soft{.22,.24,.22,.34,.34,.39,.34,.34,.33,.34};
+        NightLights show(u"nightlights"), harbor(u"harbor"), festival(u"festival");
+        auto play=[&](int ticks,const QVariantList &bands){
+            for(int i=0;i<ticks;i++)
+                for(auto *view:{&show,&harbor,&festival})view->advance(.025,bands);
+        };
+        auto picture=[](NightLights &view) {
+            QImage frame(640,360,QImage::Format_ARGB32_Premultiplied);
+            frame.fill(Qt::transparent);
+            QPainter p(&frame);
+            view.paint(p,frame.size());
+            p.end();
+            return frame;
+        };
+        play(520,full);
+        QCOMPARE(picture(show),picture(harbor));
+        play(60,soft);
+        play(1,full);
+        QCOMPARE(picture(show),picture(harbor));
+        play(35,full);
+        const auto midpoint=picture(show);
+        const auto a=picture(harbor), b=picture(festival);
+        QVERIFY(midpoint!=a && midpoint!=b);
+        for(int y=0;y<360;y+=11)for(int x=0;x<640;x+=11){
+            const auto color=midpoint.pixel(x,y);
+            QCOMPARE(qAlpha(color),255);
+            const int expected=(qGray(a.pixel(x,y))+qGray(b.pixel(x,y)))/2;
+            QVERIFY(qAbs(qGray(color)-expected)<=3);
+        }
+        play(36,full);
+        QCOMPARE(picture(show),picture(festival));
     }
 
     void themeFallsBack() {

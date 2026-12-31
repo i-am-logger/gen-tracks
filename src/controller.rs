@@ -211,6 +211,8 @@ pub enum Action {
         compare: Vec<String>,
         #[serde(default)]
         titles: Vec<String>,
+        #[serde(default)]
+        plan: Option<Box<crate::batch::Plan>>,
         playlist: Option<i64>,
     },
     Cancel {
@@ -852,6 +854,7 @@ impl Desk<'_> {
                 count,
                 compare,
                 titles,
+                plan,
                 playlist,
             } => {
                 let cfg = self.lib.config()?;
@@ -860,11 +863,21 @@ impl Desk<'_> {
                 for other in &compare {
                     self.check_submission(&cfg, other)?;
                 }
-                let ids = self
-                    .lib
-                    .enqueue_named(recipe, count, playlist, &compare, &titles)?;
+                let (ids, destination) = self.lib.enqueue_batch(
+                    recipe,
+                    count,
+                    playlist,
+                    &compare,
+                    &titles,
+                    plan.as_deref(),
+                )?;
+                if plan.is_some() && playlist.is_none() {
+                    self.library()?;
+                }
                 self.start()?;
-                (self.ui)(json!({"event":"enqueued","ids":ids}));
+                (self.ui)(
+                    json!({"event":"enqueued","ids":ids,"playlist":destination,"planned":plan.is_some()}),
+                );
                 return Ok(());
             }
             Cancel { id } => {
@@ -1489,6 +1502,41 @@ mod tests {
         let both = event(&rx, "library")?;
         assert_eq!(both["value"]["tracks"].as_array().unwrap().len(), 2);
         drop(desktop);
+        Ok(())
+    }
+
+    #[test]
+    fn desktop_plans_without_an_installed_music_model_or_audio_job() -> Result<()> {
+        let temp = tempfile::tempdir()?;
+        let lib = Library::open(temp.path())?;
+        lib.set("indexed", &true)?;
+        let (tx, rx) = mpsc::channel();
+        let desktop = Controller::new(
+            temp.path().into(),
+            vec![],
+            Box::new(move |msg| {
+                let _ = tx.send(msg);
+            }),
+        );
+        event(&rx, "draft")?;
+        let recipe = json!({"model":"turbo","prompt":"Gentle keys at 118 BPM","genre":"Deep House","title":"Train Windows","seconds":180});
+        desktop.send(
+            json!({"op":"local","token":7,"task":{"kind":"planBatch","request":{
+                "recipe":recipe,"count":4,"mode":"collection","diversity":80,"writer":"instant"
+            }}})
+            .to_string(),
+        );
+        let reply = event(&rx, "localResult")?;
+        assert_eq!(reply["token"], 7);
+        assert_eq!(reply["value"]["tempoLocked"], true);
+        assert_eq!(reply["value"]["keyLocked"], false);
+        let value = &reply["value"]["plan"];
+        assert_eq!(value["tracks"].as_array().unwrap().len(), 4);
+        assert_eq!(value["tracks"][0]["bpm"], 118);
+        let action: Action = serde_json::from_value(json!({"op":"generate","recipe":recipe,
+            "plan":value,"count":4,"playlist":null}))?;
+        assert!(matches!(action, Action::Generate { plan: Some(_), .. }));
+        assert!(lib.jobs()?.is_empty() && lib.playlists()?.is_empty());
         Ok(())
     }
 

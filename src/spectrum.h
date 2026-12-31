@@ -1,4 +1,5 @@
 #pragma once
+#include <QElapsedTimer>
 #include <QObject>
 #include <QPointer>
 #include <QQuickItem>
@@ -20,6 +21,10 @@ public:
     using QObject::QObject;
     QVariantList levels() const { return m_levels; }
     QVariantList bands() const { return m_bands; }
+    // A stalled decoder must not retrigger fireworks from its last note.
+    QVariantList recentBands() const {
+        return m_lastBuffer.isValid() && !m_lastBuffer.hasExpired(180) ? m_bands : QVariantList{};
+    }
     Q_INVOKABLE void observe(QObject *playback);
     Q_INVOKABLE void listen(bool active);
     Q_INVOKABLE QObject *createScene(QQuickItem *host);
@@ -35,5 +40,6 @@ private:
     QPointer<QMediaPlayer> m_player;
     QAudioBufferOutput *m_output=nullptr;
     QVariantList m_levels, m_bands;
+    QElapsedTimer m_lastBuffer;
     int m_write=0, m_frames=0;
 };

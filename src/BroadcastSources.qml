@@ -238,7 +238,7 @@ ColumnLayout {
     GridLayout {
         Layout.fillWidth:true
         visible:panel.party
-        columns:4
+        columns:width<ui.px(366)?2:width<ui.px(492)?3:width<ui.px(736)?4:6
         columnSpacing:ui.px(10);rowSpacing:ui.px(10)
         Repeater {
             model:panel.party&&panel.desk.viewing?listening.scenes:[]
@@ -254,6 +254,7 @@ ColumnLayout {
                 Accessible.role:Accessible.RadioButton
                 Accessible.checked:current
                 Accessible.name:modelData.name
+                Accessible.description:modelData.show?listening.showHint:""
                 padding:0
                 Keys.onReturnPressed:click()
                 Keys.onEnterPressed:click()
@@ -284,6 +285,12 @@ ColumnLayout {
                         anchors.bottom:parent.bottom;anchors.margins:ui.px(9)
                         text:tile.modelData.name;color:"#ffffff";font.weight:Font.DemiBold
                         font.pixelSize:ui.px(13)
+                        fontSizeMode:Text.HorizontalFit;minimumPixelSize:ui.px(10)
+                    }
+                    Glyph {
+                        visible:!!tile.modelData.show
+                        anchors.top:parent.top;anchors.left:parent.left;anchors.margins:ui.px(8)
+                        name:"sparkles";edge:ui.px(16);tint:"#ffffff"
                     }
                     Rectangle {
                         visible:tile.current
@@ -294,6 +301,12 @@ ColumnLayout {
                 }
             }
         }
+    }
+    Txt {
+        Layout.fillWidth:true
+        visible:panel.party&&!!panel.desk.scene.show
+        text:listening.showHint
+        font.pixelSize:ui.sm;wrapMode:Text.Wrap
     }
     Loader {
         Layout.fillWidth:true

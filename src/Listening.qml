@@ -20,8 +20,16 @@ QtObject {
         {id:"halo",name:qsTr("Halo"),color:"#82f3ec"},
         {id:"silk",name:qsTr("Silk"),color:"#ffc1ab"},
         {id:"prism",name:qsTr("Prism"),color:"#ff9dce"},
-        {id:"terrain",name:qsTr("Terrain"),color:"#ffcf81"}
+        {id:"terrain",name:qsTr("Terrain"),color:"#ffcf81"},
+        {id:"nightlights",name:qsTr("Night Lights"),color:"#ffcd86",fireworks:true,show:true},
+        {id:"harbor",name:qsTr("Harbor Gold"),color:"#ffc494",fireworks:true},
+        {id:"lake",name:qsTr("Aurora Lake"),color:"#7ceee8",fireworks:true},
+        {id:"festival",name:qsTr("Laser Festival"),color:"#ff95e5",fireworks:true}
     ]
+    readonly property string showHint:qsTr("Night Lights blends the three fireworks scenes as the music changes.")
+    function sceneKey(index) {
+        return index<9?String(index+1):["0","-","="][index-9]
+    }
     readonly property var curves:[
         {id:"flat",name:qsTr("Flat"),db:[0,0,0,0,0,0,0,0,0,0],trim:0},
         {id:"bass",name:qsTr("Bass boost"),db:[5,5,3,1,0,0,0,0,0,0],trim:-3},

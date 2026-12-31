@@ -71,7 +71,7 @@ The first time you open an empty library, choose a starting point or take the fu
 ![First-run setup offering local generation, a cloud connection or a music import](docs/welcome.png)
 
 1. **Start locally or connect a service.** Open [Local models](docs/local-models.md) with **Ctrl+Alt+M**, [Cloud](docs/cloud.md) with **Ctrl+Alt+K**, or import audio with **Ctrl+O**. The built-in list filters music, speech and artwork by device. Searches work offline. Download sizes and provider charges depend on your choices.
-2. **Make a batch.** Select a playlist, return to Studio and describe the sound. Pick a model, length and track count. **Ctrl+Enter** queues the takes one by one. Each track keeps its prompt and settings.
+2. **Make a batch.** Describe the sound and pick a genre, model, length and count. Open [Batch](docs/manual.md#plan-a-collection-or-album) to choose **Variations**, **Collection** or **Album**. **Ctrl+Enter** queues variations or opens the planner for distinct songs. Each track keeps its prompt and settings.
 3. **Listen and choose.** Click a cover to play. Press **F2** to edit, **Ctrl+B** to compare takes or **Ctrl+8** to manage files in bulk.
 4. **Mix or share.** Play a playlist with **Ctrl+Shift+D** for Auto DJ, plan a continuous mix with **Ctrl+Alt+D**, or open Broadcast with **Ctrl+9**.
 
@@ -99,6 +99,7 @@ The [podcast guide](docs/podcasts.md) includes a sample script, local voice setu
 | Organize playlists, albums, artwork and tags | [Media manager](docs/media-manager.md) · [Custom covers, FLUX and Qwen-Image](docs/artwork.md) |
 | Cut audio, extend sections or separate instruments | [Editing and stems](docs/manual.md#edit-audio) |
 | Listen with EQ, a mini player or full-screen visuals | [Playback and Party mode](docs/player.md) |
+| Run a music-reactive fireworks and laser show locally or on stream | [Night Lights](docs/player.md#night-lights) |
 | Mix existing music live or generate a timed set | [Auto DJ](docs/auto-dj.md) · [DJ sets](docs/dj-sets.md) |
 | Stream to Icecast, YouTube or X | [Broadcast and simulcast](docs/broadcast.md) · [Queue and private preview](docs/broadcast.md#build-your-broadcast-queue) · [Set levels](docs/broadcast.md#set-your-levels) · [Talk over music](docs/broadcast.md#talk-over-music) |
 | Host a live radio or video show | [Create a voice-over](docs/podcasts.md#save-a-voice-over) · [Soundboard](docs/broadcast.md#play-a-voice-drop) · [Playlist timing](docs/auto-dj.md#place-voice-overs-in-a-playlist) · [Play an MP4](docs/broadcast.md#stream-an-mp4) |

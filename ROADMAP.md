@@ -21,6 +21,7 @@
 - [x] Switch between takes A and B at the same playback time, with optional loudness matching.
 - [x] Compare a take with its reference recording, including a selected excerpt.
 - [x] Generate variations from an existing take with fresh seeds.
+- [x] Plan distinct songs in one genre with adjustable diversity, an editable track list and a playlist or album destination.
 - [x] Trace parent takes, references, siblings and versions.
 - [x] Compare multiple models with the same prompt in a sequential batch.
 - [x] Search actions from a command palette.

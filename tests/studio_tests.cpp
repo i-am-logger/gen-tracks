@@ -2449,6 +2449,312 @@ private slots:
     }
 
 
+    void studioCollectionPlan(){
+        window->resize(1300,830);
+        auto *studio=item("studio");
+        studio->setProperty("prompt","Deep house, sunlight through the windows of a moving train.");
+        studio->setProperty("genre","Deep House");
+        studio->setProperty("title","Window Seat");
+        status["podcast"]=QVariantMap{{"localWriters",QVariantList{
+            QVariantMap{{"name","Qwen3 4B"},{"id","qwen3-4b"},{"ready",true},{"titles",true}}
+        }}};
+        receive("status",status);
+        QVERIFY(click("batchMode"));
+        capture("batch-menu");
+        QVERIFY(clickOption("Collection"));
+        QTRY_COMPARE(studio->property("batchMode").toString(),"collection");
+        QCOMPARE(studio->property("count").toInt(),5);
+        QVERIFY(!item("studioTitles"));
+        QVERIFY(click("generate"));
+        QTRY_VERIFY(popup("batchPlanner"));
+        QVERIFY(last("generate").isEmpty()&&last("local").isEmpty());
+        QCOMPARE(item("batchWriter")->property("value").toString(),"qwen3-4b");
+        capture("batch-setup");
+        QVERIFY(click("batchDiversity",0.91));
+        QVERIFY(studio->property("diversity").toInt()>85);
+        QVERIFY(click("batchPlannerAccept"));
+        auto request=last("local");
+        const auto task=request["task"].toMap();
+        QCOMPARE(task["kind"].toString(),"planBatch");
+        const auto input=task["request"].toMap();
+        QCOMPARE(input["count"].toInt(),5);
+        QCOMPARE(input["writer"].toString(),"qwen3-4b");
+        QVERIFY(!input.contains("allow_cloud"));
+        QStringList names{"Through the Glass","Lazy Train","Rolling Questions","Skimming Notes","Twisting Echoes"};
+        QStringList keys{"A minor","C major","G major","E minor","B minor"};
+        QVariantList ideas;
+        for(int i=0;i<5;++i)ideas<<QVariantMap{{"title",names[i]},{"key",keys[i]},{"bpm",116+i*2},
+            {"prompt",i==0?QString("Sunlight through the windows of a moving train. Electric piano plays a high refrain over a rolling bass pulse. Let the groove stretch out, then bring the main theme in for the last third."):QString("A distinct musical direction for ")+names[i]}};
+        const QVariantMap plan{{"tracks",ideas},{"name","Window Seat"},{"mode","collection"},{"diversity",input["diversity"]},{"instant_prompts",QVariantList{2}}};
+        backend->receive({{"event","localResult"},{"token",request["token"]},{"value",QVariantMap{{"plan",plan}}}});
+        QTRY_VERIFY(item("batchTrackTitle"));
+        QCOMPARE(item("batchTrackTitle")->property("text").toString(),names[0]);
+        capture("batch-review");
+        QVERIFY(last("generate").isEmpty());
+        QVERIFY(click("batchNext"));
+        QCOMPARE(item("batchTrackTitle")->property("text").toString(),names[1]);
+        QVERIFY(item("batchPromptLabel")->property("text").toString().contains("Instant"));
+        QVERIFY(click("batchTrackTitle"));
+        control(Qt::Key_A);type("rolling questions");
+        QVERIFY(!item("batchPlannerAccept")->isEnabled());
+        control(Qt::Key_A);type("slow train");
+        QVERIFY(click("batchTrackPromptInput"));
+        control(Qt::Key_A);type("rubbery bass with a gentle swing");
+        QCOMPARE(item("batchPromptLabel")->property("text").toString(),"Prompt");
+        QVERIFY(click("batchTempo"));
+        control(Qt::Key_A);type("123");
+        QVERIFY(click("batchKey"));QVERIFY(clickOption("D minor"));
+        QVERIFY(click("batchDestination"));QVERIFY(clickOption("Morning"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(studio->property("resumable").toBool());
+        QVERIFY(last("generate").isEmpty());
+        const auto draft=last("draft")["value"];
+        receive("draft",draft);
+        QVERIFY(click("generate"));
+        QTRY_VERIFY(popup("batchPlanner"));
+        QCOMPARE(last("local")["token"],request["token"]);
+        QCOMPARE(item("batchTrackTitle")->property("text").toString(),"slow train");
+        QVERIFY(click("batchPlannerExtra"));
+        QTRY_VERIFY(item("batchWriter"));
+        QTest::qWait(65);
+        QVERIFY(click("batchPlannerAccept"));
+        QTRY_VERIFY(popup("confirm"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!window->findChild<QObject *>("confirm")->property("visible").toBool());
+        QCOMPARE(last("local")["token"],request["token"]);
+        QVERIFY(click("batchPlannerExtra"));
+        QTRY_VERIFY(item("batchTrackTitle"));
+        QTest::qWait(65);
+        QCOMPARE(item("batchTrackTitle")->property("text").toString(),"slow train");
+        QVERIFY(click("batchPlannerAccept"));
+        const auto action=last("generate");
+        QCOMPARE(action["playlist"].toInt(),7);
+        const auto songs=action["plan"].toMap()["tracks"].toList();
+        QCOMPARE(songs.size(),5);
+        QCOMPARE(songs[1].toMap()["title"].toString(),"slow train");
+        QCOMPARE(songs[1].toMap()["prompt"].toString(),"rubbery bass with a gentle swing");
+        QCOMPARE(songs[1].toMap()["bpm"].toInt(),123);
+        QCOMPARE(songs[1].toMap()["key"].toString(),"D minor");
+        QCOMPARE(songs[4],ideas[4]);
+        QVERIFY(!action.contains("allow_cloud"));
+        backend->receive({{"event","enqueued"},{"ids",QVariantList{1,2,3,4,5}},{"playlist",7},{"planned",true}});
+        QTRY_VERIFY(!modal());
+        QVERIFY(!studio->property("resumable").toBool());
+        QCOMPARE(studio->property("destination").toInt(),7);
+    }
+
+    void studioPlanChecksDeviceAtRender(){
+        window->resize(1280,840);
+        auto *studio=item("studio");
+        QVERIFY(studio);
+        QVERIFY(!window->findChild<QObject *>("batchPlanner"));
+        QVariantMap model{{"id","sa3-medium"},{"name","Medium"},{"bundled",true},
+            {"ready",true},{"enabled",true},{"compatible",false},
+            {"deviceError","The selected GPU is unavailable."}};
+        status["models"]=QVariantList{model};
+        receive("status",status);
+        studio->setProperty("modelId","sa3-medium");
+        studio->setProperty("genre","House");
+        studio->setProperty("count",2);
+        studio->setProperty("batchMode","album");
+        QVERIFY(!studio->property("usable").toBool());
+        QVERIFY(click("generate"));
+        QTRY_VERIFY(popup("batchPlanner"));
+        QCOMPARE(studio->property("prompt").toString(),"House");
+        QVERIFY(click("batchPlannerAccept"));
+        const auto request=last("local");
+        QCOMPARE(request["task"].toMap()["kind"].toString(),"planBatch");
+        const QVariantList songs{
+            QVariantMap{{"title","Dawn"},{"prompt","Soft chords"},{"bpm",120},{"key","D minor"}},
+            QVariantMap{{"title","Dusk"},{"prompt","A rolling bassline"},{"bpm",122},{"key","F major"}}};
+        const QVariantMap plan{{"tracks",songs},{"name","House Album"},{"mode","album"},{"diversity",45}};
+        backend->receive({{"event","localResult"},{"token",request["token"]},{"value",QVariantMap{{"plan",plan}}}});
+        QTRY_VERIFY(item("batchTrackTitle"));
+        QVERIFY(click("batchPlannerAccept"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QTRY_VERIFY(item("deviceNoticeReason"));
+        QCOMPARE(item("deviceNoticeReason")->property("text").toString(),model["deviceError"].toString());
+        QVERIFY(last("generate").isEmpty());
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(popup("batchPlanner"));
+
+        model.remove("deviceError");
+        model["compatible"]=true;
+        model["device"]=QVariantMap{{"backend","CPU"},{"name","CPU"},{"fallback","GPU memory is in use."}};
+        status["models"]=QVariantList{model};
+        receive("status",status);
+        QTRY_VERIFY(studio->property("usable").toBool());
+        QVERIFY(click("batchPlannerAccept"));
+        QTRY_VERIFY(popup("hardwareReview"));
+        QVERIFY(last("generate").isEmpty());
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(last("generate").isEmpty());
+        QVERIFY(click("batchPlannerAccept"));
+        QTRY_VERIFY(popup("hardwareReview"));
+        QVERIFY(click("hardwareReviewAccept"));
+        QTRY_COMPARE(last("generate")["plan"].toMap()["tracks"].toList(),songs);
+        QCOMPARE(last("local")["token"],request["token"]);
+    }
+
+    void studioAlbumPlan(){
+        enableCloud();
+        window->resize(1200,860);
+        auto *studio=item("studio");
+        studio->setProperty("genre","Jazz");
+        studio->setProperty("count",12);
+        studio->setProperty("keyName","D minor");
+        studio->setProperty("modelId","lyria-4");
+        studio->setProperty("bpm",103);
+        QVERIFY(click("batchMode"));
+        QVERIFY(clickOption("Album"));
+        QTRY_COMPARE(studio->property("count").toInt(),12);
+        QTRY_COMPARE(studio->property("batchMode").toString(),"album");
+        QVERIFY(click("generate"));
+        QTRY_VERIFY(popup("batchPlanner"));
+        QCOMPARE(studio->property("prompt").toString(),"Jazz");
+        QCOMPARE(studio->property("diversity").toInt(),45);
+        QVERIFY(click("batchWriter"));QVERIFY(clickOption("OpenRouter"));
+        account("openrouter");
+        capture("album-consent");
+        QVERIFY(last("generate").isEmpty()&&last("local").isEmpty());
+        QVERIFY(click("batchPlannerAccept"));
+        const auto first=last("local");
+        const auto r=first["task"].toMap()["request"].toMap();
+        QCOMPARE(r["writer"].toString(),"openrouter");
+        QCOMPARE(r["count"].toInt(),12);
+        QVERIFY(r["allow_cloud"].toBool());
+        QVERIFY(!r["remote"].toString().isEmpty());
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_COMPARE(last("stopLocal")["token"],first["token"]);
+        QVERIFY(popup("batchPlanner"));
+        // The progress view has just switched back to the taller setup view.
+        QTest::qWait(70);
+        QVERIFY(click("batchWriter"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Instant"));
+        QVERIFY(click("batchPlannerAccept"));
+        auto next=last("local");
+        auto local=next["task"].toMap()["request"].toMap();
+        QCOMPARE(local["writer"].toString(),"instant");
+        QVERIFY(!local.contains("allow_cloud")&&!local.contains("remote"));
+        QVERIFY(next["token"]!=first["token"]);
+        backend->receive({{"event","localResult"},{"token",first["token"]},{"error","Canceled"}});
+        QVariantList rows;
+        for(int i=0;i<12;++i)rows<<QVariantMap{{"title",QString("Tune %1").arg(i+1)},{"key","D minor"},{"bpm",103},
+            {"prompt",QString("Jazz at the end of the line %1").arg(i)}};
+        const QVariantMap plan{{"tracks",rows},{"name","Jazz Album"},{"mode","album"},{"diversity",45}};
+        backend->receive({{"event","localResult"},{"token",next["token"]},
+            {"value",QVariantMap{{"plan",plan},{"keyLocked",true},{"tempoLocked",true}}}});
+        QTRY_VERIFY(item("batchTrackTitle"));
+        QVERIFY(!item("batchTempo")->isEnabled()&&!item("batchKey")->isEnabled());
+        for(int i=1;i<12;++i)QVERIFY(click("batchNext"));
+        QTRY_COMPARE(item("batchTrackTitle")->property("text").toString(),"Tune 12");
+        capture("album-last");
+        QVERIFY(click("batchPlannerAccept"));
+        QTRY_VERIFY(popup("cloudConfirm"));
+        QVERIFY(last("generate").isEmpty());
+        account("lyria");
+        QVERIFY(click("cloudConfirmAccept"));
+        const auto action=last("generate");
+        QCOMPARE(action["count"].toInt(),12);
+        QVERIFY(action["allow_cloud"].toBool());
+        QVERIFY(!action["allow_reference_upload"].toBool());
+        QCOMPARE(action["plan"].toMap()["mode"].toString(),"album");
+        QVERIFY(action["playlist"].isNull());
+    }
+
+    void studioPlanLimitsAndLanguages(){
+        connect(translator.get(),&Translator::changed,engine.get(),&QQmlEngine::retranslate);
+        QFile language(temp.filePath("language"));
+        window->resize(1030,710);
+        auto *studio=item("studio");
+        studio->setProperty("modelId","turbo");
+        studio->setProperty("title","Morning");
+        studio->setProperty("genre","Deep House");
+        studio->setProperty("prompt","Late afternoon sun");
+        studio->setProperty("batchMode","collection");
+        studio->setProperty("count",2);
+        control(Qt::Key_Return);
+        QTRY_VERIFY(popup("batchPlanner"));
+        QVERIFY(!item("batchPlannerAccept")->isEnabled()); // playlist already exists
+        QVERIFY(click("batchName"));control(Qt::Key_A);type("window seat");
+        for(const QString &code:QStringList{"da","ar","en"}){
+            QVERIFY(language.open(QIODevice::WriteOnly|QIODevice::Truncate));
+            language.write(code.toLatin1());language.close();
+            QTRY_COMPARE(translator->language(),code);
+            QCOMPARE(translator->rtl(),code=="ar");
+            QTRY_COMPARE(item("batchPlannerAccept")->property("text").toString(),
+                QCoreApplication::translate("BatchPlanner","Create plan"));
+            capture("batch-setup-"+code);
+        }
+        QVERIFY(language.remove());
+        QVERIFY(click("batchPlannerAccept"));
+        auto *dialog=window->findChild<QObject *>("batchPlanner");
+        const auto request=last("local");
+        backend->receive({{"event","localResult"},{"token",request["token"]},{"error","Try another writer"}});
+        QTRY_COMPARE(dialog->property("issue").toString(),"Try another writer");
+        QTest::qWait(75);
+        QVERIFY(click("batchPlannerAccept"));
+        const auto plan=QVariantMap{{"mode","collection"},{"name","window seat"},{"diversity",75},
+            {"tracks",QVariantList{
+                QVariantMap{{"title","First"},{"prompt","Soft keys"},{"bpm",123},{"key","A major"}},
+                QVariantMap{{"title","Second"},{"prompt","Warm bass"},{"bpm",118},{"key","D minor"}}}}};
+        backend->receive({{"event","localResult"},{"token",last("local")["token"]},{"value",QVariantMap{
+            {"plan",plan},{"captionLimits",QVariantList{511,511}}}}});
+        QTRY_VERIFY(item("batchTrackPromptInput"));
+        QTRY_VERIFY(item("batchPlannerAccept")->isEnabled());
+        item("batchTrackPromptInput")->setProperty("text",QString(500,'a'));
+        QTRY_VERIFY(!item("batchPlannerAccept")->isEnabled()); // 12 character prefix
+        item("batchTrackPromptInput")->setProperty("text",QString(499,'a'));
+        QTRY_VERIFY(item("batchPlannerAccept")->isEnabled());
+        item("batchTrackPromptInput")->setProperty("text","Warm bass!");
+        QTRY_VERIFY(!item("batchPlannerAccept")->isEnabled());
+        QTRY_VERIFY(item("batchFix"));
+        QTest::qWait(75);
+        QVERIFY(click("batchFix"));
+        QTRY_COMPARE(item("batchTrackTitle")->property("text").toString(),"Second");
+        type("dub chords");
+        QTRY_VERIFY(item("batchPlannerAccept")->isEnabled());
+        QVERIFY(last("generate").isEmpty());
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+    }
+
+    void studioLargePlanSmallWindow(){
+        auto *studio=item("studio");
+        window->resize(600,440);
+        QTest::qWait(70);
+        studio->setProperty("genre","House");
+        studio->setProperty("count",100);
+        capture("batch-small-studio");
+        QVERIFY(click("batchMode"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Collection"));
+        QVERIFY(click("generate"));
+        QTRY_VERIFY(popup("batchPlanner"));
+        capture("batch-small-setup");
+        QVERIFY(click("batchPlannerAccept"));
+        QVariantList rows;
+        for(int i=0;i<100;++i)rows<<QVariantMap{{"title",QString("Track %1").arg(i+1)},{"key","A minor"},{"bpm",118},
+            {"prompt",QString("A rolling bassline and syncopated chords %1").arg(i+1)}};
+        const QVariantMap plan{{"tracks",rows},{"name","House Collection"},{"mode","collection"},{"diversity",75}};
+        backend->receive({{"event","localResult"},{"token",last("local")["token"]},{"value",QVariantMap{{"plan",plan}}}});
+        QTRY_VERIFY(item("batchTrackTitle"));
+        capture("batch-small-review");
+        auto *dialog=window->findChild<QObject *>("batchPlanner");
+        QVERIFY(QMetaObject::invokeMethod(dialog,"select",Q_ARG(QVariant,99)));
+        QTRY_COMPARE(item("batchTrackTitle")->property("text").toString(),"Track 100");
+        QTRY_VERIFY(item("batchRow99"));
+        capture("batch-small-last");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(studio->property("resumable").toBool());
+        QVERIFY(last("generate").isEmpty());
+    }
+
     void nameStudioBatch(){
         status["podcast"]=QVariantMap{{"localWriters",QVariantList{
             QVariantMap{{"name","Qwen3 4B"},{"id","qwen3-4b"},{"ready",true},{"titles",true}},
@@ -6676,6 +6982,56 @@ private slots:
         QVERIFY(!air->active());
     }
 
+    void broadcastNightLights() {
+        meterFixture();
+        auto *air=backend->broadcast();
+        auto *feed=air->feed();
+        window->resize(1540,1080);
+        control(Qt::Key_9);
+        page("broadcast");
+        auto *desk=item("broadcastPage");
+        QTRY_VERIFY(feed->ready() && !air->loading());
+        // The initial selection must not stay bound to private listening.
+        QCOMPARE(desk->property("effect").toString(),"eclipse");
+        QTest::keyClick(window,Qt::Key_F10);
+        QTRY_VERIFY(item("partyStage"));
+        QTest::keyClick(window,Qt::Key_9);
+        QTRY_COMPARE(item("partyStage")->property("effect").toString(),"nightlights");
+        QTest::keyClick(window,Qt::Key_F10);
+        QTRY_VERIFY(item("broadcastPage") && feed->ready());
+        QCOMPARE(desk->property("effect").toString(),"eclipse");
+        QVERIFY(click("broadcastTitles"));
+        QImage previous=feed->image();
+        for(const auto &id:QStringList{"lake","festival","harbor","nightlights"}){
+            auto *choice=item("broadcastEffect"+id);
+            QVERIFY(choice);
+            QVERIFY(QMetaObject::invokeMethod(choice,"click"));
+            QTRY_COMPARE(desk->property("effect").toString(),id);
+            if(id!="nightlights")QTRY_VERIFY(feed->image()!=previous);
+            previous=feed->image();
+        }
+        capture("night-lights-desk");
+        QVERIFY(playing() && !showPlaying());
+        QTest::qWait(180);
+        const auto still=feed->image();
+        QTest::qWait(230);
+        QCOMPARE(feed->image(),still);
+        QVERIFY(air->spectrum()->levels().isEmpty());
+        QVERIFY(addMorning());
+        QVERIFY(click("broadcastPlay"));
+        QTRY_VERIFY(showPlaying());
+        QTRY_COMPARE(air->spectrum()->bands().size(),10);
+        QTRY_VERIFY(feed->image()!=still);
+        QVERIFY(playing());
+        const auto lit=feed->image();
+        QTRY_VERIFY(feed->image()!=lit);
+        QCOMPARE(feed->image().size(),QSize(960,540));
+        QVERIFY(click("broadcastPlay"));
+        QTRY_VERIFY(!showPlaying());
+        QTRY_VERIFY(air->spectrum()->bands().isEmpty());
+        QTRY_COMPARE(last("draft")["value"].toMap()["broadcast"].toMap()["effect"].toString(),"nightlights");
+    }
+
     void broadcastVideoFile() {
         if(qEnvironmentVariable("GEN_TRACKS_TEST_SERVER").isEmpty())QSKIP("Run with tests/ci-audio");
         QCOMPARE(QMediaDevices::defaultAudioOutput().description(),"Isolated Gen Tracks Test");
@@ -6908,6 +7264,8 @@ private slots:
             QVERIFY(click("broadcastQuality"));
             QVERIFY(clickOption("1080p  ·  9 Mbps"));
             QTRY_VERIFY(!modal());
+            QVERIFY(QMetaObject::invokeMethod(item("broadcastEffectnightlights"),"click"));
+            QVERIFY(click("broadcastTitles"));
         }
         QVERIFY(addMorning());
         QCOMPARE(showOrder(),QVariantList({2,1}));
@@ -6959,6 +7317,11 @@ private slots:
         QTRY_VERIFY_WITH_TIMEOUT(air->liveCount()==3 || !air->active(),7000);
         for(auto *c:channels)QVERIFY2(c->state()=="live",qPrintable(c->service()+": "+c->error()));
         QCOMPARE(feed->image().size(),fullHD?QSize(1920,1080):QSize(1280,720));
+        if(fullHD){
+            QCOMPARE(desk->property("effect").toString(),"nightlights");
+            const auto firstFrame=feed->image();
+            QTRY_VERIFY(feed->image()!=firstFrame);
+        }
         QTest::qWait(650);
         capture("broadcastLive");
         QVERIFY(air->locked());
@@ -7161,8 +7524,13 @@ private slots:
         QVERIFY(card.save(file));
         feed->chooseCover(QUrl::fromLocalFile(file));
         QVERIFY(click("broadcastSourcecover"));
-        QVERIFY(click("broadcastTitles"));
+        if(desk->property("titles").toBool())QVERIFY(click("broadcastTitles"));
         QTRY_COMPARE(feed->image().pixelColor(feed->image().rect().center()),QColor("#376492"));
+        if(hosts){
+            // Keep the expanded pads on screen when returning to audio only.
+            QVERIFY(click("voiceDrops"));
+            QTRY_VERIFY(item("voicePad5"));
+        }
         QTest::qWait(825);
         QVERIFY(click("broadcastDestinations"));
         QVERIFY(click("broadcastStopx"));
@@ -7177,6 +7545,14 @@ private slots:
         QTRY_VERIFY(item("broadcastAudioOnly"));
         QVERIFY(feed->image().isNull());
         capture("broadcastIcecast");
+        if(hosts){
+            QTRY_VERIFY(item("voicePad5") && item("voicePad5")->width()>0);
+            QVERIFY(click("dropMonitor"));
+            QTRY_VERIFY(item("dropMonitor") && item("dropMonitor")->property("active").toBool());
+            QVERIFY(click("dropMonitor"));
+            QVERIFY(click("voiceDrops"));
+            QTRY_VERIFY(!item("voicePad0"));
+        }
         sent=channels[0]->bytes();
         QTRY_VERIFY(channels[0]->bytes()>sent);
         QVERIFY(click("broadcastAction"));
@@ -7763,7 +8139,8 @@ private slots:
         QTRY_COMPARE_WITH_TIMEOUT(backend->spectrum()->levels().size(),40,2800);
         QTest::mouseMove(window,QPoint(4,4));
         auto *stage=item("partyStage");
-        for(const auto &scene:QStringList{"halo","silk","prism","terrain","eclipse","opal","warp","aurora"}) {
+        for(const auto &scene:QStringList{"halo","silk","prism","terrain","nightlights","harbor",
+                                         "lake","festival","eclipse","opal","warp","aurora"}) {
             QTRY_COMPARE(stage->property("effect").toString(),scene);
             capture("party-"+scene);
             QTest::keyClick(window,Qt::Key_V);
@@ -7877,6 +8254,12 @@ private slots:
         QTest::keyClick(window,Qt::Key_F10);
         QTRY_VERIFY(item("partyStage"));
         QCOMPARE(item("partyStage")->property("effect").toString(),"silk");
+        for(const auto key:{Qt::Key_9,Qt::Key_0,Qt::Key_Minus,Qt::Key_Equal}){
+            QTest::keyClick(window,Qt::Key_A);
+            QTRY_VERIFY(item("partyAuto")->property("active").toBool());
+            QTest::keyClick(window,key);
+            QTRY_VERIFY(!item("partyAuto")->property("active").toBool());
+        }
     }
 
     void partyGalleryAndScenes() {
@@ -7891,7 +8274,8 @@ private slots:
         QTest::keyClick(window,Qt::Key_G);
         QTRY_VERIFY(item("partyGallery"));
         QVERIFY(!stage->property("live").toBool());
-        const QStringList names{"eclipse","opal","warp","aurora","halo","silk","prism","terrain"};
+        const QStringList names{"eclipse","opal","warp","aurora","halo","silk","prism","terrain",
+                                "nightlights","harbor","lake","festival"};
         for(const auto &scene:names) QVERIFY(item("scene"+scene));
         QTest::mouseMove(window,QPoint(4,4));
         capture("visuals");
@@ -7912,7 +8296,8 @@ private slots:
         QTest::qWait(410);
         QList<QImage> rendered;
         for(int i=0; i<names.size(); ++i) {
-            QTest::keyClick(window,Qt::Key(Qt::Key_1+i));
+            const Qt::Key extra[]={Qt::Key_0,Qt::Key_Minus,Qt::Key_Equal};
+            QTest::keyClick(window,i<9?Qt::Key(Qt::Key_1+i):extra[i-9]);
             QTRY_COMPARE(stage->property("effect").toString(),names[i]);
             QVERIFY(!stage->property("controls").toBool());
             if (i<4 && canvas->property("gpu").toBool()) {
@@ -7924,7 +8309,7 @@ private slots:
             }
             // A reused shader pack can stay in the Qt Uncompiled state.
             // Exercise actual pixels, including the software renderer.
-            if (i<4) {
+            if (i<4 || i>=8) {
                 const auto frame=[&] {
                     return window->grabWindow().scaled(64,36,Qt::IgnoreAspectRatio,Qt::SmoothTransformation);
                 };
@@ -7941,6 +8326,8 @@ private slots:
                 }
                 QVERIFY2(bright>55 && changed>10,qPrintable(names[i]+": "+
                     QString::number(bright)+" bright, "+QString::number(changed)+" changing"));
+                // The automatic show opens on Harbor Gold.
+                if(names[i]=="nightlights")continue;
                 for(const auto &previous:rendered) {
                     int different=0;
                     for(int y=0;y<a.height();++y)for(int x=0;x<a.width();++x)
@@ -7951,7 +8338,7 @@ private slots:
             }
             capture("art-"+names[i]);
         }
-        QCOMPARE(rendered.size(),4);
+        QCOMPARE(rendered.size(),7);
         QTest::keyClick(window,Qt::Key_G);
         QTRY_VERIFY(item("partyGallery"));
         QVERIFY(click("sceneopal"));

@@ -250,6 +250,18 @@ pub(crate) fn enhance(
     send(lib, r, &body, report, false)
 }
 
+pub(crate) fn batch(
+    lib: &Library,
+    r: &Writing,
+    messages: &Value,
+    tokens: usize,
+    report: &mut Report<'_>,
+) -> Result<String> {
+    let body = json!({"model":r.model,"messages":messages,"modalities":["text"],"stream":false,"max_tokens":tokens});
+    let reply = send(lib, r, &body, report, false)?;
+    Ok(reply["caption"].as_str().unwrap_or_default().to_owned())
+}
+
 fn send(
     lib: &Library,
     r: &Writing,

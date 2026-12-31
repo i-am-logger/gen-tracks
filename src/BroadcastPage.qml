@@ -88,7 +88,8 @@ Item {
         orbit:["#124054","#7ae9f9"],horizon:["#502353","#ff9cec"],vinyl:["#204038","#aff1c2"]
     })
     property bool prepared:false
-    property string effect:listening.scene
+    // The on-air scene must never follow a private Party mode change.
+    property string effect:listening.scenes[0].id
     property string skin:"sleeve"
     property int quality:0
     property bool titles:true
@@ -274,7 +275,12 @@ Item {
                     Layout.preferredHeight:Math.min(ui.px(545),width*.64,deskRoot.height)
                     sourceComponent:BroadcastRadio {desk:deskRoot}
                 }
-                VoicePads {}
+                // Let the audio column size the pads before they choose a
+                // column count when the last video destination disconnects.
+                VoicePads {
+                    Layout.minimumWidth:0
+                    Layout.preferredWidth:1
+                }
             }
             BroadcastTargets {
                 id:targets

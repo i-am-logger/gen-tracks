@@ -128,6 +128,7 @@ fn render(
         key,
         cover,
         genre: r.genre.clone(),
+        album: r.album.clone(),
         ..Default::default()
     };
     if let Some((parent, _)) = rework {

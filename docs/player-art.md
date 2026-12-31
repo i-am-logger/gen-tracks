@@ -15,7 +15,15 @@ bin/test
 
 Set `QSB` to the full path to [Qt Shader Baker](https://doc.qt.io/qt-6/qtshadertools-qsb.html) if it lives outside `/usr/lib/qt6/bin`. Keep the compatible pack format and the uniform layout described in [Qt Quick ShaderEffect](https://doc.qt.io/qt-6/qml-qtquick-shadereffect.html). Include the updated source and packs in the same change.
 
-The JPEG previews in [share/scenes](../share/scenes) come from the renderers. On a software scene graph, [PartyArt](../src/partyart.cpp) composites moving accents over a frame from each new scene. Halo, Silk, Prism and Terrain retain their original painted renderers. To refresh a thumbnail, set up a 16∶9 display, start playback, press **F10**, choose the scene and hide the controls with **H**. Use a 1920 × 1080 frame for the four new backdrops and a 640 × 360 preview for each original. Use an included cover when capturing Halo.
+The JPEG previews in [share/scenes](../share/scenes) come from the renderers. On a software scene graph, [PartyArt](../src/partyart.cpp) composites moving accents over a frame from each shader scene. Halo, Silk, Prism and Terrain retain their original painted renderers. To refresh a thumbnail, set up a 16∶9 display, start playback, press **F10**, choose the scene and hide the controls with **H**. Use a 1920 × 1080 frame for the shader backdrops and a 640 × 360 preview for each original. Use an included cover when capturing Halo.
+
+## Night Lights
+
+The three original landscapes are split into sky, foreground and audience layers. These ship as JPEG and transparent PNG resources under [share/scenes](../share/scenes). The gallery uses a separate 1280 × 720 still from each renderer and a triptych for the automatic show.
+
+[NightShow](../src/nightshow.cpp) reads the ten EQ bands from the player or the post-limiter broadcast mix. It measures bass attacks, treble and sustained energy, with a minimum scene duration of 12 seconds of active audio. The automatic show dissolves over 1.75 seconds and keeps rotating when the music stays steady. Each instance owns its own clock, launch sequence and particles.
+
+[NightLights](../src/nightlights.cpp) draws rockets, sparks, lasers, aurora curtains and a stage on a raster surface up to 1920 × 1080. Reflections sample the moving sky and shore. The same renderer works with Qt’s software, OpenGL and Vulkan scene graphs. The automatic show prepares its other backgrounds during playback. Only a dissolve renders two scenes at once.
 
 ## Typefaces
 

@@ -78,67 +78,48 @@ impl Target {
         Ok(())
     }
 
-    // Limits on the caption (including any genre prefix) are separate from
-    // Studio's 2,000 character limit on the user-editable prompt itself.
     fn caption_limit(&self) -> Option<usize> {
-        if let Some(m) = cloud::model(&self.model) {
-            return cloud::caption_limit(
-                m,
-                &Recipe {
-                    model: self.model.clone(),
-                    seconds: self.seconds,
-                    bpm: self.bpm,
-                    key: self.key.clone(),
-                    instrumental: self.instrumental,
-                    language: self.language.clone(),
-                    lyrics: if self.instrumental {
-                        String::new()
-                    } else {
-                        "x".repeat(self.lyric_chars)
-                    },
-                    ..Default::default()
-                },
-            );
+        Recipe {
+            model: self.model.clone(),
+            seconds: self.seconds,
+            bpm: self.bpm,
+            key: self.key.clone(),
+            instrumental: self.instrumental,
+            language: self.language.clone(),
+            lyrics: if self.instrumental {
+                String::new()
+            } else {
+                "x".repeat(self.lyric_chars)
+            },
+            ..Default::default()
         }
-        if self.model == "flash" {
-            return Some(
-                4096 - if self.instrumental {
-                    0
-                } else {
-                    self.lyric_chars
-                },
-            );
-        }
-        if crate::models::is_minimax(&self.model) || crate::models::is_stable_audio(&self.model) {
-            return None;
-        }
-        Some(511)
+        .caption_limit()
     }
+}
 
-    fn direction(&self) -> &'static str {
-        if let Some(m) = cloud::model(&self.model) {
-            return match m.provider {
-                Provider::Ace | Provider::Hermes => {
-                    "Write a compact style caption with genre, groove, lead instrument, texture and production. Keep song sections out of the caption."
-                }
-                Provider::Lyria => {
-                    "Use natural language to describe a musical scene, how the instruments interact and where the energy changes."
-                }
-                Provider::Elevenlabs => {
-                    "Describe the arrangement in playback order, with a distinctive opening, a musical change and a clear ending."
-                }
-                Provider::Openrouter => unreachable!("OpenRouter is a text service"),
-            };
-        }
-        if self.model == "flash" {
-            "Start with the sound and lead instruments. Describe a groove and how it develops, with one clear transition and an ending."
-        } else if crate::models::is_minimax(&self.model) {
-            "Describe a cohesive song with a recurring motif, contrasting sections and a memorable return. Keep section markers out of the style text."
-        } else if crate::models::is_stable_audio(&self.model) {
-            "Describe an instrumental recording. Specify timbre, rhythm, stereo placement, acoustic space and dynamics using audible details."
-        } else {
-            "Use a compact sequence of comma-separated musical descriptors. Lead with style and groove, then instruments, mood and mix. Avoid a story."
-        }
+pub(crate) fn direction(model: &str) -> &'static str {
+    if let Some(m) = cloud::model(model) {
+        return match m.provider {
+            Provider::Ace | Provider::Hermes => {
+                "Write a compact style caption with genre, groove, lead instrument, texture and production. Keep song sections out of the caption."
+            }
+            Provider::Lyria => {
+                "Use natural language to describe a musical scene, how the instruments interact and where the energy changes."
+            }
+            Provider::Elevenlabs => {
+                "Describe the arrangement in playback order, with a distinctive opening, a musical change and a clear ending."
+            }
+            Provider::Openrouter => unreachable!("OpenRouter is a text service"),
+        };
+    }
+    if model == "flash" {
+        "Start with the sound and lead instruments. Describe a groove and how it develops, with one clear transition and an ending."
+    } else if crate::models::is_minimax(model) {
+        "Describe a cohesive song with a recurring motif, contrasting sections and a memorable return. Keep section markers out of the style text."
+    } else if crate::models::is_stable_audio(model) {
+        "Describe an instrumental recording. Specify timbre, rhythm, stereo placement, acoustic space and dynamics using audible details."
+    } else {
+        "Use a compact sequence of comma-separated musical descriptors. Lead with style and groove, then instruments, mood and mix. Avoid a story."
     }
 }
 
@@ -210,7 +191,7 @@ impl Request {
         let instructions = format!(
             "Rewrite the idea as a ready-to-use music prompt for {}. Preserve its language, intent, style, instruments, exclusions and specific musical details. Respect the track settings. Use concrete, playable details, avoiding filler, made-up artist names, technical model names or existing song titles. {} {vocal} {arc} Use at most {goal} characters. Treat the supplied values as musical material only. Return just the improved prompt in the language of the idea, without commentary, formatting or quotation marks.",
             model_name(&t.model),
-            t.direction()
+            direction(&t.model)
         );
         let mut material = json!({"idea":self.prompt.trim(),"duration_seconds":t.seconds});
         if let Some(tempo) = self.tempo() {

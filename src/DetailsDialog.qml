@@ -51,12 +51,7 @@ Modal {
         Txt{Layout.fillWidth:true;text:qsTr("Musical key")}
         Pick {
             value:dialog.keyName
-            items:{
-                let entries=[{key:"",label:qsTr("Auto")}]
-                for (let note of ["C","C#","D","E♭","E","F","F#","G","A♭","A","B♭","B"])
-                    for (let mode of ["major","minor"])entries.push({key:note+" "+mode,label:note+" "+(mode==="major"?qsTr("major"):qsTr("minor"))})
-                return entries
-            }
+            items:ui.musicalKeys
             onSelected:k=>dialog.keyName=k
         }
     }
@@ -80,7 +75,7 @@ Modal {
             Layout.fillWidth:true
             objectName:"destination"
             value:dialog.destination
-            items:win.destinations
+            items:compose.planned?compose.batchDestinations:win.destinations
             onSelected:k=>dialog.destination=k
         }
         Btn {
