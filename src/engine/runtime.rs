@@ -10,7 +10,6 @@ use rusqlite::TransactionBehavior::Immediate;
 use serde::Deserialize;
 use serde_json::json;
 use std::{
-    fs::File,
     path::Path,
     sync::{
         atomic::{AtomicU64, Ordering},
@@ -94,7 +93,7 @@ pub fn control(
 
 struct Prepared {
     session: Session,
-    lock: File,
+    lock: local::RenderLock,
     since: Instant,
     epoch: u64,
 }
@@ -251,16 +250,10 @@ mod tests {
     use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, sync::mpsc, thread};
 
     fn assert_released(lib: &Library) -> Result<()> {
-        // A concurrently forked test process can briefly inherit a locked
-        // descriptor until exec closes it. Check that it actually clears.
-        let start = Instant::now();
-        while local::gpu_lock(lib)?.is_none() {
-            ensure!(
-                start.elapsed() < Duration::from_secs(2),
-                "The worker kept the render lock."
-            );
-            thread::sleep(Duration::from_millis(20));
-        }
+        ensure!(
+            local::gpu_lock(lib)?.is_some(),
+            "The worker kept the render lock."
+        );
         Ok(())
     }
 

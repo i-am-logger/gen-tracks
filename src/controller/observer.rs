@@ -75,7 +75,10 @@ fn observe(fd: &OwnedFd, lock: File, pending: &AtomicBool, sender: &Sender<Messa
         // Subscribe before checking ownership to cover a concurrent exit.
         // Retain one descriptor so failed checks never signal CLOSE_WRITE.
         match lock.try_lock() {
-            Ok(()) => return Ok(()),
+            Ok(()) => {
+                lock.unlock()?;
+                return Ok(());
+            }
             Err(std::fs::TryLockError::WouldBlock) => {}
             Err(std::fs::TryLockError::Error(e)) => return Err(e.into()),
         }

@@ -5,6 +5,7 @@ use crate::{
     flash::Flash,
     jobs::Claim,
     library::Library,
+    local::RenderLock,
     step::Step,
 };
 pub mod runtime;
@@ -204,28 +205,21 @@ pub fn drain(dir: &Path, notify: &Notify<'_>) -> Result<bool> {
 fn drain_ready(
     dir: &Path,
     notify: &Notify<'_>,
-    ready: Option<(Session, fs::File)>,
+    ready: Option<(Session, RenderLock)>,
 ) -> Result<bool> {
-    let (mut session, lock) = if let Some((session, lock)) = ready {
-        (Some(session), lock)
+    // Drop the session before releasing the lock, including on error.
+    let (lock, mut session) = if let Some((session, lock)) = ready {
+        (lock, Some(session))
     } else {
-        let lock = fs::File::options()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(dir.join("render.lock"))?;
-        match lock.try_lock() {
-            Ok(()) => {}
-            Err(fs::TryLockError::WouldBlock) => return Ok(false),
-            Err(fs::TryLockError::Error(e)) => return Err(e.into()),
-        }
-        (None, lock)
+        let Some(lock) = RenderLock::try_acquire(dir)? else {
+            return Ok(false);
+        };
+        (lock, None)
     };
     // Wake other windows only after committed changes. Their file watches
     // never need the prompt, the output path or any other private payload.
     let notify: &Notify<'_> = &|event| {
-        let _ = lock.set_modified(std::time::SystemTime::now());
+        lock.notify_observers();
         notify(event);
     };
     let mut lib = Library::open(dir)?;
