@@ -27,6 +27,8 @@ ColumnLayout {
     Connections {
         target:panel.feed
         function onChanged(){
+            // Always show the entire capture when sharing a desktop or a region.
+            if(!panel.feed.ready||panel.desk.desktop)preview.zoom=100
             if(!panel.feed.sharing)panel.awaitingArea=false
             else if(panel.awaitingArea&&panel.area&&panel.feed.hasScreen){
                 panel.awaitingArea=false
@@ -43,12 +45,33 @@ ColumnLayout {
         readonly property real availableHeight:Math.max(1,panel.desk.height-tools.implicitHeight-panel.spacing-ui.px(8)
             -(panel.desk.desktop?sharingControls.implicitHeight+panel.spacing:0))
         readonly property real fitWidth:Math.min(panel.width,availableHeight*16/9)
+        property int zoom:100
         Layout.fillWidth:true
         Layout.alignment:Qt.AlignHCenter
-        Layout.maximumWidth:Math.floor(fitWidth)
+        Layout.maximumWidth:Math.floor(fitWidth*Math.min(1,zoom/100))
         Layout.preferredHeight:Math.round(width*9/16)
         color:"#090a11"
-        Item { anchors.fill:parent;Component.onCompleted:panel.feed.display(this,false) }
+        clip:zoom>100
+        Item {
+            id:picture
+            objectName:"broadcastPicture"
+            visible:panel.feed.ready
+            width:Math.round(preview.width*Math.max(1,preview.zoom/100))
+            height:Math.round(preview.height*Math.max(1,preview.zoom/100))
+            onWidthChanged:x=Math.round((preview.width-width)/2)
+            onHeightChanged:y=Math.round((preview.height-height)/2)
+            Component.onCompleted:panel.feed.display(this,false)
+        }
+        DragHandler {
+            target:picture
+            enabled:preview.zoom>100
+            xAxis.minimum:preview.width-picture.width
+            xAxis.maximum:0
+            yAxis.minimum:preview.height-picture.height
+            yAxis.maximum:0
+            cursorShape:Qt.ClosedHandCursor
+        }
+        HoverHandler {enabled:preview.zoom>100;cursorShape:Qt.OpenHandCursor}
         ColumnLayout {
             anchors.centerIn:parent
             width:parent.width*.86
@@ -78,31 +101,64 @@ ColumnLayout {
         Rectangle {anchors.fill:parent;color:"transparent";border.color:ui.alpha("#ffffff",.14)}
     }
 
-    Rectangle {
+    GridLayout {
         id:tools
         Layout.fillWidth:true
-        implicitHeight:ui.px(47)
-        radius:ui.radius;color:ui.raised
-        border.color:ui.line
-        RowLayout {
-            anchors.fill:parent;anchors.margins:ui.px(4)
-            spacing:2
-            Repeater {
-                model:panel.desk.sources
-                delegate:Btn {
-                    required property var modelData
-                    readonly property bool capture:modelData.key==="screen"||modelData.key==="area"
-                    objectName:"broadcastSource"+modelData.key
-                    Layout.fillWidth:true
-                    Layout.preferredWidth:modelData.key==="party"?1.35:1
-                    Layout.fillHeight:true
-                    enabled:!panel.air.active||(!capture&&!panel.desk.desktop&&panel.air.video)
-                    active:panel.feed.mode===modelData.key
-                    pad:ui.px(5);textSize:ui.px(13)
-                    symbol:panel.width>=ui.px(475)?modelData.icon:""
-                    text:modelData.label
-                    onClicked:panel.feed.choose(modelData.key)
+        columns:panel.width>=ui.px(500)+zoomTools.implicitWidth?2:1
+        rowSpacing:ui.px(6);columnSpacing:ui.px(12)
+        Rectangle {
+            Layout.fillWidth:true
+            id:modes
+            implicitHeight:ui.px(47)
+            radius:ui.radius;color:ui.raised
+            border.color:ui.line
+            RowLayout {
+                anchors.fill:parent;anchors.margins:ui.px(4)
+                spacing:2
+                Repeater {
+                    model:panel.desk.sources
+                    delegate:Btn {
+                        required property var modelData
+                        readonly property bool capture:modelData.key==="screen"||modelData.key==="area"
+                        objectName:"broadcastSource"+modelData.key
+                        Layout.fillWidth:true
+                        Layout.preferredWidth:modelData.key==="party"?1.35:1
+                        Layout.fillHeight:true
+                        enabled:!panel.air.active||(!capture&&!panel.desk.desktop&&panel.air.video)
+                        active:panel.feed.mode===modelData.key
+                        pad:ui.px(5);textSize:ui.px(13)
+                        symbol:modes.width>=ui.px(475)?modelData.icon:""
+                        text:modelData.label
+                        onClicked:panel.feed.choose(modelData.key)
+                    }
                 }
+            }
+        }
+        RowLayout {
+            id:zoomTools
+            visible:panel.feed.ready&&!panel.desk.desktop
+            Layout.alignment:Qt.AlignHCenter
+            spacing:ui.px(2)
+            Btn {
+                objectName:"broadcastZoomOut";symbol:"minus";hint:qsTr("Zoom out")
+                enabled:preview.zoom>50
+                onClicked:preview.zoom-=25
+            }
+            Txt {
+                Layout.preferredWidth:ui.px(44)
+                horizontalAlignment:Text.AlignHCenter
+                text:preview.zoom+"%";font.pixelSize:ui.px(13)
+            }
+            Btn {
+                objectName:"broadcastZoomIn";symbol:"plus";hint:qsTr("Zoom in")
+                enabled:preview.zoom<200
+                onClicked:preview.zoom+=25
+            }
+            Btn {
+                objectName:"broadcastFit";text:qsTr("Fit")
+                hint:qsTr("Fit preview to window");Accessible.name:hint
+                kind:"outline";active:preview.zoom===100
+                onClicked:preview.zoom=100
             }
         }
     }

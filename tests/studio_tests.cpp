@@ -3978,7 +3978,8 @@ private slots:
             window->resize(size);
             QTest::qWait(60);
             const QString dimensions=QString("%1x%2").arg(size.width()).arg(size.height());
-            for(const auto *name:{"broadcastPreview","broadcastSourceparty","broadcastSourcearea"}){
+            for(const auto *name:{"broadcastPreview","broadcastSourceparty","broadcastSourcearea",
+                                  "broadcastZoomOut","broadcastZoomIn","broadcastFit"}){
                 auto *part=item(name);
                 QVERIFY(part && !part->size().isEmpty());
                 QVERIFY2(desk->boundingRect().contains(part->mapRectToItem(desk,part->boundingRect())),
@@ -3988,6 +3989,52 @@ private slots:
             capture("broadcast-fit-"+dimensions);
         }
         QCOMPARE(feed->image().size(),QSize(960,540));
+    }
+
+    void broadcastPreviewZoom() {
+        auto *feed=backend->broadcast()->feed();
+        control(Qt::Key_9);
+        page("broadcast");
+        QVERIFY(click("broadcastSourcecover"));
+        QTRY_VERIFY(feed->ready());
+        auto *preview=item("broadcastPreview");
+        auto *picture=item("broadcastPicture");
+        QVERIFY(preview && picture);
+        // Exercise the encoder's frame size locally without connecting to a service.
+        QVERIFY(feed->setOnAir(720));
+        QTest::qWait(200);
+        const auto frame=feed->image();
+        QCOMPARE(frame.size(),QSize(1280,720));
+        const auto fit=preview->size();
+        for(int i=0;i<2;i++)QVERIFY(click("broadcastZoomOut"));
+        QTRY_VERIFY(!item("broadcastZoomOut")->isEnabled());
+        QVERIFY(qAbs(preview->width()-fit.width()/2)<=1);
+        QCOMPARE(picture->size(),preview->size());
+        QVERIFY(click("broadcastFit"));
+        QTRY_COMPARE(preview->size(),fit);
+        for(int i=0;i<4;i++)QVERIFY(click("broadcastZoomIn"));
+        QTRY_VERIFY(!item("broadcastZoomIn")->isEnabled());
+        QCOMPARE(preview->size(),fit);
+        QCOMPARE(picture->size(),fit*2);
+        const auto offset=picture->position();
+        QVERIFY(offset.x()<0 && offset.y()<0);
+        const auto point=preview->mapToScene(preview->boundingRect().center()).toPoint();
+        QTest::mousePress(window,Qt::LeftButton,{},point);
+        QTest::mouseMove(window,point+QPoint(20,15),30);
+        QTest::mouseMove(window,point+QPoint(80,60),30);
+        QTest::mouseRelease(window,Qt::LeftButton,{},point+QPoint(80,60));
+        QTRY_VERIFY(picture->x()>offset.x() && picture->y()>offset.y());
+        QVERIFY(picture->mapRectToItem(preview,picture->boundingRect()).contains(preview->boundingRect()));
+        capture("broadcast-zoom");
+        QCOMPARE(feed->image(),frame);
+        QVERIFY(click("broadcastFit"));
+        QTRY_COMPARE(picture->size(),fit);
+        QCOMPARE(picture->position(),QPointF());
+        QVERIFY(feed->setOnAir(0));
+        QVERIFY(click("broadcastZoomIn"));
+        QVERIFY(click("broadcastSourcescreen"));
+        QTRY_COMPARE(preview->property("zoom").toInt(),100);
+        QVERIFY(!item("broadcastZoomIn"));
     }
 
     void broadcastSources() {
@@ -4142,6 +4189,7 @@ private slots:
         QVERIFY(click("broadcastAreaAccept"));
         QTRY_VERIFY(!modal());
         QTRY_VERIFY(feed->ready());
+        QVERIFY(!item("broadcastZoomIn"));
         QVERIFY(qAbs(feed->crop().width()-.59)<.01);
         QVERIFY(qAbs(feed->crop().height()-.46)<.01);
         capture("broadcastCropped");

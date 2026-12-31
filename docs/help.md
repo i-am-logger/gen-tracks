@@ -98,7 +98,7 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Broadcast
 
-**Ctrl+9** · Connect Icecast, YouTube or X. Choose one or several destinations. For video, pick a Party mode effect, radio theme, image, screen or region. Review the preview and streaming rights before going live. Stop all connections when finished.
+**Ctrl+9** · Connect Icecast, YouTube or X. Choose one or several destinations. For video, pick a Party mode effect, radio theme, image, screen or region. Zoom and pan Party mode, Radio or Cover locally. Fit shows the full frame. Review the preview and streaming rights before going live. Stop all connections when finished.
 
 ## Backups and recovery
 

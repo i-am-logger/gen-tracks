@@ -4,6 +4,11 @@
 
 Each tested push to `main` gets a unique build number. Multiple builds can share a version. The entries before 0.12.0 describe local development milestones.
 
+## Unreleased
+
+- The [Broadcast preview](docs/broadcast.md#choose-the-picture) fits above the player in short windows. Zoom and pan Party mode, Radio and Cover locally without changing the outgoing picture.
+- Small windows and enlarged text keep Media manager filters, podcast voice fields, queue actions and dialog controls within reach.
+
 ## 0.15.0 · 2026-12-30
 
 Thanks to [Logger (@i-am-logger)](https://github.com/i-am-logger) for [PR #1](https://github.com/marcho78/gen-tracks/pull/1). Find contributor credits in **Settings → About**.

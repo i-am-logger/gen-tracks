@@ -32,6 +32,10 @@ If the desktop keyring is unavailable, **Save** still works for this session. To
 
 ![Broadcast with the Sleeve radio theme selected, the Pulse and Dusk previews and each destination's Set up button](broadcast-radio.png)
 
+The preview fits the space above the player as you resize the window. For **Party mode**, **Radio** and **Cover**, use **−** to make room for more controls or **+** to inspect a detail. At more than 100%, drag the picture to pan. Click **Fit** to see the full frame again. The 50–200% range affects only your monitor. Viewers always receive the full composition at the selected resolution.
+
+**Screen** and **Area** always show the entire shared picture. To change what viewers see, change the source or redraw the area.
+
 - **Party mode** uses the eight effects in the [party gallery](player.md#play-a-party-set). Its broadcast selection is independent of the local full-screen player. Turn **Show titles** off for uninterrupted visuals.
 - **Radio** includes Sleeve, Pulse and Dusk plus the six mini player designs. They follow the track and its artwork. **Add image** sets a station image for the session.
 - **Cover** shows the current artwork or a photograph or illustration you choose. Drop a local JPEG, PNG or WebP (up to 64 megapixels) onto the page, or choose **Add image**. **Fill frame** crops it to 16:9. Turn off **Show titles** for an unadorned still. **Remove image** returns to the track's cover. This leaves the library unchanged.
