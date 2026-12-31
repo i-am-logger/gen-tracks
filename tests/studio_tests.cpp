@@ -5248,6 +5248,9 @@ private slots:
         QTRY_VERIFY(!item("stageLyrics"));
         QVERIFY(click("stageNext"));
         QTRY_COMPARE(player->property("idNow").toInt(),2);
+        // The track ID changes before the asynchronous audio backend starts.
+        // Verify playback on both sides of the full-screen transition.
+        QTRY_VERIFY_WITH_TIMEOUT(playing(),2500);
         capture("theater");
         QTest::keyClick(window,Qt::Key_Escape);
         QTRY_VERIFY_WITH_TIMEOUT(!item("nowPlaying"),1500);
