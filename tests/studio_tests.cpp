@@ -172,7 +172,7 @@ class StudioTests : public QObject {
             images << QVariantMap{{"id",id},{"artwork",true},{"ready",ready},{"enabled",ready},
                 {"name",id=="flux"?"FLUX.2 klein 4B":"Qwen-Image Q4"},{"path","~/Models/Gen-Tracks/artwork"},
                 {"downloadBytes",id=="flux"?5293871164LL:18002625734LL},{"runtimeBytes",0},
-                {"hardware",QStringList{"cpu","amd","nvidia","vulkan"}},{"bundled",true},{"compatible",true},
+                {"hardware",QStringList{"cpu","amd","intel","nvidia","vulkan"}},{"bundled",true},{"compatible",true},
                 {"device",QVariantMap{{"backend","Vulkan"},{"name","Example AMD GPU"}}},
                 {"spaceNeeded",5500000000LL},{"spaceFree",95000000000LL}};
         }
@@ -1251,7 +1251,7 @@ private slots:
 
     void filterLocalModels() {
         window->resize(1280,840);
-        const QStringList native{"cpu","amd","nvidia","vulkan"};
+        const QStringList native{"cpu","amd","intel","nvidia","vulkan"};
         const QStringList cuda{"nvidia","cuda"};
         const auto entry=[](const QString &id,const QString &name,const QStringList &hardware,bool compatible){
             return QVariantMap{{"id",id},{"name",name},{"ready",false},{"enabled",false},
@@ -1261,7 +1261,12 @@ private slots:
         auto blocked=entry("flash","ACE Music Flash",cuda,false);
         blocked["deviceError"]="An NVIDIA GPU is required.";
         auto turbo=entry("gguf-turbo","ACE-Step Turbo GGUF",native,true);
-        turbo["device"]=QVariantMap{{"backend","Vulkan"},{"name","Example AMD GPU"}};
+        const QVariantMap amd{{"backend","Vulkan"},{"vendor","amd"},{"name","Example AMD GPU"},{"id","Vulkan0"}};
+        const QVariantMap rtx{{"backend","Vulkan"},{"vendor","nvidia"},{"name","NVIDIA RTX 3060"},{"id","Vulkan1"}};
+        turbo["device"]=amd;
+        status["config"]=QVariantMap{{"models","~/Models"},{"music","~/Music/Gen Tracks"}};
+        status["gpuDevices"]=QVariantList{amd};
+        status["cudaAvailable"]=false;
         status["models"]=QVariantList{blocked,turbo,entry("gguf-sft","ACE-Step SFT GGUF",native,true)};
         auto kokoro=entry("kokoro","Kokoro",{"cpu"},true);
         kokoro["voices"]=QStringList{"af_heart"};
@@ -1272,6 +1277,7 @@ private slots:
         qwen["search"]="qwen3-tts serena";
         status["podcast"]=QVariantMap{{"engines",QVariantList{kokoro,qwen}}};
         artworkModels(false);
+        QVERIFY(item("studio")->setProperty("modelId","gguf-turbo"));
         QTest::keyClick(window,Qt::Key_M,Qt::ControlModifier|Qt::AltModifier);
         QTRY_VERIFY(popup("settingsDialog"));
         QTRY_VERIFY(item("installgguf-turbo"));
@@ -1279,16 +1285,50 @@ private slots:
         QVERIFY(!item("installflash"));
         QVERIFY(click("modelHardware"));
         QTRY_VERIFY(popup("options"));
-        QVERIFY(clickOption("AMD"));
+        const auto options=window->findChild<QObject *>("options");
+        const auto choice=[options](int index){return options->property("choices").value<QJSValue>().property(index);};
+        QCOMPARE(choice(3).property("label").toString(),"AMD · Vulkan");
+        QCOMPARE(choice(4).property("label").toString(),"CPU");
+        QCOMPARE(choice(5).property("label").toString(),"NVIDIA · CUDA");
+        QCOMPARE(choice(6).property("label").toString(),"NVIDIA · Vulkan");
+        QTRY_VERIFY(item("choice5")&&!item("choice5")->isEnabled());
+        capture("amdFilter");
+        QVERIFY(clickOption("AMD · Vulkan"));
         QTRY_COMPARE(item("modelHardware")->property("value").toString(),"amd");
         QVERIFY(click("modelSearch"));
         type("turbo");
         QTRY_VERIFY(!item("installgguf-sft"));
         QVERIFY(item("installgguf-turbo"));
         capture("modelSearch");
+        // Losing a device during a rescan clears the invalid target but keeps the query.
+        turbo["device"]=rtx;
+        status["models"]=QVariantList{blocked,turbo,entry("gguf-sft","ACE-Step SFT GGUF",native,true)};
+        status["gpuDevices"]=QVariantList{rtx};
+        receive("status",status);
+        QTRY_COMPARE(item("modelHardware")->property("value").toString(),"compatible");
+        QVERIFY(!item("installgguf-sft"));
         QVERIFY(click("modelHardware"));
         QTRY_VERIFY(popup("options"));
-        QVERIFY(clickOption("CUDA"));
+        QCOMPARE(choice(3).property("label").toString(),"NVIDIA · Vulkan");
+        QCOMPARE(choice(4).property("label").toString(),"CPU");
+        QVERIFY(choice(5).property("disabled").toBool());
+        QVERIFY(clickOption("NVIDIA · Vulkan"));
+        QTRY_COMPARE(item("modelHardware")->property("value").toString(),"nvidia");
+        QTRY_VERIFY(item("installgguf-turbo"));
+        QVERIFY(click("modelSearch"));
+        control(Qt::Key_A);
+        QTest::keyClick(window,Qt::Key_Backspace);
+        QTRY_VERIFY(item("installgguf-sft"));
+        QVERIFY(!item("installflash"));
+        type("turbo");
+        status["cudaAvailable"]=true;
+        receive("status",status);
+        QVERIFY(click("modelHardware"));
+        QTRY_VERIFY(popup("options"));
+        QCOMPARE(choice(3).property("label").toString(),"NVIDIA · CUDA");
+        QCOMPARE(choice(4).property("label").toString(),"NVIDIA · Vulkan");
+        capture("nvidiaFilter");
+        QVERIFY(clickOption("NVIDIA · CUDA"));
         QTRY_VERIFY(item("modelShowAll"));
         QVERIFY(click("modelShowAll"));
         QTRY_VERIFY(item("installflash"));
@@ -1300,6 +1340,11 @@ private slots:
         QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
         QVERIFY(click("artworkModels"));
         QTRY_VERIFY(item("installflux"));
+        QVERIFY(click("modelHardware"));
+        QTRY_VERIFY(popup("options"));
+        QCOMPARE(choice(3).property("label").toString(),"NVIDIA · Vulkan");
+        QCOMPARE(choice(4).property("label").toString(),"CPU");
+        QVERIFY(clickOption("CPU"));
         QVERIFY(click("modelSearch"));
         type("qwen");
         QTRY_VERIFY(!item("installflux"));
@@ -1312,7 +1357,12 @@ private slots:
         QVERIFY(item("setupVoice1"));
         QVERIFY(click("speechHardware"));
         QTRY_VERIFY(popup("options"));
-        QVERIFY(clickOption("AMD"));
+        QCOMPARE(choice(3).property("label").toString(),"NVIDIA · CUDA");
+        QCOMPARE(choice(4).property("label").toString(),"CPU");
+        QVERIFY(choice(5).property("disabled").toBool());
+        QVERIFY(clickOption("CPU"));
+        QVERIFY(click("speechSearch"));
+        type("x");
         QTRY_VERIFY(item("speechShowAll"));
         QVERIFY(click("speechShowAll"));
         QTRY_VERIFY(item("setupVoice0"));
@@ -1422,6 +1472,7 @@ private slots:
     void ggufDeviceSelection() {
         window->resize(1280,840);
         QVariantMap gguf{{"id","minimax-gguf"},{"name","MiniMax Music 3 GGUF"},{"ready",false},
+                         {"hardware",QStringList{"cpu","amd","intel","nvidia","vulkan"}},
                          {"enabled",false},{"downloadBytes",8760577408LL},{"spaceNeeded",8760577408LL},
                          {"path","~/.cache/gen-tracks/models/minimax-gguf"},
                          {"deviceError","Vulkan could not initialize a graphics device."}};
@@ -1432,6 +1483,11 @@ private slots:
         QTest::keyClick(window,Qt::Key_M,Qt::ControlModifier|Qt::AltModifier);
         QTRY_VERIFY(popup("settingsDialog"));
         QCOMPARE(item("ggufBackend")->property("value").toString(),"vulkan");
+        QVERIFY(click("modelHardware"));
+        QTRY_VERIFY(popup("options"));
+        QTest::keyClick(window,Qt::Key_Up);
+        QTest::keyClick(window,Qt::Key_Return);
+        QTRY_COMPARE(item("modelHardware")->property("value").toString(),"cpu");
         QVERIFY(click("installminimax-gguf"));
         QTRY_VERIFY(popup("modelInstallDialog"));
         QVERIFY(!item("modelInstallDialogAccept")->isEnabled());
@@ -1439,6 +1495,7 @@ private slots:
         QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
         QVERIFY(click("ggufBackend"));
         QTRY_VERIFY(popup("options"));
+        QTRY_VERIFY(item("choice1")&&!item("choice1")->isEnabled());
         QVERIFY(clickOption("CPU"));
         QTRY_VERIFY(!item("installminimax-gguf")->isEnabled());
         QVERIFY(click("settingsDialogAccept"));

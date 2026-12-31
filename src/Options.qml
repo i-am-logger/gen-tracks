@@ -181,6 +181,7 @@ Popup {
             width: list.width
             height: menu.heightFor(modelData)
             padding: 0
+            enabled: !modelData.disabled && !modelData.line
             hoverEnabled: true
             opacity: modelData.disabled ? 0.4 : 1
             Accessible.name: modelData.label || ""

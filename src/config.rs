@@ -192,6 +192,7 @@ impl Config {
             .filter(|name| std::env::var_os(name).is_some())
             .collect();
         json!({"models":models, "artworkModels":artwork, "gpuDevices":crate::models::gguf::devices(),
+            "cudaAvailable":crate::models::gguf::nvidia().is_some(),
             "deviceOverrides":overrides, "genres":crate::assist::GENRES, "cloud":crate::cloud::usage::catalog(),
             "config":self, "ffmpeg":installed("ffmpeg"),"ffprobe":installed("ffprobe"),
             "canNotify":installed("notify-send"),"stems":crate::stems::info(self),"assistant":crate::assist::info(self)})

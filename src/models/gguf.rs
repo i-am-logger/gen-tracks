@@ -22,6 +22,8 @@ pub enum Backend {
 #[derive(Clone, Debug, Serialize)]
 pub struct Device {
     pub backend: &'static str,
+    #[serde(skip_serializing_if = "str::is_empty")]
+    pub vendor: &'static str,
     pub id: String,
     pub name: String,
     pub pci: String,
@@ -94,6 +96,11 @@ fn parse_device(line: &str, free_ram: Option<u64>) -> Option<Device> {
     let name = fields.next()?.trim().to_owned();
     Some(Device {
         backend,
+        vendor: if backend == "Vulkan" {
+            vulkan_vendor(&pci, &name)
+        } else {
+            ""
+        },
         id: id.into(),
         free: free.min(total),
         total,
@@ -102,6 +109,36 @@ fn parse_device(line: &str, free_ram: Option<u64>) -> Option<Device> {
         shared,
         name,
     })
+}
+
+// Use the physical device reported by the Vulkan driver, not a separate
+// inventory of cards that the driver might not expose to this process.
+fn vulkan_vendor(pci: &str, name: &str) -> &'static str {
+    if pci.len() == 12
+        && pci
+            .bytes()
+            .all(|c| c.is_ascii_hexdigit() || matches!(c, b':' | b'.'))
+        && let Ok(id) = std::fs::read_to_string(format!("/sys/bus/pci/devices/{pci}/vendor"))
+    {
+        return match id.trim() {
+            "0x1002" => "amd",
+            "0x10de" => "nvidia",
+            "0x8086" => "intel",
+            _ => "",
+        };
+    }
+    // Some ICDs do not report a PCI address. Keep unrecognized devices
+    // usable under the generic Vulkan filter.
+    let label = name.to_ascii_lowercase();
+    if label.contains("nvidia") || label.contains("geforce") {
+        "nvidia"
+    } else if label.contains("amd") || label.contains("radeon") {
+        "amd"
+    } else if label.contains("intel") {
+        "intel"
+    } else {
+        ""
+    }
 }
 
 fn run_probe(id: Option<&str>) -> Option<String> {
@@ -337,6 +374,7 @@ fn parse_nvidia(data: &str) -> Option<Device> {
     }
     Some(Device {
         backend: "CUDA",
+        vendor: "nvidia",
         id: "CUDA0".into(),
         fallback: None,
         name: name.to_owned(),
@@ -484,6 +522,7 @@ mod tests {
     fn device(backend: &'static str, free: u64) -> Option<Device> {
         Some(Device {
             backend,
+            vendor: "",
             id: backend.into(),
             name: backend.into(),
             pci: String::new(),
@@ -492,6 +531,27 @@ mod tests {
             total: free,
             fallback: None,
         })
+    }
+
+    #[test]
+    fn vulkan_vendors_do_not_imply_cuda_support() {
+        for (label, vendor) in [
+            ("NVIDIA GeForce RTX 3060", "nvidia"),
+            ("Radeon RX 7900", "amd"),
+            ("Intel(R) Xe Graphics", "intel"),
+            ("Unknown adapter", ""),
+        ] {
+            let row = format!("Vulkan1\t8192\t8192\t\t0\t{label}");
+            let gpu = parse_device(&row, None).unwrap();
+            assert_eq!(gpu.vendor, vendor);
+            assert_eq!(gpu.backend, "Vulkan");
+        }
+        assert_eq!(
+            parse_device("CPU\t8\t8\t\t0\tAMD Ryzen", None)
+                .unwrap()
+                .vendor,
+            ""
+        );
     }
 
     #[test]

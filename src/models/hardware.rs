@@ -10,6 +10,7 @@ use serde_json::{Value, json};
 enum Target {
     Cpu,
     Amd,
+    Intel,
     Nvidia,
     Vulkan,
     Cuda,
@@ -112,6 +113,7 @@ pub(crate) fn audio_device(id: &str, cpu_only: bool) -> Result<gguf::Device> {
     );
     Ok(gguf::Device {
         backend: "CPU",
+        vendor: "",
         id: "CPU".into(),
         name: "CPU".into(),
         free,
@@ -161,12 +163,12 @@ pub(crate) fn describe(cfg: &Config, id: &str, info: &mut Value) {
             if is_artwork(id) { "artwork" } else { "music" },
             if id == "minimax-gguf" && gguf::has_cuda_runner(cfg) {
                 if cfg!(ggml_vulkan) {
-                    &[Cpu, Amd, Nvidia, Vulkan, Cuda]
+                    &[Cpu, Amd, Intel, Nvidia, Vulkan, Cuda]
                 } else {
                     &[Cpu, Nvidia, Cuda]
                 }
             } else if cfg!(ggml_vulkan) {
-                &[Cpu, Amd, Nvidia, Vulkan]
+                &[Cpu, Amd, Intel, Nvidia, Vulkan]
             } else {
                 &[Cpu]
             },

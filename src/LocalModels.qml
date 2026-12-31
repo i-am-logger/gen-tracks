@@ -115,7 +115,8 @@ ColumnLayout {
             Layout.maximumWidth:Math.min(panel.width*0.48,ui.px(345))
             menuWidth:ui.px(530)
             items:[{key:"auto",label:qsTr("Automatic"),sub:qsTr("Dedicated GPU, then integrated GPU, then CPU")}]
-                .concat(panel.gpuChoices,[{key:"vulkan",label:"Vulkan",sub:qsTr("Choose an available GPU automatically")},
+                .concat(panel.gpuChoices,[{key:"vulkan",label:"Vulkan",disabled:!panel.gpuChoices.length,
+                    sub:panel.gpuChoices.length?qsTr("Choose an available GPU automatically"):qsTr("Not detected")},
                     {key:"cpu",label:"CPU",sub:panel.focusModel?.minimumRam?
                         qsTr("%1 GiB of available RAM required").arg(panel.focusModel.minimumRam/1073741824):""}])
             value:panel.ggufBackend==="vulkan"&&panel.gpuKey?"gpu:"+panel.gpuKey:panel.ggufBackend

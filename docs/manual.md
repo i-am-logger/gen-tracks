@@ -122,7 +122,7 @@ Use recordings you own or have permission to use. Keep the source file available
 
 ### Local models
 
-Press **Ctrl + Alt + M** to open **Settings → Local models**. **Works on this device** checks local hardware and tools. Pick **All models**, a hardware vendor or a backend to browse other options. Search uses the built-in catalog and works offline. Choose **Use** to switch the Studio draft. Each switch controls whether a music model is available for new jobs. Turning it off keeps the model files, your music and queued songs. Local setup runs in the background. You can stop it and resume incomplete downloads.
+Press **Ctrl + Alt + M** to open **Settings → Local models**. **Works on this device** checks local hardware and tools. Pick a GPU and backend pair or **CPU** to filter the list. Unavailable options are dimmed. **All models** lets you search the full catalog offline. Choose **Use** to switch the Studio draft. Each switch controls whether a music model is available for new jobs. Turning it off keeps the model files, your music and queued songs. Local setup runs in the background. You can stop it and resume incomplete downloads.
 
 ![Local models showing the MiniMax Music 3 selection, GGUF download and five ACE switches](local-models.png)
 
