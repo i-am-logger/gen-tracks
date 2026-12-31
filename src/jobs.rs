@@ -40,11 +40,25 @@ fn parse(row: &Row<'_>) -> rusqlite::Result<Job> {
 impl Library {
     pub fn enqueue(
         &mut self,
-        mut recipe: Recipe,
+        recipe: Recipe,
         count: u32,
         playlist: Option<i64>,
         compare: &[String],
     ) -> Result<Vec<i64>> {
+        self.enqueue_named(recipe, count, playlist, compare, &[])
+    }
+
+    pub fn enqueue_named(
+        &mut self,
+        mut recipe: Recipe,
+        count: u32,
+        playlist: Option<i64>,
+        compare: &[String],
+        titles: &[String],
+    ) -> Result<Vec<i64>> {
+        if !titles.is_empty() {
+            crate::titles::validate(titles, count as usize)?;
+        }
         let cfg = self.config()?;
         cfg.require_enabled(&recipe.model)?;
         for id in compare {
@@ -148,11 +162,29 @@ impl Library {
             })?;
         let mut ids = vec![];
         let mut seeds = std::collections::BTreeSet::new();
+        // Pick once, inside the batch transaction. All model comparisons,
+        // retries, filenames and metadata refer to that same choice.
+        let automatic = recipe.title.trim().is_empty() && titles.is_empty();
+        let mut names = if automatic {
+            crate::titles::Names::library(&tx)?
+        } else {
+            Default::default()
+        };
         let mut matched = Vec::with_capacity(count as usize);
         for i in 0..count {
             let mut take = recipe.take(i, count)?;
             while !cloud && !recipe.same_seed && !seeds.insert(take.seed) {
                 take = recipe.take(i, count)?;
+            }
+            if automatic || !titles.is_empty() {
+                take.title = if automatic {
+                    names.pick(&crate::titles::Source::song(&take))
+                } else {
+                    titles[i as usize].trim().to_owned()
+                };
+                if model_count > 1 && count > 1 {
+                    take.title.push_str(&format!(" · {:02}", i + 1));
+                }
             }
             matched.push(take);
         }

@@ -258,6 +258,17 @@ ColumnLayout {
             if(!visible)win.notice(qsTr("Your episode is ready"),qsTr("View"),()=>win.go("podcast"))
         })
     }
+    function installWriter(item,reportProblem){
+        win.ask(item.ready?qsTr("Check and repair %1?").arg(item.name):qsTr("Set up %1?").arg(item.name),
+            qsTr("Download up to %1 into the models folder. Gen Tracks checks every weight file and reuses compatible files already on this computer.").arg(ui.modelSize(item.ready?item.bytes:item.downloadBytes))+
+            "\n\n"+item.license,item.ready?qsTr("Repair"):qsTr("Set up"),()=>{
+                reportProblem("")
+                run({action:"installWriter",model:item.id},()=>{
+                    backend.request({op:"scanModels"})
+                    win.notice(qsTr("%1 is ready").arg(item.name))
+                },reportProblem)
+            },false)
+    }
     function install(engine){
         const setup=()=>{
             installId=engine.id

@@ -127,6 +127,7 @@ impl Library {
     ) -> Result<Vec<Change>> {
         ensure!(!ids.is_empty(), "Select at least one track.");
         let tx = self.db.transaction_with_behavior(Immediate)?;
+        transform.validate_titles(ids)?;
         let mut edits = Vec::with_capacity(ids.len());
         let mut seen = std::collections::HashSet::new();
         for &id in ids.iter().filter(|i| seen.insert(**i)) {

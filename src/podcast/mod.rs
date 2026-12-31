@@ -2,6 +2,7 @@
 //! No writer can name a path, select a recording, or start playback.
 pub mod cli;
 mod managed;
+pub(crate) use managed::write_titles;
 mod mix;
 #[cfg(test)]
 mod tests;

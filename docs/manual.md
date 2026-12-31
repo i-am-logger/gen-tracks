@@ -4,7 +4,7 @@
 
 | What would you like to do? | Start here |
 | --- | --- |
-| Make music | [First track](#make-a-track) · [Prompt tools](#write-a-prompt-or-draft-lyrics) · [Reference](#guide-a-new-track-with-a-recording) · [Queue](#queue) |
+| Make music | [First track](#make-a-track) · [Track titles](#track-titles) · [Prompt tools](#write-a-prompt-or-draft-lyrics) · [Reference](#guide-a-new-track-with-a-recording) · [Queue](#queue) |
 | Create a podcast or radio show | [Script, hosts and voices](podcasts.md) · [Save a voice-over](podcasts.md#save-a-voice-over) · [Episode files](podcasts.md#find-the-finished-show) |
 | Host a live show | [Talk over music](broadcast.md#talk-over-music) · [Play a voice drop](broadcast.md#play-a-voice-drop) · [Playlist voice-overs](auto-dj.md#place-voice-overs-in-a-playlist) · [Stream an MP4](broadcast.md#stream-an-mp4) |
 | Set up a model | [Local](local-models.md) · [Cloud and API usage](cloud.md) · [Artwork](artwork.md) |
@@ -28,6 +28,31 @@ To generate music on your computer, press **Ctrl + Alt + M** to open **Local mod
 3. Use **Ctrl + D** for tempo, key, target duration, a destination playlist and a starting seed for local models. For vocals, use **Ctrl + L** to enter lyrics and select a language.
 4. Set **Tracks** to 1–100 and press **Ctrl + Enter**. A batch renders **one take at a time**. Each finished track is ready to play immediately. For local batches choose [random, fixed or consecutive seeds](#seeds-and-saved-prompts). Cloud batches ask for confirmation before the first take.
 5. Click a cover to play, click a waveform to seek, or choose **Track info** from the track menu. **F2** opens its editor. Choose **Reuse prompt** to load a previous take's settings or click the bookmark to keep a named prompt.
+
+## Track titles
+
+Leave the title blank in **Studio** to name each take when you choose **Generate**. Gen Tracks uses the musical idea, genre and any lyrics. A subject like *a riverboat crossing at midnight* or a short chorus gives the writer something specific to draw on. Your typed title takes priority. In a batch, a single typed name gets a take number.
+
+Open **Settings → General → Title writer** and choose **Use writer** to save your preference for this library.
+
+| Choice | What happens |
+| --- | --- |
+| **Auto** | Uses an installed local writer, preferring Qwen3 4B. Falls back to instant titles if no writer is ready, the device is busy or writing fails. Auto stays offline. |
+| **Local model** | Choose a particular Qwen, Llama, Gemma or Neutrino writer. If it needs setup, review the download size and model terms, choose **Set up**, then **Use writer**. Local writers run once per batch and unload before music generation. |
+| **OpenRouter** | Pick a text model or enter a model ID. Add your key in **Settings → Cloud**. Confirm each [text submission](cloud.md#use-openrouter-for-text) separately. Changing this model leaves your prompt, podcast and music models alone. |
+| **Instant** | Builds titles from lyric hooks, images in the prompt and musical details without loading a model. Very short prompts can result in numbered variations. |
+
+![Title writer choices showing an installed Qwen writer, OpenRouter, Instant and available downloads](title-writer.png)
+
+**Review before generating.** Enter a prompt, set **Tracks**, then choose **Suggest titles** beside the title field. You get editable instant suggestions first. Choose a writer for this batch and click **Suggest titles** or **Send to OpenRouter** for another pass. Edit any row, then choose **Use titles**. The approved names stay in your draft. Changing the track count clears a multi-title list. **Auto titles** clears it manually.
+
+![Editing three titles for a single prompt in Studio](track-titles.png)
+
+While automatic naming runs, **Use instant titles** skips the wait and continues. **Stop** cancels the operation and leaves the draft in place. In a [DJ set](dj-sets.md#review-and-generate), naming happens when you choose **Review set**. You can still change any title before creating the playlist.
+
+**Rename existing songs.** Choose **••• → Suggest titles** on a generated song or playlist, or select songs in [Media manager](media-manager.md#edit-one-or-many). Compare up to 100 songs at a time, uncheck anything you want to keep and choose **Save titles**. This updates the library everywhere those tracks appear. It preserves the original prompts, files, embedded tags and playlist order. **Ctrl + Z** undoes the entire edit.
+
+The command line uses instant titles by default. Specify `--title` when you need an exact name.
 
 ## Seeds and saved prompts
 

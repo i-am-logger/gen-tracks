@@ -62,6 +62,12 @@ Press **Ctrl + J** to enhance your description, or choose **Ctrl + L → With vo
 
 Only **Send to OpenRouter** or **Send again** submits the idea and writing instructions, including the selected language for lyrics. The app does not attach your recordings, other lyrics or library history. Review the answer and edit it before **Apply**. A text request can consume credits even if you discard the result. **Suggest tags** uses the local audio tools.
 
+For [track titles](manual.md#track-titles), choose **Settings → General → Title writer → OpenRouter**. Select a model from the catalog or enter a model ID and choose **Use writer**. That selection is independent of your prompt model. The model picker can load the public catalog without sending any song details.
+
+**Send to OpenRouter** sends one text request for the selected songs. This may include excerpts from their prompts, genres, lyrics and arrangement notes. Gen Tracks leaves out the audio, filenames, seeds and existing library titles. **Use instant titles** before sending skips the API request. Once sent, a request can consume credits even if you stop it. Use **API usage** to check the reported tokens and cost.
+
+![Example title request with model and sample rates from a simulated catalog](title-consent.png)
+
 For a DJ set, **Review set → Suggest ideas** lets you choose a text model. **Send to OpenRouter** shares the overall direction, three section notes, genre, tempo, duration and section counts. The app keeps your audio, library, seed and model settings local. Review the proposed names and arrangements, then choose **Use ideas** to apply them. The text request is separate from any music generation.
 
 ![Enhance prompt with OpenRouter selected and example rates from the simulated catalog](openrouter.png)

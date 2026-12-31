@@ -207,6 +207,8 @@ pub enum Action {
         count: u32,
         #[serde(default)]
         compare: Vec<String>,
+        #[serde(default)]
+        titles: Vec<String>,
         playlist: Option<i64>,
     },
     Cancel {
@@ -820,6 +822,7 @@ impl Desk<'_> {
                 recipe,
                 count,
                 compare,
+                titles,
                 playlist,
             } => {
                 let cfg = self.lib.config()?;
@@ -828,7 +831,9 @@ impl Desk<'_> {
                 for other in &compare {
                     cfg.check(other)?;
                 }
-                let ids = self.lib.enqueue(recipe, count, playlist, &compare)?;
+                let ids = self
+                    .lib
+                    .enqueue_named(recipe, count, playlist, &compare, &titles)?;
                 self.start()?;
                 (self.ui)(json!({"event":"enqueued","ids":ids}));
                 return Ok(());
@@ -1065,7 +1070,7 @@ fn run(
                         preview = None;
                     }
                 }
-                emit(json!({"event":"mediaFinished"}));
+                emit(json!({"event":"mediaFinished","token":token}));
                 continue;
             }
             if let Action::Measure { id, similar, token } = a {

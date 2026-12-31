@@ -33,6 +33,7 @@ mod rules;
 mod session;
 mod stems;
 mod step;
+mod titles;
 mod tuning;
 mod updates;
 mod voice_cues;

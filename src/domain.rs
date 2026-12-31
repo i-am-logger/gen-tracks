@@ -248,26 +248,12 @@ impl Recipe {
         if !self.title.trim().is_empty() {
             return self.title.trim().to_owned();
         }
-        let part = self
-            .prompt
-            .split([',', '.', '\n', ';', '!'])
-            .find(|s| !s.trim().is_empty())
-            .unwrap_or("Untitled");
-        let name = part
-            .split_whitespace()
-            .take(6)
-            .collect::<Vec<_>>()
-            .join(" ");
-        let mut chars = name.chars();
-        let Some(first) = chars.next() else {
-            return "Untitled".into();
-        };
-        first.to_uppercase().chain(chars.take(51)).collect()
+        crate::titles::Source::song(self).first()
     }
 
     pub fn take(&self, offset: u32, count: u32) -> Result<Self> {
         let mut recipe = self.clone();
-        if count > 1 {
+        if count > 1 && !self.title.trim().is_empty() {
             let suffix = format!(" · {:02}", offset + 1);
             recipe.title = self
                 .display_title()
@@ -476,6 +462,7 @@ mod tests {
     #[test]
     fn takes_get_distinct_seeds_and_titles() {
         let r = Recipe {
+            title: "Sun over the hills".into(),
             prompt: "sun over the hills, brass music".into(),
             seed: Some(2_147_483_647),
             ..Recipe::default()

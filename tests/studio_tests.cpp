@@ -1080,6 +1080,11 @@ private slots:
             QCOMPARE(entries.property(0).property("binding").toString(),"Ctrl+Shift+F1");
             QTest::keyClick(window,Qt::Key_Escape);
         }
+        type("title writer");
+        QTRY_COMPARE(results->property("count").toInt(),1);
+        auto naming=window->findChild<QObject *>("help")->property("matches").value<QJSValue>();
+        QCOMPARE(naming.property(0).property("label").toString(),"Name your tracks");
+        QTest::keyClick(window,Qt::Key_Escape);
         type("podcast locally");
         QTRY_COMPARE(results->property("count").toInt(),1);
         auto articles=window->findChild<QObject *>("help")->property("matches").value<QJSValue>();
@@ -1951,6 +1956,19 @@ private slots:
         QTRY_VERIFY(!popup("djPartDialog"));
         QTRY_COMPARE(last("planSet").value("brief").toMap().value("ideas").toList().value(0).toMap().value("title").toString(),"dusk");
         reply();
+        QVERIFY(click("suggestSetTitles"));
+        QTRY_VERIFY(popup("trackTitles")&&item("proposedTitle1"));
+        QVERIFY(!item("proposedTitle0")->isEnabled());
+        QVERIFY(click("proposedTitle1"));
+        control(Qt::Key_A);type("long pier");
+        QVERIFY(click("trackTitlesAccept"));
+        QTRY_VERIFY(!popup("trackTitles"));
+        QTRY_COMPARE(last("planSet").value("brief").toMap().value("ideas").toList().size(),2);
+        const auto ideas=last("planSet")["brief"].toMap()["ideas"].toList();
+        QCOMPARE(ideas.at(0).toMap()["title"].toString(),"dusk");
+        QCOMPARE(ideas.at(1).toMap()["title"].toString(),"long pier");
+        QCOMPARE(ideas.at(1).toMap()["arrangement"].toString(),"a warm pulse");
+        reply();
         QVERIFY(click("suggestSet"));
         QTRY_VERIFY(popup("djWriter"));
         QVERIFY(last("local").isEmpty() && last("generateSet").isEmpty());
@@ -2174,6 +2192,411 @@ private slots:
         control(Qt::Key_Return);
         QTRY_COMPARE(last("generate")["recipe"].toMap()["prompt"].toString(),studio->property("prompt").toString());
         QVERIFY(!popup("genreReview"));
+    }
+
+
+    void nameStudioBatch(){
+        status["podcast"]=QVariantMap{{"localWriters",QVariantList{
+            QVariantMap{{"name","Qwen3 4B"},{"id","qwen3-4b"},{"ready",true},{"titles",true}},
+            QVariantMap{{"name","Unavailable"},{"id","other"},{"ready",false},{"titles",true}}
+        }}};
+        receive("status",status);
+        auto *studio=item("studio");
+        QVERIFY(studio&&!item("studioTitles"));
+        studio->setProperty("prompt","Jazzy blues house with Rhodes, muted trumpet and tenor sax on a riverboat at midnight.");
+        QVERIFY(click("countPlus"));QVERIFY(click("countPlus"));
+        capture("titles-studio");
+        QVERIFY(click("studioTitles"));
+        QTRY_VERIFY(popup("trackTitles"));
+        auto request=last("local");
+        auto task=request["task"].toMap();
+        QCOMPARE(task["kind"].toString(),"titles");
+        QCOMPARE(task["sources"].toList().size(),3);
+        QVERIFY(task["writer"].toString().isEmpty());
+        QVERIFY(!item("trackTitlesAccept")->isEnabled());
+        auto respond=[&](const QStringList &names){
+            backend->receive({{"event","localResult"},{"token",last("local")["token"]},{"value",QVariantMap{{"titles",names}}}});
+        };
+        respond({"Midnight Brass","Blue Rhodes","Tenor After Hours"});
+        QTRY_VERIFY(item("trackTitlesAccept")->isEnabled());
+        QVERIFY(click("rewriteTitles"));
+        QCOMPARE(last("local")["task"].toMap()["writer"].toString(),"qwen3-4b");
+        QCOMPARE(last("local")["task"].toMap()["kind"].toString(),"titles");
+        QVERIFY(last("generate").isEmpty());
+        const QStringList names{"Riverboat Lullaby","Sax in the Dark","Midnight Current"};
+        respond(names);
+        QTRY_VERIFY(item("proposedTitle1"));
+        QTRY_COMPARE(item("proposedTitle1")->property("text").toString(),names[1]);
+        capture("titles-draft");
+        QVERIFY(click("proposedTitle1"));
+        control(Qt::Key_A);type("midnight current");
+        QVERIFY(!item("trackTitlesAccept")->isEnabled());
+        control(Qt::Key_A);type("night crossing");
+        QVERIFY(click("trackTitlesAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(!item("titleInput"));
+        capture("titles-studio-approved");
+        QVERIFY(click("generate"));
+        QTRY_COMPARE(last("generate")["count"].toInt(),3);
+        const auto titles=last("generate")["titles"].toList();
+        QCOMPARE(titles.size(),3);
+        QCOMPARE(titles.at(0).toString(),names[0]);
+        QCOMPARE(titles.at(1).toString(),"night crossing");
+        QCOMPARE(titles.at(2).toString(),names[2]);
+        QVERIFY(last("generate")["recipe"].toMap()["title"].toString().isEmpty());
+        backend->receive({{"event","enqueued"},{"ids",QVariantList{1,2,3}}});
+        QVERIFY(click("countPlus"));
+        QTRY_VERIFY(item("titleInput"));
+        QVERIFY(studio->property("title").toString().isEmpty());
+    }
+
+    void renameSongsFromPlaylist(){
+        QVERIFY(click("playlist0"));
+        QVERIFY(click("playlistOptions"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Suggest titles"));
+        QTRY_VERIFY(popup("trackTitles"));
+        auto request=last("local");
+        QCOMPARE(request["task"].toMap()["sources"].toList().size(),2);
+        const QStringList names{"Tide at Dawn","Lanterns in the Rain"};
+        backend->receive({{"event","localResult"},{"token",request["token"]},{"value",QVariantMap{{"titles",names}}}});
+        QTRY_VERIFY(item("proposedTitle0"));
+        QVERIFY(item("titleWriter")&&!item("rewriteTitles"));
+        capture("title-review");
+        QVERIFY(click("keepTitle1"));
+        QTRY_VERIFY(!item("proposedTitle1")->isEnabled());
+        QCOMPARE(item("proposedTitle1")->property("text").toString(),"Night lights");
+        QVERIFY(click("trackTitlesAccept"));
+        auto edit=last("edit");
+        QCOMPARE(edit["ids"].toList(),QVariantList{2});
+        const auto edits=edit["transform"].toMap()["titles"].toList();
+        QCOMPARE(edits.size(),1);
+        QCOMPARE(edits.first().toMap()["before"].toString(),"High tide");
+        QCOMPARE(edits.first().toMap()["title"].toString(),"Tide at Dawn");
+        backend->receive({{"event","batchEdited"},{"ids",QVariantList{2}},{"changed",1}});
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("noticeAction"));
+        QVERIFY(!last("undo").isEmpty());
+    }
+
+    void titleApiOnlySendsCheckedSongs(){
+        enableCloud();
+        account("openrouter");
+        QVERIFY(click("playlist0"));
+        QVERIFY(click("playlistOptions"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Suggest titles"));
+        QTRY_VERIFY(popup("trackTitles"));
+        const auto offline=last("local");
+        const auto inputs=offline["task"].toMap()["sources"].toList();
+        QCOMPARE(inputs.size(),2);
+        QVERIFY(offline["task"].toMap()["writer"].toString().isEmpty());
+        const QStringList initial{"Tide at Dawn","Lanterns in the Rain"};
+        backend->receive({{"event","localResult"},{"token",offline["token"]},{"value",QVariantMap{{"titles",initial}}}});
+        QTRY_VERIFY(item("keepTitle1"));
+        QVERIFY(click("keepTitle1"));
+        QVERIFY(click("titleWriter"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("OpenRouter"));
+        QTRY_VERIFY(!popup("options"));
+        QCOMPARE(last("local")["token"],offline["token"]);
+        QTRY_COMPARE(item("rewriteTitles")->property("text").toString(),"Send to OpenRouter");
+        QVERIFY(click("rewriteTitles"));
+        const auto remote=last("local");
+        const auto task=remote["task"].toMap();
+        QCOMPARE(task["writer"].toString(),"openrouter");
+        QVERIFY(task["allow_cloud"].toBool());
+        QCOMPARE(task["sources"].toList(),QVariantList{inputs.first()});
+        QCOMPARE(task["remote"].toString(),"openrouter/free");
+        backend->receive({{"event","localResult"},{"token",remote["token"]},{"value",QVariantMap{{"titles",QStringList{"Salt Water"}}}}});
+        QTRY_COMPARE(item("proposedTitle0")->property("text").toString(),"Salt Water");
+        QCOMPARE(item("proposedTitle1")->property("text").toString(),"Night lights");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(last("edit").isEmpty());
+        auto *dialog=window->findChild<QObject *>("trackTitles");
+        QCOMPARE(dialog->property("preference").toString(),"auto");
+    }
+
+    void cancelTitleWriter(){
+        window->resize(600,440);
+        status["podcast"]=QVariantMap{{"localWriters",QVariantList{
+            QVariantMap{{"name","Llama 3.2 3B"},{"id","llama-3.2-3b"},{"ready",true},{"titles",true}}
+        }}};
+        receive("status",status);
+        item("studio")->setProperty("prompt","rain");
+        item("studio")->setProperty("title","My spelling");
+        QTest::qWait(80);
+        QVERIFY(click("studioTitles"));
+        QTRY_VERIFY(popup("trackTitles"));
+        backend->receive({{"event","localResult"},{"token",last("local")["token"]},{"value",QVariantMap{{"titles",QStringList{"Rain"}}}}});
+        QTRY_VERIFY(item("rewriteTitles")&&item("rewriteTitles")->isEnabled());
+        capture("titles-compact");
+        QVERIFY(click("rewriteTitles"));
+        const auto token=last("local")["token"];
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QCOMPARE(last("stopLocal")["token"],token);
+        backend->receive({{"event","localResult"},{"token",token},{"value",QVariantMap{{"titles",QStringList{"Late answer"}}}}});
+        QCOMPARE(item("studio")->property("title").toString(),"My spelling");
+        QVERIFY(last("generate").isEmpty()&&last("edit").isEmpty());
+    }
+
+    void automaticTitlesAndLocalFallback(){
+        status["podcast"]=QVariantMap{{"localWriters",QVariantList{
+            QVariantMap{{"name","Gemma 4 E4B"},{"id","gemma-4-e4b"},{"ready",true},{"titles",true}},
+            QVariantMap{{"name","Qwen3 4B"},{"id","qwen3-4b"},{"ready",true},{"titles",true}}
+        }}};
+        receive("status",status);
+        auto *studio=item("studio");
+        studio->setProperty("prompt","The last train through the woods at dawn");
+        QVERIFY(click("countPlus"));
+        QVERIFY(click("generate"));
+        QTRY_VERIFY(popup("trackTitles"));
+        auto request=last("local");
+        const auto task=request["task"].toMap();
+        QCOMPARE(task["kind"].toString(),"titles");
+        QCOMPARE(task["writer"].toString(),"qwen3-4b");
+        QCOMPARE(task["sources"].toList().size(),2);
+        QVERIFY(!task.contains("allow_cloud")&&!task.contains("remote"));
+        QVERIFY(last("generate").isEmpty());
+        const QStringList titles{"Forest Line","First Light"};
+        backend->receive({{"event","localResult"},{"token",request["token"]},{"value",QVariantMap{{"titles",titles}}}});
+        QTRY_COMPARE(last("generate")["titles"].toStringList(),titles);
+        QVERIFY(last("generate")["recipe"].toMap()["title"].toString().isEmpty());
+        backend->receive({{"event","enqueued"},{"ids",QVariantList{1,2}}});
+        QTRY_VERIFY(!modal());
+        studio->setProperty("title","Night service");
+        QVERIFY(click("generate"));
+        QTRY_COMPARE(last("generate")["recipe"].toMap()["title"].toString(),"Night service");
+        QCOMPARE(last("local")["token"],request["token"]);
+        backend->receive({{"event","enqueued"},{"ids",QVariantList{3,4}}});
+        studio->setProperty("title","");
+        QVERIFY(click("generate"));
+        QTRY_VERIFY(popup("trackTitles"));
+        QVERIFY(last("local")["token"]!=request["token"]);
+        backend->receive({{"event","localResult"},{"token",last("local")["token"]},{"error","Model already in use"}});
+        QTRY_VERIFY(!modal());
+        QTRY_VERIFY(last("generate")["recipe"].toMap()["title"].toString().isEmpty());
+        QVERIFY(!last("generate").contains("titles"));
+        QVERIFY(!last("generate").contains("allow_cloud"));
+    }
+
+    void installTitleWriterOnDemand(){
+        QVariantMap qwen{{"name","Qwen3 4B"},{"provider","Qwen"},{"id","qwen3-4b"},{"ready",false},{"titles",true},
+                        {"downloadBytes",2497280256LL},{"license","Example license"},{"url","https://huggingface.co/"}};
+        auto publish=[&](){
+            status["podcast"]=QVariantMap{{"localWriters",QVariantList{qwen}}};
+            receive("status",status);
+        };
+        publish();
+        control(Qt::Key_Comma);
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(click("titleSettings"));
+        QTRY_VERIFY(popup("trackTitles"));
+        QVERIFY(click("titleWriter"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Qwen3 4B"));
+        QTRY_VERIFY(!popup("options"));
+        QTRY_COMPARE(item("trackTitlesAccept")->property("text").toString(),"Set up");
+        capture("title-setup");
+        QVERIFY(click("trackTitlesAccept"));
+        QTRY_VERIFY(popup("confirm"));
+        QVERIFY(last("local").isEmpty());
+        QVERIFY(click("confirmAccept"));
+        QTRY_VERIFY(!last("local").isEmpty());
+        auto call=last("local");
+        const auto setup=call["task"].toMap()["request"].toMap();
+        QCOMPARE(setup["action"].toString(),"installWriter");
+        QCOMPARE(setup["model"].toString(),"qwen3-4b");
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),2);
+        QVERIFY(!item("trackTitlesAccept")->isEnabled());
+        backend->receive({{"event","localResult"},{"token",call["token"]},{"value",QVariantMap{}}});
+        qwen["ready"]=true;
+        publish();
+        QTRY_COMPARE(item("trackTitlesAccept")->property("text").toString(),"Use writer");
+        QVERIFY(click("trackTitlesAccept"));
+        QTRY_COMPARE(last("draft")["value"].toMap()["titleWriter"].toMap()["writer"].toString(),"qwen3-4b");
+        QVERIFY(last("generate").isEmpty()&&last("podcastDraft").isEmpty());
+    }
+
+    void chooseLocalTitleWriter(){
+        status["podcast"]=QVariantMap{{"localWriters",QVariantList{
+            QVariantMap{{"name","Gemma 4 E4B"},{"id","gemma-4-e4b"},{"ready",true},{"titles",true}},
+            QVariantMap{{"name","Qwen3 4B"},{"id","qwen3-4b"},{"ready",true},{"titles",true}}
+        }}};
+        receive("status",status);
+        control(Qt::Key_Comma);
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(click("titleSettings"));
+        QTRY_VERIFY(popup("trackTitles"));
+        capture("title-settings");
+        QVERIFY(click("titleWriter"));
+        QTRY_VERIFY(popup("options"));
+        capture("title-choices");
+        QVERIFY(clickOption("Gemma 4 E4B"));
+        QTRY_VERIFY(!popup("options"));
+        QVERIFY(click("trackTitlesAccept"));
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QTRY_COMPARE(last("draft")["value"].toMap()["titleWriter"].toMap()["writer"].toString(),"gemma-4-e4b");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        item("studio")->setProperty("prompt","Train whistle at dawn");
+        QVERIFY(click("generate"));
+        QTRY_VERIFY(popup("trackTitles"));
+        const auto request=last("local");
+        QCOMPARE(request["task"].toMap()["writer"].toString(),"gemma-4-e4b");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QCOMPARE(last("stopLocal")["token"],request["token"]);
+        backend->receive({{"event","localResult"},{"token",request["token"]},{"value",QVariantMap{{"titles",QStringList{"Late"}}}}});
+        QVERIFY(last("generate").isEmpty());
+        QVERIFY(click("generate"));
+        QTRY_VERIFY(popup("trackTitles"));
+        const auto inFlight=last("local")["token"];
+        QVERIFY(click("trackTitlesExtra"));
+        QCOMPARE(last("stopLocal")["token"],inFlight);
+        backend->receive({{"event","localResult"},{"token",inFlight},{"value",QVariantMap{{"titles",QStringList{"Already sent"}}}}});
+        backend->receive({{"event","mediaFinished"},{"token",request["token"]}});
+        QVERIFY(last("generate").isEmpty());
+        backend->receive({{"event","mediaFinished"},{"token",inFlight}});
+        QTRY_VERIFY(!modal());
+        QVERIFY(!last("generate").isEmpty()&&!last("generate").contains("titles"));
+        backend->receive({{"event","enqueued"},{"ids",QVariantList{5}}});
+        receive("draft",QVariantMap{{"titleWriter",QVariantMap{{"writer","instant"}}}});
+        item("studio")->setProperty("prompt","Train whistle at dawn");
+        QVERIFY(click("generate"));
+        QTRY_VERIFY(!last("generate").isEmpty());
+        QCOMPARE(last("local")["token"],inFlight);
+        QVERIFY(!last("generate").contains("titles"));
+    }
+
+    void chooseRemoteTitleWriter(){
+        status["writer"]="prior/prompt-writer";
+        enableCloud();
+        account("openrouter");
+        const auto musicModel=item("studio")->property("modelId").toString();
+        auto *assist=window->findChild<QObject *>("assistDialog");
+        QCOMPARE(assist->property("writer").toString(),"prior/prompt-writer");
+        control(Qt::Key_Comma);
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(click("titleSettings"));
+        QTRY_VERIFY(popup("trackTitles"));
+        QVERIFY(click("titleWriter"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("OpenRouter"));
+        QTRY_VERIFY(!popup("options"));
+        QVERIFY(click("chooseTitleModel"));
+        QTRY_VERIFY(popup("routerPicker"));
+        backend->receive({{"event","routerModels"},{"models",QVariantList{
+            QVariantMap{{"id","google/gemini-2.5-flash-lite"},{"name","Gemini 2.5 Flash Lite"},{"input",0.1},{"output",0.4},{"free",false}}}}});
+        QVERIFY(click("routerQuery"));
+        type("google/gemini-2.5-flash-lite");
+        QVERIFY(click("routerPickerAccept"));
+        // The closing picker still owns the mouse until its exit animation finishes.
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),2);
+        QTRY_COMPARE(item("chooseTitleModel")->property("text").toString(),"google/gemini-2.5-flash-lite");
+        capture("title-api");
+        QVERIFY(click("trackTitlesAccept"));
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        const auto saved=last("draft")["value"].toMap();
+        QCOMPARE(saved["titleWriter"].toMap()["writer"].toString(),"openrouter");
+        QCOMPARE(saved["titleWriter"].toMap()["model"].toString(),"google/gemini-2.5-flash-lite");
+        QCOMPARE(assist->property("writer").toString(),"prior/prompt-writer");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        receive("draft",saved);
+        item("studio")->setProperty("prompt","Whistle over the tracks");
+        QVERIFY(click("generate"));
+        QTRY_VERIFY(popup("trackTitles"));
+        QVERIFY(last("local").isEmpty()&&last("generate").isEmpty());
+        capture("title-consent");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(last("local").isEmpty()&&last("generate").isEmpty());
+        QVERIFY(click("generate"));
+        QTRY_VERIFY(popup("trackTitles"));
+        QVERIFY(click("trackTitlesAccept"));
+        const auto request=last("local");
+        const auto task=request["task"].toMap();
+        QCOMPARE(task["writer"].toString(),"openrouter");
+        QCOMPARE(task["remote"].toString(),"google/gemini-2.5-flash-lite");
+        QVERIFY(task["allow_cloud"].toBool());
+        QVERIFY(!task.contains("recipe")&&!task.contains("reference"));
+        const auto material=task["sources"].toList().first().toMap();
+        QCOMPARE(material.size(),3);
+        QCOMPARE(material["prompt"].toString(),"Whistle over the tracks");
+        QVERIFY(last("generate").isEmpty());
+        backend->receive({{"event","localResult"},{"token",request["token"]},{"value",QVariantMap{{"titles",QStringList{"Night Crossing"}}}}});
+        QTRY_COMPARE(last("generate")["titles"].toStringList(),QStringList{"Night Crossing"});
+        QCOMPARE(last("generate")["recipe"].toMap()["model"].toString(),musicModel);
+        QVERIFY(!last("generate").contains("allow_cloud"));
+        QCOMPARE(assist->property("writer").toString(),"prior/prompt-writer");
+        backend->receive({{"event","enqueued"},{"ids",QVariantList{7}}});
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("generate"));
+        QTRY_VERIFY(popup("trackTitles"));
+        QVERIFY(click("trackTitlesAccept"));
+        QVERIFY(last("local")["token"]!=request["token"]);
+        backend->receive({{"event","localResult"},{"token",last("local")["token"]},{"error","Not enough credits"}});
+        QTRY_VERIFY(!item("trackTitlesAccept"));
+        QVERIFY(click("trackTitlesExtra"));
+        QTRY_VERIFY(!modal());
+        QTRY_VERIFY(!last("generate").contains("titles"));
+    }
+
+    void djTitlesAfterReview(){
+        status["podcast"]=QVariantMap{{"localWriters",QVariantList{
+            QVariantMap{{"name","Qwen3 4B"},{"id","qwen3-4b"},{"ready",true},{"titles",true}}
+        }}};
+        receive("status",status);
+        QVERIFY(click("newDjSet"));
+        QTRY_VERIFY(popup("djSetDialog"));
+        QVERIFY(click("setIdeaInput"));
+        type("a summer jazz session");
+        QTRY_COMPARE(last("planSet")["brief"].toMap()["prompt"].toString(),"a summer jazz session");
+        const auto request=last("planSet");
+        auto b=request["brief"].toMap();
+        b["bpm"]=120;b["minutes"]=2;b["crossfade"]=13;b["title"]="At the Pier";
+        b["intro"]="Brushed drums";
+        QVariantList parts;
+        for(int n=0;n<3;n++){
+            QVariantMap r{{"title",QString("Cue %1").arg(n)},{"seconds",n<2?49:48},{"model","flash"},
+                {"prompt","Jazz by the water"},{"key","C major"}};
+            parts<<QVariantMap{{"recipe",r},{"energy",60},{"start",n*36},{"section",n==0?"intro":n==1?"middle":"ending"},
+                   {"arrangement","a warm pulse"}};
+        }
+        backend->receive({{"event","setPlan"},{"token",request["token"]},{"plan",QVariantMap{
+            {"brief",b},{"parts",parts},{"source_seconds",146},{"seconds",120}
+        }}});
+        QTRY_VERIFY(item("djSetDialogAccept")->isEnabled());
+        QVERIFY(last("local").isEmpty());
+        QVERIFY(click("djSetDialogAccept"));
+        QTRY_VERIFY(popup("trackTitles"));
+        const auto write=last("local");
+        const auto sources=write["task"].toMap()["sources"].toList();
+        QCOMPARE(sources.size(),3);
+        QCOMPARE(sources.first().toMap()["section"].toString(),"intro");
+        QCOMPARE(sources.first().toMap()["note"].toString(),"Brushed drums");
+        QCOMPARE(sources.last().toMap()["section"].toString(),"ending");
+        QCOMPARE(sources.last().toMap()["arrangement"].toString(),"a warm pulse");
+        const QStringList titles{"Driftwood","On the Tide","Last Ferry"};
+        backend->receive({{"event","localResult"},{"token",write["token"]},{"value",QVariantMap{{"titles",titles}}}});
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QTRY_VERIFY(item("editSetPart0"));
+        QVERIFY(click("djSetDialogExtra"));
+        QTRY_VERIFY(item("setIdeaInput"));
+        QVERIFY(click("djSetDialogAccept"));
+        QTRY_VERIFY(item("editSetPart0"));
+        QCOMPARE(last("local")["token"],write["token"]);
+        QVERIFY(click("djSetDialogAccept"));
+        QTRY_VERIFY(!last("generateSet").isEmpty());
+        const auto ideas=last("generateSet")["brief"].toMap()["ideas"].toList();
+        QCOMPARE(ideas.size(),3);
+        for(int i=0;i<3;++i){
+            QCOMPARE(ideas[i].toMap()["title"].toString(),titles[i]);
+            QCOMPARE(ideas[i].toMap()["arrangement"].toString(),"a warm pulse");
+        }
     }
 
     void generateBatch() {

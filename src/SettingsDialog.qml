@@ -137,6 +137,19 @@ Modal {
             text:enabled?qsTr("Notify me when a batch finishes"):qsTr("Install notify-send for desktop notifications")
             on:dialog.notifications;onToggledTo:b=>dialog.notifications=b
         }
+        RowLayout {
+            Layout.fillWidth:true
+            Btn {
+                objectName:"titleSettings"
+                text:qsTr("Title writer")
+                kind:"outline";symbol:"wand-sparkles"
+                onClicked:trackTitles.settings()
+            }
+            Txt {
+                Layout.fillWidth:true;Layout.leftMargin:6;font.pixelSize:ui.sm;color:ui.muted
+                text:trackTitles.settingLabel
+            }
+        }
         Tagline{text:qsTr("Generated audio")}
         RowLayout {
             Layout.fillWidth:true

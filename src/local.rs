@@ -33,6 +33,15 @@ pub enum Task {
     Router {
         request: crate::cloud::router::Writing,
     },
+    Titles {
+        sources: Vec<crate::titles::Source>,
+        #[serde(default)]
+        writer: String,
+        #[serde(default)]
+        remote: String,
+        #[serde(default)]
+        allow_cloud: bool,
+    },
     SetWriter {
         brief: Box<crate::dj::Brief>,
         model: String,
@@ -65,6 +74,12 @@ impl Task {
             }
             Self::Cover { request } => crate::pictures::generate(lib, request, report),
             Self::Router { request } => crate::cloud::router::write(lib, request, report),
+            Self::Titles {
+                sources,
+                writer,
+                remote,
+                allow_cloud,
+            } => crate::titles::suggestions(lib, sources, writer, remote, *allow_cloud, report),
             Self::SetWriter {
                 brief,
                 model,

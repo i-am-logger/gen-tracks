@@ -31,6 +31,8 @@ Press **F2** or choose **Edit details**. For one track, edit its metadata and co
 
 Click **Choose image** to give the selection one custom picture. **Generate cover** opens the [cover preview](artwork.md), where you can compare local images and generated takes before saving. Uncheck the cover field to keep the current artwork for each track.
 
+To [suggest names from the original prompts](manual.md#track-titles), select up to 100 generated songs and choose **••• → Suggest titles**. Review the old and new names, edit any suggestion or uncheck a row to keep its name. **Save titles** affects all playlists containing those songs. Imported recordings, speech and continuous DJ mixes are skipped.
+
 To number recordings, sort the table in the desired order and enter a pattern such as `Sunrise {number} – {title}`. With a start number of 1, a track titled **First light** becomes **Sunrise 01 – First light**. Check the sample titles before saving. **Add tags** keeps existing tags and skips duplicates. **Replace tags** replaces the entire tag list.
 
 **Ctrl + Z** undoes a metadata change for the whole selection. **Ctrl + Shift + Z** reapplies it. Library edits leave the source filename and embedded tags intact. To create new files with the revised titles and metadata, select **Export** and choose a destination. Multi-track exports support a filename pattern and track numbering.

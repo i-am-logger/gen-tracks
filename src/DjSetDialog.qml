@@ -44,7 +44,30 @@ Modal {
     readonly property bool duplicate: !destination && !!plan && win.playlists.some(p=>p.name.toLowerCase()===plan.brief.title.toLowerCase())
     readonly property string problem: !usable ? qsTr("Choose an available model or set one up in Local models.") :
         issue || (!stale && duplicate ? qsTr("That playlist already exists. Give this set another name.") : "")
-    readonly property var parts: plan?.parts || []
+    // Automatic names never replace hand-edited arrangements. Keep them
+    // through Back / Review and ignore them if the musical brief changes.
+    property var written:[]
+    property string writtenFor:""
+    readonly property string titleKey:JSON.stringify([brief.prompt,brief.intro,brief.middle,brief.ending,brief.genre,
+        brief.minutes,brief.track_seconds,brief.crossfade,brief.model,trackTitles.preference,trackTitles.defaultRemote])
+    readonly property bool named:written.length>0&&writtenFor===titleKey&&written.length===plan?.parts?.length
+    readonly property var parts:!named?plan?.parts||[]:plan.parts.map((p,i)=>ideas[i]?p:
+        Object.assign({},p,{recipe:Object.assign({},p.recipe,{title:written[i]})}))
+    function reviewNames(){
+        if(named){review=true;return}
+        const key=titleKey
+        trackTitles.prepare(trackTitles.setRows(),titles=>{
+            if(!visible||key!==titleKey)return
+            written=titles
+            writtenFor=key
+            remember()
+            review=true
+        })
+    }
+    function remember(){
+        draft=Object.assign(ui.clone(brief),{written:written,writtenFor:writtenFor})
+        draftTimer.restart()
+    }
     readonly property string plannedDuration: {
         if(!parts.length)return ""
         const times=parts.map(part=>part.recipe.seconds)
@@ -75,6 +98,8 @@ Modal {
         modelId=b.model&&choices.some(m=>m.key===b.model)?b.model:win.models[0]?.id||""
         tuning=modelId===b.model?b.settings||null:null
         ideas=b.ideas||[]
+        written=b.written||[]
+        writtenFor=b.writtenFor||""
         minutes=b.minutes||0
         cap=b.track_seconds||300
         fade=b.crossfade||16
@@ -117,7 +142,7 @@ Modal {
         if(e.plan)plan=e.plan
         else if(!review)plan=null
         stale=false
-        if(reviewWhenReady&&canAccept&&!review&&!details)review=true
+        if(reviewWhenReady&&canAccept&&!review&&!details)reviewNames()
         reviewWhenReady=false
     }
     function advance() {
@@ -130,12 +155,13 @@ Modal {
             genreReview.check(idea.text,style.text,choice=>{
                 style.text=choice
                 if(stale)reviewWhenReady=true
-                else if(canAccept)review=true
+                else if(canAccept)reviewNames()
             })
             return
         }
         if(!canAccept)return
         const data=Object.assign({},brief,{seed:plan.brief.seed,settings:plan.brief.settings})
+        if(named)data.ideas=parts.map((part,i)=>ideas[i]||{title:part.recipe.title,arrangement:part.arrangement})
         const count=parts.length
         const submit=()=>{
             if(submitting)return
@@ -151,8 +177,7 @@ Modal {
         win.saveDraft()
     }
     onBriefChanged: if(visible&&!loading&&!submitting){
-        draft=ui.clone(brief)
-        draftTimer.restart()
+        remember()
         schedule()
     }
     onOpened: if(!described)idea.editor.forceActiveFocus()
@@ -419,6 +444,12 @@ Modal {
             Layout.fillWidth:true
             Txt {text:qsTr("Running order");font.weight:Font.DemiBold;Layout.fillWidth:true}
             Txt {text:qsTr("%Ln tracks","",dialog.parts.length)+"  ·  "+qsTr("%1 before mixing").arg(ui.time(dialog.plan?.source_seconds||0));color:ui.muted;font.pixelSize:ui.sm}
+            Btn {
+                objectName:"suggestSetTitles";text:dialog.width<ui.px(660)?"":qsTr("Titles")
+                symbol:"pencil";hint:qsTr("Suggest titles");textSize:ui.sm;implicitHeight:ui.px(31)
+                enabled:!!dialog.plan&&!dialog.stale&&!dialog.submitting&&!dialog.issue
+                onClicked:trackTitles.set()
+            }
             Btn {
                 objectName:"suggestSet";text:qsTr("Suggest ideas");ink:ui.active
                 symbol:"wand-sparkles";textSize:ui.sm;implicitHeight:ui.px(31)

@@ -24,6 +24,10 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 **Ctrl+1** · Open Track details in Studio or Mix settings in a DJ set. Random picks a fresh number for each take. Fixed reuses one number, including zero. Sequence counts up from the first seed. Only local music models offer these controls.
 
+## Name your tracks
+
+**Ctrl+,** · In Settings → General → Title writer, choose Auto, a local writer, OpenRouter or Instant. Auto stays local. Leave a title blank or use Suggest titles to review each take. The same action in a playlist or Media manager lets you rename generated songs together. Ctrl+Z undoes the edit.
+
 ## Find a saved prompt
 
 **Ctrl+5** · Open Saved prompts. Press Ctrl+F to search names, titles, prompts and lyrics, then narrow the results by genre or model. Use prompt restores its settings and seed choice.

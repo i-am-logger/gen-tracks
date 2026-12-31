@@ -358,73 +358,32 @@ fn explicit_key(prompt: &str) -> Option<String> {
 
 // Each cue has its own arrangement. Keep instrumentation genre-neutral so
 // the arc also works with acoustic, ambient and non-club briefs.
-const MOTIFS: &[(&str, &str)] = &[
-    (
-        "First Light",
-        "introduce a single recurring motif in open space",
-    ),
-    ("Undercurrent", "let a low ostinato answer the main phrase"),
-    ("Contour", "weave syncopated accents through a steady pulse"),
-    ("Afterimage", "echo a short motif over changing chords"),
-    (
-        "Drift",
-        "pass a two-note figure between alternating rhythmic layers",
-    ),
-    ("Lift", "build tension by layering interlocking rhythms"),
-    (
-        "Refraction",
-        "alternate short phrases between high and low registers",
-    ),
-    (
-        "Parallax",
-        "open up the harmony above a rolling bass figure",
-    ),
-    ("In Orbit", "use call and response over a repeating groove"),
-    (
-        "Parallel Lines",
-        "interleave a rising melody with a descending bass line",
-    ),
-    (
-        "Resonance",
-        "let a recurring low accent push against syncopated stabs",
-    ),
-    (
-        "Crosswind",
-        "strip back to the rhythm, then reveal a new countermelody",
-    ),
-    ("Radiance", "bring in a wide, memorable melodic hook"),
-    (
-        "Aperture",
-        "open the texture from a single rhythmic figure into a full ensemble",
-    ),
-    (
-        "High Water",
-        "contrast a spacious breakdown with a full return",
-    ),
-    (
-        "Spectrum",
-        "build a long crescendo around a new rhythmic figure",
-    ),
-    (
-        "Overtone",
-        "answer the main theme with a sustained upper voice",
-    ),
-    (
-        "Wake",
-        "keep the bass pulse moving while the melody dissolves into echoes",
-    ),
-    (
-        "Embers",
-        "let the chords breathe between short rhythmic phrases",
-    ),
-    (
-        "Half Light",
-        "return to the opening texture with a softer variation",
-    ),
-    (
-        "Horizon",
-        "resolve the opening motif with a lingering final chord",
-    ),
+pub(crate) fn stock_cue(text: &str) -> bool {
+    MOTIFS.contains(&text.trim().trim_end_matches('.'))
+}
+
+const MOTIFS: &[&str] = &[
+    "introduce a single recurring motif in open space",
+    "let a low ostinato answer the main phrase",
+    "weave syncopated accents through a steady pulse",
+    "echo a short motif over changing chords",
+    "pass a two-note figure between alternating rhythmic layers",
+    "build tension by layering interlocking rhythms",
+    "alternate short phrases between high and low registers",
+    "open up the harmony above a rolling bass figure",
+    "use call and response over a repeating groove",
+    "interleave a rising melody with a descending bass line",
+    "let a recurring low accent push against syncopated stabs",
+    "strip back to the rhythm, then reveal a new countermelody",
+    "bring in a wide, memorable melodic hook",
+    "open the texture from a single rhythmic figure into a full ensemble",
+    "contrast a spacious breakdown with a full return",
+    "build a long crescendo around a new rhythmic figure",
+    "answer the main theme with a sustained upper voice",
+    "keep the bass pulse moving while the melody dissolves into echoes",
+    "let the chords breathe between short rhythmic phrases",
+    "return to the opening texture with a softer variation",
+    "resolve the opening motif with a lingering final chord",
 ];
 const KEYS: [&str; 10] = [
     "A minor", "E minor", "B minor", "D major", "A major", "E major", "C# minor", "F# minor",
@@ -462,7 +421,14 @@ fn energy(section: &str, note: &str, i: u32, n: u32) -> u32 {
 }
 
 impl Brief {
-    fn part(&self, index: u32, count: u32, seconds: u32, start: u32) -> Result<Part> {
+    fn part(
+        &self,
+        index: u32,
+        count: u32,
+        seconds: u32,
+        start: u32,
+        names: &mut crate::titles::Names,
+    ) -> Result<Part> {
         let edge = (count / 5).max(1);
         let (section, custom, default) = if index < edge {
             (
@@ -495,7 +461,7 @@ impl Brief {
         } else {
             1 + (index - 1) as usize % (last - 1)
         };
-        let (name, motif_note) = MOTIFS[motif];
+        let motif_note = MOTIFS[motif];
         let (title, idea) = if let Some(Some(change)) = self.ideas.get(index as usize) {
             let title = change.title.trim();
             let text = change.arrangement.trim();
@@ -510,7 +476,14 @@ impl Brief {
             (title.to_owned(), text)
         } else {
             (
-                format!("{} · {:02} · {name}", self.title, index + 1),
+                names.pick(&crate::titles::Source {
+                    prompt: self.prompt.clone(),
+                    genre: self.genre.clone(),
+                    note: custom.to_string(),
+                    section: section.into(),
+                    arrangement: motif_note.into(),
+                    ..Default::default()
+                }),
                 motif_note,
             )
         };
@@ -627,15 +600,17 @@ impl Brief {
             "Invalid starting seed."
         );
         if self.title.trim().is_empty() {
-            self.title = if self.prompt.is_empty() {
-                format!("{minutes} min DJ set")
-            } else {
-                Recipe {
-                    prompt: self.prompt.clone(),
-                    ..Default::default()
-                }
-                .display_title()
-            };
+            self.title = crate::titles::Source {
+                prompt: self.prompt.clone(),
+                genre: self.genre.clone(),
+                note: format!("{}. {}. {}", self.intro, self.middle, self.ending),
+                section: "set".into(),
+                ..Default::default()
+            }
+            .first();
+            if self.title == "Untitled" {
+                self.title = format!("{minutes} min DJ set");
+            }
         }
         self.title = checked_name(&self.title)?.to_owned();
         ensure!(
@@ -672,12 +647,19 @@ impl Brief {
             total >= count * minimum,
             "This set is too short for the model’s minimum track length. Choose a longer set."
         );
+        // The playlist and album already carry the set name. Preserve
+        // reviewed names, even when a later slot has a manual override.
+        let mut names = crate::titles::Names::default();
+        names.reserve(&self.title);
+        for idea in self.ideas.iter().flatten() {
+            names.reserve(&idea.title);
+        }
         let mut parts = Vec::with_capacity(count as usize);
         let mut start = 0;
         let mut seeds = std::collections::BTreeSet::new();
         for i in 0..count {
             let duration = total / count + u32::from(i < total % count);
-            let mut part = self.part(i, count, duration, start)?;
+            let mut part = self.part(i, count, duration, start, &mut names)?;
             if cloud_model.is_none() && self.seed.is_none() {
                 let mut value = random_seed()?;
                 while !seeds.insert(value) {
@@ -699,7 +681,9 @@ impl Brief {
     pub(super) fn bridge(&self, number: u32, seconds: u32) -> Result<Recipe> {
         let mut base = self.clone();
         base.ideas.clear();
-        let mut r = base.part(number / 2, number, seconds, 0)?.recipe;
+        let mut r = base
+            .part(number / 2, number, seconds, 0, &mut Default::default())?
+            .recipe;
         r.title = format!("{} · Bridge {number:02}", self.title);
         r.seed = if self.seed.is_none() && cloud::model(&self.model).is_none() {
             Some(random_seed()?)

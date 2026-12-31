@@ -370,10 +370,13 @@ ApplicationWindow {
             {key:"autoDj",label:qsTr("Auto DJ"),icon:"auto-dj"},
             {key:"party",label:qsTr("Party mode"),icon:"audio-lines",
             disabled:!p.members.some(n=>win.trackMap[n]&&!win.trackMap[n].meta.trashed&&win.trackMap[n].meta.review!=="archive")})
+        if(p.members.some(n=>trackTitles.eligible(win.trackMap[n])))
+            entries.splice(3,0,{key:"titles",label:qsTr("Suggest titles"),icon:"wand-sparkles"})
         if(mix?.dj&&!mix.meta.trashed)entries.unshift({key:"cues",label:qsTr("Cue points"),icon:"disc-3"},
             {key:"bundle",label:qsTr("Export DJ set"),icon:"download"},{line:true})
         options.show(anchor,entries,key=>{
             if(key==="cues")cueDialog.show(mix)
+            if(key==="titles")trackTitles.saved(p.members)
             if(key==="autoDj")autoDjDialog.show(p.id)
             if(key==="broadcast")showQueue.addList(p)
             if(key==="voices")playlistVoices.show(p,null)
@@ -404,6 +407,7 @@ ApplicationWindow {
             rows=[{key:"info",label:qsTr("Track info"),icon:"info"},{key:"edit",label:qsTr("Edit details"),icon:"pencil"},
                 {key:"cover",label:qsTr("Generate cover"),icon:"image"},
                 {key:"playlist",label:qsTr("Add to playlist"),icon:"list-plus"}]
+            if(trackTitles.eligible(t))rows.splice(2,0,{key:"titles",label:qsTr("Suggest titles"),icon:"wand-sparkles"})
             if(t.meta.review!=="archive")rows.push({key:"broadcast",label:qsTr("Add to broadcast queue"),icon:"list-end"})
             if(t.meta.kind==="speech"&&t.meta.review!=="archive"){
                 rows.push({key:"board",label:qsTr("Add to soundboard"),icon:"layout-grid"})
@@ -451,6 +455,7 @@ ApplicationWindow {
         case "cues":cueDialog.show(t);break
         case "bundle":exportSet.showMix(t);break
         case "edit": editor.show(t); break
+        case "titles":trackTitles.saved([t.id]);break
         case "podcast": podcast.fromLibrary(t);break
         case "cover": coverDialog.show(t); break
         case "playlist": addDialog.show(t); break
@@ -538,7 +543,7 @@ ApplicationWindow {
     }
     function saveDraft() {
         if(!ready)return
-        backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{djBrief:djDialog.draft,volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer,listening:listening.saved,broadcast:station.saved,autoDj:autoDj.saved})})
+        backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{djBrief:djDialog.draft,titleWriter:trackTitles.preferenceState,volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer,listening:listening.saved,broadcast:station.saved,autoDj:autoDj.saved})})
     }
     onClosing: event=>{
         podcast.save()
@@ -672,6 +677,7 @@ ApplicationWindow {
             }
             case "draft":
                 if(e.podcast)podcast.restore(e.podcast)
+                trackTitles.restore(e.value?.titleWriter)
                 compose.loadDraft(e.value)
                 listening.restore(e.value?.listening)
                 if(!win.ready&&Number.isFinite(e.value?.volume))
@@ -1045,6 +1051,7 @@ ApplicationWindow {
     NameDialog{id:nameDialog}
     TrackEditor{id:editor}
     MediaEditor{id:mediaEditor}
+    TrackTitles{id:trackTitles}
     ReviewDialog{id:reviewDialog}
     AudioEditDialog{id:audioEditor}
     ChangeDialog{id:changeDialog}

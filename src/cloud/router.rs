@@ -1,5 +1,5 @@
-//! Explicit text-only OpenRouter requests. No reference audio, existing lyrics,
-//! files, titles, library history or local model operation is sent.
+//! Explicit text-only OpenRouter requests. Title suggestions can include lyric
+//! excerpts from selected songs. Audio and local files stay on the device.
 use super::{
     Provider, credentials,
     http::{Endpoint, Https, Transport},
@@ -151,10 +151,23 @@ fn execute(
     client: &mut impl Transport,
     report: &mut Report<'_>,
 ) -> Result<Value> {
+    execute_tracked(lib, r, body, client, report, true)
+}
+
+fn execute_tracked(
+    lib: &Library,
+    r: &Writing,
+    body: &Value,
+    client: &mut impl Transport,
+    report: &mut Report<'_>,
+    remember_writer: bool,
+) -> Result<Value> {
     r.validate()?;
     report("connecting", 0.05)?;
     let _guard = text_receipts(lib, false)?;
-    lib.set("openrouter.model", &r.model)?;
+    if remember_writer {
+        lib.set("openrouter.model", &r.model)?;
+    }
     // A text operation runs outside the audio queue. A hard interruption
     // leaves a failed attempt, never a permanently running generation.
     lib.db.execute(
@@ -285,6 +298,44 @@ fn apply_ideas(mut plan: crate::dj::Plan, text: &str) -> Result<crate::dj::Plan>
     plan.brief.plan()
 }
 
+fn title_request(
+    model: &str,
+    sources: &[crate::titles::Source],
+    consent: bool,
+) -> Result<(Writing, Value)> {
+    let request = Writing {
+        model: model.into(),
+        prompt: "Track titles".into(),
+        language: String::new(),
+        draft: false,
+        allow_cloud: consent,
+    };
+    request.validate()?;
+    // Use just the creative text. Never send audio, paths, seeds, account
+    // data, the existing names, or local runtime configuration.
+    let job = crate::titles::writer_job(model, sources);
+    let body = json!({"model":model,"messages":job["messages"],"max_tokens":job["max_tokens"],
+        "stream":false,"modalities":["text"]});
+    Ok((request, body))
+}
+
+pub fn titles(
+    lib: &Library,
+    model: &str,
+    sources: &[crate::titles::Source],
+    consent: bool,
+    report: &mut Report<'_>,
+) -> Result<Vec<String>> {
+    let (request, body) = title_request(model, sources, consent)?;
+    let mut client = Https {
+        provider: Provider::Openrouter,
+        key: Some(credentials::require(&lib.dir, Provider::Openrouter)?),
+        credits: Default::default(),
+    };
+    let value = execute_tracked(lib, &request, &body, &mut client, report, false)?;
+    crate::titles::parse_titles(value["caption"].as_str().unwrap_or_default())
+}
+
 pub fn podcast(
     lib: &Library,
     model: &str,
@@ -333,6 +384,72 @@ pub fn arrange(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn titles_are_opt_in_text_only_and_leave_the_prompt_model_unchanged() -> Result<()> {
+        struct TitleMock;
+        impl Transport for TitleMock {
+            fn request(
+                &mut self,
+                endpoint: Endpoint<'_>,
+                body: Option<&Value>,
+                _: &mut Report<'_>,
+            ) -> Result<Vec<u8>> {
+                assert!(matches!(endpoint, Endpoint::Chat));
+                let body = body.unwrap();
+                assert_eq!(body["modalities"], json!(["text"]));
+                assert_eq!(body["model"], "provider/text");
+                assert_eq!(body["stream"], false);
+                assert_eq!(body.as_object().unwrap().len(), 5);
+                let user = body["messages"][1]["content"].as_str().unwrap();
+                assert!(user.contains("ferry") && user.contains("Jazz"));
+                assert!(!user.contains("private title") && !user.contains("2050064"));
+                Ok(serde_json::to_vec(
+                    &json!({"model":"provider/text","choices":[{
+                    "message":{"content":json!({"titles":["Port of Call","Across the River"]}).to_string()}
+                }],"usage":{"cost":0.000042,"prompt_tokens":100,"completion_tokens":15}}),
+                )?)
+            }
+        }
+        let root = tempfile::tempdir()?;
+        let lib = Library::open(root.path())?;
+        lib.set("openrouter.model", &"prior/model")?;
+        let song = crate::domain::Recipe {
+            prompt: "Sunset ferry".into(),
+            genre: "Jazz".into(),
+            title: "private title".into(),
+            seed: Some(2050064),
+            ..Default::default()
+        };
+        let sources = vec![crate::titles::Source::song(&song); 2];
+        assert!(title_request("provider/text", &sources, false).is_err());
+        assert!(title_request("https://example.org", &sources, true).is_err());
+        let (request, body) = title_request("provider/text", &sources, true)?;
+        let reply = execute_tracked(
+            &lib,
+            &request,
+            &body,
+            &mut TitleMock,
+            &mut |_, _| Ok(()),
+            false,
+        )?;
+        assert_eq!(
+            crate::titles::parse_titles(reply["caption"].as_str().unwrap())?,
+            ["Port of Call", "Across the River"]
+        );
+        assert_eq!(
+            lib.get::<String>("openrouter.model")?.as_deref(),
+            Some("prior/model")
+        );
+        let summary = super::super::usage::summary(&lib, 0)?;
+        let row = &summary["models"][0];
+        assert_eq!(row["tokens"], 115);
+        assert_eq!(row["requests"], 1);
+        assert_eq!(row["model"], "provider/text");
+        assert!((row["reportedCents"].as_f64().unwrap() - 0.0042).abs() < 1e-10);
+        assert!(!summary.to_string().contains("ferry"));
+        Ok(())
+    }
 
     struct Mock;
     impl Transport for Mock {
