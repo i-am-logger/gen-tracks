@@ -9,6 +9,23 @@ permissions:
   contents: read
 
 jobs:
+  nix:
+    name: Check Nix package on x86_64 Linux
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build the locked flake and test the installed app
+        # Pass only tracked files. The build has no access to the host or release secrets.
+        run: |
+          set -euo pipefail
+          git archive HEAD | docker run --rm -i \
+            docker.io/nixos/nix@sha256:0d27df6117ca4a3d8cf24ff931746dcaa0f3a3f1da7daab07e5599df34b30a6a \
+            sh -ec 'mkdir /source && cd /source && tar xf - &&
+              nix --extra-experimental-features "nix-command flakes" flake check --no-write-lock-file --print-build-logs --cores 4'
+
   test:
     name: Build and test on Arch
     runs-on: ubuntu-latest
@@ -61,7 +78,7 @@ jobs:
 
   publish:
     name: Sign and publish the tested build
-    needs: test
+    needs: [test, nix]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'marcho78/gen-tracks'
     permissions:
       contents: write

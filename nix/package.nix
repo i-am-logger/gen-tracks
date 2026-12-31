@@ -19,6 +19,7 @@
   curl,
   openssl,
   ffmpeg,
+  pipewire,
   coreutils,
   libsecret,
   openssh,
@@ -116,6 +117,7 @@ stdenv.mkDerivation {
   buildInputs = [
     curl
     ffmpeg
+    pipewire
     openssl
     sqlite
     qt6.qtbase
