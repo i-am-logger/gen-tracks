@@ -150,6 +150,19 @@ Modal {
                 text:trackTitles.settingLabel
             }
         }
+        RowLayout {
+            Layout.fillWidth:true
+            Btn {
+                objectName:"promptSettings"
+                text:qsTr("Prompt writer")
+                kind:"outline";symbol:"wand-sparkles"
+                onClicked:assistDialog.show("settings")
+            }
+            Txt {
+                Layout.fillWidth:true;Layout.leftMargin:6;font.pixelSize:ui.sm;color:ui.muted
+                text:promptWriter.settingsLabel
+            }
+        }
         Tagline{text:qsTr("Generated audio")}
         RowLayout {
             Layout.fillWidth:true

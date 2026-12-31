@@ -274,20 +274,22 @@ fn verify_writer(
     Ok(())
 }
 
-// Use the same verified, private, short-lived process as the podcast
-// writer. Only a list of names can be accepted from the result.
-pub(crate) fn write_titles(
+// Studio uses the same verified, private, short-lived writer as Podcast.
+// The caller builds the job in Rust and interprets the answer as text only.
+pub(crate) fn write_text(
     lib: &Library,
     id: &str,
-    sources: &[crate::titles::Source],
+    context: u32,
+    job: &Value,
     report: &mut Report<'_>,
-) -> Result<Vec<String>> {
+) -> Result<String> {
     let w = writer(id)?;
     let cfg = lib.config()?;
     preflight(
         &cfg,
         &Project {
             model: id.into(),
+            writer_context: context,
             ..Default::default()
         },
     )?;
@@ -295,13 +297,12 @@ pub(crate) fn write_titles(
     let (path, hash) = w.weights(&cfg).context("The local writer is missing.")?;
     let engine = w.engine(&dir).context("The local writer is unavailable.")?;
     let _lock = local::gpu_lock(lib)?
-        .context("A local model is busy. Wait for it to finish or use the instant titles.")?;
+        .context("A local model is busy. Wait for it to finish before using the writer.")?;
     verify_writer(&dir, &engine, &path, hash, report)?;
-    let job = crate::titles::writer_job(id, sources);
     report("startingWriter", 0.32)?;
-    let text = run_writer(lib, w, &engine, &path, 16384, &job, report)?;
+    let text = run_writer(lib, w, &engine, &path, context, job, report)?;
     report("releasedWriter", 0.95)?;
-    crate::titles::parse_titles(&text)
+    Ok(text)
 }
 
 pub fn draft(
@@ -586,11 +587,11 @@ fn gguf(
     let choice = &response["choices"][0];
     ensure!(
         choice["finish_reason"] != "length",
-        "The writer ran out of space. Choose fewer minutes or a larger context."
+        "The writer ran out of space. Shorten the request or choose a larger context."
     );
     let text = choice["message"]["content"]
         .as_str()
-        .context("The local writer returned no script.")?;
+        .context("The local writer returned no text.")?;
     Ok(text.trim().to_owned())
 }
 

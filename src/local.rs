@@ -33,6 +33,9 @@ pub enum Task {
     Router {
         request: crate::cloud::router::Writing,
     },
+    Enhance {
+        request: Box<crate::assist::enhance::Request>,
+    },
     Titles {
         sources: Vec<crate::titles::Source>,
         #[serde(default)]
@@ -74,6 +77,7 @@ impl Task {
             }
             Self::Cover { request } => crate::pictures::generate(lib, request, report),
             Self::Router { request } => crate::cloud::router::write(lib, request, report),
+            Self::Enhance { request } => request.run(lib, report),
             Self::Titles {
                 sources,
                 writer,

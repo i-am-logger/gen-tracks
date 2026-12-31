@@ -46,7 +46,7 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Write prompts and lyrics
 
-**Ctrl+J** · Use Inspire me for an idea or Enhance to refine your prompt with a local 5Hz model or OpenRouter. Switch to vocals to write or draft lyrics. Bookmark a prompt to reuse it. Track info keeps the recipe for each take.
+**Ctrl+J** · Enter an idea and choose Enhance for the selected music model. Use the arrow beside Enhance to choose a local writer or OpenRouter. Review the suggestion and choose Apply. Switch to vocals to draft lyrics. Bookmark a prompt to reuse it.
 
 ## Reference audio and variations
 

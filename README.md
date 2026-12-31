@@ -89,6 +89,7 @@ The [podcast guide](docs/podcasts.md) includes a sample script, local voice setu
 | --- | --- |
 | Generate on my GPU or CPU | [Stable Audio 3, ACE-Step, MiniMax Music 3 and ACE Music Flash](docs/local-models.md) |
 | Connect my accounts and check spending | [ACE Cloud, Google Lyria, ElevenLabs and OpenRouter](docs/cloud.md) |
+| Improve a prompt for the selected music model | [Enhance, writer selection and lyrics](docs/manual.md#write-a-prompt-or-draft-lyrics) |
 | Name songs or rename a whole batch | [Title writer, local models and OpenRouter](docs/manual.md#track-titles) |
 | Use a recording, reuse a prompt or compare models | [Studio and reference audio](docs/manual.md#guide-a-new-track-with-a-recording) |
 | Organize playlists, albums, artwork and tags | [Media manager](docs/media-manager.md) · [Custom covers, FLUX and Qwen-Image](docs/artwork.md) |

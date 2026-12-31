@@ -27,6 +27,8 @@ Open **Queue → Model controls** with **Ctrl+3**, or use a model’s controls i
 
 MiniMax Music 3 prepares its encoder. GGUF music models check the device and verify the weights. All load the remaining stages with the take. These controls only manage this library’s music workers. They leave other applications alone. [Podcast](podcasts.md) speech and artwork workers exit after each task.
 
+Choose [Title writer](manual.md#track-titles) or [Prompt writer](manual.md#write-a-prompt-or-draft-lyrics) in **Settings → General** to set up a local writer for Studio. Studio and Podcast can reuse the same installed files. Each has its own model selection.
+
 Open **Podcast → Script → Local models** to [set up a script writer](podcasts.md#local-script-writers) or manage an Omarchy text service. Gen Tracks starts its own writer for a single draft. It holds the same render lock as local music and speech until the writer exits, including after **Stop** or a failed draft. If a music model is already warm, release it with **Stop** in Model controls before drafting.
 
 ## Checking model memory

@@ -543,7 +543,7 @@ ApplicationWindow {
     }
     function saveDraft() {
         if(!ready)return
-        backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{djBrief:djDialog.draft,titleWriter:trackTitles.preferenceState,volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer,listening:listening.saved,broadcast:station.saved,autoDj:autoDj.saved})})
+        backend.request({op:"draft",value:Object.assign({},compose.draft,savedAppearance,{djBrief:djDialog.draft,titleWriter:trackTitles.preferenceState,promptWriter:promptWriter.preferenceState,volume:player.volume,grid:gridMode,panel:showPanel,visualizer:visualizer,listening:listening.saved,broadcast:station.saved,autoDj:autoDj.saved})})
     }
     onClosing: event=>{
         podcast.save()
@@ -678,6 +678,7 @@ ApplicationWindow {
             case "draft":
                 if(e.podcast)podcast.restore(e.podcast)
                 trackTitles.restore(e.value?.titleWriter)
+                promptWriter.restore(e.value?.promptWriter)
                 compose.loadDraft(e.value)
                 listening.restore(e.value?.listening)
                 if(!win.ready&&Number.isFinite(e.value?.volume))
@@ -1065,6 +1066,7 @@ ApplicationWindow {
     EqualizerDialog{id:equalizerDialog}
     AutoDjDialog{id:autoDjDialog}
     BroadcastQueuePicker{id:showPicker}
+    PromptWriter{id:promptWriter}
     AssistDialog{id:assistDialog}
     RouterPicker{id:routerPicker}
     AnalysisDialog{id:analysisDialog}

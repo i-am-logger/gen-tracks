@@ -46,6 +46,11 @@ QtObject {
     function genreWords(s) {
         return " "+(s||"").toLowerCase().replace(/[\s.,:;!?_+&\/()\x27\x22\[\]{}-]+/g," ").trim()+" "
     }
+    // QML iterates some strings as UTF-16 code units. Keep surrogate pairs
+    // together so lengths and edits agree with Rust's chars() iterator.
+    function characters(text) {
+        return text.match(/[\uD800-\uDBFF][\uDC00-\uDFFF]|[\s\S]/g)||[]
+    }
     function musicCaption(prompt,genre) {
         const style=(genre||"").trim()
         const text=(prompt||"").trim()

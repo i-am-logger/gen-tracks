@@ -25,7 +25,7 @@ To generate music on your computer, press **Ctrl + Alt + M** to open **Local mod
 
 1. Launch **Gen Tracks** from **Super + Space**. Press **Ctrl + N** and describe the music. For example, try *Soft electric piano, a loose halftime beat and brushed cymbals. Let the bass enter after a sparse intro.* Choose a title and genre, or leave them open.
 2. Select a model and duration. **Ctrl + M** opens its settings. For local models, uncheck **Remember for this model** to tune only this draft. The sliders icon beside the duration opens the same controls.
-3. Use **Ctrl + D** for tempo, key, target duration, a destination playlist and a starting seed for local models. For vocals, use **Ctrl + L** to enter lyrics and select a language.
+3. Use **Ctrl + D** for tempo, key, target duration, a destination playlist and a starting seed for local models. For vocals, use **Ctrl + L** to enter lyrics and select a language. To [refine the idea for your model](#write-a-prompt-or-draft-lyrics), press **Ctrl + J**.
 4. Set **Tracks** to 1–100 and press **Ctrl + Enter**. A batch renders **one take at a time**. Each finished track is ready to play immediately. For local batches choose [random, fixed or consecutive seeds](#seeds-and-saved-prompts). Cloud batches ask for confirmation before the first take.
 5. Click a cover to play, click a waveform to seek, or choose **Track info** from the track menu. **F2** opens its editor. Choose **Reuse prompt** to load a previous take's settings or click the bookmark to keep a named prompt.
 
@@ -33,13 +33,13 @@ To generate music on your computer, press **Ctrl + Alt + M** to open **Local mod
 
 Leave the title blank in **Studio** to name each take when you choose **Generate**. Gen Tracks uses the musical idea, genre and any lyrics. A subject like *a riverboat crossing at midnight* or a short chorus gives the writer something specific to draw on. Your typed title takes priority. In a batch, a single typed name gets a take number.
 
-Open **Settings → General → Title writer** and choose **Use writer** to save your preference for this library.
+In [Settings → General](writer-settings.png), select **Title writer** for song names. Pick a model, then choose **Use writer** to save it for this library. The **Prompt writer** directly underneath controls [Enhance](#write-a-prompt-or-draft-lyrics).
 
 | Choice | What happens |
 | --- | --- |
 | **Auto** | Uses an installed local writer, preferring Qwen3 4B. Falls back to instant titles if no writer is ready, the device is busy or writing fails. Auto stays offline. |
 | **Local model** | Choose a particular Qwen, Llama, Gemma or Neutrino writer. If it needs setup, review the download size and model terms, choose **Set up**, then **Use writer**. Local writers run once per batch and unload before music generation. |
-| **OpenRouter** | Pick a text model or enter a model ID. Add your key in **Settings → Cloud**. Confirm each [text submission](cloud.md#use-openrouter-for-text) separately. Changing this model leaves your prompt, podcast and music models alone. |
+| **OpenRouter** | Pick a text model or enter a model ID. Add your key in **Settings → Cloud**. Confirm each [text submission](cloud.md#use-openrouter-for-text) separately. Enhance follows this choice unless you set a separate prompt writer. Your podcast and music models stay the same. |
 | **Instant** | Builds titles from lyric hooks, images in the prompt and musical details without loading a model. Very short prompts can result in numbered variations. |
 
 ![Title writer choices showing an installed Qwen writer, OpenRouter, Instant and available downloads](title-writer.png)
@@ -124,19 +124,31 @@ With five-minute tracks and 16-second crossfades, the planner requests 13 tracks
 
 The [cloud guide](cloud.md) covers setup, model limits, what gets sent, retrying a download and checking costs. Local generation remains the default.
 
-### Write a prompt or draft lyrics
+## Write a prompt or draft lyrics
 
-**Enhance** (**Ctrl + J**) turns a short idea into an editable description. ACE-Step Turbo and SFT GGUF include a 0.6B 5Hz language model. XL SFT GGUF includes the 4B model. Gen Tracks can also use the 0.6B and 1.7B models in existing Python setups. You can choose to use the suggested tempo or key, shorten an overlong description with **Fit prompt**, or keep your draft. The first request loads the tokenizer and weights, which can take a minute.
+1. Pick a music model in **Studio**, then type an idea such as *Late-night house on a ferry, electric piano and a soft 909 kick*.
+2. Press **Enhance** or **Ctrl + J**. A ready local writer starts immediately. OpenRouter waits for **Send to OpenRouter**. A blank prompt opens the editor so you can type first.
+3. Compare the suggestion with your original. Edit the text, try another pass or use **Fit prompt** if it exceeds the generator’s limit. **Apply** copies the suggestion into Studio. Use **Undo** in the confirmation to restore your previous prompt and any tempo or key you changed. **Cancel** keeps your original. Neither action starts a music job.
 
-If a local suggestion changes a single explicit tempo such as `124 BPM`, Gen Tracks restores it. Check the warning if the suggestion leaves out a recognized genre. Before generation, Studio also flags a genre selection that conflicts with a style in the prompt. Pick the intended genre or keep both. A fixed seed helps compare prompts at the same duration. Changing the length can change the composition.
+![Comparing a house music prompt with an editable Qwen3 4B suggestion for ACE Music Flash](prompt-review.png)
+
+**Choose a writer.** Click the arrow beside **Enhance** or open [Settings → General → Prompt writer](writer-settings.png). Pick a text model and choose **Use writer**. To try another model just once, change it while reviewing the suggestion and choose **Try again**.
+
+By default, **Same as titles** follows the [title writer](#track-titles). When titles use **Auto** or **Instant**, Enhance looks for a local text model, preferring Qwen3 4B. It can also use an installed ACE-Step 5Hz model. If you need a download, review the size and terms before confirming. Choose **Auto** in Prompt writer to keep enhancements local even when you use OpenRouter for titles.
+
+**How the result changes.** Qwen, Llama, Gemma, Neutrino and OpenRouter use your music model, genre, duration, tempo, key and vocal settings. Compare the same idea above with [Qwen3’s suggestion for ACE-Step Turbo](prompt-turbo.png). With Flash, the writer describes how the piano line develops. With Turbo, it gives short musical descriptors that fit the 511-character limit. Stable Audio gets instrumental production details. The built-in ACE-Step 5Hz writers work directly on music captions and can also use your enabled lyrics.
+
+Local writers unload after each pass. **Stop** cancels a request and leaves the Studio draft intact. Track settings stay in place unless you opt into a suggested tempo or key.
+
+Check any warning about a missing style, meter or number. Gen Tracks preserves the tempo in Track details or a single explicit tempo in the prompt. Studio also flags a genre selection that conflicts with a style in the prompt before generation. A fixed seed helps compare prompts at the same duration.
 
 For vocals, choose **Ctrl + L → With vocals → Draft lyrics**. Describe the story and mood. Apply a draft, then use **Section** to insert headings and the arrows to move the current section. Existing words are kept by default when adding another draft. The lyric editor only updates Studio when you press **Apply**.
 
 **Ctrl + Shift + J** opens **Suggest tags** for the selected recording. An installed ACE-Step GGUF model or the Python Turbo model encodes the central minute of audio or the whole file if shorter. The 5Hz model describes the recording. Gen Tracks looks for genre, mood and instrument names in that description. Suggestions can vary. Choose a genre, edit the suggested tags, then save in **Edit track**. Existing tags are merged and an existing genre stays selected by default. The local tools share the queue’s render lock. Audio tag suggestions always run locally.
 
-For text help from **OpenRouter**, open **Enhance** or **Draft lyrics**, select **OpenRouter** and choose a text model. Search the catalog, filter for free models or type a model ID. **Send to OpenRouter** shares your idea and the writing instructions. Review and edit its response before pressing **Apply**. Generating the music is a separate step.
+For text help from **OpenRouter**, open **Prompt writer** or **Draft lyrics**, select **OpenRouter** and choose a text model. Search the catalog, filter for free models or type a model ID. **Send to OpenRouter** shares your idea, writing instructions and the [details for this task](cloud.md#use-openrouter-for-text). Review and edit its response before pressing **Apply**. Generating the music is a separate step.
 
-### Guide a new track with a recording
+## Guide a new track with a recording
 
 Press **Ctrl + R** or drop one local file on the upper part of Studio. Choose a file or a track from your library, preview it, then select **Use reference**. You can also open a track's ••• menu and choose **Use as reference**.
 

@@ -37,6 +37,18 @@ fn prompt(r: &Recipe) -> String {
     text
 }
 
+// Reuse the outgoing payload format so the editor can account for the
+// provider's extra instructions and lyric budget before submitting a song.
+pub(crate) fn caption_limit(m: &Model, r: &Recipe) -> Option<usize> {
+    let (limit, formatted): (usize, _) = match m.provider {
+        Provider::Ace => (2000, style(r)),
+        Provider::Hermes => (1000, hermes_style(r)),
+        Provider::Elevenlabs => (4100, prompt(r)),
+        _ => return None,
+    };
+    Some(limit.saturating_sub(formatted.chars().count() - r.caption().chars().count()))
+}
+
 pub(super) fn validate(m: &Model, r: &Recipe) -> Result<()> {
     match m.provider {
         Provider::Ace => ensure!(

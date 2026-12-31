@@ -235,6 +235,28 @@ fn execute_tracked(
 }
 
 pub fn write(lib: &Library, r: &Writing, report: &mut Report<'_>) -> Result<Value> {
+    send(lib, r, &r.body(), report, true)
+}
+
+// Studio remembers the prompt writer separately from titles and lyrics.
+// Only the curated messages reach the provider, never the Studio recipe.
+pub(crate) fn enhance(
+    lib: &Library,
+    r: &Writing,
+    messages: &Value,
+    report: &mut Report<'_>,
+) -> Result<Value> {
+    let body = json!({"model":r.model,"messages":messages,"modalities":["text"],"stream":false,"max_tokens":768});
+    send(lib, r, &body, report, false)
+}
+
+fn send(
+    lib: &Library,
+    r: &Writing,
+    body: &Value,
+    report: &mut Report<'_>,
+    remember: bool,
+) -> Result<Value> {
     r.validate()?;
     let key = credentials::require(&lib.dir, Provider::Openrouter)?;
     let mut client = Https {
@@ -242,7 +264,7 @@ pub fn write(lib: &Library, r: &Writing, report: &mut Report<'_>) -> Result<Valu
         key: Some(key),
         credits: Default::default(),
     };
-    execute(lib, r, &r.body(), &mut client, report)
+    execute_tracked(lib, r, body, &mut client, report, remember)
 }
 
 fn set_request(plan: &crate::dj::Plan, model: &str, allow_cloud: bool) -> Result<(Writing, Value)> {

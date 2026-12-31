@@ -4404,22 +4404,311 @@ private slots:
         QVERIFY(last("generate")["recipe"].toMap()["instrumental"].toBool());
     }
 
+    void enhanceLocallyWithStudioControls(){
+        window->resize(1360,888);
+        status["podcast"]=QVariantMap{{"localWriters",QVariantList{
+            QVariantMap{{"name","Gemma 4 E4B"},{"id","gemma-4-e4b"},{"ready",true},{"titles",true}},
+            QVariantMap{{"name","Qwen3 4B"},{"id","qwen3-4b"},{"ready",true},{"titles",true}},
+            QVariantMap{{"name","Neutrino-2"},{"id","neutrino-2"},{"ready",false},{"titles",true}}
+        }}};
+        receive("status",status);
+        auto *studio=item("studio");
+        const QString original="Late-night house on a ferry, electric piano and a soft 909 kick";
+        studio->setProperty("title","Across the Sound");
+        studio->setProperty("prompt",original);
+        studio->setProperty("genre","Deep House");
+        studio->setProperty("seconds",180);
+        studio->setProperty("bpm",123);
+        studio->setProperty("keyName","D minor");
+        studio->setProperty("seed","41");
+        QTest::qWait(80);
+        capture("studio-enhance");
+        QVERIFY(click("enhance"));
+        QTRY_VERIFY(popup("assistDialog"));
+        auto job=last("local");
+        QCOMPARE(job["task"].toMap()["kind"].toString(),"enhance");
+        auto request=job["task"].toMap()["request"].toMap();
+        QCOMPARE(request["prompt"],original);
+        QCOMPARE(request["writer"].toString(),"qwen3-4b");
+        QCOMPARE(request.size(),3);
+        auto target=request["target"].toMap();
+        QCOMPARE(target["model"].toString(),"flash");
+        QCOMPARE(target["genre"].toString(),"Deep House");
+        QCOMPARE(target["bpm"].toInt(),123);
+        QCOMPARE(target["seconds"].toInt(),180);
+        QCOMPARE(target["key"].toString(),"D minor");
+        QVERIFY(target["instrumental"].toBool());
+        QVERIFY(!target.contains("title")&&!target.contains("seed"));
+        QVERIFY(item("enhanceTarget")->property("text").toString().contains("Flash"));
+        QVERIFY(!item("assistantModel")->isEnabled());
+        capture("prompt-working");
+        const QString improved="123 BPM. Electric piano melody with a soft 909 kick, driving a late-night house groove in D minor. The melody builds with layered synth pads and a steady hi-hat, transitioning into a richer synth line and a deeper bassline. The track ends with a clean, sustained piano note and a fading kick.";
+        backend->receive({{"event","localResult"},{"token",job["token"]},{"value",QVariantMap{{"caption",improved},{"captionLimit",4096},{"bpm",123}}}});
+        QTRY_VERIFY(item("suggestionInput"));
+        QVERIFY(!item("applyTempo")&&!item("detailChange"));
+        QCOMPARE(studio->property("prompt").toString(),original);
+        capture("prompt-review");
+        QVERIFY(click("assistantModel"));
+        QTRY_VERIFY(popup("options"));
+        const auto writers=item("assistantModel")->property("items").value<QJSValue>().toVariant().toList();
+        QVERIFY(!writers.isEmpty());
+        for(const auto &writer:writers)
+            QVERIFY(writer.toMap()["key"].toString()!="neutrino-2");
+        QVERIFY(clickOption("Gemma 4 E4B"));
+        QTRY_VERIFY(!popup("options"));
+        QVERIFY(click("assistDialogExtra"));
+        auto next=last("local");
+        QCOMPARE(next["task"].toMap()["request"].toMap()["writer"].toString(),"gemma-4-e4b");
+        QCOMPARE(next["task"].toMap()["request"].toMap()["prompt"].toString(),original);
+        QVERIFY(next["token"]!=job["token"]);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QCOMPARE(last("stopLocal")["token"],next["token"]);
+        backend->receive({{"event","localResult"},{"token",next["token"]},{"value",QVariantMap{{"caption","Too late"}}}});
+        QCOMPARE(studio->property("prompt").toString(),original);
+        control(Qt::Key_J);
+        QTRY_VERIFY(popup("assistDialog"));
+        job=last("local");
+        QCOMPARE(job["task"].toMap()["request"].toMap()["writer"].toString(),"qwen3-4b");
+        backend->receive({{"event","localResult"},{"token",job["token"]},{"value",QVariantMap{{"caption",improved},{"captionLimit",4096}}}});
+        QTRY_VERIFY(item("suggestionInput"));
+        item("suggestionInput")->setProperty("text",improved+" Keep the tail short.");
+        QVERIFY(click("assistDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(studio->property("prompt").toString(),improved+" Keep the tail short.");
+        QCOMPARE(studio->property("title").toString(),"Across the Sound");
+        QCOMPARE(studio->property("keyName").toString(),"D minor");
+        QCOMPARE(studio->property("seed").toString(),"41");
+        QTRY_VERIFY(item("noticeAction"));
+        QVERIFY(click("noticeAction"));
+        QTRY_COMPARE(studio->property("prompt").toString(),original);
+        QCOMPARE(studio->property("bpm").toInt(),123);
+        QCOMPARE(studio->property("keyName").toString(),"D minor");
+        QVERIFY(last("generate").isEmpty());
+    }
+
+    void separatePromptAndTitlePreferences(){
+        status["podcast"]=QVariantMap{{"localWriters",QVariantList{
+            QVariantMap{{"name","Gemma 4 E4B"},{"id","gemma-4-e4b"},{"ready",true},{"titles",true}},
+            QVariantMap{{"name","Qwen3 4B"},{"id","qwen3-4b"},{"ready",true},{"titles",true}}
+        }}};
+        receive("status",status);
+        receive("draft",QVariantMap{{"recipe",recipe},{"titleWriter",QVariantMap{{"writer","gemma-4-e4b"}}}});
+        QTRY_COMPARE(item("studio")->property("prompt").toString(),recipe["prompt"].toString());
+        control(Qt::Key_J);
+        QTRY_VERIFY(popup("assistDialog"));
+        const auto first=last("local");
+        QCOMPARE(first["task"].toMap()["request"].toMap()["writer"].toString(),"gemma-4-e4b");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        control(Qt::Key_Comma);
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(click("promptSettings"));
+        QTRY_VERIFY(popup("assistDialog"));
+        QVERIFY(click("assistantModel"));
+        QTRY_VERIFY(popup("options"));
+        capture("prompt-writer");
+        QVERIFY(clickOption("Qwen3 4B"));
+        QTRY_VERIFY(!popup("options"));
+        QVERIFY(click("assistDialogAccept"));
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        auto saved=last("draft")["value"].toMap();
+        QCOMPARE(saved["titleWriter"].toMap()["writer"].toString(),"gemma-4-e4b");
+        QCOMPARE(saved["promptWriter"].toMap()["writer"].toString(),"qwen3-4b");
+        QCOMPARE(first["token"],last("local")["token"]);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        receive("draft",saved);
+        QVERIFY(click("enhance"));
+        QTRY_VERIFY(popup("assistDialog"));
+        QCOMPARE(last("local")["task"].toMap()["request"].toMap()["writer"].toString(),"qwen3-4b");
+        QVERIFY(last("generate").isEmpty());
+    }
+
+    void promptCloudConsentAndPrivateFields(){
+        enableCloud();
+        account("openrouter");
+        auto song=recipe;
+        song["model"]="lyria-4";song["instrumental"]=false;
+        song["lyrics"]="Private chorus 🎙";
+        song["reference"]=QVariantMap{{"path","/private/source.wav"},{"title","Private recording"}};
+        receive("draft",QVariantMap{{"recipe",song},{"titleWriter",QVariantMap{{"writer","openrouter"},{"model","provider/writer"}}}});
+        QTRY_COMPARE(item("studio")->property("modelId").toString(),"lyria-4");
+        control(Qt::Key_J);
+        QTRY_VERIFY(popup("assistDialog"));
+        QVERIFY(last("local").isEmpty()&&last("generate").isEmpty());
+        QCOMPARE(item("chooseWriter")->property("text").toString(),"provider/writer");
+        QCOMPARE(item("assistDialogAccept")->property("text").toString(),"Send to OpenRouter");
+        capture("prompt-cloud");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(last("local").isEmpty());
+        QVERIFY(click("enhance"));
+        QTRY_VERIFY(popup("assistDialog"));
+        QVERIFY(last("local").isEmpty());
+        QVERIFY(click("assistDialogAccept"));
+        const auto call=last("local");
+        const auto r=call["task"].toMap()["request"].toMap();
+        QCOMPARE(r["writer"].toString(),"openrouter");
+        QCOMPARE(r["model"].toString(),"provider/writer");
+        QVERIFY(r["allow_cloud"].toBool());
+        const auto t=r["target"].toMap();
+        QCOMPARE(t["model"].toString(),"lyria-4");
+        QVERIFY(!t["instrumental"].toBool());
+        QCOMPARE(t["lyric_chars"].toInt(),song["lyrics"].toString().toUcs4().size());
+        const auto payload=QJsonDocument::fromVariant(call).toJson();
+        QVERIFY(!payload.contains("source.wav")&&!payload.contains("Private")&&!payload.contains("lyrics"));
+        backend->receive({{"event","localResult"},{"token",call["token"]},{"error","Out of credits"}});
+        QTRY_VERIFY(item("writingIssue"));
+        QTest::qWait(120);
+        QCOMPARE(call["token"],last("local")["token"]);
+        QCOMPARE(item("studio")->property("prompt").toString(),song["prompt"].toString());
+        QVERIFY(last("generate").isEmpty());
+    }
+
+    void promptLengthAndSetup(){
+        status["assistant"]=QVariantMap{};
+        auto qwen=QVariantMap{{"name","Qwen3 4B"},{"id","qwen3-4b"},{"ready",false},{"titles",true},
+            {"downloadBytes",2497280256LL},{"license","Example license"},{"url","https://huggingface.co/"}};
+        status["podcast"]=QVariantMap{{"localWriters",QVariantList{qwen}}};
+        receive("status",status);
+        item("studio")->setProperty("prompt","A warm electric piano, brushed drums");
+        item("studio")->setProperty("modelId","turbo");
+        item("studio")->setProperty("genre","Jazz");
+        control(Qt::Key_J);
+        QTRY_VERIFY(popup("assistDialog"));
+        QVERIFY(last("local").isEmpty());
+        QCOMPARE(item("assistDialogAccept")->property("text").toString(),"Set up");
+        capture("prompt-setup");
+        QVERIFY(click("assistDialogAccept"));
+        QTRY_VERIFY(popup("confirm"));
+        QVERIFY(last("local").isEmpty());
+        QVERIFY(click("confirmAccept"));
+        const auto setup=last("local");
+        const auto payload=setup["task"].toMap()["request"].toMap();
+        QCOMPARE(payload["action"].toString(),"installWriter");
+        QCOMPARE(payload["model"].toString(),"qwen3-4b");
+        backend->receive({{"event","localResult"},{"token",setup["token"]},{"value",QVariantMap{}}});
+        qwen["ready"]=true;
+        status["podcast"]=QVariantMap{{"localWriters",QVariantList{qwen}}};
+        receive("status",status);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QTRY_COMPARE(item("assistDialogAccept")->property("text").toString(),"Enhance prompt");
+        QVERIFY(click("assistDialogAccept"));
+        auto job=last("local");
+        const QString caption=QString("Warm electric piano. ").repeated(30);
+        backend->receive({{"event","localResult"},{"token",job["token"]},{"value",QVariantMap{{"caption",caption},{"captionLimit",511}}}});
+        QTRY_VERIFY(item("fitSuggestion"));
+        QVERIFY(!item("assistDialogAccept")->isEnabled());
+        auto *dialog=window->findChild<QObject *>("assistDialog");
+        QCOMPARE(dialog->property("limit").toInt(),505);
+        QVERIFY(click("fitSuggestion"));
+        QTRY_VERIFY(item("assistDialogAccept")->isEnabled());
+        // The last word that fits is the only genre mention. Finishing at
+        // a sentence boundary must also leave room to restore "Jazz, ".
+        item("suggestionInput")->setProperty("text",QString("Piano").repeated(101)+". Jazz continues.");
+        QTRY_COMPARE(dialog->property("limit").toInt(),511);
+        QVERIFY(click("fitSuggestion"));
+        QTRY_COMPARE(dialog->property("limit").toInt(),505);
+        QTRY_VERIFY(item("assistDialogAccept")->isEnabled());
+        QVERIFY(click("assistDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(item("studio")->property("prompt").toString().size()<=505);
+    }
+
+    void compactPromptAndUnicode(){
+        window->resize(600,440);
+        auto *studio=item("studio");
+        studio->setProperty("prompt","Starlight over the sea");
+        studio->setProperty("genre","Ambient");
+        QTest::qWait(120);
+        auto checkBar=[&](){
+            for(const char *button:{"enhance","enhanceOptions","lyrics","reference","savePrompt"}){
+                auto *action=item(button);
+                QVERIFY2(action&&action->isEnabled(),button);
+                const auto rect=action->mapRectToItem(studio,action->boundingRect());
+                QVERIFY2(rect.width()>=14&&studio->boundingRect().contains(rect),button);
+            }
+        };
+        checkBar();
+        capture("prompt-compact");
+        QVERIFY(click("enhanceOptions"));
+        QTRY_VERIFY(popup("assistDialog"));
+        QVERIFY(last("local").isEmpty());
+        capture("prompt-compact-settings");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("enhance"));
+        QTRY_VERIFY(popup("assistDialog"));
+        const auto job=last("local");
+        const QString caption=QString("🌊").repeated(30);
+        backend->receive({{"event","localResult"},{"token",job["token"]},{"value",QVariantMap{{"caption",caption},{"captionLimit",34}}}});
+        QTRY_VERIFY(item("fitSuggestion"));
+        auto *dialog=window->findChild<QObject *>("assistDialog");
+        QCOMPARE(dialog->property("size").toInt(),30);
+        QCOMPARE(dialog->property("limit").toInt(),25);
+        QCOMPARE(dialog->property("size").toInt(),caption.toUcs4().size());
+        capture("prompt-compact-review");
+        QVERIFY(click("fitSuggestion"));
+        QTRY_COMPARE(item("suggestionInput")->property("text").toString(),QString("🌊").repeated(25));
+        QVERIFY(click("assistDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(studio->property("prompt").toString(),QString("🌊").repeated(25));
+        QVERIFY(last("generate").isEmpty());
+    }
+
+    void noAutomaticEnhanceOfEmptyOrBusyDraft(){
+        control(Qt::Key_J);
+        QTRY_VERIFY(popup("assistDialog"));
+        QVERIFY(last("local").isEmpty());
+        QVERIFY(!item("assistDialogAccept")->isEnabled());
+        QVERIFY(click("ideaInput"));
+        type("river at sunset");
+        QTRY_VERIFY(item("assistDialogAccept")->isEnabled());
+        QVERIFY(last("local").isEmpty());
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        auto *studio=item("studio");
+        studio->setProperty("prompt","rain on glass");
+        const QVariantMap job{{"id",9},{"state","running"},{"progress",0.25},{"stage","diffusion"},{"total",1},{"number",1},{"recipe",recipe}};
+        receive("queue",QVariantMap{{"jobs",QVariantList{job}},{"paused",false}});
+        control(Qt::Key_J);
+        QTRY_VERIFY(popup("assistDialog"));
+        QVERIFY(last("local").isEmpty());
+        QTRY_VERIFY(item("writingIssue"));
+        QVERIFY(!item("assistDialogAccept")->isEnabled());
+        receive("queue",QVariantMap{{"jobs",QVariantList{}},{"paused",false}});
+        QTRY_VERIFY(item("assistDialogAccept")->isEnabled());
+        QVERIFY(last("local").isEmpty());
+        QVERIFY(click("assistDialogAccept"));
+        QVERIFY(!last("local").isEmpty());
+        QVERIFY(last("generate").isEmpty());
+    }
+
     void writingSuggestionWarnsOnStyleChange() {
         const QString prompt="Melodic progressive house, 124 BPM, 909 drums";
         auto *studio=item("studio");
         studio->setProperty("prompt",prompt);
         control(Qt::Key_J);
         QTRY_VERIFY(popup("assistDialog"));
-        QVERIFY(click("assistDialogAccept"));
+        QTRY_VERIFY(!last("local").isEmpty());
+        QVERIFY(!item("assistDialogAccept")->isEnabled());
         backend->receive({{"event","localResult"},{"token",last("local")["token"]},{"value",QVariantMap{
             {"caption","Bright synth pop at 124 BPM"},{"bpm",124},{"key","A minor"}}}});
         QTRY_VERIFY(item("styleChange"));
         QVERIFY(item("styleChange")->property("text").toString().contains("Progressive House"));
         QCOMPARE(studio->property("prompt").toString(),prompt);
+        QTRY_VERIFY(item("detailChange"));
+        QVERIFY(item("detailChange")->property("text").toString().contains("909"));
         item("suggestionInput")->setProperty("text","Bright progressive house at 124 BPM");
         QTRY_VERIFY(!item("styleChange"));
         QVERIFY(click("assistDialogAccept"));
         QTRY_COMPARE(studio->property("prompt").toString(),"Bright progressive house at 124 BPM");
+        QTRY_VERIFY(!modal());
+        studio->setProperty("prompt","A later idea");
+        QTRY_VERIFY(item("noticeAction"));
+        QVERIFY(click("noticeAction"));
+        QCOMPARE(studio->property("prompt").toString(),"A later idea");
     }
 
     void writingSuggestionIsExplicitAndLyricsCanMove() {
@@ -4429,10 +4718,14 @@ private slots:
         const auto before=studio->property("prompt").toString();
         control(Qt::Key_J);
         QTRY_VERIFY(popup("assistDialog"));
-        QVERIFY(click("assistDialogAccept"));
+        QTRY_VERIFY(!last("local").isEmpty());
         const auto job=last("local");
-        QCOMPARE(job.value("task").toMap().value("kind").toString(),"writing");
-        QCOMPARE(job.value("task").toMap().value("prompt").toString(),before);
+        QCOMPARE(job.value("task").toMap().value("kind").toString(),"enhance");
+        const auto request=job["task"].toMap()["request"].toMap();
+        QCOMPARE(request["writer"].toString(),"5hz-small");
+        QCOMPARE(request["prompt"].toString(),before);
+        QVERIFY(!request.contains("allow_cloud"));
+        QCOMPARE(request["target"].toMap()["model"].toString(),"flash");
         const QString amended="Quiet plucked folk guitar and a soft cello, slowly opening into a bright chorus.";
         backend->receive({{"event","localResult"},{"token",job["token"]},{"value",QVariantMap{
             {"caption",amended},{"bpm",95},{"key","D major"}}}});
@@ -4446,6 +4739,10 @@ private slots:
         QCOMPARE(studio->property("prompt").toString(),amended);
         QCOMPARE(studio->property("bpm").toInt(),95);
         QVERIFY(studio->property("keyName").toString().isEmpty());
+        QTRY_VERIFY(item("noticeAction"));
+        QVERIFY(click("noticeAction"));
+        QCOMPARE(studio->property("prompt").toString(),before);
+        QCOMPARE(studio->property("bpm").toInt(),0);
         control(Qt::Key_L);
         QTRY_VERIFY(popup("lyricsDialog"));
         QVERIFY(click("withVocals"));
@@ -7511,11 +7808,11 @@ private slots:
         enableCloud();
         QVERIFY(click("promptInput"));
         type("river at night");
-        control(Qt::Key_J);
+        QVERIFY(click("enhanceOptions"));
         QTRY_VERIFY(popup("assistDialog"));
         QVERIFY(click("assistantModel"));
         QTRY_VERIFY(popup("options"));
-        QVERIFY(click("choice2"));
+        QVERIFY(clickOption("OpenRouter"));
         QTRY_VERIFY(item("chooseWriter"));
         account("openrouter");
         QVERIFY(click("chooseWriter"));
@@ -7545,16 +7842,28 @@ private slots:
         QTRY_VERIFY(item("writerRate"));
         QVERIFY(item("writerRate")->property("text").toString().contains("$0.25"));
         QVERIFY(item("writerRate")->property("text").toString().contains("$0.7"));
+        QVERIFY(click("assistDialogAccept"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(last("local").isEmpty());
+        const auto pref=last("draft")["value"].toMap()["promptWriter"].toMap();
+        QCOMPARE(pref["writer"].toString(),"openrouter");
+        QCOMPARE(pref["model"].toString(),"qwen/qwen3.5-flash-02-23");
+        control(Qt::Key_J);
+        QTRY_VERIFY(popup("assistDialog"));
+        QVERIFY(last("local").isEmpty());
+        QCOMPARE(item("assistDialogAccept")->property("text").toString(),"Send to OpenRouter");
         capture("routerPrompt");
         QVERIFY(click("assistDialogAccept"));
         auto job=last("local");
         auto task=job["task"].toMap();
-        QCOMPARE(task["kind"],"router");
+        QCOMPARE(task["kind"],"enhance");
         auto request=task["request"].toMap();
         QCOMPARE(request["model"],"qwen/qwen3.5-flash-02-23");
         QVERIFY(request["allow_cloud"].toBool());
         QCOMPARE(request["prompt"],"river at night");
         QVERIFY(!request.contains("lyrics"));
+        QCOMPARE(request["writer"].toString(),"openrouter");
+        QCOMPARE(request["target"].toMap()["model"].toString(),"flash");
         backend->receive({{"event","localResult"},{"token",job["token"]},{"value",QVariantMap{
              {"model",request["model"]},{"caption","Liquid piano, wooden percussion and a late night pulse."},{"tokens",128},{"cost",0.000143}}}});
         QTRY_VERIFY(item("textUsage"));

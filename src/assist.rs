@@ -1,4 +1,6 @@
 //! Suggestions are never written to a draft or a track by the model.
+pub(crate) mod enhance;
+
 use crate::{
     config::{Config, step_lm},
     engine::Report,

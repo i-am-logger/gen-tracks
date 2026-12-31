@@ -202,7 +202,9 @@ pub fn suggestions(
         let proposed = if writer == "openrouter" {
             crate::cloud::router::titles(lib, remote, &sources, allow_cloud, report)?
         } else {
-            crate::podcast::write_titles(lib, writer, &sources, report)?
+            let job = writer_job(writer, &sources);
+            let text = crate::podcast::write_text(lib, writer, 16384, &job, report)?;
+            parse_titles(&text)?
         };
         ensure!(
             proposed.len() == inputs.len(),

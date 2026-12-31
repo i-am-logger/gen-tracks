@@ -334,12 +334,24 @@ Rectangle {
                     pad:9;Layout.leftMargin: -9
                     onClicked:creator.inspire()
                 }
-                Btn {
-                    objectName:"enhance"
-                    symbol:"wand-sparkles";text:creator.compact?"":qsTr("Enhance")
-                    hint:qsTr("Enhance prompt");iconColor:ui.active
-                    implicitHeight:creator.actionSize;textSize:ui.px(13);pad:7
-                    onClicked:assistDialog.show("prompt")
+                RowLayout {
+                    spacing:0
+                    Btn {
+                        objectName:"enhance"
+                        symbol:"wand-sparkles";text:creator.compact?"":qsTr("Enhance")
+                        hint:qsTr("Enhance prompt")+" · "+promptWriter.label+"  (Ctrl+J)"
+                        iconColor:ui.active
+                        implicitHeight:creator.actionSize;textSize:ui.px(13);pad:creator.compact?0:7
+                        onClicked:assistDialog.show("prompt")
+                    }
+                    Btn {
+                        objectName:"enhanceOptions"
+                        symbol:"chevron-down";iconSize:ui.px(14)
+                        hint:qsTr("Prompt writer")+" · "+promptWriter.settingsLabel
+                        iconColor:ui.active
+                        implicitHeight:creator.actionSize;implicitWidth:ui.px(23)
+                        onClicked:assistDialog.show("settings")
+                    }
                 }
                 Divider { implicitHeight: 15; color: ui.border }
                 Btn {

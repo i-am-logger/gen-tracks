@@ -39,7 +39,7 @@ Popup {
     ]
     readonly property var intro: [
         qsTr("Choose a starting point or select Podcast to set up a show."),
-        qsTr("Describe the sound, instruments and mood. Save a prompt or reuse the exact settings from a track."),
+        qsTr("Describe the sound, then choose Enhance to refine it. The arrow beside Enhance lets you pick a writer."),
         qsTr("Start with a topic or paste your script. Gen Tracks unloads its own writer before music or speech starts."),
         qsTr("Tracks keep their prompts and settings. Use the track menu to compare versions, rate takes or mark a favorite."),
         qsTr("Click a cover to play and the waveform to seek. Press Space to pause or resume."),
@@ -75,7 +75,7 @@ Popup {
         ]
         case 2: return [
             ["wand-sparkles",sample?qsTr("Sample prompt added"):compose.prompt?qsTr("Your draft is ready"):qsTr("Try a sample prompt"),
-             sample?compose.prompt:compose.prompt?qsTr("Enhance your idea with a local assistant or OpenRouter. Review the result before applying it."):
+             sample?compose.prompt:compose.prompt?qsTr("Choose Enhance to refine your idea for the selected music model. The arrow beside it opens Prompt writer."):
              qsTr("Put an editable idea in Studio. No audio will be generated."),
              compose.prompt?null:()=>compose.applyIdea(false),sample],
             ["sliders-horizontal",qsTr("Track details"),

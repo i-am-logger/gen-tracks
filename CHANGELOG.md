@@ -6,6 +6,7 @@ Each tested push to `main` gets a unique build number. Multiple builds can share
 
 ## Unreleased
 
+- [Enhance a Studio prompt](docs/manual.md#write-a-prompt-or-draft-lyrics) in one click with an installed writer, or approve a text request through OpenRouter. Choose the writer beside Enhance, compare the result and edit it before applying.
 - [Name each take](docs/manual.md#track-titles) from its prompt, lyrics or DJ set notes. Choose Auto, a local writer, OpenRouter or Instant in **Settings → General → Title writer**. Review and edit names before generating or rename a group of existing songs with one undo.
 - Click the persistent [update notice](docs/install.md#updates) in the sidebar to download a signed build or restart once it is ready. Gen Tracks checks for live broadcasts, playback, unfinished tasks and unsaved settings before restarting.
 - Build a [broadcast queue](docs/broadcast.md#build-your-broadcast-queue) while listening privately in the bottom player. Append songs, playlists and speech, drag to reorder or play next, and clear upcoming items without stopping the show. Broadcast has its own Auto DJ, loop and transport controls.

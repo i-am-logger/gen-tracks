@@ -5,6 +5,7 @@ mod hermes;
 mod http;
 mod render;
 mod requests;
+pub(crate) use requests::caption_limit;
 pub mod router;
 pub mod usage;
 
