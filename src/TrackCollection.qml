@@ -5,6 +5,7 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: shelf
+    readonly property Design ui: Design { followZoom: shelf.visible && !shelf.managing }
     property string query: ""
     property bool choosing: false
     property var marked: []

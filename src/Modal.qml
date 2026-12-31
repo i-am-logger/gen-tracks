@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 Popup {
     id: dialog
+    readonly property Design ui: Design { followZoom: dialog.visible }
     default property alias elements: contents.data
     property string heading: ""
     property string confirmText: ""

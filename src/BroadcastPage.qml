@@ -6,6 +6,7 @@ import QtQuick.Window
 
 Item {
     id:deskRoot
+    readonly property Design ui: Design { followZoom: deskRoot.visible }
     objectName:"broadcastPage"
     readonly property var air:backend.broadcast
     readonly property var feed:air.feed

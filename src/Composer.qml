@@ -3,6 +3,7 @@ import QtQuick.Layouts
 
 Rectangle {
     id: creator
+    readonly property Design ui: Design { followZoom: creator.visible }
     objectName: "studio"
     property string modelId: "flash"
     property string genre: ""
@@ -201,7 +202,7 @@ Rectangle {
         anchors { left:parent.left; right:parent.right; top:parent.top; margins:1 }
         height: parent.height-creator.toolsHeight-1
         clip: true
-        Ribbon {
+        Item {
             id: ribbon
             transform:Scale {origin.x:ribbon.width/2; xScale:win.rtl?-1:1}
             anchors.right: parent.right
@@ -212,6 +213,7 @@ Rectangle {
             height: parent.height
             opacity: promptBox.editor.activeFocus || crowded ? 0.14 : creator.compact ? 0.64 : 1
             Behavior on opacity { NumberAnimation {duration:ui.ms(220)} }
+            Ribbon {}
         }
         ColumnLayout {
             anchors.fill:parent

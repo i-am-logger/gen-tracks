@@ -1,6 +1,8 @@
 import QtQuick
 
 QtObject {
+    id: design
+    property bool followZoom: true
     readonly property bool light: theme.light
     readonly property string family: "Adwaita Sans"
     // Qt already accounts for display scaling. Fit the interface to the
@@ -13,7 +15,14 @@ QtObject {
         Math.round(Math.max(80,Math.min(100,50+50*Math.min(win.width/1050,win.height/760))))
     // Leave room for the transport and at least one row when both the
     // desktop font and the in-app zoom are enlarged in a small tile.
-    readonly property real scale: Math.max(0.7,Math.min(1.52,win.width/500,win.height/365,fontScale*win.interfaceZoom/100))
+    property real scale: 1
+    Binding on scale {
+        when: design.followZoom
+        value: Math.max(0.7,Math.min(1.52,win.width/500,win.height/365,fontScale*win.interfaceZoom/100))
+        // Keep the last layout while hidden. Reverting to the default would
+        // force a second layout pass every time the user switches pages.
+        restoreMode: Binding.RestoreNone
+    }
     readonly property int sm: Math.max(10,px(12))
     readonly property int body: Math.max(11,px(14))
     readonly property int radius: win.rounded ? px(9) : Math.min(theme.radius,px(16))
@@ -40,7 +49,7 @@ QtObject {
         {key:"rose",label:qsTr("Rose"),tone:light?"#b12960":"#ff98bb"}
     ]
     property color accent: (accents.find(c=>c.key===win.accentStyle)||accents[0]).tone
-    Behavior on accent { enabled:win.ready && win.motion; ColorAnimation {duration:180} }
+    Behavior on accent { enabled:design.followZoom && win.ready && win.motion; ColorAnimation {duration:180} }
     function ms(duration) {return win.motion?duration:0}
     // Match whole words, in the same order as the DJ planner.
     function genreWords(s) {

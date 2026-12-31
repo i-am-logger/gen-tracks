@@ -4,6 +4,7 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: manager
+    readonly property Design ui: Design { followZoom: manager.visible }
     readonly property alias trackView:table.trackView
     objectName:"mediaManager"
     spacing:0

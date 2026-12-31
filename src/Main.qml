@@ -1000,11 +1000,20 @@ ApplicationWindow {
             }
         }
     }
+    // These dialogs are only accessed through show(). Create each on its
+    // first use and keep it for subsequent opens and in-flight replies.
+    component OnDemandDialog: Loader {
+        active:false
+        function show(...args) {
+            active=true
+            item.show(...args)
+        }
+    }
     Options{id:options}
     NameDialog{id:nameDialog}
     TrackEditor{id:editor}
     MediaEditor{id:mediaEditor}
-    ReviewDialog{id:reviewDialog}
+    OnDemandDialog { id:reviewDialog; sourceComponent:ReviewDialog {} }
     AudioEditDialog{id:audioEditor}
     ChangeDialog{id:changeDialog}
     StemsDialog{id:stemsDialog}
@@ -1015,38 +1024,38 @@ ApplicationWindow {
     }
     MiniPlayer{id:miniPlayer}
     EqualizerDialog{id:equalizerDialog}
-    AutoDjDialog{id:autoDjDialog}
+    OnDemandDialog { id:autoDjDialog; sourceComponent:AutoDjDialog {} }
     AssistDialog{id:assistDialog}
     RouterPicker{id:routerPicker}
-    AnalysisDialog{id:analysisDialog}
+    OnDemandDialog { id:analysisDialog; sourceComponent:AnalysisDialog {} }
     CommandPalette{id:quickPalette}
-    ModelBatchDialog{id:modelBatchDialog}
+    OnDemandDialog { id:modelBatchDialog; sourceComponent:ModelBatchDialog {} }
     DjSetDialog{id:djDialog}
     PlaylistMixDialog{id:playlistMix}
-    DjWriter{id:djWriter}
-    DjPartDialog{id:djPartDialog}
-    CueDialog{id:cueDialog}
-    VersionsDialog{id:versionsDialog}
+    OnDemandDialog { id:djWriter; sourceComponent:DjWriter {} }
+    OnDemandDialog { id:djPartDialog; sourceComponent:DjPartDialog {} }
+    OnDemandDialog { id:cueDialog; sourceComponent:CueDialog {} }
+    OnDemandDialog { id:versionsDialog; sourceComponent:VersionsDialog {} }
     CompareDialog{id:compareDialog}
     AlbumDialog{id:albumDialog}
     ArtworkDialog{id:coverDialog}
     SmartDialog{id:smartDialog}
     AddDialog{id:addDialog}
     ExportSetDialog{id:exportSet}
-    ExportDialog{id:exportDialog}
+    OnDemandDialog { id:exportDialog; sourceComponent:ExportDialog {} }
     LyricsDialog{id:lyricsDialog}
     TimingDialog{id:timingDialog}
-    DetailsDialog{id:detailsDialog}
+    OnDemandDialog { id:detailsDialog; sourceComponent:DetailsDialog {} }
     ReferenceDialog{id:referenceDialog}
     TuningDialog{id:tuningDialog}
     WelcomeTour{id:welcome}
     SettingsDialog{id:settingsDialog}
     ModelInstallDialog{id:modelInstallDialog}
-    CloudConfirm{id:cloudConfirm}
+    OnDemandDialog { id:cloudConfirm; sourceComponent:CloudConfirm {} }
     CloudUsage{id:usageDialog}
-    CleanupDialog{id:cleanupDialog}
+    OnDemandDialog { id:cleanupDialog; sourceComponent:CleanupDialog {} }
     ModelControls{id:modelControls}
-    AppearanceDialog{id:appearanceDialog}
+    OnDemandDialog { id:appearanceDialog; sourceComponent:AppearanceDialog {} }
     Shortcuts{id:help}
     Modal {
         id:infoDialog;objectName:"trackInfo";heading:qsTr("Track info")

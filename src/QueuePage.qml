@@ -5,6 +5,7 @@ import QtQuick.Layouts
 
 ColumnLayout {
     id: queueScreen
+    readonly property Design ui: Design { followZoom: queueScreen.visible }
     readonly property var cover:win.coverJob
     readonly property bool drawing:!!cover&&cover.stage!=="queued"
     spacing:win.compactHeight?5:win.shortWindow?9:14

@@ -2556,6 +2556,33 @@ private slots:
         QVERIFY(item("trackList")->height()>=item("track0")->height());
     }
 
+    void zoomSkipsClosedDialogs() {
+        window->resize(1380,900);
+        receive("draft",QVariantMap{{"zoom",100},{"motion",false}});
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),100);
+        auto *settings=window->findChild<QObject *>("settingsDialog");
+        QVERIFY(settings);
+        control(Qt::Key_Comma);
+        QTRY_VERIFY(popup("settingsDialog"));
+        const int closedWidth=settings->property("targetWidth").toInt();
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        control(Qt::Key_Equal);
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),110);
+        QCOMPARE(settings->property("targetWidth").toInt(),closedWidth);
+        control(Qt::Key_Comma);
+        QTRY_VERIFY(popup("settingsDialog"));
+        const int zoomedWidth=settings->property("targetWidth").toInt();
+        QVERIFY(zoomedWidth>closedWidth);
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        control(Qt::Key_Minus);
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),100);
+        control(Qt::Key_Comma);
+        QTRY_VERIFY(popup("settingsDialog"));
+        QCOMPARE(settings->property("targetWidth").toInt(),closedWidth);
+    }
+
     void compactWorkspaceControls() {
         window->resize(600,440);
         receive("draft",QVariantMap{{"zoom",120}});

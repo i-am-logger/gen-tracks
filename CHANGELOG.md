@@ -6,6 +6,7 @@ Each tested push to `main` gets a unique build number. Multiple builds can share
 
 ## Unreleased
 
+- Interface zoom responds faster across Studio, the library, Podcast and Broadcast. Closed dialogs pick up the new size when opened.
 - The [Broadcast preview](docs/broadcast.md#choose-the-picture) fits above the player in short windows. Zoom and pan Party mode, Radio and Cover locally without changing the outgoing picture.
 - Small windows and enlarged text keep Media manager filters, podcast voice fields, queue actions and dialog controls within reach.
 
