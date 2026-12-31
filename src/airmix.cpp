@@ -20,6 +20,10 @@ double ramp(double previous,double target,int frame) {
 }
 }
 
+double AirSettings::gainUnderSpeech(double depth){
+    return depth>=silentDepth?0.:amplitude(-std::max(0.,depth));
+}
+
 AirMix::AirMix(double adjustment):m_adjustment(adjustment) {}
 
 double AirMix::Weight::apply(double x) {
@@ -132,12 +136,13 @@ void AirMix::combine(float *stereo,const AirSettings &s,const float *mic,const f
     m_ducking+=std::clamp(target-m_ducking,-step/std::max(10,s.release),step/std::max(10,s.attack));
     if(std::abs(m_ducking-target)<1.e-8)m_depth=m_ducking=target;
     const double dropGain=amplitude(s.voiceGain);
-    const double musicGain=s.musicMuted?0:amplitude(s.musicGain+m_adjustment-m_ducking);
+    const double underSpeech=AirSettings::gainUnderSpeech(m_ducking);
     const double baseline=s.musicMuted?0:amplitude(s.musicGain+m_adjustment);
-    const double appGain=desktop?amplitude(s.desktopGain-(s.duckDesktop?m_ducking:0)):0;
+    const double musicGain=baseline*underSpeech;
     const double appBase=desktop?amplitude(s.desktopGain):0;
-    const double filmGain=video?amplitude(s.videoGain-m_ducking):0;
+    const double appGain=s.duckDesktop?appBase*underSpeech:appBase;
     const double filmBase=video?amplitude(s.videoGain):0;
+    const double filmGain=filmBase*underSpeech;
     double scheduled=1.;
     for(int frame=0;frame<frames;++frame) {
         auto music=ramp(m_music,musicGain,frame);

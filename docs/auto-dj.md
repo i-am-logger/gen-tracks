@@ -16,12 +16,12 @@ Choose **DJ set** for a [continuous FLAC with cue points and an exportable playl
 
 ## Place voice-overs in a playlist
 
-![An intro announcement with its own voice level and music reduction, plus a second placement after another song](playlist-voices.png)
+![An intro announcement with separate voice and music levels, plus a second placement after another song](playlist-voices.png)
 
 For simple breaks, add [speech recordings](media-manager.md#separate-speech-from-music) to a regular playlist. Ordinary playback follows the list. Auto DJ plays opening speech before the first song and treats other speech as a break after the preceding song. It never picks unrelated speech from **All tracks** or a smart playlist. Speech-only playlists work with **Play all**.
 
 1. Open a manual playlist and select **Voice-overs**, or choose **Place voice-over** from a track menu. Choose an existing recording or create a [new voice](podcasts.md#save-a-voice-over).
-2. Choose a song. **Before track** and **After track** leave space for speech on its own. **Over intro** and **Over outro** play it over the start or end of that song. Set **Voice level** and, for overlays, **Music reduction**.
+2. Choose a song. **Before track** and **After track** leave space for speech on its own. **Over intro** and **Over outro** play it over the start or end of that song. Set **Voice level** and, for overlays, **Music level**. Drag right for louder music, up to the original level at 0 dB.
 3. Click **Add placement**. Gen Tracks adds the recording to the playlist if necessary. You can place one clip several times without duplicating its file. Use the pencil to edit a placement or the remove button to delete it.
 4. Press **Play all** to hear the changes from the beginning. **Auto DJ** protects the affected side of each transition and can still blend at the other end of the song. The clips stay with their songs in Smart order.
 

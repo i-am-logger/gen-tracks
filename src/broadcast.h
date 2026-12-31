@@ -142,6 +142,8 @@ public:
     bool autoDuck()const{return m_settings.autoDuck;}
     bool duckDesktop()const{return m_settings.duckDesktop;}
     double duckAmount()const{return m_settings.duckAmount;}
+    Q_INVOKABLE double musicPercent(double depth)const;
+    Q_INVOKABLE double musicReduction(double percent)const;
     int threshold()const{return m_settings.threshold;}
     int attack()const{return m_settings.attack;}
     int release()const{return m_settings.release;}

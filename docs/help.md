@@ -110,7 +110,7 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Talk over music
 
-**Ctrl+Shift+H** · In Broadcast, slide the reduction control or click the dB value to type a cut. Hold Talk over while speaking or tap it to keep music low. This leaves the mic as set. In Inputs, enable a mic or app, check the meters and set automatic lowering, sensitivity and fade timing. Use headphones.
+**Ctrl+Shift+H** · In Broadcast, set Music level next to Talk over. At 0% the music goes silent under speech. At 100% it stays at its original level. Click the percentage to see or edit the exact dB value. Hold Talk over while speaking or tap it to keep music low. This leaves the mic as set. In Inputs, enable a mic or app, check the meters and set automatic lowering, sensitivity and fade timing. Use headphones.
 
 ## Create a voice-over
 

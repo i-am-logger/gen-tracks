@@ -400,9 +400,20 @@ void Broadcast::setDuckDesktop(bool enabled) {
     updateMix();
 }
 
+double Broadcast::musicPercent(double depth)const{
+    return 100.*AirSettings::gainUnderSpeech(depth);
+}
+
+double Broadcast::musicReduction(double percent)const{
+    if(!std::isfinite(percent))return m_settings.duckAmount;
+    if(percent<=0)return AirSettings::silentDepth;
+    return qBound(0.,-20.*std::log10(percent/100.),AirSettings::silentDepth);
+}
+
 void Broadcast::setDuckAmount(double value) {
     if(!std::isfinite(value))return;
-    value=std::round(qBound(0.,value,30.)*2.)/2.;
+    // Preserve the precise gain selected by a 1% step, including 99%.
+    value=qBound(0.,value,AirSettings::silentDepth);
     if(value==m_settings.duckAmount)return;
     if(m_eq && m_voiceId>0 && !m_privateVoice)
         m_eq->lowerForVoice(value,value>m_settings.duckAmount?m_settings.attack:m_settings.release);

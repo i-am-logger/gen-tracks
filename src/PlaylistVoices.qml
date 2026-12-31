@@ -42,7 +42,7 @@ Modal {
         voiceId=track?.meta.kind==="speech"?track.id:
             (list.members.find(id=>voiceBoard.recording(id)?.meta.kind==="speech")||voiceBoard.speech[0]?.id||0)
         anchorId=autoDj.song(track)?track.id:songs[0]?.id||0
-        voiceLevel=0;depth=backend.broadcast.duckAmount;placement="after"
+        voiceLevel=0;depth=Math.min(30,backend.broadcast.duckAmount);placement="after"
         open()
     }
     function stopPreview(){
@@ -163,9 +163,9 @@ Modal {
                 onClicked:dialog.voiceLevel=0
             }
         }
-        Txt {visible:dialog.onTop;text:qsTr("Music reduction");color:ui.soft;font.pixelSize:ui.sm}
+        Txt {visible:dialog.onTop;text:qsTr("Music level");color:ui.soft;font.pixelSize:ui.sm}
         DuckFader {
-            objectName:"cueCut";visible:dialog.onTop;depth:dialog.depth
+            objectName:"cueCut";visible:dialog.onTop;depth:dialog.depth;percentage:false
             onEdited:amount=>dialog.depth=amount
         }
     }

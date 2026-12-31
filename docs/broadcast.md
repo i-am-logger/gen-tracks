@@ -30,6 +30,8 @@ In **Broadcast → Program audio**, start with **On air** at **0 dB**. Adjust **
 | **Video audio** | The soundtrack at your monitor level | The soundtrack in the mix when enabled |
 | Pause, seek, skip, equalizer or Auto DJ | Your changes | The same changes to music |
 
+**Monitor** and **On air** get louder to the right. **On air** adjusts gain from −36 to +6 dB. The L and R meters below it show the outgoing level in dBFS, where 0 is the digital ceiling. For example, adding 6 dB to a peak of −12 dBFS gives −6 dBFS with leveling off.
+
 **Go live** locks **On air**. Use the padlock to unlock before adjusting the fader, muting the stream or changing automatic leveling. Click it again to protect the new settings. The speaker icon in each row mutes just that path. Muting the stream keeps the track, clock and connections running. If you start with it muted, the confirmation says **Go live muted**. Pausing a track leaves open microphone and desktop channels audible.
 
 Open **Audio settings** with the sliders button beside **Program audio**.
@@ -48,11 +50,15 @@ Open **Broadcast → Program audio → Inputs**. Wear headphones so the micropho
 
 1. Choose a **Microphone** and switch it on. Speak at your usual volume and adjust its level. The meter should respond to your voice without regularly hitting red.
 2. For a remote guest or another player, start audio in that app. Under **Desktop audio**, select its playback stream and switch it on. **All other apps** includes notifications, calls and apps you open later. Gen Tracks excludes its own playback. Sharing a screen or area alone never adds desktop sound.
-3. Set **Music reduction** on the desk or in Inputs. Drag the slider, click the value and type a number, or choose a 6, 12, 18 or 24 dB preset. The range is 0 to 30 dB in half-decibel steps. At **−12 dB** the signal drops to about a quarter of its previous amplitude.
+3. Set **Music level** beside **Talk over** or in **Inputs**. Start at **25%** and drag right for louder music under your voice. **0%** silences the music, **50%** halves its signal level (−6.02 dB) and **100%** leaves it unchanged (0 dB).
 4. Leave **Lower music when I speak** on for automatic control. The default threshold is −36 dB. Move it toward −54 dB for a quiet voice or toward −18 dB if background noise triggers it. A 350 ms hold bridges pauses. **Fade timing** sets how fast music drops (10–500 ms, initially 40) and returns (100–3000 ms, initially 600). Enable **Lower desktop audio too** for a backing track. Leave it off for a guest.
 5. For a voice-only intro, mute **Music** in Inputs before going live. Start the player and unmute Music when you want to bring it in. Click a channel's dB readout to return its level to zero.
 
-**Hold Talk over** on the main desk while speaking. Music drops immediately. After a hold of at least 350 ms, releasing the button restores the prior setting. A quick tap keeps music low until you tap **Restore**. **Ctrl + Shift + H** toggles the same control. The microphone stays as you set it. Simultaneous dips from the mic, pads and Talk over share a single reduction. A deeper cut from a scheduled voice-over takes precedence. Video audio also dips.
+**Hold Talk over** while speaking. Release after at least 350 ms to restore the prior level. A quick tap keeps the music low until you tap **Restore**. **Ctrl + Shift + H** toggles the same control. The microphone stays as you set it.
+
+**Click the percentage** to see or edit the dB value. Press **Enter** to save or **Esc** to cancel. The percentage rounds for display. A saved −12 dB setting still applies exactly and reads **25%**. In **Inputs**, hover over any of the four dB presets to see the corresponding percentage.
+
+Automatic lowering, voice drops and Talk over share one reduction. A deeper cut from a scheduled voice-over takes precedence. Video audio also dips.
 
 **Done** keeps your inputs active. **Mic** and **Apps** stay on the mixer while enabled. **Ctrl + Shift + B** toggles the enabled mic in Gen Tracks, including from another page while live. You can also use the microphone button in the player. On air can stay locked. Adding a new input during a broadcast requires confirmation.
 

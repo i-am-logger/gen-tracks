@@ -1,4 +1,5 @@
 #include "equalizer.h"
+#include "airmix.h"
 #include "spectrum.h"
 
 #include <QAudioBuffer>
@@ -149,7 +150,7 @@ void Equalizer::setLevel(double volume) {
 // A live pad has its own decoder and monitor. Make room for it on the
 // local music copy only, after sending the clean stems to the encoder.
 void Equalizer::lowerForVoice(double depth,int milliseconds) {
-    const auto target=std::pow(10.,-qBound(0.,depth,30.)/20.);
+    const auto target=AirSettings::gainUnderSpeech(depth);
     if(target==m_localTarget)return;
     m_localTarget=target;
     m_localRamp=std::max(1,milliseconds*(ToneFilter::rate/1000));

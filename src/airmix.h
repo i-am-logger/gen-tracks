@@ -4,6 +4,10 @@
 
 struct AirSettings {
     static constexpr double minimum=-36., maximum=6.;
+    // Finite end of the talk-over fade. Store it in the existing dB
+    // preference and render actual silence at the endpoint.
+    static constexpr double silentDepth=60.;
+    static double gainUnderSpeech(double depth);
     double gain=0;
     bool muted=false, autoLevel=false;
     double musicGain=0, micGain=0, desktopGain=0;

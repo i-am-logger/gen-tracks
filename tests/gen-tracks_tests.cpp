@@ -387,6 +387,15 @@ private slots:
         for(int i=0;i<20;++i)levels=block(true,true);
         QCOMPARE(levels.ducking,0.);
         QVERIFY(std::abs(block(true,true).left-.4)<1.e-6);
+        // At 0% only the backing music is silent. The microphone and
+        // recorded voice remain at the same level through the fade.
+        s.duckAmount=AirSettings::silentDepth;
+        for(int i=0;i<12;++i)levels=block(true,true);
+        QCOMPARE(levels.music,0.);
+        QVERIFY(levels.mic>.12&&levels.voice>.06);
+        s.duckAmount=-20.*std::log10(.5);
+        for(int i=0;i<24;++i)levels=block(true,true);
+        QVERIFY(std::abs(levels.music-.2)<1.e-6);
         s.lowerMusic=false;s.autoDuck=false;s.duckAmount=7.5;
         for(int i=0;i<11;++i)levels=block(true,false);
         QCOMPARE(levels.ducking,7.5);

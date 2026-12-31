@@ -50,6 +50,7 @@ RowLayout {
     }
     DuckFader {
         objectName:"talkDepth"
+        stacked:true
         depth:talk.air.duckAmount
         tone:talk.tone
         onEdited:n=>talk.air.duckAmount=n

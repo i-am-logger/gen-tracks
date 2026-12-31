@@ -91,7 +91,8 @@ Modal {
                 }
                 Txt {
                     visible:strip.muted||strip.lowered||(!strip.armed&&!!strip.input?.target)
-                    text:strip.muted?qsTr("Muted"):strip.lowered?panel.desk.db(-panel.air.ducking):qsTr("Off")
+                    text:strip.muted?qsTr("Muted"):strip.lowered?
+                        Math.round(panel.air.musicPercent(panel.air.ducking))+"%":qsTr("Off")
                     color:strip.muted||strip.lowered?ui.orange:ui.muted
                     font.pixelSize:ui.sm
                     font.family:strip.lowered?"Adwaita Mono":ui.family
@@ -206,14 +207,15 @@ Modal {
         spacing:ui.px(6)
         RowLayout {
             Layout.fillWidth:true
-            Txt {text:qsTr("Music reduction");Layout.fillWidth:true;font.weight:Font.DemiBold}
+            Txt {text:qsTr("Music level");Layout.fillWidth:true;font.weight:Font.DemiBold}
             Repeater {
-                model:[6,12,18,24]
+                model:[24,18,12,6]
                 delegate:Btn {
                     required property int modelData
                     objectName:"duckPreset"+modelData
-                    text:"−"+modelData
-                    hint:text+" dB"
+                    text:"−"+modelData+" dB"
+                    hint:qsTr("Music level")+"  ·  "+Math.round(panel.air.musicPercent(modelData))+"%"
+                    Accessible.description:hint
                     active:panel.air.duckAmount===modelData
                     fill:ui.alpha(ink,active?.17:.06)
                     textSize:ui.sm;pad:ui.px(10);implicitHeight:ui.px(26)

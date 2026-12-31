@@ -4203,7 +4203,7 @@ private slots:
         QTRY_VERIFY(popup("options"));
         QVERIFY(clickOption("Over intro"));
         QTRY_VERIFY(!popup("options")&&item("cueCutSlider"));
-        QVERIFY(click("cueCutSlider",.65));
+        QVERIFY(click("cueCutSlider",.35));
         QVERIFY(click("cueGain",.70));
         QVERIFY(click("playlistVoicesAccept"));
         const auto call=last("voiceCue");
@@ -4274,6 +4274,49 @@ private slots:
         QCOMPARE(air->streamGain(),before+.5);
         const auto trim=air->streamGain();
         const auto volume=bar->property("volume").toDouble();
+        // All integer percentages, including 0 (mute) and 99, must round
+        // trip through the positive reduction used in existing settings.
+        for(int level=0;level<=100;++level)
+            QVERIFY(std::abs(air->musicPercent(air->musicReduction(level))-level)<1e-8);
+        auto *music=item("talkDepthSlider");
+        auto *readout=item("talkDepthValue");
+        QVERIFY(music&&readout);
+        QTRY_COMPARE(music->property("value").toDouble(),25.);
+        QTRY_COMPARE(readout->property("text").toString(),"25%");
+        QVERIFY(click("talkDepthSlider",.01));
+        QTRY_COMPARE(air->duckAmount(),AirSettings::silentDepth);
+        QTRY_COMPARE(readout->property("text").toString(),"0%");
+        QVERIFY(click("talkDepthValue"));
+        QCOMPARE(readout->property("text").toString(),"−∞");
+        control(Qt::Key_A);type("-3.25");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QCOMPARE(air->duckAmount(),AirSettings::silentDepth);
+        QTRY_COMPARE(readout->property("text").toString(),"0%");
+        QVERIFY(click("talkDepthSlider",.99));
+        QTRY_COMPARE(air->duckAmount(),0.);
+        QTRY_COMPARE(readout->property("text").toString(),"100%");
+        music->forceActiveFocus();
+        QTest::keyClick(window,Qt::Key_Left);
+        QTRY_COMPARE(readout->property("text").toString(),"99%");
+        QVERIFY(air->duckAmount()>0&&air->duckAmount()<.1);
+        QTest::keyClick(window,Qt::Key_Right);
+        QTRY_COMPARE(air->duckAmount(),0.);
+        air->setDuckAmount(air->musicReduction(50.));
+        QTRY_COMPARE(readout->property("text").toString(),"50%");
+        capture("talk-percent");
+        QVERIFY(click("talkDepthValue"));
+        QCOMPARE(readout->property("text").toString(),"-6.02");
+        capture("talk-decibels");
+        QTest::keyClick(window,Qt::Key_Return);
+        QCOMPARE(air->duckAmount(),air->musicReduction(50.));
+        QVERIFY(click("talkDepthValue"));
+        control(Qt::Key_A);type("-12");
+        QTest::keyClick(window,Qt::Key_Return);
+        QCOMPARE(air->duckAmount(),12.);
+        QTRY_COMPARE(readout->property("text").toString(),"25%");
+        QCOMPARE(air->streamGain(),trim);
+        QCOMPARE(bar->property("volume").toDouble(),volume);
+        QVERIFY(!air->lowerMusic());
         QVERIFY(click("streamMute"));
         QVERIFY(air->streamMuted());
         QCOMPARE(bar->property("volume").toDouble(),volume);
@@ -4315,6 +4358,17 @@ private slots:
             QTRY_VERIFY(air->left()>.01 && air->right()>.01);
             QVERIFY(!air->active());
             capture("mixer-preview");
+            // Move the live control under a steady test source. The program
+            // meter must follow the knob, even with the local monitor muted.
+            air->setAutoLevel(false);
+            QVERIFY(click("musicDip"));
+            QVERIFY(click("talkDepthSlider",.01));
+            QTRY_VERIFY(air->ducking()==AirSettings::silentDepth&&air->musicPeak()==0.);
+            QVERIFY(click("talkDepthSlider",.99));
+            QTRY_VERIFY(air->ducking()==0.&&air->musicPeak()>.1);
+            QCOMPARE(air->streamGain(),-4.5);
+            QCOMPARE(bar->property("volume").toDouble(),0.);
+            QVERIFY(click("musicDip"));
             QVERIFY(click("navStudio"));
             QTRY_COMPARE(air->left(),0.);
             QVERIFY(playing());
@@ -4411,9 +4465,9 @@ private slots:
         QVERIFY(mic->gain()>3 && mic->gain()<7);
         QVERIFY(click("desktopGain",.63));
         QVERIFY(desktop->gain()<-3 && desktop->gain()>-9);
-        QVERIFY(click("duckAmountSlider",.48));
-        QTRY_COMPARE(air->duckAmount(),14.5);
-        QTRY_COMPARE(air->ducking(),14.5);
+        QVERIFY(click("duckAmountSlider",.5));
+        QTRY_COMPARE(air->duckAmount(),air->musicReduction(50.));
+        QTRY_COMPARE(air->ducking(),air->duckAmount());
         QVERIFY(click("duckAmountValue"));
         control(Qt::Key_A);
         type("11.5");
@@ -4424,8 +4478,18 @@ private slots:
         type("9.5");
         QTest::keyClick(window,Qt::Key_Tab);
         QTRY_COMPARE(air->duckAmount(),9.5);
+        QVERIFY(click("duckAmountValue"));
+        control(Qt::Key_A);type("-2.5");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(popup("inputMixer"));
+        QCOMPARE(air->duckAmount(),9.5);
+        const auto *preset=item("duckPreset18");
+        QVERIFY(preset);
+        QCOMPARE(preset->property("text").toString(),"−18 dB");
+        QVERIFY(preset->property("hint").toString().endsWith("13%"));
         QVERIFY(click("duckPreset18"));
         QTRY_COMPARE(air->ducking(),18.);
+        QTRY_COMPARE(item("duckAmountValue")->property("text").toString(),"13%");
         QVERIFY(click("duckSensitivity",.82));
         QTRY_VERIFY(air->threshold()<=-46 && air->threshold()>=-49);
         window->resize(1380,1040);
