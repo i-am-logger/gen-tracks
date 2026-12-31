@@ -1203,6 +1203,8 @@ private slots:
         state["latest"]=beta;
         receive("updates",state);
         QVERIFY(item("updateStatus")->property("text").toString().contains(beta));
+        // A fast reply can arrive while the first confirmation still covers Settings.
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
         capture("beta-ready");
         QVERIFY(click("updateChannel-stable"));
         QTRY_VERIFY(popup("confirm"));
