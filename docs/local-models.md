@@ -27,6 +27,8 @@ Open **Queue → Model controls** with **Ctrl+3**, or use a model’s controls i
 
 MiniMax Music 3 prepares its encoder. GGUF music models check the device and verify the weights. All load the remaining stages with the take. These controls only manage this library’s music workers. They leave other applications alone. [Podcast](podcasts.md) speech and artwork workers exit after each task.
 
+Enabling several models makes them available for selection. Music, speech and artwork share one render lock per library. When the queue switches models, it releases the previous music worker before checking memory for the next take. Automatic artwork waits for music to finish. Separate libraries and other applications can still compete for the same GPU.
+
 Open **Podcast → Script → Local models** to [set up a script writer](podcasts.md#local-script-writers) or manage an Omarchy text service. Gen Tracks starts its own writer for a single draft. It holds the same render lock as local music and speech until the writer exits, including after **Stop** or a failed draft. If a music model is already warm, release it with **Stop** in Model controls before drafting.
 
 ## Checking model memory

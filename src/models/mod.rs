@@ -338,6 +338,11 @@ impl Config {
         Ok(())
     }
 
+    pub(crate) fn check_setup(&self, id: &str) -> Result<()> {
+        self.require_enabled(id)?;
+        self.check_installation(id)
+    }
+
     // Insufficient memory or a driver failure should never prompt a user to
     // repair or re-download an otherwise complete installation.
     fn check_installation(&self, id: &str) -> Result<()> {

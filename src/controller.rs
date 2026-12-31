@@ -448,6 +448,15 @@ impl Desk<'_> {
         }
         self.update(json!({"event":"following"}))
     }
+    fn check_submission(&self, cfg: &crate::config::Config, model: &str) -> Result<()> {
+        // A warm worker still owns memory. The renderer checks the device
+        // once the previous worker has released its allocations.
+        if self.prepared.is_some() {
+            cfg.check_setup(model)
+        } else {
+            cfg.check(model)
+        }
+    }
     fn release_prepared(&mut self) -> Result<()> {
         if self.prepared.take().is_some() {
             self.epoch.fetch_add(1, Ordering::SeqCst);
@@ -800,7 +809,7 @@ impl Desk<'_> {
                     expected == plan.parts.len(),
                     "Review the updated track count first."
                 );
-                self.lib.config()?.check(&plan.brief.model)?;
+                self.check_submission(&self.lib.config()?, &plan.brief.model)?;
                 let first = &plan.parts[0].recipe;
                 crate::cloud::authorize(first, allow_cloud, false)?;
                 crate::cloud::preflight(&self.lib.dir, first)?;
@@ -820,9 +829,9 @@ impl Desk<'_> {
             } => {
                 let cfg = self.lib.config()?;
                 crate::cloud::authorize(&recipe, allow_cloud, allow_reference_upload)?;
-                cfg.check(&recipe.model)?;
+                self.check_submission(&cfg, &recipe.model)?;
                 for other in &compare {
-                    cfg.check(other)?;
+                    self.check_submission(&cfg, other)?;
                 }
                 let ids = self.lib.enqueue(recipe, count, playlist, &compare)?;
                 self.start()?;

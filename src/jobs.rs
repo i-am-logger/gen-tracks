@@ -40,6 +40,7 @@ fn parse(row: &Row<'_>) -> rusqlite::Result<Job> {
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Claim {
     Idle,
+    Release,
     LowMemory,
     Started(i64),
 }
@@ -250,14 +251,14 @@ impl Library {
     }
     #[cfg(test)]
     pub fn claim(&mut self) -> Result<Option<Job>> {
-        match self.claim_next(u64::MAX)? {
+        match self.claim_next(u64::MAX, None)? {
             Claim::Started(id) => Ok(Some(self.job(id)?)),
             Claim::Idle => Ok(None),
-            Claim::LowMemory => unreachable!(),
+            Claim::LowMemory | Claim::Release => unreachable!(),
         }
     }
 
-    pub(crate) fn claim_next(&mut self, local_room: u64) -> Result<Claim> {
+    pub(crate) fn claim_next(&mut self, local_room: u64, prepared: Option<&str>) -> Result<Claim> {
         let tx = self.db.transaction_with_behavior(Immediate)?;
         // A missing input blocks its master, even if the queue was reordered.
         // This is a dependency, not another failed render for auto-pause.
@@ -284,9 +285,19 @@ impl Library {
         // Decide on the same row we would claim, under the same transaction.
         // A blocked local take keeps its position, seed and original timestamps.
         let claim = if let Some((id, model)) = next {
+            // Make the caller release the old worker outside the transaction.
+            // It will measure memory and read the head of the queue again.
+            if prepared.is_some_and(|old| old != model) {
+                tx.commit()?;
+                return Ok(Claim::Release);
+            }
+            // A reusable worker already owns its weights. Single-take engines
+            // still have stages to load even after a successful Prepare.
+            let loads_weights = prepared.is_none() || crate::models::single_take(&model);
             if model != crate::dj::MIX
                 && crate::cloud::model(&model).is_none()
-                && (local_room == 0 || local_room < crate::models::staging_bytes(&model))
+                && (local_room == 0
+                    || (loads_weights && local_room < crate::models::staging_bytes(&model)))
             {
                 tx.execute(
                     "INSERT INTO settings(key,value) VALUES('paused','true')
@@ -640,7 +651,7 @@ mod tests {
         )?;
         assert_eq!(lib.reopen_queue()?, Reopened::Paused);
         assert_eq!(lib.reopen_queue()?, Reopened::Idle);
-        assert_eq!(lib.claim_next(u64::MAX)?, Claim::Idle);
+        assert_eq!(lib.claim_next(u64::MAX, None)?, Claim::Idle);
         assert_eq!(lib.cover_queue()?["stage"], "queued");
         assert_eq!(lib.cover_queue()?["progress"], 0.);
         for id in ids {
@@ -671,7 +682,7 @@ mod tests {
         assert_eq!(lib.snapshot()?["jobs"], before["jobs"]);
         assert_eq!(lib.get::<bool>("paused")?, Some(true));
         lib.set("paused", &false)?;
-        assert_eq!(lib.claim_next(u64::MAX)?, Claim::Started(ids[0]));
+        assert_eq!(lib.claim_next(u64::MAX, None)?, Claim::Started(ids[0]));
         lib.cancel_job(ids[0])?;
         assert!(!lib.pause_blocked(ids[0])?);
         assert_eq!(lib.job(ids[0])?.state, "canceling");
@@ -697,14 +708,45 @@ mod tests {
         let before = lib.snapshot()?;
         let required = crate::models::staging_bytes("minimax-gguf");
         assert!(required > crate::models::staging_bytes("sa3-small"));
-        assert_eq!(lib.claim_next(required - 1)?, Claim::LowMemory);
+        assert_eq!(lib.claim_next(0, Some("flash"))?, Claim::Release);
+        assert_ne!(lib.get::<bool>("paused")?, Some(true));
+        assert_eq!(lib.snapshot()?["jobs"], before["jobs"]);
+        assert_eq!(
+            lib.claim_next(required - 1, Some("minimax-gguf"))?,
+            Claim::LowMemory
+        );
         assert_eq!(lib.get::<bool>("paused")?, Some(true));
         assert_eq!(lib.snapshot()?["jobs"], before["jobs"]);
-        assert_eq!(lib.claim_next(required)?, Claim::Idle);
+        assert_eq!(lib.claim_next(required, None)?, Claim::Idle);
         lib.set("paused", &false)?;
-        assert_eq!(lib.claim_next(required)?, Claim::Started(ids[0]));
-        assert_eq!(lib.claim_next(required)?, Claim::Idle);
+        assert_eq!(lib.claim_next(required, None)?, Claim::Started(ids[0]));
+        assert_eq!(lib.claim_next(required, None)?, Claim::Idle);
         assert_eq!(lib.job(ids[1])?.started, 0);
+        Ok(())
+    }
+
+    #[test]
+    fn a_warm_worker_can_be_reused_or_released_before_claim() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut lib = Library::open(dir.path())?;
+        let ids = lib.enqueue(
+            Recipe {
+                model: "flash".into(),
+                prompt: "Soft strings".into(),
+                ..Recipe::default()
+            },
+            1,
+            None,
+            &[],
+        )?;
+        let required = crate::models::staging_bytes("flash");
+        assert!(required > 1);
+        assert_eq!(lib.claim_next(0, Some("sft"))?, Claim::Release);
+        assert_eq!(lib.job(ids[0])?.started, 0);
+        assert_eq!(
+            lib.claim_next(required - 1, Some("flash"))?,
+            Claim::Started(ids[0])
+        );
         Ok(())
     }
 
@@ -723,7 +765,7 @@ mod tests {
             &[],
         )?;
         // Only claim the row. Never contact a provider.
-        assert_eq!(lib.claim_next(0)?, Claim::Started(ids[0]));
+        assert_eq!(lib.claim_next(0, None)?, Claim::Started(ids[0]));
         assert_ne!(lib.get::<bool>("paused")?, Some(true));
         Ok(())
     }

@@ -350,7 +350,9 @@ ApplicationWindow {
         const catalog=localCatalog.concat(artModels)
         const entries=[...new Set(ids)].map(id=>catalog.find(m=>m.id===id))
             .filter(m=>m&&m.id!==win.warm.model&&m.id!==win.running?.recipe.model)
-        const blocked=entries.find(m=>m.deviceError)
+        // A prepared music worker releases its allocations before a switch.
+        // The render thread checks again before loading the next model.
+        const blocked=entries.find(m=>m.deviceError&&!(win.warm.model&&m.busy&&!m.artwork))
         if(blocked){settingsDialog.showDevice(blocked.id);return}
         const fallback=entries.filter(m=>m.device?.fallback)
         if(!fallback.length){proceed();return}

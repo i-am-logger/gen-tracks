@@ -75,7 +75,9 @@ pub fn control(
         epoch.fetch_add(1, Ordering::SeqCst);
         return Ok(Request::Release);
     }
-    lib.config()?.check(model)?;
+    // The prepared worker can still own the target's memory. Only check
+    // its installation here. Prepared::new rechecks hardware after release.
+    lib.config()?.check_setup(model)?;
     ensure!(
         !lib.db.query_row(
             "SELECT EXISTS(SELECT 1 FROM jobs WHERE state IN ('running','canceling'))",
@@ -194,7 +196,9 @@ fn serve_until(
                 if version != epoch.load(Ordering::SeqCst) {
                     continue;
                 }
-                ready = None;
+                if ready.take().is_some() {
+                    crate::models::gguf::rescan();
+                }
                 notify(json!({"event":"modelState","model":model,"state":"starting"}));
                 let begin = Instant::now();
                 let prepared = Prepared::new(dir, &model, version, &mut |_, _| {

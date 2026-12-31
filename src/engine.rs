@@ -233,7 +233,16 @@ fn drain_ready(
     }
     let mut failures = 0;
     loop {
-        let job = match lib.claim_next(crate::process::memory::render_room())? {
+        let prepared = session.as_ref().and_then(|s| match &s.driver {
+            Driver::Cloud | Driver::SingleTake(None) => None,
+            _ => Some(s.identity.1.as_str()),
+        });
+        let job = match lib.claim_next(crate::process::memory::render_room(), prepared)? {
+            Claim::Release => {
+                session = None;
+                crate::models::gguf::rescan();
+                continue;
+            }
             Claim::LowMemory => {
                 notify(json!({"event":"queue"}));
                 notify(json!({"event":"autoPaused","systemMemory":true}));
