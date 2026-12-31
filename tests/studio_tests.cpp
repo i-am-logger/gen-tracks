@@ -1345,7 +1345,15 @@ private slots:
         QCOMPARE(choice(4).property("label").toString(),"NVIDIA · Vulkan");
         capture("nvidiaFilter");
         QVERIFY(clickOption("NVIDIA · CUDA"));
-        QTRY_VERIFY(item("modelShowAll"));
+        const auto resetVisible=[&](const QString &name) {
+            auto *button=item(name);
+            auto *list=item("localModelList");
+            // The empty-state row becomes visible before Qt has moved the
+            // list below it. Click only once the two no longer overlap.
+            return button&&list&&button->height()>0&&
+                button->mapToScene(QPointF(0,button->height())).y()<=list->mapToScene(QPointF()).y();
+        };
+        QTRY_VERIFY(resetVisible("modelShowAll"));
         QVERIFY(click("modelShowAll"));
         QTRY_VERIFY(item("installflash"));
         QVERIFY(item("installgguf-sft"));
@@ -1366,7 +1374,11 @@ private slots:
         QTRY_VERIFY(!item("installflux"));
         QVERIFY(item("installqwen-image"));
         QVERIFY(click("speechModels"));
-        QTRY_VERIFY(popup("speechEngines"));
+        QTRY_VERIFY(item("speechSearch"));
+        QVERIFY(popup("settingsDialog"));
+        QVERIFY(!popup("speechEngines"));
+        QCOMPARE(window->property("dialogDepth").toInt(),1);
+        QCOMPARE(item("speechSearch")->property("text").toString(),"");
         QVERIFY(click("speechSearch"));
         type("serena");
         QTRY_VERIFY(!item("setupVoice0"));
@@ -1379,10 +1391,16 @@ private slots:
         QVERIFY(clickOption("CPU"));
         QVERIFY(click("speechSearch"));
         type("x");
-        QTRY_VERIFY(item("speechShowAll"));
+        QTRY_VERIFY(resetVisible("speechShowAll"));
         QVERIFY(click("speechShowAll"));
         QTRY_VERIFY(item("setupVoice0"));
         QVERIFY(item("setupVoice1"));
+        QVERIFY(click("artworkModels"));
+        QTRY_VERIFY(item("modelSearch"));
+        QCOMPARE(item("modelSearch")->property("text").toString(),"qwen");
+        QCOMPARE(item("modelHardware")->property("value").toString(),"cpu");
+        QVERIFY(!item("installflux"));
+        QVERIFY(item("installqwen-image"));
         QVERIFY(last("installModel").isEmpty());
         QVERIFY(last("local").isEmpty());
     }
@@ -2777,6 +2795,52 @@ private slots:
         capture("compact-queue");
         QVERIFY(click("job0More"));
         QTRY_VERIFY(popup("options"));
+    }
+
+    void stableLocalModelTabs() {
+        status["config"]=QVariantMap{{"models","~/Models"},{"music","~/Music/Gen Tracks"}};
+        const QVariantMap voice{{"id","kokoro"},{"name","Kokoro"},{"ready",false},{"bytes",353746785},
+            {"voices",QStringList{"af_heart"}},{"hardware",QStringList{"cpu"}},{"compatible",true}};
+        status["podcast"]=QVariantMap{{"engines",QVariantList{voice}}};
+        artworkModels();
+        for(const QSize size:{QSize(1280,840),QSize(814,938),QSize(600,440)}){
+            window->resize(size);
+            receive("draft",QVariantMap{{"zoom",size.width()==600?120:100}});
+            QTest::keyClick(window,Qt::Key_M,Qt::ControlModifier|Qt::AltModifier);
+            QTRY_VERIFY(popup("settingsDialog"));
+            auto *dialog=window->findChild<QObject *>("settingsDialog");
+            const auto bounds=[&](const QString &name) {
+                auto *part=item(name);
+                return part?part->mapRectToScene(part->boundingRect()):QRectF();
+            };
+            const auto height=dialog->property("height").toReal();
+            const auto tabs=bounds("speechModels");
+            const auto search=bounds("modelSearch");
+            const auto footer=bounds("settingsDialogAccept");
+            const QRectF screen(QPointF(),size);
+            QVERIFY(screen.contains(tabs)&&screen.contains(search)&&screen.contains(footer));
+            for(const auto &name:QStringList{"speechModels","artworkModels","musicModels"}){
+                QVERIFY(click(name));
+                QTRY_VERIFY(item(name)->property("active").toBool());
+                QVERIFY(!popup("speechEngines"));
+                QCOMPARE(window->property("dialogDepth").toInt(),1);
+                QCOMPARE(dialog->property("height").toReal(),height);
+                QCOMPARE(bounds("speechModels"),tabs);
+                QCOMPARE(bounds(name=="speechModels"?"speechSearch":"modelSearch"),search);
+                QCOMPARE(bounds("settingsDialogAccept"),footer);
+                const auto list=bounds("localModelList");
+                QVERIFY(list.height()>0&&list.bottom()<footer.top());
+                if(name=="speechModels")QVERIFY(item("setupVoice0"));
+                capture(QString("models-%1-%2").arg(size.width()).arg(name));
+            }
+            item("musicModels")->forceActiveFocus(Qt::TabFocusReason);
+            QTest::keyClick(window,Qt::Key_Right);
+            QTRY_VERIFY(item("speechModels")->property("active").toBool());
+            QTest::keyClick(window,Qt::Key_Escape);
+            QTRY_VERIFY(!modal());
+        }
+        QVERIFY(last("local").isEmpty());
+        QVERIFY(last("installModel").isEmpty());
     }
 
     void compactModelDialogs() {

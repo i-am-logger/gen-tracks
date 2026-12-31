@@ -49,7 +49,7 @@ ColumnLayout {
         return terms.every(word=>haystack.includes(word))
     })
     function reset(device="compatible",search="") {
-        target=device
+        target=choices.some(row=>row.key===device&&!row.disabled)?device:"compatible"
         query.text=search
     }
     spacing:ui.px(6)

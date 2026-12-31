@@ -7,6 +7,7 @@ Popup {
     readonly property Design ui: Design { followZoom: dialog.visible }
     default property alias elements: contents.data
     property string heading: ""
+    property Item titleAccessory:null
     property string confirmText: ""
     property string cancelText: qsTr("Cancel")
     property string extraText: ""
@@ -61,6 +62,12 @@ Popup {
                 font.pixelSize: ui.px(21)
                 font.weight: Font.Bold
                 Layout.fillWidth: true
+            }
+            LayoutItemProxy {
+                target:dialog.titleAccessory
+                visible:!!target
+                Layout.fillWidth:true
+                Layout.maximumWidth:dialog.width*0.58
             }
             Btn { symbol: "x"; hint: qsTr("Close"); onClicked: dialog.requestClose() }
         }

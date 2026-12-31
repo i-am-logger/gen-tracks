@@ -2,7 +2,7 @@
 
 Open **Settings → Local models** with **Ctrl + Alt + M**, or click the model count in the sidebar. You can use the library, local playback and cloud features with no local music models installed.
 
-1. Pick **Music models**, **Speech engines** or **Artwork models**. **Works on this device** shows models that pass the current hardware and tool checks, including options you can download. Choose **All models** to see why others are unavailable.
+1. Pick **Music models**, **Speech engines** or **Artwork models**. Each tab remembers its search and filter while Settings is open. **Works on this device** shows models that pass the current hardware and tool checks, including options you can download. Choose **All models** to see why others are unavailable.
 2. Search by name, ID, voice, vendor or backend. The filter lists detected GPU options before **CPU**. An NVIDIA card can offer both **NVIDIA · CUDA** and **NVIDIA · Vulkan**. AMD and Intel cards use Vulkan. Options are dimmed when a driver was not detected or no model in the current category supports that option. You can still search **All models** offline, including models for other hardware. Filtering never changes the selected device or starts a download.
 3. Use **Save and rescan** after changing the models folder or device. Select a download to check missing weights, space, prerequisites and **Model terms**. After confirmation, Gen Tracks checks each file before enabling the model. You can follow progress in the sidebar. For an enabled music model, **Use** selects it in Studio.
 4. In Studio, select the model, set the duration and choose the number of tracks. **Ctrl + M** opens model settings. **Ctrl + Enter** queues takes one at a time. **Ctrl + 3** shows progress and resource usage.
