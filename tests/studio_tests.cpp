@@ -1308,6 +1308,9 @@ private slots:
         QCOMPARE(choice(5).property("label").toString(),"NVIDIA · CUDA");
         QCOMPARE(choice(6).property("label").toString(),"NVIDIA · Vulkan");
         QTRY_VERIFY(item("choice5")&&!item("choice5")->isEnabled());
+        QVERIFY(item("modelSearch"));
+        const auto searchWidth=item("modelSearch")->width();
+        QVERIFY(searchWidth>0);
         capture("amdFilter");
         QVERIFY(clickOption("AMD · Vulkan"));
         QTRY_COMPARE(item("modelHardware")->property("value").toString(),"amd");
@@ -1315,6 +1318,7 @@ private slots:
         type("turbo");
         QTRY_VERIFY(!item("installgguf-sft"));
         QVERIFY(item("installgguf-turbo"));
+        QCOMPARE(item("modelSearch")->width(),searchWidth);
         capture("modelSearch");
         // Losing a device during a rescan clears the invalid target but keeps the query.
         turbo["device"]=rtx;
@@ -1373,8 +1377,10 @@ private slots:
         type("qwen");
         QTRY_VERIFY(!item("installflux"));
         QVERIFY(item("installqwen-image"));
+        QCOMPARE(item("modelSearch")->width(),searchWidth);
         QVERIFY(click("speechModels"));
         QTRY_VERIFY(item("speechSearch"));
+        QTRY_COMPARE(item("speechSearch")->width(),searchWidth);
         QVERIFY(popup("settingsDialog"));
         QVERIFY(!popup("speechEngines"));
         QCOMPARE(window->property("dialogDepth").toInt(),1);

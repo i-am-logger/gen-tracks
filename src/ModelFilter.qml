@@ -76,6 +76,9 @@ ColumnLayout {
         Pick {
             objectName:filter.prefix+"Hardware"
             Accessible.name:qsTr("Filter by hardware")
+            // Each tab remembers its own selection. Keep the search field in
+            // place even when the hardware labels have different lengths.
+            Layout.preferredWidth:ui.px(184)
             items:filter.choices
             value:filter.target
             menuWidth:ui.px(260)
