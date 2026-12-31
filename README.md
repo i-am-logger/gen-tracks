@@ -6,7 +6,7 @@ Built by [Martin M](https://x.com/devsec_ai) at [DevsecAI](https://devsecai.sh) 
 
 Write a prompt, generate a few takes, keep the best ones in a playlist and mix them live. You can start with recordings you already own. The library, player, audio tools and Auto DJ work without a model or cloud account.
 
-[Website](https://aimusic.devsecai.sh/) · [Install](#install-on-omarchy) · [Uninstall](#uninstall) · [For agents](docs/install-agent.txt) · [User guide](docs/help.md) · [Shortcuts](docs/help.md#keyboard-shortcuts) · [Changelog](CHANGELOG.md) · [Troubleshooting](docs/troubleshooting.md)
+[Website](https://aimusic.devsecai.sh/) · [Install on Omarchy](#install-on-omarchy) · [NixOS and Nix](#nixos-and-nix) · [Uninstall](#uninstall) · [For agents](docs/install-agent.txt) · [User guide](docs/help.md) · [Shortcuts](docs/help.md#keyboard-shortcuts) · [Changelog](CHANGELOG.md) · [Troubleshooting](docs/troubleshooting.md)
 
 ![Studio set to generate three four-minute takes into the Copper Harbor playlist](docs/studio.png)
 
@@ -32,9 +32,19 @@ git clone --depth 1 https://github.com/marcho78/gen-tracks.git "$HOME/.local/src
 
 **3. Open Gen Tracks.** Press **Super + Space** and search for **Gen Tracks**. The tour lets you import music, choose local models or connect a service. No model downloads start during installation. The app verifies updates and applies them on a later launch.
 
+## NixOS and Nix
+
+On x86_64 Linux with flakes enabled, run `nix run .` from a checkout containing the flake. You can also open Studio directly from GitHub.
+
+```sh
+nix run github:marcho78/gen-tracks
+```
+
+The first run builds Gen Tracks with CPU and Vulkan support. Model weights download separately when you choose a model. See [Nix installation and updates](docs/install.md#nixos-and-nix) for profiles, branches and declarative installation.
+
 ## Uninstall
 
-Finish any work and close the app, including its mini player. Run this from any folder if you used the path above.
+Finish any work and close the app, including its mini player. For a [Nix installation](docs/install.md#nixos-and-nix), remove the package through Nix. For the signed Omarchy build, run this from any folder if you used the path above.
 
 ```sh
 python "$HOME/.local/src/gen-tracks/tools/setup.py" --uninstall
