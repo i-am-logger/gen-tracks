@@ -159,6 +159,8 @@ Press **Ctrl + H** to browse a track’s source, variations, batch mates and ref
 
 Opening Gen Tracks leaves saved jobs and covers paused unless a renderer is still working on them. Refreshing the library also leaves them alone. Open **Queue** with **Ctrl + 3**, review any interrupted take and choose **Resume queue** when ready. Retry an interrupted take separately to reuse its settings.
 
+If a hardware check fails before inference, the affected take keeps its place, seed and settings. Open **Local models** to check the selected device, change it or rescan. If the queue pauses for system memory, check the available RAM in **Queue**. A desktop or service memory limit can leave the app much less RAM than the computer has free.
+
 Press **Ctrl + 3** for progress, take numbers, seeds and error details. Move a waiting take to the front, pause after the current take, cancel individual takes, or retry with the same recipe. Queued takes keep the model settings they had when submitted. A memory failure pauses waiting work immediately. Other repeated failures pause the queue after two consecutive errors. Open a failed row for recovery steps and expandable technical details. [Model controls](local-models.md#model-controls) let you release an idle worker or restart an active take with the same settings.
 
 Open **Clear queues and logs** to review errors and choose exactly what to remove. Clearing **Error logs** keeps failed jobs available for retry. Clearing **Queue history** also removes retry links. Active DJ sets retain the job records they need. Canceling waiting tracks or covers leaves work already rendering alone.

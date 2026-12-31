@@ -53,7 +53,11 @@ ColumnLayout {
             symbol:win.paused?"play":"pause"
             visible:win.pending.length>0 || win.paused || !!queueScreen.cover
             kind:win.paused?"primary":"outline"
-            onClicked:backend.request({op:"pause",paused:!win.paused})
+            onClicked:{
+                if(!win.paused){backend.request({op:"pause",paused:true});return}
+                const first=win.pending.find(j=>j.state==="queued")
+                win.checkDevices([first?.recipe.model||queueScreen.cover?.model],()=>backend.request({op:"pause",paused:false}))
+            }
         }
         Btn {
             objectName:"queueCleanup"

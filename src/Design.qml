@@ -116,6 +116,11 @@ QtObject {
     function failure(message,id=""){
         const raw=String(message||"").trim()
         const name=id?model(id):qsTr("The model")
+        if(/not enough system memory/i.test(raw))
+            return {code:"SYSTEM_MEMORY",heading:qsTr("Not enough system memory"),
+                help:qsTr("Check available RAM and the app’s memory limit. Close other workloads or choose a smaller model before resuming.")}
+        if(/selected GPU is unavailable|Vulkan could not|MiB total\. This model needs|embedded CPU backend|needs at least .* of GPU memory/i.test(raw))
+            return {code:"DEVICE_BLOCKED",heading:qsTr("%1 cannot start on this device").arg(name),help:raw}
         if(/outofmemoryerror|cuda.*out of memory|cuda_error_out_of_memory|cudamalloc failed|not enough free (vram|vulkan memory)|vk_error_out_of_device_memory|insufficient vram|free at least .*gpu memory|cublas_status_alloc_failed|cuda allocation failed|needs more gpu memory|only .* of gpu memory is free/i.test(raw)){
             const writer=backend.status.podcast?.localWriters?.some(w=>w.id===id)
             return {code:"GPU_MEMORY",heading:qsTr("%1 ran out of GPU memory").arg(name),
@@ -147,15 +152,20 @@ QtObject {
     function usableLocal(model) {
         return !!model?.ready&&model.enabled!==false&&(model.compatible!==false||model.busy===true)
     }
+    function deviceName(device) {
+        if(!device)return ""
+        if(!device.name||device.name===device.backend||device.backend==="CPU")return device.backend
+        return device.backend+" · "+device.name
+    }
     function hardwareLabel(model,capabilities=false) {
-        if(!capabilities&&model.device?.backend)return model.device.backend
+        if(!capabilities&&model.device?.backend)return deviceName(model.device)
         const h=model.hardware||[]
         if(h.includes("vulkan"))return h.includes("cuda")?"CPU / Vulkan / CUDA":"CPU / Vulkan"
         if(h.includes("cuda"))return h.includes("cpu")?"CPU / NVIDIA CUDA":"NVIDIA CUDA"
         return model.device?.backend||"CPU"
     }
     function modelDescription(model,capabilities=false) {
-        if(model.busy)return qsTr("GPU busy · Free GPU memory and rescan")
+        if(model.busy)return model.deviceError||qsTr("GPU busy · Free GPU memory and rescan")
         if(model.requires?.includes("nvidia-smi")||(!model.device&&model.deviceError&&model.hardware?.includes("cuda")&&!model.hardware?.includes("cpu")))return qsTr("NVIDIA CUDA required")
         if(model.deviceError)return model.deviceError
         if(model.requires?.length)return qsTr("Install these tools first, then rescan. %1").arg(model.requires.join(", "))

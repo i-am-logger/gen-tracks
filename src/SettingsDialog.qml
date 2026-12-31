@@ -18,6 +18,10 @@ Modal {
     readonly property bool instant:pane===1||pane===3||pane===4
     readonly property bool modelPathChanged: modelsRoot.text.trim()!==backend.status.config?.models
     function showAce() {show(1,false,"ACE-Step")}
+    function showDevice(id,reason="") {
+        show(1,win.artModels.some(m=>m.id===id))
+        modelPanel.reviewDevice(id,reason)
+    }
     function show(page=0,artwork=false,search="") {
         savedRoot=false
         modelPanel.artwork=artwork

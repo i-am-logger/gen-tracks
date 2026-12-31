@@ -125,7 +125,7 @@ Rectangle {
     function generate(compare=false) {
         if(submitting)return
         countEditor.commit()
-        if(!usable){settingsDialog.show(1);return}
+        if(!usable){if(modelInfo?.deviceError)settingsDialog.showDevice(modelId);else settingsDialog.show(1);return}
         if(!prompt.trim()) { focusPrompt(); win.notice(qsTr("Describe your music to start.")); return }
         if(compare&&cloud){win.notice(qsTr("Select a local model to compare matched takes."));return}
         if(!instrumental&&stableAudio){lyricsDialog.show();return}
@@ -146,7 +146,7 @@ Rectangle {
                 action.allow_reference_upload=!!action.recipe.reference
                 send()
             })
-        } else send()
+        } else win.checkDevices([modelId,...additional],send)
     }
     function showGenre(anchor) {
         let rows=[{key:"",label:qsTr("Any genre"),selected:!genre},{key:"custom",label:qsTr("Custom genre"),icon:"plus"},{line:true}]

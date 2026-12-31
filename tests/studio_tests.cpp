@@ -1366,6 +1366,59 @@ private slots:
         QVERIFY(last("settings").value("config").toMap().value("gguf_gpu").toString().isEmpty());
     }
 
+    void hardwareReviewBeforeResuming() {
+        window->resize(1180,780);
+        const QVariantMap rtx{{"name","RTX 3060"},{"id","Vulkan1"},{"backend","Vulkan"},{"shared",false}};
+        const QVariantMap integrated{{"name","Intel"},{"id","Vulkan0"},{"backend","Vulkan"},{"shared",true},
+            {"fallback","RTX 3060 has 6144 MiB total."}};
+        const QVariantMap small{{"id","sa3-small"},{"name","Small"},{"bundled",true},{"device",rtx},
+            {"ready",true},{"enabled",true},{"compatible",true}};
+        QVariantMap large{{"id","sa3-medium"},{"name","Medium"},{"bundled",true},{"device",integrated},
+            {"ready",true},{"enabled",true},{"compatible",true}};
+        status["models"]=QVariantList{large,small};
+        status["gpuDevices"]=QVariantList{rtx,integrated};
+        receive("status",status);
+        QVERIFY(item("studio")->setProperty("modelId","sa3-small"));
+        QTest::keyClick(window,Qt::Key_M,Qt::ControlModifier|Qt::AltModifier);
+        QTRY_VERIFY(popup("settingsDialog"));
+        QTRY_VERIFY(item("selectedModelGpu"));
+        QCOMPARE(item("selectedModelGpu")->property("text").toString(),"RTX 3060");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+
+        auto r=recipe;
+        r["model"]="sa3-medium";
+        const QVariantMap job{{"id",45},{"recipe",r},{"state","queued"},{"stage",""},{"progress",0.0},{"number",1},{"total",1}};
+        receive("queue",QVariantMap{{"jobs",QVariantList{job}},{"paused",true}});
+        control(Qt::Key_3);
+        page("queue");
+        QVERIFY(click("queuePause"));
+        QTRY_VERIFY(popup("hardwareReview"));
+        QVERIFY(last("pause").isEmpty());
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(last("pause").isEmpty());
+        QVERIFY(click("queuePause"));
+        QTRY_VERIFY(popup("hardwareReview"));
+        QVERIFY(click("hardwareReviewAccept"));
+        QTRY_VERIFY(last("pause").contains("paused"));
+        QVERIFY(!last("pause").value("paused").toBool());
+        QTRY_VERIFY(!modal());
+
+        commands.clear();
+        large.remove("device");
+        large["compatible"]=false;
+        large["deviceError"]="The selected GPU is unavailable.";
+        status["models"]=QVariantList{large,small};
+        receive("status",status);
+        QVERIFY(click("queuePause"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QTRY_VERIFY(item("deviceNoticeReason"));
+        QCOMPARE(item("deviceNoticeReason")->property("text").toString(),large["deviceError"].toString());
+        QCOMPARE(item("modelHardware")->property("value").toString(),"all");
+        QVERIFY(last("pause").isEmpty());
+    }
+
     void ggufDeviceSelection() {
         window->resize(1280,840);
         QVariantMap gguf{{"id","minimax-gguf"},{"name","MiniMax Music 3 GGUF"},{"ready",false},

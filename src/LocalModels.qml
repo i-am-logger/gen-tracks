@@ -9,11 +9,17 @@ ColumnLayout {
     property string gpuKey:""
     readonly property bool deviceChanged:ggufBackend!==(backend.status.config?.gguf_backend||"auto")
         ||gpuKey!==(backend.status.config?.gguf_gpu||"")
+    property string reviewId:""
+    property string reviewReason:""
     readonly property var gpuChoices:(backend.status.gpuDevices||[]).map(d=>({
-        key:"gpu:"+(d.pci||d.id),label:d.id+" · "+d.name+" · "+(d.shared?qsTr("Shared memory"):qsTr("Dedicated memory"))
+        key:"gpu:"+(d.pci||d.id),label:d.id+" · "+d.name+" · "+(d.shared?qsTr("Shared memory"):qsTr("Dedicated memory")),
+        sub:panel.budget(d)
     }))
     readonly property var builtIn:modelFilter.entries.filter(m=>m.bundled||m.id==="minimax-gguf")
-    readonly property var device:builtIn.find(m=>m.device?.backend==="Vulkan")?.device||builtIn.find(m=>m.device)?.device
+    readonly property string focusId:reviewId||(images?win.artPrefs.model:musicTarget.modelId)||""
+    readonly property var focusModel:modelFilter.entries.find(m=>m.id===focusId)
+    readonly property var device:builtIn.find(m=>m.id===focusId)?.device
+    readonly property string warning:focusModel?.deviceError||focusModel?.device?.fallback||(reviewId?reviewReason:"")
     property bool artwork:false
     readonly property bool images:artwork&&win.artModels.length>0
     readonly property var musicTarget:referenceDialog.visible?referenceDialog:changeDialog.visible?changeDialog:djDialog.visible?djDialog:compose
@@ -27,7 +33,19 @@ ColumnLayout {
         ||Number(!!a.requires?.length)-Number(!!b.requires?.length))
     spacing:ui.px(3)
 
-    function resetFilter(search) {modelFilter.reset("compatible",search)}
+    function resetFilter(search) {reviewId="";modelFilter.reset("compatible",search)}
+    function reviewDevice(id,reason) {
+        reviewId=id
+        reviewReason=reason
+        modelFilter.reset("all")
+    }
+    function budget(d) {
+        const required=focusModel?.minimumVram
+        const free=d.free===undefined?"":ui.gpuFreeText({free:Math.floor(d.free/1048576)})
+        if(!required||!free)return free
+        return free+" · "+qsTr("%1 MiB required for %2").arg(required/1048576).arg(focusModel.name)
+    }
+    onArtworkChanged:reviewId=""
     function currentStage() {
         if(win.cancelingInstall)return qsTr("Stopping…")
         switch(info.stage) {
@@ -87,6 +105,7 @@ ColumnLayout {
         Txt {
             Layout.fillWidth:true;elide:Text.ElideRight
             font.pixelSize:ui.sm;color:panel.deviceChanged?ui.orange:ui.muted
+            objectName:"selectedModelGpu"
             text:panel.deviceChanged?qsTr("Save to check this device."):panel.device?.name||""
         }
         Pick {
@@ -95,20 +114,60 @@ ColumnLayout {
             Accessible.name:qsTr("Device for built-in engines")
             Layout.maximumWidth:Math.min(panel.width*0.48,ui.px(345))
             menuWidth:ui.px(530)
-            items:[{key:"auto",label:qsTr("Automatic")},{key:"vulkan",label:"Vulkan"},{key:"cpu",label:"CPU"}]
-                .concat(panel.gpuChoices)
+            items:[{key:"auto",label:qsTr("Automatic"),sub:qsTr("Dedicated GPU, then integrated GPU, then CPU")}]
+                .concat(panel.gpuChoices,[{key:"vulkan",label:"Vulkan",sub:qsTr("Choose an available GPU automatically")},
+                    {key:"cpu",label:"CPU",sub:panel.focusModel?.minimumRam?
+                        qsTr("%1 GiB of available RAM required").arg(panel.focusModel.minimumRam/1073741824):""}])
             value:panel.ggufBackend==="vulkan"&&panel.gpuKey?"gpu:"+panel.gpuKey:panel.ggufBackend
             placeholder:qsTr("GPU unavailable")
             hint:text
             onSelected:key=>{
+                panel.reviewReason=""
                 panel.gpuKey=key.startsWith("gpu:")?key.slice(4):""
                 panel.ggufBackend=panel.gpuKey?"vulkan":key
             }
             textSize:ui.sm;pad:8
         }
     }
+    Txt {
+        visible:!!backend.status.deviceOverrides?.length&&panel.builtIn.length>0
+        Layout.fillWidth:true;wrapMode:Text.Wrap;elide:Text.ElideNone
+        font.pixelSize:ui.sm;color:ui.orange
+        text:qsTr("Environment settings take priority over saved choices (%1).").arg((backend.status.deviceOverrides||[]).join(", "))
+    }
+    Rectangle {
+        objectName:"deviceNotice"
+        Layout.fillWidth:true
+        visible:!!panel.focusModel&&!panel.deviceChanged&&(!!panel.warning||!!panel.reviewId)
+        color:ui.alpha(panel.warning?ui.orange:ui.active,0.09)
+        implicitHeight:noticeBody.implicitHeight+ui.px(20)
+        radius:ui.radius
+        RowLayout {
+            id:noticeBody
+            anchors.fill:parent;anchors.margins:ui.px(10)
+            ColumnLayout {
+                Layout.fillWidth:true;spacing:ui.px(4)
+                Txt {
+                    objectName:"deviceNoticeTitle"
+                    Layout.fillWidth:true;wrapMode:Text.Wrap;elide:Text.ElideNone
+                    color:panel.warning?ui.orange:ui.active;font.weight:Font.DemiBold
+                    text:panel.focusModel?.deviceError?qsTr("%1 cannot start on this device").arg(panel.focusModel.name):
+                        panel.focusModel?.device?qsTr("%1 on %2").arg(panel.focusModel.name).arg(ui.deviceName(panel.focusModel.device)):""
+                }
+                Txt {
+                    objectName:"deviceNoticeReason"
+                    visible:!!text;Layout.fillWidth:true;wrapMode:Text.Wrap;elide:Text.ElideNone
+                    font.pixelSize:ui.sm;color:ui.soft;text:panel.warning
+                }
+            }
+            Btn {
+                symbol:"refresh-cw";hint:qsTr("Rescan devices");kind:"plain"
+                onClicked:{panel.reviewReason="";backend.request({op:"scanModels"})}
+            }
+        }
+    }
     Repeater {
-        model:modelFilter.results
+        model:panel.reviewId?modelFilter.results.slice().sort((a,b)=>Number(b.id===panel.reviewId)-Number(a.id===panel.reviewId)):modelFilter.results
         delegate: ModelRow {}
     }
     Divider {Layout.fillWidth:true; Layout.topMargin:ui.px(7);visible:panel.images}
@@ -157,7 +216,7 @@ ColumnLayout {
                         Layout.fillWidth:true; font.pixelSize:ui.sm;color:row.working?ui.active:row.modelData.compatible===false?ui.orange:ui.muted
                         text:row.working?panel.currentStage():row.gguf&&panel.deviceChanged?qsTr("Save to check this device."):win.warm.model===row.key?
                             (win.warm.state==="ready"?qsTr("Ready for the next take"):qsTr("Starting…")):
-                            win.running?.recipe.model===row.key?ui.stage(win.running.stage):ui.modelDescription(row.modelData,modelFilter.target!=="compatible")
+                            win.running?.recipe.model===row.key?ui.stage(win.running.stage):ui.modelDescription(row.modelData,!row.gguf&&modelFilter.target!=="compatible")
                     }
                 }
                 Txt {visible:row.art&&row.current; text:qsTr("Default");font.pixelSize:ui.sm;color:ui.active}

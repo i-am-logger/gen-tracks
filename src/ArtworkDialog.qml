@@ -70,10 +70,12 @@ Modal {
     }
     function run() {
         if(!valid||busy||!ready||picker.pending)return
-        issue="";stage="artLoading";fraction=0
-        token=++win.operation
-        backend.request({op:"local",token:token,task:{kind:"cover",request:{
-            model:modelId,prompt:idea.text.trim(),seed:seed.text?Number(seed.text):null}}})
+        win.checkDevices([modelId],()=>{
+            issue="";stage="artLoading";fraction=0
+            token=++win.operation
+            backend.request({op:"local",token:token,task:{kind:"cover",request:{
+                model:modelId,prompt:idea.text.trim(),seed:seed.text?Number(seed.text):null}}})
+        })
     }
     function stop() {
         if(busy)backend.request({op:"stopLocal",token:token})
@@ -282,10 +284,11 @@ Modal {
                 symbol:dialog.ready?"wand-sparkles":dialog.entry?.ready?"check":"download"
                 hint:dialog.ready?"Ctrl+Enter":""
                 kind:dialog.take?"outline":"primary"
-                text:dialog.ready?(dialog.takes.some(t=>!t.custom)?qsTr("Generate another"):qsTr("Generate cover")):
+                text:dialog.entry?.deviceError?qsTr("Choose device"):dialog.ready?(dialog.takes.some(t=>!t.custom)?qsTr("Generate another"):qsTr("Generate cover")):
                     dialog.entry?.ready?qsTr("Enable %1").arg(ui.model(dialog.modelId)):qsTr("Set up %1").arg(ui.model(dialog.modelId))
                 onClicked:{
-                    if(dialog.ready)dialog.run()
+                    if(dialog.entry.deviceError)settingsDialog.showDevice(dialog.modelId)
+                    else if(dialog.ready)dialog.run()
                     else if(dialog.entry.ready)backend.request({op:"setModelEnabled",model:dialog.modelId,enabled:true})
                     else modelInstallDialog.show(dialog.entry)
                 }
