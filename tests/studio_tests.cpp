@@ -2202,7 +2202,17 @@ private slots:
         QVERIFY(last("played").isEmpty()); // Preview does not change listening history.
         QVERIFY(click("model"));
         QTRY_VERIFY(popup("options"));
-        QVERIFY(click("choice0"));
+        // Flash cannot use this reference. Check its actual disabled state
+        // and send a pointer event at the row, which click() refuses to do.
+        auto *menu = window->findChild<QObject *>("options");
+        const auto choices = menu->property("choices").value<QJSValue>();
+        QCOMPARE(choices.property(0).property("key").toString(), "flash");
+        QTRY_VERIFY(item("choice0") && !item("choice0")->isEnabled());
+        auto *flash = item("choice0");
+        const auto point = flash->mapToScene(flash->boundingRect().center()).toPoint();
+        QVERIFY(QRect(QPoint(), window->size()).contains(point));
+        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
+        QVERIFY(popup("options"));
         QCOMPARE(item("studio")->property("modelId").toString(), "turbo");
         QTest::keyClick(window, Qt::Key_Escape);
         QTRY_VERIFY_WITH_TIMEOUT(!modal(), 1700);
