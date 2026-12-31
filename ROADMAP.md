@@ -1,6 +1,6 @@
 # Gen Tracks roadmap
 
-**Version 0.15.0** adds [CPU and Vulkan models](docs/local-models.md#built-in-engines), [Studio layouts](docs/manual.md#appearance), verified setup and editing that preserves a track’s ending. Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests. See the [studio manual](docs/manual.md) and [changelog](CHANGELOG.md).
+**Version 0.16.0** adds a [broadcast queue and mixer](docs/broadcast.md), [playlist voice-overs](docs/auto-dj.md#place-voice-overs-in-a-playlist), [writing tools](docs/manual.md#track-titles), [Beta updates](docs/install.md#update-channels) and [Nix packaging](docs/install.md#nixos-and-nix). See the [changelog](CHANGELOG.md) for release details. Keep new suggestions in the relevant section as unchecked items until they work and have passed their tests.
 
 ## 1 · Sort through a batch
 
@@ -51,7 +51,8 @@
 
 ## 5 · Creative tools and player
 
-- [x] Enhance a prompt with a local language model.
+- [x] Enhance a prompt for the selected music model with a local writer or OpenRouter. Compare and edit the suggestion before applying.
+- [x] Suggest track titles from prompts, lyrics and DJ set notes. Review and rename a batch of songs with one undo.
 - [x] Draft and organize lyrics by section.
 - [x] Suggest genre and mood tags with a local model.
 - [x] Provide a compact floating player.
@@ -150,7 +151,8 @@
 - [x] Walk a new user through setup, Studio, Podcast, library tools, playback, DJ features, broadcasting and preferences. Link directly to writer and speech setup. Support skipping and replay. Resume a paused tour on the same chapter after updates.
 - [x] Search feature guides and shortcuts offline. Keep the GitHub keyboard reference in sync with the app.
 - [x] Show the developer, website, X link, version and update state in About.
-- [x] Publish signed Linux builds after successful tests on main. Apply a verified update at a quiet launch.
+- [x] Show an update notice in the sidebar. Offer a restart when playback, broadcasts and running tasks permit.
+- [x] Publish signed Linux builds after successful tests on main. Let users opt into Beta and return to Stable without an automatic downgrade.
 - [x] Document installation, removal, troubleshooting and the scope of contributions.
 - [x] Offer a [Nix package](docs/install.md#nixos-and-nix) and development environment for x86_64 Linux.
 

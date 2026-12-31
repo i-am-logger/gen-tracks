@@ -4,20 +4,32 @@
 
 Each tested push to `main` gets a unique build number. Multiple builds can share a version. The entries before 0.12.0 describe local development milestones.
 
-## Unreleased
+## 0.16.0 · 2026-12-31
 
-- Choose [Stable or Beta](docs/install.md#update-channels) in **Settings → About**. Beta offers signed early builds with a short Git revision for reporting bugs. Existing installs stay on Stable until you opt in.
-- [Enhance a Studio prompt](docs/manual.md#write-a-prompt-or-draft-lyrics) in one click with an installed writer, or approve a text request through OpenRouter. Choose the writer beside Enhance, compare the result and edit it before applying.
-- [Name each take](docs/manual.md#track-titles) from its prompt, lyrics or DJ set notes. Choose Auto, a local writer, OpenRouter or Instant in **Settings → General → Title writer**. Review and edit names before generating or rename a group of existing songs with one undo.
-- Click the persistent [update notice](docs/install.md#updates) in the sidebar to download a signed build or restart once it is ready. Gen Tracks checks for live broadcasts, playback, unfinished tasks and unsaved settings before restarting.
-- Build a [broadcast queue](docs/broadcast.md#build-your-broadcast-queue) while listening privately in the bottom player. Append songs, playlists and speech, drag to reorder or play next, and clear upcoming items without stopping the show. Broadcast has its own Auto DJ, loop and transport controls.
-- [Broadcast](docs/broadcast.md#set-your-levels) has separate Monitor and On air controls. Set the audience level before going live, preview stereo peaks and lock the mix. Automatic leveling is optional. A peak limiter and silence alerts help protect the stream.
-- Choose a dedicated monitor output or follow the system default. Changing or disconnecting playback devices during a broadcast keeps the music and Auto DJ running.
-- Mix a microphone, a playing app or all other apps into a broadcast. [Talk over music](docs/broadcast.md#talk-over-music) with automatic or manual lowering. Use Ctrl + Shift + B to mute an enabled microphone.
-- Set the music under speech from 0% (silent) to 100% (original level). Click the percentage for precise dB entry. Hold **Talk over** while speaking, tap to latch it or press **Ctrl + Shift + H**. Adjust sensitivity and both fade times in Inputs.
-- [Save voice-overs](docs/podcasts.md#save-a-voice-over) from Kokoro, Qwen3-TTS and Chatterbox. Trigger [soundboard pads](docs/broadcast.md#play-a-voice-drop), preview privately or queue a clip after the current song. [Playlist placements](docs/auto-dj.md#place-voice-overs-in-a-playlist) work with ordinary playback and Auto DJ.
-- [Play a local MP4](docs/broadcast.md#stream-an-mp4) on YouTube and X. Loop, seek, fit or crop the video and optionally mix its soundtrack into all destinations.
-- [Run or install Gen Tracks with Nix](docs/install.md#nixos-and-nix) on x86_64 Linux. The flake and devenv share the same CPU and Vulkan package.
+### Run a live show
+
+- Open **Broadcast** with **Ctrl+9**. [Add an entire playlist](docs/broadcast.md#build-your-broadcast-queue), a song or a speech recording to the show. Drag to reorder, choose **Play next** or clear upcoming tracks without interrupting the current song. The queue has its own Auto DJ, loop and playback controls.
+- Audition another track in **Private preview** while the show continues. To hear the preview alone, mute **Monitor**. [On air](docs/broadcast.md#set-your-levels) controls what listeners hear. The two levels are independent.
+- Choose a monitor output or follow the system default. Changing or disconnecting headphones leaves the broadcast running. Check stereo peaks before going live, lock the mix and optionally turn on automatic leveling. A limiter and silence alerts help catch problems.
+- [Mix a microphone or desktop audio](docs/broadcast.md#talk-over-music) into the show. Choose one app or all other apps. Use **Ctrl+Shift+B** to mute or unmute an enabled microphone.
+- Lower the music automatically when you speak, hold **Talk over** for a quick announcement or tap to keep the music low. **Ctrl+Shift+H** toggles it. Set the music level from 0% to 100%, click the percentage for exact dB control, and adjust sensitivity and fade timing in **Inputs**.
+
+### Voice-overs and video
+
+- [Save a voice-over](docs/podcasts.md#save-a-voice-over) with Kokoro, Qwen3-TTS or Chatterbox. Preview recordings privately, trigger them from [soundboard pads](docs/broadcast.md#play-a-voice-drop) or queue a clip after the current song.
+- [Place speech in a playlist](docs/auto-dj.md#place-voice-overs-in-a-playlist) over a song’s intro or outro, or between tracks. Placements follow the song during regular playback and Auto DJ.
+- [Stream a local MP4](docs/broadcast.md#stream-an-mp4) to YouTube and X. Loop, seek, fit or crop the video and optionally include its soundtrack in the mix sent to every destination.
+
+### Studio writing tools
+
+- [Enhance a prompt](docs/manual.md#write-a-prompt-or-draft-lyrics) for the selected music model with an installed writer or an approved OpenRouter request. Compare the result with your original and edit it before applying.
+- [Name each take](docs/manual.md#track-titles) using its prompt, lyrics or DJ set notes. Choose **Auto**, a local writer, OpenRouter or **Instant** in **Settings → General → Title writer**. Review names before generating or rename existing songs in bulk and undo the whole edit at once.
+
+### Installation and updates
+
+- Click the [update notice](docs/install.md#updates) in the sidebar to download a verified build or restart when it’s ready. Gen Tracks checks for live broadcasts, playback, unfinished tasks and unsaved settings before restarting.
+- Choose **Settings → About → Update channel** to [join Beta](docs/install.md#update-channels). Stable remains the default. Switching back to Stable stops future beta downloads and keeps the current build until a newer Stable release arrives.
+- [Run or install Gen Tracks with Nix](docs/install.md#nixos-and-nix) on x86_64 Linux. The flake and devenv share the same CPU and Vulkan package. Thanks to [Logger (@i-am-logger)](https://github.com/i-am-logger) for [PR #2](https://github.com/marcho78/gen-tracks/pull/2).
 
 ## 0.15.0 · 2026-12-30
 

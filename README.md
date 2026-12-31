@@ -10,6 +10,8 @@ Write a prompt, generate a few takes, keep the best ones in a playlist and mix t
 
 ![Studio set to generate three four-minute takes into the Copper Harbor playlist](docs/studio.png)
 
+**[What’s new in 0.16.0](CHANGELOG.md#0160--2026-12-31)** · Queue a whole playlist for a [live show](docs/broadcast.md#build-your-broadcast-queue), preview the next song privately and talk over the music. Studio can also [refine prompts](docs/manual.md#write-a-prompt-or-draft-lyrics) and [suggest titles](docs/manual.md#track-titles) for each take.
+
 ## Install on Omarchy
 
 Use **Omarchy on x86_64**. Gen Tracks is [open source under MIT](LICENSE). The signed release installs without a GitHub account. You can play, organize and mix your own audio without downloading any models.
@@ -32,7 +34,7 @@ git clone --depth 1 https://github.com/marcho78/gen-tracks.git "$HOME/.local/src
 
 **3. Open Gen Tracks.** Press **Super + Space** and search for **Gen Tracks**. The tour lets you import music, choose local models or connect a service. No model downloads start during installation. Click [**Update ready**](docs/install.md#updates) in the sidebar to restart when convenient, or let Gen Tracks install a verified build on your next launch.
 
-Stable is the default. To try early builds, [back up your library](docs/manual.md#library-backups) and choose **Settings → About → Update channel → Beta**. See [how to switch back](docs/install.md#update-channels).
+**Already installed?** Open **Settings → About → Check now** to [update](docs/install.md#updates). Stable is the default. To try early builds, [back up your library](docs/manual.md#library-backups) and choose **Settings → About → Update channel → Beta**. See [how to switch back](docs/install.md#update-channels).
 
 ## NixOS and Nix
 
