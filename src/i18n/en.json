@@ -1295,6 +1295,7 @@
     "other": "Saved %Ln tracks"
   },
   "Saved prompts": "Saved prompts",
+  "Saved queue paused. Review it before resuming.": "Saved queue paused. Review it before resuming.",
   "Saving": "Saving",
   "Saving episode": "Saving episode",
   "Saving…": "Saving…",
@@ -1324,7 +1325,7 @@
   "Seconds": "Seconds",
   "Section": "Section",
   "See pricing": "See pricing",
-  "See which take is rendering, pause the queue, retry a failed job or cancel a request. Flash can preview part of a render when streaming is enabled. The resource panel shows memory use and active model workers.": "See which take is rendering, pause the queue, retry a failed job or cancel a request. Flash can preview part of a render when streaming is enabled. The resource panel shows memory use and active model workers.",
+  "See which take is rendering, pause the queue, retry a failed job or cancel a request. Flash can preview part of a render when streaming is enabled. The resource panel shows memory use and active model workers. When you reopen the app, review saved jobs and choose Resume queue when ready. A render running in another window continues.": "See which take is rendering, pause the queue, retry a failed job or cancel a request. Flash can preview part of a render when streaming is enabled. The resource panel shows memory use and active model workers. When you reopen the app, review saved jobs and choose Resume queue when ready. A render running in another window continues.",
   "Seed": "Seed",
   "Seed %1": "Seed %1",
   "Seek": "Seek",

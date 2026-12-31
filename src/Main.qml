@@ -683,7 +683,7 @@ ApplicationWindow {
                 if(usageDialog.opened)usageDialog.refresh()
                 win.notice(qsTr("Selected items cleared"))
                 break
-            case "autoPaused":win.notice(e.memory?qsTr("Queue paused to free GPU memory."):qsTr("Queue paused after two errors."),qsTr("Review"),()=>win.go("queue"));break
+            case "autoPaused":win.notice(e.reopened?qsTr("Saved queue paused. Review it before resuming."):e.memory?qsTr("Queue paused to free GPU memory."):qsTr("Queue paused after two errors."),qsTr("Review"),()=>win.go("queue"));break
             case "setPlan":djDialog.receive(e);break
             case "playlistMixPlan":playlistMix.receive(e);break
             case "playlistMixQueued":

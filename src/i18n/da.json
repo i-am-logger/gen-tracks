@@ -1295,6 +1295,7 @@
     "other": "Gemte %Ln numre"
   },
   "Saved prompts": "Gemte prompter",
+  "Saved queue paused. Review it before resuming.": "Den gemte kø er sat på pause. Gennemgå den, før du fortsætter.",
   "Saving": "Gemmer",
   "Saving episode": "Gemmer afsnit",
   "Saving…": "Gemmer…",
@@ -1324,7 +1325,7 @@
   "Seconds": "Sekunder",
   "Section": "Afsnit",
   "See pricing": "Se priser",
-  "See which take is rendering, pause the queue, retry a failed job or cancel a request. Flash can preview part of a render when streaming is enabled. The resource panel shows memory use and active model workers.": "Se det aktuelle nummer, sæt køen på pause, prøv et mislykket job igen, eller annullér en opgave. Flash kan afspille et uddrag under generering, når streaming er slået til. Ressourcepanelet viser hukommelsesforbrug og aktive modelprocesser.",
+  "See which take is rendering, pause the queue, retry a failed job or cancel a request. Flash can preview part of a render when streaming is enabled. The resource panel shows memory use and active model workers. When you reopen the app, review saved jobs and choose Resume queue when ready. A render running in another window continues.": "Se det aktuelle nummer, sæt køen på pause, prøv et mislykket job igen, eller annullér en opgave. Flash kan afspille et uddrag under generering, når streaming er slået til. Ressourcepanelet viser hukommelsesforbrug og aktive modelprocesser. Når du åbner appen igen, skal du gennemgå de gemte opgaver og vælge Genoptag kø, når du er klar. En igangværende generering i et andet vindue fortsætter.",
   "Seed": "Startværdi",
   "Seed %1": "Startværdi %1",
   "Seek": "Spol",

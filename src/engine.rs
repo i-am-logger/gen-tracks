@@ -204,7 +204,7 @@ fn drain_ready(
     notify: &Notify<'_>,
     ready: Option<(Session, fs::File)>,
 ) -> Result<bool> {
-    let (mut session, _lock) = if let Some((session, lock)) = ready {
+    let (mut session, lock) = if let Some((session, lock)) = ready {
         (Some(session), lock)
     } else {
         let lock = fs::File::options()
@@ -219,6 +219,12 @@ fn drain_ready(
             Err(fs::TryLockError::Error(e)) => return Err(e.into()),
         }
         (None, lock)
+    };
+    // Wake other windows only after committed changes. Their file watches
+    // never need the prompt, the output path or any other private payload.
+    let notify: &Notify<'_> = &|event| {
+        let _ = lock.set_modified(std::time::SystemTime::now());
+        notify(event);
     };
     let mut lib = Library::open(dir)?;
     if lib.recover_jobs()? > 0 {
@@ -276,6 +282,36 @@ fn drain_ready(
 mod tests {
     use super::*;
     use crate::domain::Recipe;
+
+    #[test]
+    fn reopening_follows_a_live_render_and_pauses_after_an_interruption() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut lib = Library::open(dir.path())?;
+        let ids = lib.enqueue(
+            Recipe {
+                prompt: "Soft strings".into(),
+                ..Recipe::default()
+            },
+            2,
+            None,
+            &[],
+        )?;
+        let lock = crate::local::gpu_lock(&lib)?.context("test render lock")?;
+        lib.claim()?.context("test take")?;
+        use crate::jobs::Reopened;
+        assert_eq!(lib.reopen_queue()?, Reopened::Following);
+        assert!(lib.running(ids[0])?);
+        assert_ne!(lib.get::<bool>("paused")?, Some(true));
+        drop(lock);
+        assert_eq!(lib.reopen_queue()?, Reopened::Paused);
+        assert_eq!(lib.reopen_queue()?, Reopened::Idle);
+        assert_eq!(lib.get::<bool>("paused")?, Some(true));
+        assert_eq!(lib.job(ids[0])?.state, "failed");
+        assert_eq!(lib.job(ids[1])?.state, "queued");
+        assert_eq!(lib.job(ids[1])?.started, 0);
+        Ok(())
+    }
+
     #[test]
     #[ignore = "Uses the installed ACE checkpoints and CUDA GPU"]
     fn local_render() -> Result<()> {

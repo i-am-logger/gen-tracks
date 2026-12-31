@@ -1383,6 +1383,7 @@
     "zero": "لم تُحفظ مقاطع"
   },
   "Saved prompts": "الأوصاف المحفوظة",
+  "Saved queue paused. Review it before resuming.": "أُوقفت قائمة الانتظار المحفوظة مؤقتًا. راجعها قبل الاستئناف.",
   "Saving": "جارٍ الحفظ",
   "Saving episode": "حفظ الحلقة",
   "Saving…": "جارٍ الحفظ…",
@@ -1412,7 +1413,7 @@
   "Seconds": "الثواني",
   "Section": "جزء",
   "See pricing": "عرض الأسعار",
-  "See which take is rendering, pause the queue, retry a failed job or cancel a request. Flash can preview part of a render when streaming is enabled. The resource panel shows memory use and active model workers.": "اعرف المقطع الجاري توليده وأوقف قائمة الانتظار مؤقتًا أو أعد محاولة مهمة فاشلة أو ألغِ طلبًا. يتيح Flash معاينة جزء عند تفعيل البث. تعرض لوحة الموارد استهلاك الذاكرة وعمليات النماذج النشطة.",
+  "See which take is rendering, pause the queue, retry a failed job or cancel a request. Flash can preview part of a render when streaming is enabled. The resource panel shows memory use and active model workers. When you reopen the app, review saved jobs and choose Resume queue when ready. A render running in another window continues.": "اعرف المقطع الجاري توليده وأوقف قائمة الانتظار مؤقتًا أو أعد محاولة مهمة فاشلة أو ألغِ طلبًا. يتيح Flash معاينة جزء عند تفعيل البث. تعرض لوحة الموارد استهلاك الذاكرة وعمليات النماذج النشطة. عند إعادة فتح التطبيق، راجع المهام المحفوظة واختر «استئناف القائمة» عندما تكون جاهزًا. يستمر التوليد الجاري في نافذة أخرى.",
   "Seed": "البذرة",
   "Seed %1": "البذرة %1",
   "Seek": "الانتقال في المسار",

@@ -50,7 +50,7 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 ## Manage the queue
 
-**Ctrl+3** · See which take is rendering, pause the queue, retry a failed job or cancel a request. Flash can preview part of a render when streaming is enabled. The resource panel shows memory use and active model workers.
+**Ctrl+3** · See which take is rendering, pause the queue, retry a failed job or cancel a request. Flash can preview part of a render when streaming is enabled. The resource panel shows memory use and active model workers. When you reopen the app, review saved jobs and choose Resume queue when ready. A render running in another window continues.
 
 ## Recover from a failed render
 

@@ -16,7 +16,6 @@ use std::{
         atomic::{AtomicU64, Ordering},
         mpsc::{Receiver, RecvTimeoutError},
     },
-    thread,
     time::{Duration, Instant},
 };
 
@@ -225,27 +224,14 @@ fn serve_until(
                 }
             }
             Request::Queue => {
-                let mut following = false;
-                let mut prepared = ready.take().map(|p| {
+                let prepared = ready.take().map(|p| {
                     idle(p.epoch);
                     (p.session, p.lock)
                 });
-                loop {
-                    match drain_ready(dir, notify, prepared.take()) {
-                        Ok(true) => {
-                            notify(json!({"event":if following{"following"}else{"queue"}}));
-                            break;
-                        }
-                        Ok(false) => {
-                            following = true;
-                            notify(json!({"event":"following"}));
-                            thread::sleep(Duration::from_secs(1));
-                        }
-                        Err(error) => {
-                            notify(json!({"event":"error","message":format!("{error:#}")}));
-                            break;
-                        }
-                    }
+                match drain_ready(dir, notify, prepared) {
+                    Ok(true) => notify(json!({"event":"queue"})),
+                    Ok(false) => notify(json!({"event":"renderBusy"})),
+                    Err(error) => notify(json!({"event":"error","message":format!("{error:#}")})),
                 }
             }
         }
@@ -258,7 +244,7 @@ mod tests {
 
     use crate::{config::Config, models::gguf::TEST_CUDA_READING};
     use serde_json::Value;
-    use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, sync::mpsc};
+    use std::{fs, os::unix::fs::PermissionsExt, path::PathBuf, sync::mpsc, thread};
 
     fn assert_released(lib: &Library) -> Result<()> {
         // A concurrently forked test process can briefly inherit a locked

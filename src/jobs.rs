@@ -37,6 +37,13 @@ fn parse(row: &Row<'_>) -> rusqlite::Result<Job> {
     })
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Reopened {
+    Idle,
+    Following,
+    Paused,
+}
+
 impl Library {
     pub fn enqueue(
         &mut self,
@@ -268,8 +275,45 @@ impl Library {
         tx.commit()?;
         id.map(|i| self.job(i)).transpose()
     }
+    // Opening the desktop is never a request to generate. Only the owner of
+    // render.lock can distinguish an interrupted take from a live CLI worker.
+    pub(crate) fn reopen_queue(&mut self) -> Result<Reopened> {
+        let pending: bool = self.db.query_row(
+            "SELECT EXISTS(SELECT 1 FROM jobs WHERE state IN ('queued','running','canceling'))
+                OR EXISTS(SELECT 1 FROM cover_queue)",
+            [],
+            |r| r.get(0),
+        )?;
+        if !pending {
+            return Ok(Reopened::Idle);
+        }
+        let Some(_lock) = crate::local::gpu_lock(self)? else {
+            return Ok(Reopened::Following);
+        };
+        let tx = self.db.transaction_with_behavior(Immediate)?;
+        Self::recover(&tx)?;
+        tx.execute(
+            "UPDATE cover_queue SET stage='queued',progress=0 WHERE stage<>'queued' OR progress<>0",
+            [],
+        )?;
+        let paused = tx.execute(
+            "INSERT INTO settings(key,value) SELECT 'paused','true'
+             WHERE EXISTS(SELECT 1 FROM jobs WHERE state='queued') OR EXISTS(SELECT 1 FROM cover_queue)
+             ON CONFLICT(key) DO UPDATE SET value='true' WHERE settings.value<>'true'",
+            [],
+        )? > 0;
+        tx.commit()?;
+        Ok(if paused {
+            Reopened::Paused
+        } else {
+            Reopened::Idle
+        })
+    }
     pub fn recover_jobs(&self) -> Result<usize> {
-        Ok(self.db.execute("UPDATE jobs SET
+        Self::recover(&self.db)
+    }
+    fn recover(db: &rusqlite::Connection) -> Result<usize> {
+        Ok(db.execute("UPDATE jobs SET
           error=CASE WHEN state='running' THEN 'Generation was interrupted. Retry to use the same settings.' ELSE '' END,
           state=CASE WHEN state='running' THEN 'failed' ELSE 'canceled' END,finished=? WHERE state IN ('running','canceling')",[now()])?)
     }
@@ -518,6 +562,36 @@ mod tests {
         let t = db.track(tracks[4])?;
         assert_eq!((t.batch, t.take, t.total), (ids[0], 5, 6));
         assert_eq!(t.recipe.parent, Some(parent));
+        Ok(())
+    }
+
+    #[test]
+    fn reopening_an_idle_batch_and_unfinished_cover_never_starts_work() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let mut lib = Library::open(dir.path())?;
+        assert_eq!(lib.reopen_queue()?, Reopened::Idle);
+        assert_eq!(lib.get::<bool>("paused")?, None);
+        let ids = lib.enqueue(
+            Recipe {
+                prompt: "Soft strings".into(),
+                ..Recipe::default()
+            },
+            2,
+            None,
+            &[],
+        )?;
+        lib.db.execute_batch(
+            "INSERT INTO tracks(path,added,document) VALUES('sample.flac',1,'{}');
+             INSERT INTO cover_queue(track,model,cover,stage,progress) VALUES(last_insert_rowid(),'flux',1,'drawing',0.5);"
+        )?;
+        assert_eq!(lib.reopen_queue()?, Reopened::Paused);
+        assert_eq!(lib.reopen_queue()?, Reopened::Idle);
+        assert!(lib.claim()?.is_none());
+        assert_eq!(lib.cover_queue()?["stage"], "queued");
+        assert_eq!(lib.cover_queue()?["progress"], 0.);
+        for id in ids {
+            assert_eq!(lib.job(id)?.started, 0);
+        }
         Ok(())
     }
 
