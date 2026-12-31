@@ -156,7 +156,7 @@ Item {
                 active:visible
                 Layout.fillWidth:true
                 Layout.preferredWidth:1
-                Layout.preferredHeight:Math.min(ui.px(545),width*.64)
+                Layout.preferredHeight:Math.min(ui.px(545),width*.64,deskRoot.height)
                 Layout.alignment:Qt.AlignTop
                 sourceComponent:BroadcastRadio {desk:deskRoot}
             }

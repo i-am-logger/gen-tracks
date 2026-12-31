@@ -3966,6 +3966,30 @@ private slots:
         QVERIFY(air.channels()[2]->remembered());
     }
 
+    void broadcastPreviewFits() {
+        auto *feed=backend->broadcast()->feed();
+        control(Qt::Key_9);
+        page("broadcast");
+        QTRY_VERIFY(feed->ready());
+        auto *desk=item("broadcastPage");
+        auto *preview=item("broadcastPreview");
+        QVERIFY(desk && preview);
+        for(const QSize &size:QList<QSize>{{1650,548},{600,440},{740,580},{640,920},{1380,900}}){
+            window->resize(size);
+            QTest::qWait(60);
+            const QString dimensions=QString("%1x%2").arg(size.width()).arg(size.height());
+            for(const auto *name:{"broadcastPreview","broadcastSourceparty","broadcastSourcearea"}){
+                auto *part=item(name);
+                QVERIFY(part && !part->size().isEmpty());
+                QVERIFY2(desk->boundingRect().contains(part->mapRectToItem(desk,part->boundingRect())),
+                         qPrintable(dimensions+" "+name));
+            }
+            QVERIFY(qAbs(preview->height()-preview->width()*9/16)<=1);
+            capture("broadcast-fit-"+dimensions);
+        }
+        QCOMPARE(feed->image().size(),QSize(960,540));
+    }
+
     void broadcastSources() {
         auto *air=backend->broadcast();
         auto *feed=air->feed();
@@ -4105,6 +4129,8 @@ private slots:
         QVERIFY(!feed->ready());
         auto *area=item("areaSelection");
         QVERIFY(area);
+        auto *accept=item("broadcastAreaAccept");
+        QVERIFY(accept && area->mapToScene(QPointF(0,area->height())).y()<=accept->mapToScene(QPointF()).y());
         auto point=[&](double x,double y){
             return area->mapToScene(QPointF(area->width()*x,area->height()*y)).toPoint();
         };

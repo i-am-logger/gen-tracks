@@ -6,10 +6,10 @@ ColumnLayout {
     id:panel
     required property var desk
     readonly property var air:desk.air
-    readonly property int inset:ui.px(16)
+    readonly property int inset:ui.px(win.compactHeight?12:16)
     readonly property var listChoices:[{key:0,label:qsTr("All tracks"),icon:"library"}]
         .concat(win.playlists.map(p=>({key:p.id,label:p.name,icon:p.mix?"disc-3":"list-music"})))
-    spacing:ui.px(15)
+    spacing:ui.px(win.compactHeight?10:15)
 
     function sent(n) {
         if(n<1000000)return qsTr("%1 KB").arg(Math.ceil(n/1000).toLocaleString(Qt.locale(),"f",0))
@@ -25,7 +25,7 @@ ColumnLayout {
         ColumnLayout {
             id:body
             anchors.fill:parent;anchors.margins:panel.inset
-            spacing:ui.px(11)
+            spacing:ui.px(win.compactHeight?8:11)
         }
     }
     component Heading:Txt {

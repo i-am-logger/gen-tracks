@@ -38,10 +38,14 @@ ColumnLayout {
     Rectangle {
         id:preview
         objectName:"broadcastPreview"
+        // Only the monitor is resized. Reserve the source controls above the
+        // transport even when the window is wide enough for two columns.
+        readonly property real availableHeight:Math.max(1,panel.desk.height-tools.implicitHeight-panel.spacing-ui.px(8)
+            -(panel.desk.desktop?sharingControls.implicitHeight+panel.spacing:0))
+        readonly property real fitWidth:Math.min(panel.width,availableHeight*16/9)
         Layout.fillWidth:true
         Layout.alignment:Qt.AlignHCenter
-        Layout.maximumWidth:panel.desk.stacked&&win.compactHeight?
-            Math.max(ui.px(300),Math.round(panel.desk.height*.6*16/9)):Infinity
+        Layout.maximumWidth:Math.floor(fitWidth)
         Layout.preferredHeight:Math.round(width*9/16)
         color:"#090a11"
         Item { anchors.fill:parent;Component.onCompleted:panel.feed.display(this,false) }
@@ -75,6 +79,7 @@ ColumnLayout {
     }
 
     Rectangle {
+        id:tools
         Layout.fillWidth:true
         implicitHeight:ui.px(47)
         radius:ui.radius;color:ui.raised
@@ -226,6 +231,7 @@ ColumnLayout {
         visible:panel.desk.desktop
         Layout.fillWidth:true;spacing:ui.px(9)
         RowLayout {
+            id:sharingControls
             Layout.fillWidth:true
             Txt {
                 Layout.fillWidth:true
