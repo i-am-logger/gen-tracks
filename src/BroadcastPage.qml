@@ -274,7 +274,12 @@ Item {
                     Layout.preferredHeight:Math.min(ui.px(545),width*.64)
                     sourceComponent:BroadcastRadio {desk:deskRoot}
                 }
-                VoicePads {}
+                // Let the audio column size the pads before they choose a
+                // column count when the last video destination disconnects.
+                VoicePads {
+                    Layout.minimumWidth:0
+                    Layout.preferredWidth:1
+                }
             }
             BroadcastTargets {
                 id:targets

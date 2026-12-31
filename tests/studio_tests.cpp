@@ -6980,6 +6980,11 @@ private slots:
         QVERIFY(click("broadcastSourcecover"));
         if(desk->property("titles").toBool())QVERIFY(click("broadcastTitles"));
         QTRY_COMPARE(feed->image().pixelColor(feed->image().rect().center()),QColor("#376492"));
+        if(hosts){
+            // Keep the expanded pads on screen when returning to audio only.
+            QVERIFY(click("voiceDrops"));
+            QTRY_VERIFY(item("voicePad5"));
+        }
         QTest::qWait(825);
         QVERIFY(click("broadcastDestinations"));
         QVERIFY(click("broadcastStopx"));
@@ -6994,6 +6999,14 @@ private slots:
         QTRY_VERIFY(item("broadcastAudioOnly"));
         QVERIFY(feed->image().isNull());
         capture("broadcastIcecast");
+        if(hosts){
+            QTRY_VERIFY(item("voicePad5") && item("voicePad5")->width()>0);
+            QVERIFY(click("dropMonitor"));
+            QTRY_VERIFY(item("dropMonitor") && item("dropMonitor")->property("active").toBool());
+            QVERIFY(click("dropMonitor"));
+            QVERIFY(click("voiceDrops"));
+            QTRY_VERIFY(!item("voicePad0"));
+        }
         sent=channels[0]->bytes();
         QTRY_VERIFY(channels[0]->bytes()>sent);
         QVERIFY(click("broadcastAction"));
