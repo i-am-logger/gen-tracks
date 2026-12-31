@@ -95,6 +95,7 @@ The [podcast guide](docs/podcasts.md) includes a sample script, local voice setu
 | Listen with EQ, a mini player or full-screen visuals | [Playback and Party mode](docs/player.md) |
 | Mix existing music live or generate a timed set | [Auto DJ](docs/auto-dj.md) · [DJ sets](docs/dj-sets.md) |
 | Stream to Icecast, YouTube or X | [Broadcast and simulcast](docs/broadcast.md) · [Set levels](docs/broadcast.md#set-your-levels) · [Talk over music](docs/broadcast.md#talk-over-music) |
+| Host a live radio or video show | [Create a voice-over](docs/podcasts.md#save-a-voice-over) · [Soundboard](docs/broadcast.md#play-a-voice-drop) · [Playlist timing](docs/auto-dj.md#place-voice-overs-in-a-playlist) · [Play an MP4](docs/broadcast.md#stream-an-mp4) |
 | Protect the library or use a terminal | [Backups](docs/manual.md#library-backups) · [CLI](docs/manual.md#command-line) · [Agent commands](docs/agent.md) |
 
 | Auto DJ with the Festival profile | Broadcast with the cassette radio theme |
@@ -122,5 +123,7 @@ The [studio manual](docs/manual.md#development) lists the desktop and icon credi
 ## Contributors
 
 Thanks to [Logger (@i-am-logger)](https://github.com/i-am-logger) for [pull request #1](https://github.com/marcho78/gen-tracks/pull/1). Their work brought CPU and Vulkan engines, verified downloads, model search, editing and DJ improvements, and better support for small screens.
+
+Logger also contributed [Nix packaging and installation instructions](https://github.com/marcho78/gen-tracks/pull/2), including support for NixOS and a shared development environment.
 
 Find contributor credits in **Settings → About** or press **Ctrl+Shift+P** and search for **Contributors**.

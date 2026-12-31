@@ -17,7 +17,11 @@ Open **Media manager** in the sidebar or press **Ctrl + 8**. For one playlist, o
 
 Choose **Music** for songs, **Speech** for dialogue, voice recordings and station IDs, or **Shows** for complete episodes. These filters work alongside genre, playlist and search. Existing library tracks start as music. [Podcast](podcasts.md) marks its generated clips and finished shows automatically.
 
-Select one or more recordings and choose **More options → Set media type** to correct the classification. **Undo** reverses the change. The genre and source recording stay intact. Mixed playlists play in the ordinary player. Auto DJ and music-only playlist mixes skip speech and completed shows. Choose the finished show itself for continuous playback with precise voice-over timing.
+Select one or more recordings and choose **More options → Set media type** to correct the classification. **Undo** reverses the change. The genre and source recording stay intact.
+
+In the active **Speech** view, drag a recording by its grip to a pad or select one row and click a pad. The pad menu also offers **Add to playlist**. You can create a [new voice](podcasts.md#save-a-voice-over) here, assign a clip with **Add to soundboard** or choose **Play over music** from a recording’s menu. When broadcasting, that last action reads **Play on air** and goes straight to your audience. Use [private preview](broadcast.md#play-a-voice-drop) to check the clip first.
+
+Mixed playlists play in the ordinary player. [Auto DJ](auto-dj.md#place-voice-overs-in-a-playlist) honors speech in manually arranged playlists. It skips unrelated speech when mixing the library or a smart playlist. Music-only DJ renders exclude speech and complete shows. Use [Podcast](podcasts.md#add-music-and-voice-overs) for a continuous show with recorded announcements.
 
 ## Edit one or many
 

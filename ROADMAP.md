@@ -108,6 +108,9 @@
 - [x] Keep credentials in memory or the desktop keyring. Review the destinations and source before connecting.
 - [x] Control [monitor and audience volume](docs/broadcast.md#set-your-levels) independently, preview stereo levels, protect peaks and keep the broadcast running through device changes.
 - [x] [Talk over music](docs/broadcast.md#talk-over-music) with opt-in mic and desktop channels, independent levels and automatic or manual music ducking.
+- [x] Set the cut with a slider, presets or an exact dB value. Tap or hold Talk over and adjust the fade times.
+- [x] Perform [voice drops](docs/broadcast.md#play-a-voice-drop) on named soundboards, audition privately and queue a clip between songs.
+- [x] Stream [MP4 video](docs/broadcast.md#stream-an-mp4) with looping, seeking, frame controls and optional soundtrack audio.
 
 ## 11 · Auto DJ
 
@@ -117,6 +120,7 @@
 - [x] Keep playlist order or choose the next song using tempo, key and energy. Respond to changes in the queue.
 - [x] Reuse linked vocals and bass from saved separations. Support regular tracks without a model.
 - [x] Send the same mix to Party mode, the equalizer and the active broadcast destinations.
+- [x] Keep [playlist voice-overs](docs/auto-dj.md#place-voice-overs-in-a-playlist) with their songs during ordinary playback and Auto DJ.
 
 ## 12 · Podcasts and radio
 
@@ -129,6 +133,7 @@
 - [x] Place station IDs, dialogue and voice recordings after a track or over its intro or outro with automatic music reduction.
 - [x] Keep the continuous master, playlist, individual speech clips, script and timing for every episode.
 - [x] Filter music, speech and shows separately. Correct the media type of one file or a selection.
+- [x] [Save a voice preview](docs/podcasts.md#save-a-voice-over) as a standalone FLAC and send it to a playlist or pad.
 
 ## 13 · Generation controls and housekeeping
 
@@ -146,6 +151,7 @@
 - [x] Show the developer, website, X link, version and update state in About.
 - [x] Publish signed Linux builds after successful tests on main. Apply a verified update at a quiet launch.
 - [x] Document installation, removal, troubleshooting and the scope of contributions.
+- [x] Offer a [Nix package](docs/install.md#nixos-and-nix) and development environment for x86_64 Linux.
 
 ## Verification
 
@@ -165,7 +171,7 @@ Run `bin/test` before installing a new build. Test fixtures and generated listen
 | Updates | `bin/test` checks signing, staging, replacement, rollback files, uninstall boundaries and damaged downloads. See [release operations](docs/releases.md). |
 | [Podcast and radio](docs/podcasts.md) | `bin/test` exercises the show editor, source and writer adapters, script parsing, media filters, cancellation, timing and measured music levels. The [sample project](docs/podcasts.md#command-line) tests local speech on CPU. |
 | [Queue and seeds](docs/manual.md#queue) | `bin/test` checks different seed policies, prompt filters, cleanup boundaries and recovery using an isolated worker that simulates a startup failure. |
-| Upgrade from 0.1 through 0.12 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
+| Upgrade from 0.1 through 0.15 | `python3 tests/upgrade.py /path/to/old-binary ./build/gen-tracks` creates a temporary library, checks migration and restores it to a new directory. |
 | Sequential generation with a reference | [Desktop render check](tests/render_studio.py) submits two XL SFT takes, verifies their order, settings and playlist, then inspects the FLACs. |
 | Model comparison and variation | [Comparison check](tests/render_compare.py) renders one prompt with three models and creates a linked variation using the first take as reference. |
 | Extension and replacement | [Region check](tests/render_changes.py) compares the original samples outside the edited region. |

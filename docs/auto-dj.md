@@ -14,6 +14,21 @@ Play a playlist as a continuous live set. Auto DJ prepares a second track while 
 
 Choose **DJ set** for a [continuous FLAC with cue points and an exportable playlist](dj-sets.md). Auto DJ runs during playback and creates no recording.
 
+## Place voice-overs in a playlist
+
+![An intro announcement with its own voice level and music reduction, plus a second placement after another song](playlist-voices.png)
+
+For simple breaks, add [speech recordings](media-manager.md#separate-speech-from-music) to a regular playlist. Ordinary playback follows the list. Auto DJ plays opening speech before the first song and treats other speech as a break after the preceding song. It never picks unrelated speech from **All tracks** or a smart playlist. Speech-only playlists work with **Play all**.
+
+1. Open a manual playlist and select **Voice-overs**, or choose **Place voice-over** from a track menu. Choose an existing recording or create a [new voice](podcasts.md#save-a-voice-over).
+2. Choose a song. **Before track** and **After track** leave space for speech on its own. **Over intro** and **Over outro** play it over the start or end of that song. Set **Voice level** and, for overlays, **Music reduction**.
+3. Click **Add placement**. Gen Tracks adds the recording to the playlist if necessary. You can place one clip several times without duplicating its file. Use the pencil to edit a placement or the remove button to delete it.
+4. Press **Play all** to hear the changes from the beginning. **Auto DJ** protects the affected side of each transition and can still blend at the other end of the song. The clips stay with their songs in Smart order.
+
+After you add a placement the recording plays only where you placed it. Removing the last placement returns it to normal playlist order. Playing the speech row directly sends the recording through the main player, including to a live broadcast. Use the headphone button for a private preview.
+
+Placements belong to the playlist in Gen Tracks. An exported M3U or a music-only DJ render does not carry the overlay instructions. Use [Podcast → Show order](podcasts.md#add-music-and-voice-overs) for a rendered show or [Voice drops](broadcast.md#play-a-voice-drop) for a one-off announcement.
+
 ## Choose a profile
 
 | Profile | Preferred fade | Tempo limit | How it mixes |

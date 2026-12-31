@@ -104,6 +104,18 @@ Setup fetches missing weights and creates a private Python environment in `$XDG_
 
 Each host can use a different engine and a speed from **0.75× to 1.35×**. Choose **CPU only** to avoid GPU use for speech. Engines run in sequence and exit after their lines. For Qwen and Chatterbox, **Show order → Mix settings → Voice seed** offers Random per line or one Fixed value. Changing the model, version or hardware can change the result. Kokoro has no sampling seed in this editor.
 
+## Save a voice-over
+
+For a station ID, intro or announcement, choose **New voice** in Podcast, Broadcast or **Media manager → Speech**. You can do this without writing an episode or loading a script writer.
+
+1. Give the clip a title and type up to 320 characters. Choose a speech engine, a voice and a speed. Select **CPU only** to leave the GPU free.
+2. Choose **Generate voice**. **Preview in headphones** uses the monitor. If it is muted, choose **Unmute monitor** first. **Edit & retry** discards the temporary take and lets you change the line.
+3. Pick a regular playlist or keep the clip in the library. You can also choose a soundboard pad and request an exported copy. **Save voice-over** stores the exact preview in `Voice-overs/` inside your configured music folder. Gen Tracks keeps the FLAC, text and voice details together in the library. Repeated titles get numbered filenames.
+
+Already listening to a speaker in **Podcast → Voices**? Choose **Save voice-over** to keep that preview without running the engine again. Saving never triggers an on-air performance.
+
+Find the result under **Media manager → Speech**. Use **Add to playlist** for a normal spoken track, [Voice-overs](auto-dj.md#place-voice-overs-in-a-playlist) to attach it to a song or [Voice drops](broadcast.md#play-a-voice-drop) to trigger it live. To use a recording made elsewhere, import the audio and [mark it as speech](media-manager.md#separate-speech-from-music).
+
 ## Add music and voice-overs
 
 ![A station ID set to play over the end of a library track](podcast-order.png)

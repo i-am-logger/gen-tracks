@@ -5,7 +5,8 @@
 | What would you like to do? | Start here |
 | --- | --- |
 | Make music | [First track](#make-a-track) · [Prompt tools](#write-a-prompt-or-draft-lyrics) · [Reference](#guide-a-new-track-with-a-recording) · [Queue](#queue) |
-| Create a podcast or radio show | [Script, hosts and voices](podcasts.md) · [Episode files](podcasts.md#find-the-finished-show) |
+| Create a podcast or radio show | [Script, hosts and voices](podcasts.md) · [Save a voice-over](podcasts.md#save-a-voice-over) · [Episode files](podcasts.md#find-the-finished-show) |
+| Host a live show | [Talk over music](broadcast.md#talk-over-music) · [Play a voice drop](broadcast.md#play-a-voice-drop) · [Playlist voice-overs](auto-dj.md#place-voice-overs-in-a-playlist) · [Stream an MP4](broadcast.md#stream-an-mp4) |
 | Set up a model | [Local](local-models.md) · [Cloud and API usage](cloud.md) · [Artwork](artwork.md) |
 | Organize recordings | [Playlists](#generate-into-a-playlist) · [Media manager](media-manager.md) · [Review and compare](#review-takes) |
 | Edit | [Audio](#edit-audio) · [Extension and replacement](#extend-or-regenerate-a-section) · [Stems](#separate-vocals-and-instruments) · [Time lyrics](#time-lyrics) |
@@ -223,9 +224,9 @@ By default the checkpoint lives in `~/.cache/gen-tracks/models/htdemucs/`. The a
 
 ## Broadcast a set
 
-Open **Broadcast** in the sidebar or press **Ctrl + 9**. Play your queue, a playlist or a finished DJ mix. Set up Icecast, YouTube, X or any combination, check the preview and confirm **Go live**. Icecast receives audio. YouTube and X share the same video feed. Choose from eight party effects, nine radio themes, an image, a screen or a rectangle you draw on the shared display.
+Open **Broadcast** in the sidebar or press **Ctrl + 9**. Play your queue, a playlist or a finished DJ mix. Set up Icecast, YouTube, X or any combination, check the preview and confirm **Go live**. Icecast receives audio. YouTube and X share the same video feed. Choose from eight party effects, nine radio themes, an image, a [local MP4](broadcast.md#stream-an-mp4), a screen or a rectangle you draw on the shared display.
 
-The [broadcast guide](broadcast.md) covers server addresses, stream keys, visibility, screen sharing and upload bandwidth. In [Program audio](broadcast.md#set-your-levels), use **Monitor** for your speakers and **On air** for the audience. The broadcast follows the main player and its EQ. On air locks when you go live. Open [Inputs](broadcast.md#talk-over-music) for microphone and desktop audio. You can talk over music with automatic volume reduction or host a voice-only show.
+The [broadcast guide](broadcast.md) covers server addresses, stream keys, visibility, screen sharing and upload bandwidth. In [Program audio](broadcast.md#set-your-levels), use **Monitor** for your speakers and **On air** for the audience. The broadcast follows the main player and its EQ. On air locks when you go live. Open [Inputs](broadcast.md#talk-over-music) for microphone and desktop audio. Set the reduction slider, then hold **Talk over** while speaking or tap to keep the music low. For recorded announcements, use [Voice drops](broadcast.md#play-a-voice-drop) or [place a clip on a song](auto-dj.md#place-voice-overs-in-a-playlist).
 
 ## Listen and organize
 
@@ -403,7 +404,7 @@ cargo clippy --locked --all-targets -- -D warnings
 /usr/lib/qt6/bin/qmllint --unqualified disable src/*.qml
 ```
 
-The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. The [Auto DJ test](../tests/test_autodj.py) checks audio levels, pitch, transitions, saved parts and recovery with synthetic signals. The [broadcast test](../tests/test_broadcast.py) connects real encoders to three local receivers, decodes each signal and checks reconnection after a disconnect. These tests require no account or provider credits. To verify migration and recovery with a v0.1 through v0.14 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.14 ./build/gen-tracks`. The optional render checks use installed local models in isolated libraries. The speech check uses Kokoro on CPU. The artwork check defaults to FLUX. Add `--both` if Qwen-Image is installed too. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
+The normal tests use temporary libraries, an offscreen window and real local audio decoders. They test local setup and switches, simulate cloud generation and interrupted downloads, and exercise usage receipts, reference uploads and the Hermes adapter. The [Auto DJ test](../tests/test_autodj.py) checks audio levels, pitch, transitions, saved parts and recovery with synthetic signals. The [broadcast test](../tests/test_broadcast.py) connects real encoders to three local receivers, decodes each signal and checks reconnection after a disconnect. These tests require no account or provider credits. To verify migration and recovery with a v0.1 through v0.15 binary, use `python3 tests/upgrade.py /path/to/gen-tracks-v0.15 ./build/gen-tracks`. The optional render checks use installed local models in isolated libraries. The speech check uses Kokoro on CPU. The artwork check defaults to FLUX. Add `--both` if Qwen-Image is installed too. The Studio check needs a recording at least 31 seconds long and checks two sequential XL SFT reference takes, their destination playlist and the local mix. The DJ check needs ACE-Step Turbo. Omit `--render` to verify queueing without running the model.
 
 ```sh
 cargo test --locked engine::tests::local_render -- --ignored --nocapture

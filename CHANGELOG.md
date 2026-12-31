@@ -9,6 +9,9 @@ Each tested push to `main` gets a unique build number. Multiple builds can share
 - [Broadcast](docs/broadcast.md#set-your-levels) has separate Monitor and On air controls. Set the audience level before going live, preview stereo peaks and lock the mix. Automatic leveling is optional. A peak limiter and silence alerts help protect the stream.
 - Choose a dedicated monitor output or follow the system default. Changing or disconnecting playback devices during a broadcast keeps the music and Auto DJ running.
 - Mix a microphone, a playing app or all other apps into a broadcast. [Talk over music](docs/broadcast.md#talk-over-music) with automatic or manual lowering. Use Ctrl + Shift + B to mute an enabled microphone.
+- Set the music reduction with a slider, presets or an exact dB value. Hold **Talk over** while speaking, tap to latch it or press **Ctrl + Shift + H**. Adjust sensitivity and both fade times in Inputs.
+- [Save voice-overs](docs/podcasts.md#save-a-voice-over) from Kokoro, Qwen3-TTS and Chatterbox. Trigger [soundboard pads](docs/broadcast.md#play-a-voice-drop), preview privately or queue a clip after the current song. [Playlist placements](docs/auto-dj.md#place-voice-overs-in-a-playlist) work with ordinary playback and Auto DJ.
+- [Play a local MP4](docs/broadcast.md#stream-an-mp4) on YouTube and X. Loop, seek, fit or crop the video and optionally mix its soundtrack into all destinations.
 - [Run or install Gen Tracks with Nix](docs/install.md#nixos-and-nix) on x86_64 Linux. The flake and devenv share the same CPU and Vulkan package.
 
 ## 0.15.0 · 2026-12-30

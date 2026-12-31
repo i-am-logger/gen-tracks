@@ -2,7 +2,9 @@
 
 Open **Broadcast** in the sidebar or press **Ctrl + 9**. Start with your player, mix in a microphone or a desktop app, or host a voice-only show. Icecast takes audio. YouTube and X share one video composition. All three receive the same audio mix.
 
-![Gen Tracks sending audio to Icecast and the Eclipse scene to two video receivers in a local test](broadcast.png)
+[Levels](#set-your-levels) · [Talk over music](#talk-over-music) · [Voice drops](#play-a-voice-drop) · [Destinations](#connect-a-destination) · [MP4 video](#stream-an-mp4) · [Visuals and screen sharing](#choose-the-picture)
+
+![Local simulcast test with Eclipse on two video feeds and the mix on three destinations](broadcast.png)
 
 ## Start a show
 
@@ -22,7 +24,10 @@ In **Broadcast → Program audio**, start with **On air** at **0 dB**. Adjust **
 | --- | --- | --- |
 | **Monitor**, the player or mini player volume, system volume or mute | Louder, quieter or muted | No change |
 | **On air** volume or mute | No change | Adjusted volume or silence on every destination |
-| **Inputs** channel levels, mute and music reduction | No change | The adjusted mix |
+| **Inputs** channel levels, mute and mic or manual music reduction | No change | The adjusted mix |
+| **Voice drops** with Preview on | The private recording | No change |
+| A live pad or a scheduled voice-over | The recording over or between tracks | The recording and any music dip |
+| **Video audio** | The soundtrack at your monitor level | The soundtrack in the mix when enabled |
 | Pause, seek, skip, equalizer or Auto DJ | Your changes | The same changes to music |
 
 **Go live** locks **On air**. Use the padlock to unlock before adjusting the fader, muting the stream or changing automatic leveling. Click it again to protect the new settings. The speaker icon in each row mutes just that path. Muting the stream keeps the track, clock and connections running. If you start with it muted, the confirmation says **Go live muted**. Pausing a track leaves open microphone and desktop channels audible.
@@ -43,13 +48,27 @@ Open **Broadcast → Program audio → Inputs**. Wear headphones so the micropho
 
 1. Choose a **Microphone** and switch it on. Speak at your usual volume and adjust its level. The meter should respond to your voice without regularly hitting red.
 2. For a remote guest or another player, start audio in that app. Under **Desktop audio**, select its playback stream and switch it on. **All other apps** includes notifications, calls and apps you open later. Gen Tracks excludes its own playback. Sharing a screen or area alone never adds desktop sound.
-3. Leave **Lower music when I speak** on to dip the music automatically. Start at **12 dB** and **Medium** sensitivity. Choose **Low** if background noise triggers the dip, or **High** for a quieter voice. The level detector responds to sounds above its threshold. A short hold keeps music low between words, then brings it back smoothly.
-4. Choose **Lower desktop audio too** if that channel also carries background music. Leave it off for a guest. Use **Lower music** and **Restore music** for manual control. The automatic and manual reductions never stack.
+3. Set **Music reduction** on the desk or in Inputs. Drag the slider, click the value and type a number, or choose a 6, 12, 18 or 24 dB preset. The range is 0 to 30 dB in half-decibel steps. At **−12 dB** the signal drops to about a quarter of its previous amplitude.
+4. Leave **Lower music when I speak** on for automatic control. The default threshold is −36 dB. Move it toward −54 dB for a quiet voice or toward −18 dB if background noise triggers it. A 350 ms hold bridges pauses. **Fade timing** sets how fast music drops (10–500 ms, initially 40) and returns (100–3000 ms, initially 600). Enable **Lower desktop audio too** for a backing track. Leave it off for a guest.
 5. For a voice-only intro, mute **Music** in Inputs before going live. Start the player and unmute Music when you want to bring it in. Click a channel's dB readout to return its level to zero.
+
+**Hold Talk over** on the main desk while speaking. Music drops immediately. After a hold of at least 350 ms, releasing the button restores the prior setting. A quick tap keeps music low until you tap **Restore**. **Ctrl + Shift + H** toggles the same control. The microphone stays as you set it. Simultaneous dips from the mic, pads and Talk over share a single reduction. A deeper cut from a scheduled voice-over takes precedence. Video audio also dips.
 
 **Done** keeps your inputs active. **Mic** and **Apps** stay on the mixer while enabled. **Ctrl + Shift + B** toggles the enabled mic in Gen Tracks, including from another page while live. You can also use the microphone button in the player. On air can stay locked. Adding a new input during a broadcast requires confirmation.
 
 **Privacy.** The mic and desktop start off. Choosing a source alone does not capture audio. Muting one closes its capture stream. Switching it off lets you choose a different source. If a selected mic or app disappears, select it again to resume. Leaving Broadcast or minimizing while off air releases the sources. Going to another page during a live show keeps them running. **End broadcast** releases both. Gen Tracks remembers gain and ducking preferences without storing microphone audio or restoring active inputs on launch.
+
+## Play a voice drop
+
+![Six assigned voice pads and music playing on the broadcast desk](voice-drops.png)
+
+1. Expand **Voice drops** and choose an empty pad. Search **Speech**, switch to **All types** for a jingle, or choose **Import audio**. **New voice** [creates a recording](podcasts.md#save-a-voice-over). In [Media manager → Speech](media-manager.md#separate-speech-from-music), drag a recording to a pad.
+2. Choose a board name to make, rename or delete sets of six pads. Clearing or replacing a pad leaves its file in the library.
+3. Turn on **Preview** to hear pads in headphones. Check that **Monitor** is up. The switch stays on when you go live. Private previews leave music and the stream untouched. Wear headphones when a microphone is open.
+4. Turn Preview off to perform. Click a pad or press **Alt + 1** through **Alt + 6** to play its clip over the current song. Click again to stop. Starting another pad replaces the first. The slider below the pads sets the voice level. Playing a drop lowers the music for both you and listeners.
+5. For one announcement between songs, open a pad’s **… → After current track** before the crossfade starts. Playback waits for the clip, then continues. A new request replaces the queued one. **Stop** or **Ctrl + Shift + X** stops a pad and clears its pending request. For a repeating show, [place voice-overs in a playlist](auto-dj.md#place-voice-overs-in-a-playlist).
+
+Pad shortcuts work in the main window on Broadcast, in the Speech view, or during a live show. They pause while typing or using a dialog. **Preview in headphones** and **Play on air** in the pad menu explicitly choose a route. To start with only stored recordings, assign a pad, pause the player and mute **Music** in Inputs. Listeners hear silence until you trigger a pad or open a source.
 
 ## Connect a destination
 
@@ -65,19 +84,38 @@ Prefer HTTPS and RTMPS. With plain HTTP or RTMP the stream and credentials trave
 
 If the desktop keyring is unavailable, **Save** still works for this session. To save across launches, start or unlock a Secret Service provider in your desktop session, then click **Retry** and enable **Save in desktop keyring**. A GPG PIN prompt alone does not provide Secret Service. Saving the connection does not start a broadcast.
 
+## Stream an MP4
+
+Choose **Broadcast → Video → Choose video** or drop a local MP4 onto Broadcast. Use a file you have permission to stream. Check the preview before going live. A file with H.264 video and AAC sound is a good starting point. The player accepts up to 4K, including portrait videos and clips without sound.
+
+![The MP4 preview, transport, frame controls and video audio switch in Broadcast](broadcast-video.png)
+
+| To do this | Use these controls |
+| --- | --- |
+| Loop visuals over a DJ set | Leave **Loop** on and **Video audio** off. Your existing mix continues. |
+| Play a short segment | Turn off **Loop**. The last frame stays on screen until you restart, replace the clip or switch to another visual. The broadcast stays connected. |
+| Include the soundtrack | Turn on **Video audio** and adjust its dB slider. Choose **Mute music** to remove the song from the outgoing mix. Your other enabled sources remain audible. **Unmute music** brings the player back. |
+| Fit a vertical or square video | Leave **Fill frame** off to keep the entire image. Turn it on to fill the 16:9 frame with a centered crop. |
+| Cue or replay | Use the controls under the preview to pause, seek or restart the MP4 independently of the music player. |
+
+When you go live, the MP4 starts from the beginning. During a show, **Replace** asks before putting a new video on air. The old picture stays until a frame can be decoded. Each new file starts with its audio muted. Enabling video sound live requires a separate confirmation. Pausing the film pauses its soundtrack. The MP4 file name and controls stay off the video feed. The file path and audio switch are never restored on launch.
+
+YouTube and X share the picture. If Icecast is also connected it gets the same audio mix, including any enabled video sound. For an Icecast-only show the video source stays off.
+
 ## Choose the picture
 
-![Broadcast with the Sleeve radio theme selected, the Pulse and Dusk previews and each destination's Set up button](broadcast-radio.png)
+![Broadcast with the Cassette radio theme selected and destination controls](broadcast-radio.png)
 
 Broadcast visualizers follow the combined audio after the limiter. During a voice break with music paused or muted, title overlays use generic input labels so the microphone and app names stay private. A screen share still shows everything in your selected image.
 
 - **Party mode** uses the eight effects in the [party gallery](player.md#play-a-party-set). Its broadcast selection is independent of the local full-screen player. Turn **Show titles** off for uninterrupted visuals.
 - **Radio** includes Sleeve, Pulse and Dusk plus the six mini player designs. They follow the track and its artwork. **Add image** sets a station image for the session.
 - **Cover** shows the current artwork or a photograph or illustration you choose. Drop a local JPEG, PNG or WebP (up to 64 megapixels) onto the page, or choose **Add image**. **Fill frame** crops it to 16:9. Turn off **Show titles** for an unadorned still. **Remove image** returns to the track's cover. This leaves the library unchanged.
+- **Video** plays a [local MP4](#stream-an-mp4). Use **Loop** to keep the picture moving.
 - **Screen** opens the desktop's screen-sharing picker on [Wayland](https://doc.qt.io/qt-6/qscreencapture.html). Select the display or window offered by your portal. Keep this app outside the shared region to avoid a repeating image.
 - **Area** opens the same picker and freezes a frame for selection. Drag in either direction and choose **Use area**. Check the live preview, then **Redraw** if necessary. Gen Tracks crops before rescaling and adds black bars to preserve the selected aspect ratio.
 
-While live, switch between Party mode, Radio and Cover without interrupting playback. Choose any screen or region **before** you start. Treat everything visible in that area, including notifications, as public. The editor never substitutes a different display or falls back to the full screen if a crop becomes invalid. **Stop sharing**, a lost capture or a change to the cropped display's dimensions ends the video connections. Icecast can continue independently. Leaving the page releases any screen preview that is still off air. No share, selection rectangle or custom image path is restored at startup.
+While live, switch between Party mode, Radio, Cover and Video without interrupting the music player. Choose any screen or region **before** you start. Treat everything visible in that area, including notifications, as public. The editor never substitutes a different display or falls back to the full screen if a crop becomes invalid. **Stop sharing**, a lost capture or a change to the cropped display's dimensions ends the video connections. Icecast can continue independently. Leaving the page releases any screen preview that is still off air. No share, selection rectangle or custom image path is restored at startup.
 
 ## Monitor the stream
 
