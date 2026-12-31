@@ -41,8 +41,9 @@ ColumnLayout {
     readonly property var formats:win.page==="media"?[...new Set(win.tracks.map(t=>t.format).filter(Boolean))].sort():[]
     readonly property var genres:win.page==="media"?[...new Set(win.tracks.map(t=>t.meta.genre).filter(Boolean))].sort():[]
     property string format:""
-    readonly property var filtered:{
-        if(win.page!=="media")return []
+    // Evaluate the filters in the collection's binding. Switching pages
+    // must not publish an intermediate empty model before the filters run.
+    function filtered(){
         const list=win.manualPlaylists.find(p=>p.id===listId)
         const members=list?new Set(list.members):null
         return win.tracks.filter(t=>{

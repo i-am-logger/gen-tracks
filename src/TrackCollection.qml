@@ -143,7 +143,7 @@ ColumnLayout {
         return index
     }
     readonly property var rows: {
-        let items=managing?manager.filtered:shelf.inPlaylist?win.playlist.members.map(i=>win.trackMap[i]).filter(t=>t&&!t.meta.trashed&&t.meta.review!=="archive")
+        let items=managing?manager.filtered():shelf.inPlaylist?win.playlist.members.map(i=>win.trackMap[i]).filter(t=>t&&!t.meta.trashed&&t.meta.review!=="archive")
             :win.page==="album"?(win.albums[win.albumName]||[]).slice()
             :win.page==="review"?win.availableTracks.filter(t=>(t.meta.review||"")===reviewTab)
             :shelf.bin?win.tracks.filter(t=>t.meta.trashed):win.activeTracks.slice()
@@ -385,14 +385,12 @@ ColumnLayout {
                 else win.go(win.page==="all"?"studio":"all")
             }
         }
-        ListView {
+        TrackListView {
             id:list
             objectName:"trackList"
             anchors.fill:parent
             visible:!win.gridMode&&shelf.rows.length
-            model:visible?shelf.stableRows:[]
-            clip:true
-            boundsBehavior:Flickable.StopAtBounds
+            entries:shelf.stableRows
             ScrollBar.vertical: ScrollBar {width:6}
             cacheBuffer:200
             delegate: TrackLine {
@@ -407,6 +405,7 @@ ColumnLayout {
         }
         GridView {
             id:tiles
+            reuseItems:true
             objectName:"trackGrid"
             anchors.fill:parent
             anchors.rightMargin:-gap

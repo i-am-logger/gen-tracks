@@ -14,6 +14,7 @@
 #include <QMediaDevices>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 #include <QProcess>
 #include <QPainter>
 #include <QQmlApplicationEngine>
@@ -3060,6 +3061,41 @@ private slots:
         QTRY_VERIFY(playing());
         QVERIFY(control.call("Stop").type()!=QDBusMessage::ErrorMessage);
         QTRY_COMPARE(control.property("PlaybackStatus").toString(),"Stopped");
+    }
+
+    void trackRowsSurvivePageSwitches() {
+        window->resize(1380,900);
+        receive("draft",QVariantMap{{"zoom",100},{"motion",false}});
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),100);
+        QPointer<QQuickItem> studioRow=item("track0");
+        QVERIFY(studioRow);
+        const auto height=studioRow->height();
+        control(Qt::Key_8);
+        page("media");
+        QTRY_VERIFY(item("mediaRow0"));
+        QPointer<QQuickItem> mediaRow=item("mediaRow0");
+        control(Qt::Key_Equal);
+        QTRY_COMPARE(window->property("interfaceZoom").toInt(),110);
+        QVERIFY(studioRow && studioRow->height()==height);
+        control(Qt::Key_1);
+        page("studio");
+        QTRY_VERIFY(studioRow && studioRow==item("track0"));
+        QTRY_VERIFY(studioRow->height()>height);
+        control(Qt::Key_8);
+        page("media");
+        QTRY_VERIFY(mediaRow && mediaRow==item("mediaRow0"));
+
+        // A real membership change must still reach the inactive list.
+        auto library=tracks;
+        auto songs=library.value("tracks").toList();
+        songs.removeFirst();
+        library["tracks"]=songs;
+        receive("library",library);
+        QTRY_COMPARE(item("mediaTable")->property("count").toInt(),5);
+        control(Qt::Key_1);
+        page("studio");
+        QTRY_COMPARE(item("trackList")->property("count").toInt(),5);
+        QTRY_VERIFY(item("track0Heart") && item("track0Heart")->property("solid").toBool());
     }
 
     void listStaysPutOnMetadataChanges() {
