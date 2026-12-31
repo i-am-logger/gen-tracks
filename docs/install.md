@@ -38,7 +38,7 @@ The final line should print `gen-tracks` and a version number. Press **Super + S
 
 ### For agents and scripts
 
-Append `--json` to setup, verification and removal commands for a single result on stdout. A successful install returns `ok`, `action`, `tag` and `path`. Removal returns `data_kept` in place of the tag. On a setup failure check for a nonzero exit and an `error` message. Confirm the installed version and build with `~/.local/bin/gen-tracks --json update status`. Follow the [agent guide](install-agent.txt) for the exact sequence.
+Append `--json` to setup, verification and removal commands for a single result on stdout. A successful install returns `ok`, `action`, `tag`, `path`, `channel` and `installedChannel`. Removal returns `data_kept` in place of the tag. On a setup failure check for a nonzero exit and an `error` message. Confirm the installed version and build with `~/.local/bin/gen-tracks --json update status`. Follow the [agent guide](install-agent.txt) for the exact sequence.
 
 ## NixOS and Nix
 
@@ -115,13 +115,30 @@ A tested push to `main` publishes a signed build. By default, Gen Tracks checks 
 | Command | Effect |
 | --- | --- |
 | `gen-tracks update status` | Show the local version, build, preference and any staged update without contacting GitHub. |
-| `gen-tracks update check` | Check the signed release information. |
+| `gen-tracks update channel beta` | Opt in to early builds. This changes the preference locally. |
+| `gen-tracks update channel stable` | Stop receiving betas. This changes the preference locally. |
+| `gen-tracks update check` | Check the signed release information for your channel. |
 | `gen-tracks update download` | Download and verify a newer build for the next desktop launch. |
 | `gen-tracks update discard` | Remove the staged build. Automatic checks may download it again. |
 | `gen-tracks update disable` | Stop automatic checks and discard any staged update. |
 | `gen-tracks update enable` | Turn automatic checks back on. |
 
 Only the regular user-owned file `~/.local/bin/gen-tracks` is eligible. Development builds in the checkout, symbolic links and system package paths are managed separately. Set `GEN_TRACKS_NO_UPDATES=1` to bypass checks and activation for one launch. The switch and staged files live in `~/.local/state/gen-tracks/updates` and apply across libraries for this user.
+
+### Update channels
+
+Open **Settings → About → Update channel** on a standard user installation. The banner shows what’s running. The highlighted button chooses future updates.
+
+- **Stable** is the default. It follows regular signed releases.
+- **Beta** includes tested prereleases and newer Stable releases. Choose **Beta → Join Beta** to opt in. If no newer beta is available, you can stay on Stable while enrolled. Early builds may be unstable. [Back up your library and recordings](manual.md#library-backups) before testing.
+
+![About panel showing the installed beta version, channel selector and independent Automatic updates switch](update-channel.png)
+
+Changing channels discards a pending download and keeps your automatic update preference. With **Automatic updates** on, the app checks the new channel immediately. Otherwise choose **Check now**. The terminal commands change only the preference. Run `gen-tracks update check` or `gen-tracks update download` separately.
+
+**To leave Beta**, select **Stable → Switch to Stable**. Gen Tracks never automatically downgrades a newer beta. To return immediately, back up first, close Gen Tracks and run `python tools/setup.py --channel stable` from a current trusted checkout. Older software may need an older library backup.
+
+**To install directly on Beta**, use `python tools/setup.py --channel beta` in [step 2](#2-get-the-app). Omitting `--channel` installs Stable. For bug reports, click the copy icon beside the installed version in About. Include the whole tag, such as `v0.15.1-beta.42+g1a2b3c4`. The number after `beta.` is the build and the seven characters after `+g` identify the Git commit.
 
 ### Verify an offline copy
 
@@ -131,6 +148,8 @@ Download all three files from the same release on a machine with access. Copy th
 python tools/setup.py --verify /path/to/release
 python tools/setup.py --from-dir /path/to/release
 ```
+
+For a beta release, add `--channel beta` to the install command. Verification alone works for both channels.
 
 ### Recover a previous version
 

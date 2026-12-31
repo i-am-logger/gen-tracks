@@ -144,6 +144,10 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 **Ctrl+,** · Press Ctrl+. to choose Classic, Compact or Adaptive and adjust zoom, spacing, accent and motion. Click Update available or Update ready in the sidebar to open Settings → About. Download the update, then restart when ready or install it on your next launch.
 
+## Update channel
+
+**Ctrl+,** · Open Settings → About and choose Stable for everyday use or Beta to try early builds. Back up before testing. Switching channels clears pending downloads. Stable waits for a newer release if your beta is ahead. Copy the installed version from the banner when reporting a bug.
+
 ## Keyboard shortcuts
 
 Start in the main window unless a row names a player or dialog. Select a track to activate its tools. Single-letter shortcuts stay out of the way while you type. The order of the keys in a row matches the actions in that row.

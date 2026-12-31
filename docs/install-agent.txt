@@ -42,11 +42,28 @@ python "$HOME/.local/src/gen-tracks/tools/setup.py" --json
 "$HOME/.local/bin/gen-tracks" --json update status
 test -f "$HOME/.local/share/applications/gen-tracks.desktop"
 
-The tag must match v<version>-build.<build> from update status. Report the
-installed path and version. Keep the checkout for repair and uninstall.
+Compare the setup tag to installedTag in update status. The default is Stable
+with tag v<version>-build.<build>. Report the installed path and version.
+Keep the checkout for repair and uninstall.
 Use Super + Space and search for Gen Tracks, or run ~/.local/bin/gen-tracks open.
 Opening the studio, installing models, spending credits and going on air are
 separate user choices.
+
+Optional Beta channel
+Only opt in when requested. Remind the operator to back up before testing.
+For a fresh Beta install, append --channel beta to the setup command. For
+an existing managed installation, change the preference without reinstalling.
+
+"$HOME/.local/bin/gen-tracks" --json update channel beta
+"$HOME/.local/bin/gen-tracks" --json update status
+
+Require channel "beta". installedChannel identifies the running build and
+may still be "stable". For a beta, installedTag is v<version>-beta.<build>+g
+followed by the first seven characters of commit. A channel change discards
+a pending download. It leaves automatic checks unchanged. A separate update
+check or update download uses the new channel. Use update channel stable
+to opt out. A newer beta stays installed until Stable catches up. See the
+update channels section in docs/install.md before a deliberate downgrade.
 
 Optional offline checks
 Run "$HOME/.local/bin/gen-tracks" check --json and inspect status.gpuDevices.

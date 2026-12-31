@@ -1,7 +1,9 @@
 //! Updates belong to the user installation, never to a music library.
 //! Downloads are staged as untrusted data. Only a later, idle launch can
 //! activate a signed build, after checking the bytes a second time.
+mod channel;
 mod github;
+pub use channel::Channel;
 #[cfg(test)]
 mod tests;
 
@@ -48,6 +50,11 @@ pub enum Request {
     /// Verify and stage the latest release for the next desktop launch.
     #[default]
     Download,
+    /// Follow stable builds only or opt into beta builds. Does not contact GitHub.
+    Channel {
+        #[arg(value_enum)]
+        name: Channel,
+    },
     /// Automatically check for signed releases on desktop launch.
     Enable,
     /// Stop automatic checks and remove any pending update.
@@ -93,6 +100,11 @@ struct Manifest {
     version: String,
     build: u64,
     tag: String,
+    // Manifests from before channel selection were always stable.
+    #[serde(default)]
+    channel: Channel,
+    #[serde(default)]
+    commit: String,
     binary: Binary,
 }
 #[derive(Deserialize)]
@@ -135,7 +147,7 @@ impl Manifest {
             meta.schema == 1
                 && meta.repository == REPO
                 && meta.build > 0
-                && meta.tag == format!("v{}-build.{}", meta.version, meta.build)
+                && meta.tag == meta.channel.tag(&meta.version, meta.build, &meta.commit)?
                 && meta.binary.name == ASSET
                 && (1..=MAX_BYTES).contains(&meta.binary.size)
                 && meta.binary.sha256.len() == 64
@@ -143,6 +155,12 @@ impl Manifest {
             Issue::Invalid
         );
         Ok(meta)
+    }
+    fn display_version(&self) -> &str {
+        match self.channel {
+            Channel::Stable => &self.version,
+            Channel::Beta => &self.tag[1..],
+        }
     }
     fn newer(&self) -> Result<bool> {
         Ok((version(&self.version)?, self.build) > (version(VERSION)?, build()))
@@ -158,6 +176,11 @@ impl Manifest {
     }
 }
 
+fn identity() -> Value {
+    json!({"version":VERSION, "build":build(), "installedChannel":Channel::installed(),
+        "installedTag":channel::installed_tag(), "commit":channel::COMMIT})
+}
+
 struct Install {
     target: PathBuf,
     dir: PathBuf,
@@ -168,7 +191,16 @@ struct Install {
 // hash and compatibility before it can replace the installed binary.
 pub(crate) struct Restart {
     target: PathBuf,
-    _check: File,
+    _check: CheckLock,
+}
+
+// A concurrently spawned worker can briefly inherit this descriptor before
+// exec. Release the lock explicitly so the next check can start immediately.
+struct CheckLock(File);
+impl Drop for CheckLock {
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
 }
 
 impl Restart {
@@ -262,12 +294,42 @@ impl Install {
     fn automatic(&self) -> bool {
         matches!(self.dir.join("disabled").try_exists(), Ok(false))
     }
+    fn channel(&self) -> Channel {
+        // An absent, damaged or unreadable preference never opts a user in.
+        match read(&self.dir.join("channel"), 16).as_deref() {
+            Ok(b"beta\n") => Channel::Beta,
+            _ => Channel::Stable,
+        }
+    }
+    fn select_channel(&self, channel: Channel) -> Result<()> {
+        if self.channel() == channel {
+            return Ok(());
+        }
+        let mut file = tempfile::NamedTempFile::new_in(&self.dir)?;
+        file.write_all(match channel {
+            Channel::Stable => b"stable\n",
+            Channel::Beta => b"beta\n",
+        })?;
+        file.as_file().sync_all()?;
+        self.discard()?;
+        for name in ["checked", "failed"] {
+            let path = self.dir.join(name);
+            if path.try_exists()? {
+                fs::remove_file(path)?;
+            }
+        }
+        file.persist(self.dir.join("channel"))?;
+        File::open(&self.dir)?.sync_all()?;
+        Ok(())
+    }
     fn pending_meta(&self, key: &[u8]) -> Result<Manifest> {
         let meta = Manifest::verify(
             &read(&self.pending().join(MANIFEST), 8192)?,
             &read(&self.pending().join(SIGNATURE), 64)?,
             key,
         )?;
+        // Restart and startup independently recheck the user's current choice.
+        ensure!(self.channel().accepts(meta.channel), Issue::Invalid);
         // A missing or truncated package must not offer a restart or
         // suppress a replacement download. Activation rechecks the hash.
         let file = self
@@ -282,7 +344,11 @@ impl Install {
         Ok(meta)
     }
     fn status(&self) -> Value {
-        let mut result = json!({"managed":true,"automatic":self.automatic(),"version":VERSION,"build":build(),"phase":"idle"});
+        let mut result = identity();
+        result["managed"] = json!(true);
+        result["automatic"] = json!(self.automatic());
+        result["channel"] = json!(self.channel());
+        result["phase"] = json!("idle");
         if let Ok(time) = self
             .dir
             .join("checked")
@@ -306,6 +372,7 @@ impl Install {
         result
     }
     fn stage(&self, meta: &Manifest, raw: &[u8], sig: &[u8], data: &[u8]) -> Result<()> {
+        ensure!(self.channel().accepts(meta.channel), Issue::Invalid);
         meta.check(data)?;
         let stage = tempdir_in(&self.dir)?;
         save(&stage.path().join(ASSET), data)?;
@@ -329,7 +396,12 @@ impl Install {
         }
         let lock = self.lock("check.lock")?;
         lock.try_lock().context(Issue::Busy)?;
+        let _check = CheckLock(lock);
         match request {
+            Request::Channel { name } => {
+                self.select_channel(name)?;
+                return Ok(self.status());
+            }
             Request::Enable => {
                 let path = self.dir.join("disabled");
                 if path.try_exists()? {
@@ -342,12 +414,18 @@ impl Install {
             }
             Request::Discard => self.discard()?,
             Request::Download | Request::Check => {
-                let github = github::Github::latest()?;
+                let channel = self.channel();
+                let github = github::Github::latest(channel)?;
                 let raw = github.asset(MANIFEST, 8192, &mut |_| {})?;
                 let sig = github.asset(SIGNATURE, 64, &mut |_| {})?;
                 let key = publisher()?;
                 let meta = Manifest::verify(&raw, &sig, &key)?;
-                ensure!(meta.tag == github.release.tag_name, Issue::Invalid);
+                ensure!(
+                    channel.accepts(meta.channel)
+                        && meta.channel == github.release.channel()
+                        && meta.tag == github.release.tag_name,
+                    Issue::Invalid
+                );
                 let newer = meta.newer()?;
                 let staged = self.pending_meta(&key).ok();
                 let already = if let Some(p) = staged {
@@ -386,6 +464,7 @@ impl Install {
     fn reserve_restart(&self, session: &File, key: &[u8]) -> Result<Restart> {
         let check = self.lock("check.lock")?;
         check.try_lock().context(Issue::Busy)?;
+        let check = CheckLock(check);
         ensure!(self.pending_meta(key)?.newer()?, Issue::Invalid);
         if session.try_lock().is_err() {
             // A failed shared-to-exclusive conversion can lose our read lock.
@@ -405,6 +484,7 @@ impl Install {
         if lock.try_lock().is_err() {
             return Ok(false);
         }
+        let _check = CheckLock(lock);
         let result = self.activate(key);
         let _ = self.discard();
         if let Err(err) = &result {
@@ -436,7 +516,7 @@ impl Install {
         ensure!(
             probe.status.success()
                 && String::from_utf8_lossy(&probe.stdout).trim()
-                    == format!("gen-tracks {}", meta.version),
+                    == format!("gen-tracks {}", meta.display_version()),
             Issue::Incompatible
         );
         let old = stage.path().join("previous");
@@ -451,7 +531,11 @@ pub fn status() -> Value {
     match Install::detect() {
         Ok(install) => install.status(),
         Err(_) => {
-            json!({"version":VERSION,"build":build(),"phase":"unsupported","managed":false,"automatic":false})
+            let mut result = identity();
+            result["phase"] = json!("unsupported");
+            result["managed"] = json!(false);
+            result["automatic"] = json!(false);
+            result
         }
     }
 }

@@ -97,7 +97,7 @@ pub fn open(files: Vec<PathBuf>) -> Result<()> {
     };
     let mut arg = b"gen-tracks\0".to_vec();
     let mut argv = [arg.as_mut_ptr().cast(), std::ptr::null_mut()];
-    let version = concat!(env!("CARGO_PKG_VERSION"), "\0");
+    let version = concat!(env!("GT_DISPLAY_VERSION"), "\0");
     let code = unsafe { gen_tracks_open(1, argv.as_mut_ptr(), hooks, version.as_ptr().cast()) };
     ensure!(code == 0, "The desktop window could not be opened.");
     if let Some(restart) = host.restart {

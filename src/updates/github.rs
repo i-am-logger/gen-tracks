@@ -1,7 +1,7 @@
 //! A fixed GitHub origin. Public downloads use no credentials. For a private
 //! repository, gh authenticates to github.com and handles the asset redirect
 //! itself. No token, shell fragment, or remote URL enters the studio.
-use super::{Issue, MAX_BYTES, REPO};
+use super::{Channel, Issue, MAX_BYTES, REPO};
 use anyhow::{Context, Result, ensure};
 use curl::easy::{Easy, List};
 use serde::Deserialize;
@@ -19,6 +19,30 @@ pub(super) struct Release {
     pub draft: bool,
     pub assets: Vec<Asset>,
 }
+impl Release {
+    pub fn channel(&self) -> Channel {
+        if self.prerelease {
+            Channel::Beta
+        } else {
+            Channel::Stable
+        }
+    }
+}
+
+fn select(body: &[u8], channel: Channel) -> Result<Release> {
+    let releases: Vec<Release> = match channel {
+        Channel::Stable => vec![serde_json::from_slice(body).context(Issue::Invalid)?],
+        Channel::Beta => serde_json::from_slice(body).context(Issue::Invalid)?,
+    };
+    releases
+        .into_iter()
+        .filter(|r| !r.draft && channel.accepts(r.channel()))
+        .filter_map(|r| r.channel().order(&r.tag_name).ok().map(|key| (key, r)))
+        .max_by_key(|(key, _)| *key)
+        .map(|(_, r)| r)
+        .context(Issue::Invalid)
+}
+
 #[derive(Deserialize)]
 pub(super) struct Asset {
     pub name: String,
@@ -133,10 +157,13 @@ pub(super) struct Github {
     pub release: Release,
 }
 impl Github {
-    pub fn latest() -> Result<Self> {
-        let path = format!("repos/{REPO}/releases/latest");
+    pub fn latest(channel: Channel) -> Result<Self> {
+        let path = match channel {
+            Channel::Stable => format!("repos/{REPO}/releases/latest"),
+            Channel::Beta => format!("repos/{REPO}/releases?per_page=50"),
+        };
         let accept = "application/vnd.github+json";
-        let limit = 1024 * 1024;
+        let limit = 4 * 1024 * 1024;
         let (code, mut body) = public(&path, accept, limit, &mut |_| {}).context(Issue::Network)?;
         let authenticated = matches!(code, 401 | 403 | 404 | 429);
         if authenticated {
@@ -144,8 +171,7 @@ impl Github {
         } else {
             ensure!(code == 200, Issue::Network)
         }
-        let release: Release = serde_json::from_slice(&body).context(Issue::Invalid)?;
-        ensure!(!release.draft && !release.prerelease, Issue::Invalid);
+        let release = select(&body, channel)?;
         Ok(Self {
             private: authenticated,
             release,
@@ -178,5 +204,44 @@ impl Github {
         };
         ensure!(body.len() == asset.size, Issue::Invalid);
         Ok(body)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn only_opted_in_clients_follow_beta_and_the_highest_eligible_version_wins() -> Result<()> {
+        let release = |tag: &str, prerelease: bool, draft: bool| json!({"tag_name":tag, "prerelease":prerelease, "draft":draft, "assets":[]});
+        let stable = release("v0.15.0-build.8", false, false);
+        let beta = release("v0.15.0-beta.10+g123abcd", true, false);
+        assert!(select(&serde_json::to_vec(&beta)?, Channel::Stable).is_err());
+        assert_eq!(
+            select(&serde_json::to_vec(&stable)?, Channel::Stable)?.tag_name,
+            stable["tag_name"]
+        );
+        let mut list = vec![
+            release("v0.15.0-beta.9+gfffffff", true, false),
+            release("v0.15.0-beta.40+g123abcd", true, true),
+            release("v0.15.0-beta.99+g123abcd", false, false),
+            release("v0.15.0-build.91", true, false),
+            release("v0.15.0-nightly.11+g123abcd", true, false),
+            release("v0.15.0-beta.012+g123abcd", true, false),
+            release("v0.15.0-beta.12+g123xxx1", true, false),
+            release("v0.9.0-build.500", false, false),
+            beta.clone(),
+            stable.clone(),
+        ];
+        let latest = |items: &[_]| -> Result<String> {
+            Ok(select(&serde_json::to_vec(items)?, Channel::Beta)?.tag_name)
+        };
+        assert_eq!(latest(&list)?, beta["tag_name"]);
+        list.push(release("v0.15.0-build.11", false, false));
+        assert_eq!(latest(&list)?, "v0.15.0-build.11");
+        assert_eq!(latest(&[stable])?, "v0.15.0-build.8");
+        assert!(latest(&[]).is_err());
+        Ok(())
     }
 }

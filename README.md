@@ -32,6 +32,8 @@ git clone --depth 1 https://github.com/marcho78/gen-tracks.git "$HOME/.local/src
 
 **3. Open Gen Tracks.** Press **Super + Space** and search for **Gen Tracks**. The tour lets you import music, choose local models or connect a service. No model downloads start during installation. Click [**Update ready**](docs/install.md#updates) in the sidebar to restart when convenient, or let Gen Tracks install a verified build on your next launch.
 
+Stable is the default. To try early builds, [back up your library](docs/manual.md#library-backups) and choose **Settings → About → Update channel → Beta**. See [how to switch back](docs/install.md#update-channels).
+
 ## NixOS and Nix
 
 On x86_64 Linux with flakes enabled, run `nix run .` from a checkout containing the flake. You can also open Studio directly from GitHub.

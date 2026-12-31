@@ -335,6 +335,8 @@ Click [**Update available** or **Update ready** in the sidebar](update-notice.pn
 
 ![Settings showing the installed build and the verified update with the Restart to update button](update-ready.png)
 
+Choose **Settings → About → Update channel** to stay on Stable or opt in to [Beta builds](install.md#update-channels). The banner always shows the installed version. Use the copy icon beside it to include the full version and short commit hash in a beta bug report.
+
 Use **Settings → About → Check now** to check manually. The [Omarchy setup guide](install.md#updates) covers signed builds, update preferences, other installation methods and removal.
 
 ## Local models and storage

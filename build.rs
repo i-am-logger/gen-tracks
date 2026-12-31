@@ -12,7 +12,43 @@ fn cmake(args: &[&str]) {
     assert!(status.success(), "CMake failed building the desktop shell.");
 }
 
+// Keep the CLI, Qt and the signed installer's version probe in agreement.
+// Fail malformed beta builds during compilation, before packaging or launch.
+fn release_version() {
+    for key in [
+        "GEN_TRACKS_CHANNEL",
+        "GEN_TRACKS_COMMIT",
+        "GEN_TRACKS_BUILD",
+    ] {
+        println!("cargo:rerun-if-env-changed={key}");
+    }
+    let mut label = env::var("CARGO_PKG_VERSION").unwrap();
+    match env::var("GEN_TRACKS_CHANNEL").as_deref() {
+        Err(_) | Ok("stable") => {}
+        Ok("beta") => {
+            let commit = env::var("GEN_TRACKS_COMMIT").expect("Beta builds need GEN_TRACKS_COMMIT");
+            let number = env::var("GEN_TRACKS_BUILD")
+                .ok()
+                .and_then(|s| s.parse::<u64>().ok());
+            let build = number
+                .filter(|n| *n > 0)
+                .expect("Beta builds need a positive GEN_TRACKS_BUILD");
+            assert!(
+                commit.len() == 40
+                    && commit
+                        .bytes()
+                        .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
+                "GEN_TRACKS_COMMIT must be the full lowercase Git revision"
+            );
+            label.push_str(&format!("-beta.{build}+g{}", &commit[..7]));
+        }
+        Ok(_) => panic!("GEN_TRACKS_CHANNEL must be stable or beta"),
+    }
+    println!("cargo:rustc-env=GT_DISPLAY_VERSION={label}");
+}
+
 fn main() {
+    release_version();
     println!("cargo:rerun-if-env-changed=GEN_TRACKS_QT_BUILD");
     println!("cargo:rustc-check-cfg=cfg(ggml_vulkan)");
     for path in ["CMakeLists.txt", "native", "src", "share"] {

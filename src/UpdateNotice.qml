@@ -62,7 +62,9 @@ AbstractButton {
             Txt {
                 Layout.fillWidth:true
                 visible:!notice.slim
-                text:win.downloadingUpdate?win.updateProgressLabel:win.updateVersion
+                // Keep the revision in About and the accessible label. The
+                // sidebar only needs the version and beta number.
+                text:win.downloadingUpdate?win.updateProgressLabel:win.updateVersion.split("+g")[0]
                 horizontalAlignment:Text.AlignLeft
                 color:ui.soft;font.pixelSize:ui.sm
             }

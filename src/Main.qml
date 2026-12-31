@@ -621,9 +621,12 @@ ApplicationWindow {
             case "updates":{
                 win.updatePercent=-1
                 const changed=win.updates.phase!==e.value.phase||win.updates.latest!==e.value.latest
+                const changedChannel=!!win.updates.managed&&!!e.value.channel&&
+                    (win.updates.channel||"stable")!==e.value.channel
                 win.updates=e.value
                 win.updateTime=Date.now()
                 win.checkingUpdates=false
+                if(changedChannel&&e.value.automatic&&e.value.phase==="idle")win.updateApp("download")
                 // The sidebar stays actionable even when the transient notice
                 // would cover a menu or displace an existing Undo action.
                 if(changed&&toast.updateNotice)toast.requested=false

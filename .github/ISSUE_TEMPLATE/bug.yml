@@ -12,7 +12,7 @@ body:
     id: version
     attributes:
       label: Gen Tracks version and build
-      description: Find these in Settings → About.
+      description: In Settings → About, click the copy icon next to the installed version. Include the full tag, especially for beta builds.
     validations:
       required: true
   - type: textarea

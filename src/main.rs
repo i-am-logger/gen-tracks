@@ -49,7 +49,7 @@ use std::{fs, path::PathBuf, time::Duration};
 #[derive(Parser)]
 #[command(
     name = "gen-tracks",
-    version,
+    version = env!("GT_DISPLAY_VERSION"),
     about = "Music studio and library for local and cloud generation",
     disable_help_subcommand = true
 )]

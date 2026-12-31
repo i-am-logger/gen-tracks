@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -39,6 +40,42 @@ class DesktopCommands(unittest.TestCase):
             self.assertFalse(result.stdout)
             return json.loads(result.stderr.splitlines()[-1])["error"]
         return json.loads(result.stdout)
+
+    @unittest.skipIf(os.geteuid() == 0 or os.uname().machine != "x86_64", "managed installs are per user on x86_64")
+    def test_update_channel_is_a_per_installation_setting(self):
+        target = self.root / ".local/bin/gen-tracks"
+        target.parent.mkdir(parents=True)
+        shutil.copyfile(APP, target)
+        target.chmod(0o755)
+        for key in ("OMARCHY_LOOK_SCREENSHOT", "GEN_TRACKS_NO_UPDATES"):
+            self.env.pop(key, None)
+
+        def update(*args):
+            return json.loads(subprocess.check_output([target, "--json", "update", *args],
+                                                      env=self.env, timeout=10))
+
+        status = update("status")
+        self.assertTrue(status["managed"])
+        self.assertEqual(status["channel"], "stable")
+        update("disable")
+        self.assertEqual(update("channel", "beta")["channel"], "beta")
+        self.env["GEN_TRACKS_HOME"] = str(self.root / "other-library")
+        opted = update("status")
+        self.assertFalse(opted["automatic"])
+        self.assertEqual(opted["channel"], "beta")
+        self.assertEqual(status["installedChannel"], opted["installedChannel"])
+        self.assertEqual(status["installedTag"], opted["installedTag"])
+        display = status["version"]
+        if status["installedChannel"] == "beta":
+            display = status["installedTag"][1:]
+            self.assertEqual(display, f'{status["version"]}-beta.{status["build"]}+g{status["commit"][:7]}')
+        reported = subprocess.check_output([target, "--version"], text=True, env=self.env)
+        self.assertEqual(reported.strip(), f"gen-tracks {display}")
+        self.assertEqual(update("channel", "stable")["channel"], "stable")
+        self.assertFalse((self.root / "other-library").exists())
+        self.env["GEN_TRACKS_NO_UPDATES"] = "1"
+        self.assertFalse(update("status")["managed"])
+        self.assertIn("user installation", self.command("update", "channel", "beta", fails=True))
 
     def recording(self, name="a café.flac", seconds=2):
         path = self.root / name

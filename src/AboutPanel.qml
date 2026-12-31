@@ -2,13 +2,16 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 
-ColumnLayout {
+GridLayout {
     id: panel
     objectName: "aboutPanel"
     readonly property bool compact: win.height < ui.px(630)
-    spacing: ui.px(compact?9:13)
+    columns:1
+    rowSpacing:ui.px(compact?9:13)
     readonly property var info: win.updates
+    readonly property bool installedBeta: info.installedChannel==="beta" && !!info.installedTag
     Rectangle {
+        Layout.row:panel.compact?1:0;Layout.column:0
         Layout.fillWidth:true
         implicitHeight:ui.px(panel.compact?64:92);color:"#0e0e21"
         Image {
@@ -26,18 +29,35 @@ ColumnLayout {
                 Txt {
                     objectName:"appVersion"
                     Layout.alignment:Qt.AlignRight
-                    text:"v"+(panel.info.version||Qt.application.version)
-                    font.pixelSize:ui.px(18);font.weight:Font.Bold;color:"white"
+                    Layout.maximumWidth:panel.width*0.46
+                    text:panel.installedBeta?panel.info.installedTag:"v"+(panel.info.version||Qt.application.version)
+                    fontSizeMode:Text.HorizontalFit;minimumPixelSize:ui.px(11)
+                    font.pixelSize:ui.px(panel.installedBeta?16:18);font.weight:Font.Bold;color:"white"
                 }
                 Txt {
                     Layout.alignment:Qt.AlignRight
-                    text:panel.info.build?qsTr("Build %1").arg(panel.info.build):"Omarchy"
+                    text:panel.installedBeta?qsTr("Beta installed"):panel.info.build?qsTr("Build %1").arg(panel.info.build):"Omarchy"
                     color:"#d6d7ed";font.pixelSize:ui.sm
                 }
             }
+            Btn {
+                objectName:"copyInstalledVersion"
+                visible:!!panel.info.installedTag
+                implicitHeight:ui.px(32);iconSize:ui.px(16)
+                ink:copied.running?"#81edd1":"#d6d7ed"
+                symbol:copied.running?"check":"copy"
+                hint:copied.running?qsTr("Copied"):qsTr("Copy installed version")
+                onClicked:{
+                    backend.copy(panel.info.installedTag)
+                    copied.restart()
+                }
+                Timer {id:copied;interval:1500}
+            }
         }
     }
-    AppUpdates {}
+    AppUpdates {
+        Layout.row:panel.compact?0:1;Layout.column:0
+    }
     component CreditName: ColumnLayout {
         property alias heading:roleLabel.text
         property alias name:person.text
@@ -106,21 +126,5 @@ ColumnLayout {
                 }
             }
         }
-    }
-    Divider {visible:!!panel.info.managed;Layout.fillWidth:true}
-    Flip {
-        objectName:"automaticUpdates"
-        Layout.fillWidth:true
-        text:qsTr("Automatic updates")
-        on:!!panel.info.automatic
-        visible:!!panel.info.managed
-        enabled:!win.checkingUpdates
-        onToggledTo:value=>win.updateApp(value?"enable":"disable")
-    }
-    Txt {
-        Layout.fillWidth:true
-        visible:!!panel.info.managed
-        color:ui.muted;wrapMode:Text.Wrap;font.pixelSize:ui.sm
-        text:qsTr("Check GitHub at launch and hourly while active. Verified builds take effect the next time you open Gen Tracks.")
     }
 }

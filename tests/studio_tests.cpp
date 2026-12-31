@@ -1,5 +1,6 @@
 // These tests use the production QML, desktop bridge and audio decoder. Only
 // the GPU and desktop file chooser are replaced, at their message boundaries.
+#include <QClipboard>
 #include <QDateTime>
 #include <QDBusConnection>
 #include <QDBusConnectionInterface>
@@ -1080,6 +1081,11 @@ private slots:
             QCOMPARE(entries.property(0).property("binding").toString(),"Ctrl+Shift+F1");
             QTest::keyClick(window,Qt::Key_Escape);
         }
+        type("beta channel");
+        QTRY_COMPARE(results->property("count").toInt(),1);
+        auto updates=window->findChild<QObject *>("help")->property("matches").value<QJSValue>();
+        QCOMPARE(updates.property(0).property("label").toString(),"Update channel");
+        QTest::keyClick(window,Qt::Key_Escape);
         type("title writer");
         QTRY_COMPARE(results->property("count").toInt(),1);
         auto naming=window->findChild<QObject *>("help")->property("matches").value<QJSValue>();
@@ -1154,8 +1160,94 @@ private slots:
         QVERIFY(popup("help"));
     }
 
+    void updateChannels(){
+        QVariantMap state{{"version","0.15.0"},{"build",41},{"phase","current"},{"managed",true},
+                          {"automatic",true},{"channel","stable"},{"installedChannel","stable"},
+                          {"installedTag","v0.15.0-build.41"}};
+        const QString beta="v0.15.1-beta.42+g1a2b3c4";
+        receive("updates",state);
+        QVERIFY(click("navSettings"));
+        QTRY_VERIFY(popup("settingsDialog"));
+        QVERIFY(click("settingsPane4"));
+        QTRY_VERIFY(item("updateChannel-beta")&&item("updateChannel-stable"));
+        QVERIFY(item("updateChannel-stable")->property("active").toBool());
+        capture("stable-channel");
+        QVERIFY(click("updateChannel-stable"));
+        QVERIFY(!popup("confirm")&&last("updates").isEmpty());
+        QVERIFY(click("updateChannel-beta"));
+        QTRY_VERIFY(popup("confirm"));
+        capture("beta-confirm");
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(last("updates").isEmpty());
+        QVERIFY(item("updateChannel-stable")->property("active").toBool());
+        QVERIFY(click("updateChannel-beta"));
+        QTRY_VERIFY(popup("confirm"));
+        QVERIFY(click("confirmAccept"));
+        const auto requested=[&](){
+            return last("updates")["request"].toMap()["channel"].toMap()["name"].toString();
+        };
+        QTRY_COMPARE(requested(),"beta");
+        QVERIFY(!item("updateChannel-beta")->isEnabled());
+        state["channel"]="beta";
+        state["phase"]="idle";
+        receive("updates",state);
+        QTRY_COMPARE(last("updates")["request"].toString(),"download");
+        QVERIFY(!item("automaticUpdates")->isEnabled());
+        state["phase"]="current";
+        receive("updates",state);
+        QVERIFY(item("updateChannel-beta")->property("active").toBool());
+        QCOMPARE(item("appVersion")->property("text").toString(),"v0.15.0");
+        QVERIFY(item("updateStatus")->property("text").toString().contains("No newer beta"));
+        state["phase"]="ready";
+        state["latest"]=beta;
+        receive("updates",state);
+        QVERIFY(item("updateStatus")->property("text").toString().contains(beta));
+        capture("beta-ready");
+        QVERIFY(click("updateChannel-stable"));
+        QTRY_VERIFY(popup("confirm"));
+        QVERIFY(window->findChild<QObject *>("confirm")->property("message").toString().contains("discard"));
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QVERIFY(item("restartUpdate")&&item("navUpdate"));
+        state.remove("latest");
+        state["phase"]="current";
+        state["installedChannel"]="beta";
+        state["installedTag"]=beta;
+        state["version"]="0.15.1";
+        state["build"]=42;
+        state["automatic"]=false;
+        receive("updates",state);
+        QCOMPARE(item("appVersion")->property("text").toString(),beta);
+        capture("beta-installed");
+        QVERIFY(item("copyInstalledVersion"));
+        if(QGuiApplication::platformName()=="offscreen"){
+            QVERIFY(click("copyInstalledVersion"));
+            QCOMPARE(QGuiApplication::clipboard()->text(),beta);
+            QCOMPARE(item("copyInstalledVersion")->property("symbol").toString(),"check");
+        }
+        QVERIFY(click("updateChannel-stable"));
+        QTRY_VERIFY(popup("confirm"));
+        QVERIFY(click("confirmAccept"));
+        QTRY_COMPARE(requested(),"stable");
+        state["channel"]="stable";
+        state["phase"]="idle";
+        receive("updates",state);
+        QTRY_COMPARE(window->property("dialogDepth").toInt(),1);
+        QCOMPARE(requested(),"stable");
+        QVERIFY(item("checkUpdates")->isEnabled()&&!item("automaticUpdates")->property("on").toBool());
+        QVERIFY(item("updateChannelHint")->property("text").toString().contains("newer Stable"));
+        capture("stable-wait");
+        state["phase"]="unsupported";
+        state["managed"]=false;
+        receive("updates",state);
+        QVERIFY(!item("updateChannel-beta")&&!item("updateChannel-stable"));
+        QVERIFY(item("viewReleases"));
+    }
+
     void updateNoticeAndRestart(){
-        QVariantMap state{{"version","0.15.0"},{"build",10},{"phase","current"},{"managed",true},{"automatic",true}};
+        QVariantMap state{{"version","0.15.0"},{"build",10},{"phase","current"},{"managed",true},{"automatic",true},
+                          {"installedChannel","stable"},{"installedTag","v0.15.0-build.10"}};
         receive("updates",state);
         QVERIFY(!item("navUpdate"));
         state["phase"]="available";
@@ -1302,6 +1394,9 @@ private slots:
         QVERIFY(item("restartUpdate"));
         const auto button=rect("restartUpdate");
         QVERIFY(button.top()>0&&button.bottom()<=rect("settingsDialogAccept").top());
+        QVERIFY(item("updateChannel-beta")&&item("updateChannel-stable"));
+        QVERIFY(rect("updateChannel-beta").top()>0);
+        QVERIFY(rect("updateChannel-beta").bottom()<=rect("settingsDialogAccept").top());
         capture("update-small-about");
         QVERIFY(click("restartUpdate"));
         QTRY_VERIFY(popup("confirm"));
@@ -1333,6 +1428,7 @@ private slots:
             QVERIFY(click("navUpdate"));
             QTRY_VERIFY(popup("settingsDialog"));
             QVERIFY(item("restartUpdate")->isEnabled());
+            QVERIFY(item("updateChannel-stable")->property("active").toBool());
             capture("updates-about-"+code);
             QVERIFY(click("settingsDialogAccept"));
             QTRY_VERIFY(!modal());
