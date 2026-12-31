@@ -201,34 +201,88 @@ Modal {
         on:panel.air.autoDuck
         onToggledTo:value=>panel.air.autoDuck=value
     }
-    RowLayout {
+    ColumnLayout {
         Layout.fillWidth:true
-        spacing:ui.px(12)
-        ColumnLayout {
+        spacing:ui.px(6)
+        RowLayout {
             Layout.fillWidth:true
-            Layout.preferredWidth:1
-            spacing:ui.px(5)
-            Txt {text:qsTr("Reduce by");font.pixelSize:ui.sm;color:ui.muted}
-            Pick {
-                objectName:"duckAmount"
-                Layout.fillWidth:true
-                items:[6,12,18,24].map(n=>({key:n,label:n+" dB"}))
-                value:panel.air.duckAmount
-                onSelected:key=>panel.air.duckAmount=key
+            Txt {text:qsTr("Music reduction");Layout.fillWidth:true;font.weight:Font.DemiBold}
+            Repeater {
+                model:[6,12,18,24]
+                delegate:Btn {
+                    required property int modelData
+                    objectName:"duckPreset"+modelData
+                    text:"−"+modelData
+                    hint:text+" dB"
+                    active:panel.air.duckAmount===modelData
+                    fill:ui.alpha(ink,active?.17:.06)
+                    textSize:ui.sm;pad:ui.px(10);implicitHeight:ui.px(26)
+                    onClicked:panel.air.duckAmount=modelData
+                }
             }
         }
-        ColumnLayout {
+        DuckFader {
+            objectName:"duckAmount"
+            depth:panel.air.duckAmount
+            onEdited:n=>panel.air.duckAmount=n
+        }
+        RowLayout {
             visible:panel.air.autoDuck
             Layout.fillWidth:true
-            Layout.preferredWidth:1
-            spacing:ui.px(5)
-            Txt {text:qsTr("Mic sensitivity");font.pixelSize:ui.sm;color:ui.muted}
-            Pick {
+            Txt {text:qsTr("Mic sensitivity");font.pixelSize:ui.sm}
+            BroadcastFader {
                 objectName:"duckSensitivity"
+                from:18;to:54;stepSize:1
+                tone:ui.pink
+                Accessible.name:qsTr("Mic sensitivity")
+                Accessible.description:panel.desk.db(-value)
+                value:-panel.air.threshold
+                onMoved:panel.air.threshold=-value
+            }
+            Txt {
+                Layout.preferredWidth:ui.px(80)
+                font.pixelSize:ui.sm
+                color:ui.pink
+                horizontalAlignment:Text.AlignHCenter
+                text:panel.air.threshold+" dB"
+            }
+        }
+        Btn {
+            id:timing
+            objectName:"duckTiming"
+            property bool expanded:false
+            text:qsTr("Fade timing")
+            textSize:ui.sm;pad:0;implicitHeight:ui.px(25)
+            symbol:expanded?"chevron-down":"chevron-right"
+            hint:qsTr("How quickly music drops and returns")
+            onClicked:expanded=!expanded
+        }
+        Repeater {
+            model:timing.expanded?2:0
+            delegate:RowLayout {
+                id:line
+                required property int index
                 Layout.fillWidth:true
-                items:[{key:-24,label:qsTr("Low")},{key:-36,label:qsTr("Medium")},{key:-48,label:qsTr("High")}]
-                value:panel.air.threshold
-                onSelected:key=>panel.air.threshold=key
+                Txt {
+                    id:caption
+                    Layout.preferredWidth:ui.px(116)
+                    text:line.index?qsTr("Fade back up"):qsTr("Fade down")
+                    font.pixelSize:ui.sm
+                }
+                BroadcastFader {
+                    id:interval
+                    objectName:line.index?"duckRelease":"duckAttack"
+                    from:line.index?100:10;to:line.index?3000:500;stepSize:line.index?50:10
+                    value:line.index?panel.air.release:panel.air.attack
+                    Accessible.name:caption.text
+                    onMoved:if(line.index)panel.air.release=value;else panel.air.attack=value
+                }
+                Txt {
+                    text:interval.value+" ms";color:ui.soft
+                    Layout.preferredWidth:ui.px(80)
+                    font.pixelSize:ui.sm
+                    horizontalAlignment:Text.AlignHCenter
+                }
             }
         }
     }

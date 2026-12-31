@@ -298,6 +298,11 @@ pub enum Task {
         #[serde(default)]
         cpu: bool,
     },
+    SaveVoice {
+        preview_token: u64,
+        title: String,
+        playlist: Option<i64>,
+    },
     NewsKey {
         service: String,
         operation: String,
@@ -367,12 +372,26 @@ pub fn execute(
             seed,
         } => {
             *preview = None;
-            let (result, folder) = voice::sample(lib, host, text, *cpu, *seed, report)?;
+            let (track, folder) = voice::sample(lib, host, text, *cpu, *seed, report)?;
+            let result = json!({"track":track});
             *preview = Some(Preview {
                 token,
-                parts: vec![],
+                parts: vec![track],
                 _temp: folder,
             });
+            Ok(result)
+        }
+        Task::SaveVoice {
+            preview_token,
+            title,
+            playlist,
+        } => {
+            let take = preview
+                .as_ref()
+                .filter(|p| p.token == *preview_token)
+                .context("This take has expired. Generate a new voice-over.")?;
+            let result = voice::save(lib, take, title, *playlist)?;
+            *preview = None;
             Ok(result)
         }
         Task::NewsKey {

@@ -93,7 +93,7 @@ Popup {
              qsTr("Choose Kokoro, Qwen3-TTS or Chatterbox Turbo for speech. In Voices, preview and assign voices to one to three hosts."),
              ()=>podcast.engines(),podcast.enginesList.some(e=>e.ready)],
             ["mic",firstRun?qsTr("Finish and open Podcast"):qsTr("Open Podcast"),
-             qsTr("Check sources, then add songs and station IDs in Show order. Keep the mix and clips. Ctrl + 0 reopens Podcast."),
+             qsTr("Add songs and station IDs in Show order. Use Save voice-over to keep a take for a playlist or pad. Ctrl + 0 reopens Podcast."),
              ()=>{tour.finish();win.go("podcast")}]
         ]
         case 3: return [
@@ -105,7 +105,7 @@ Popup {
              qsTr("Use F2 to edit titles, genres and covers. Drop in an image or install FLUX or Qwen-Image for custom artwork."),
              ()=>settingsDialog.show(1,true)],
             ["files",qsTr("Media manager"),
-             qsTr("Use Ctrl + 8 to tag, move or export a selection and reconnect missing files. Group releases into albums.")]
+             qsTr("Press Ctrl + 8 to tag, move or export files. Filter by Speech to create a voice-over or drag a recording onto a pad.")]
         ]
         case 4: return [
             ["sliders-horizontal",qsTr("Equalizer"),
@@ -117,11 +117,11 @@ Popup {
         ]
         case 5: return [
             ["auto-dj",qsTr("Auto DJ"),
-             qsTr("Blend an existing queue or playlist with a profile like House or Festival. Use saved stems for transitions."),()=>autoDjDialog.show()],
+             qsTr("Mix a playlist with a profile like House or Festival. In Voice-overs, place a station ID over a song or between tracks."),()=>autoDjDialog.show()],
             ["disc-3",qsTr("Create DJ set"),
              qsTr("Describe the intro, middle and ending. Choose a length and keep both the playlist and a continuous mix."),()=>djDialog.show()],
             ["radio",qsTr("Broadcast"),
-             qsTr("Ctrl + 9 opens Broadcast. Set Monitor for yourself and On air for listeners. Add a mic or app in Inputs and lower music as you speak.")]
+             qsTr("Press Ctrl + 9. Set Monitor for you and On air for listeners. Hold Talk over, play Voice drops or loop an MP4 in Video.")]
         ]
         default: return [
             ["settings",qsTr("Settings"),

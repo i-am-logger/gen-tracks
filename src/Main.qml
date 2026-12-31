@@ -176,7 +176,7 @@ ApplicationWindow {
         requestActivate()
         if(party&&list&&(player.sourcePlaylist!==list.id||!player.order.includes(player.idNow))) {
             const songs=list.members.map(id=>trackMap[id]).filter(t=>autoDj.active?autoDj.song(t):t&&!t.meta.trashed&&t.meta.review!=="archive")
-            if(songs.length){player.play(songs[0],0,songs);player.sourcePlaylist=list.id}
+            if(songs.length)player.play(player.firstIn(songs,list.id),0,songs,list.id)
         } else if(party&&!player.playing)player.toggleCurrent()
     }
     function toggleParty(){
@@ -344,6 +344,7 @@ ApplicationWindow {
             {line:true},{key:"delete",label:qsTr("Delete playlist"),icon:"trash-2",danger:true}]
         if(!p.rule)entries.splice(3,0,
             {key:"manage",label:qsTr("Manage tracks"),icon:"files"},
+            {key:"voices",label:qsTr("Voice-overs"),icon:"mic"},
             {key:"mix",label:qsTr("Mix playlist"),icon:"disc-3",disabled:mixTracks(p).length<2},
             {key:"generate",label:qsTr("Generate DJ set"),icon:"sparkles"})
         entries.splice(3,0,{key:"autoDj",label:qsTr("Auto DJ"),icon:"auto-dj"},
@@ -354,6 +355,7 @@ ApplicationWindow {
         options.show(anchor,entries,key=>{
             if(key==="cues")cueDialog.show(mix)
             if(key==="autoDj")autoDjDialog.show(p.id)
+            if(key==="voices")playlistVoices.show(p,null)
             if(key==="party")win.showStage(true,p)
             if(key==="manage"){win.go("media");collection.media.listId=p.id}
             if(key==="mix")playlistMix.show(p)
@@ -381,6 +383,12 @@ ApplicationWindow {
             rows=[{key:"info",label:qsTr("Track info"),icon:"info"},{key:"edit",label:qsTr("Edit details"),icon:"pencil"},
                 {key:"cover",label:qsTr("Generate cover"),icon:"image"},
                 {key:"playlist",label:qsTr("Add to playlist"),icon:"list-plus"}]
+            if(t.meta.kind==="speech"&&t.meta.review!=="archive"){
+                rows.push({key:"board",label:qsTr("Add to soundboard"),icon:"layout-grid"})
+                rows.push({key:"drop",label:backend.broadcast.active?qsTr("Play on air"):qsTr("Play over music"),icon:"radio"})
+            }
+            if(manualPage&&(t.meta.kind==="speech"||autoDj.song(t)))
+                rows.push({key:"voices",label:qsTr("Place voice-over"),icon:"mic"})
             if(t.dj)rows.unshift({key:"cues",label:qsTr("Cue points"),icon:"list-music"},{key:"bundle",label:qsTr("Export DJ set"),icon:"files"})
             if(page==="playlist" && playlist && !playlist.rule){
                 rows.push({label:qsTr("Playlist actions"),icon:"list-music",items:[
@@ -423,6 +431,9 @@ ApplicationWindow {
         case "podcast": podcast.fromLibrary(t);break
         case "cover": coverDialog.show(t); break
         case "playlist": addDialog.show(t); break
+        case "board":voicePicker.pin(t);break
+        case "drop":voiceBoard.play(t);break
+        case "voices":playlistVoices.show(playlist,t);break
         case "remove": backend.request({op:"membership",list:playlistId,id:t.id,present:false});break
         case "up": case "down": collection.sortMode="position"; backend.request({op:"moveTrack",list:playlistId,id:t.id,up:k==="up"});break
         case "review": reviewDialog.show([t.id]);break
@@ -626,6 +637,7 @@ ApplicationWindow {
                 compose.loadDraft(e.value)
                 listening.restore(e.value?.listening)
                 station.restore(e.value?.broadcast)
+                voiceBoard.restore(e.voiceBoards)
                 autoDj.restore(e.value?.autoDj)
                 if(e.value) {
                     djDialog.draft=e.value.djBrief||null
@@ -928,9 +940,12 @@ ApplicationWindow {
             enabled: !win.modalOpen
             property bool singleFile:false
             property bool imageFile:false
+            property bool videoFile:false
             onEntered: e=>{
                 singleFile=e.hasUrls&&e.urls.length===1
                 imageFile=win.isCoverFile(e)
+                videoFile=singleFile&&station.viewing&&/\.mp4$/i.test(String(e.urls[0]))
+                if(videoFile){e.accepted=station.canDropVideo;return}
                 e.accepted=e.hasUrls&&(!imageFile||station.canDrop||(win.isCollection&&!collection.bin&&collection.rows.length>0))
             }
             readonly property var targets:containsDrag&&imageFile?collection.coverTargets(drop,drag.x,drag.y):[]
@@ -938,6 +953,10 @@ ApplicationWindow {
             readonly property bool asReference: canReference && drag.y <= height*0.44
             onDropped: e=>{
                 if(!e.hasUrls)return
+                if(videoFile&&e.urls.length===1){
+                    if(station.canDropVideo){station.dropVideo(e.urls[0]);e.acceptProposedAction()}
+                    return
+                }
                 if(win.isCoverFile(e)){
                     if(station.canDrop){station.dropCover(e.urls[0]);e.acceptProposedAction();return}
                     const ids=collection.coverTargets(drop,e.x,e.y)
@@ -955,26 +974,26 @@ ApplicationWindow {
                 Empty { anchors.fill:parent;symbol:"audio-waveform";heading:qsTr("Drop to use as a reference") }
             }
             Rectangle {
-                visible:drop.containsDrag&&!drop.imageFile
+                visible:drop.containsDrag&&!drop.imageFile&&!drop.videoFile
                 x:16;y:drop.canReference?parent.height*0.44+4:16;width:parent.width-32;height:parent.height-y-16
                 radius:ui.panel;border.width:2;border.color:drop.asReference?ui.border:ui.active;color:ui.alpha(ui.base,0.96)
                 Empty {anchors.fill:parent;symbol:"import";heading:qsTr("Drop audio to import")}
             }
             Rectangle {
-                visible:drop.containsDrag&&drop.imageFile
+                visible:drop.containsDrag&&(drop.imageFile||drop.videoFile)
                 anchors.horizontalCenter:parent.horizontalCenter
                 y:drop.drag.y<ui.px(86)?parent.height-height-ui.px(16):ui.px(16)
                 width:Math.min(parent.width-32,ui.px(464));height:ui.px(66);radius:ui.panel
                 color:ui.modal;border.color:ui.active
                 RowLayout {
                     anchors.fill:parent;anchors.margins:ui.px(12);spacing:ui.px(12)
-                    Glyph {name:"image";tint:ui.active;edge:ui.px(24)}
+                    Glyph {name:drop.videoFile?"video":"image";tint:ui.active;edge:ui.px(24)}
                     ColumnLayout {
                         Layout.fillWidth:true;spacing:ui.px(3)
-                        Txt {Layout.fillWidth:true;text:qsTr("Drop to preview cover");font.weight:Font.DemiBold}
+                        Txt {Layout.fillWidth:true;text:drop.videoFile?qsTr("Drop MP4 video"):qsTr("Drop to preview cover");font.weight:Font.DemiBold}
                         Txt {
                             Layout.fillWidth:true;font.pixelSize:ui.sm;color:ui.active
-                            text:station.canDrop?qsTr("Broadcast cover"):drop.targets.length>1?qsTr("%Ln tracks selected","",drop.targets.length):
+                            text:drop.videoFile?qsTr("Video audio starts muted"):station.canDrop?qsTr("Broadcast cover"):drop.targets.length>1?qsTr("%Ln tracks selected","",drop.targets.length):
                                 win.trackMap[drop.targets[0]]?.meta.title||qsTr("Select tracks")
                         }
                     }
@@ -1014,6 +1033,10 @@ ApplicationWindow {
     ArtworkDialog{id:coverDialog}
     SmartDialog{id:smartDialog}
     AddDialog{id:addDialog}
+    VoiceBoard{id:voiceBoard}
+    VoicePicker{id:voicePicker}
+    VoiceStudio{id:voiceStudio}
+    PlaylistVoices{id:playlistVoices}
     ExportSetDialog{id:exportSet}
     ExportDialog{id:exportDialog}
     LyricsDialog{id:lyricsDialog}
@@ -1119,6 +1142,29 @@ ApplicationWindow {
         enabled:station.mic.enabled&&!win.modalOpen
         autoRepeat:false
         onActivated:station.mic.muted=!station.mic.muted
+    }
+    Shortcut {
+        sequence:"Ctrl+Shift+H"
+        enabled:!win.modalOpen&&(station.viewing||backend.broadcast.active)
+        autoRepeat:false
+        onActivated:backend.broadcast.lowerMusic=!backend.broadcast.lowerMusic
+    }
+    Instantiator {
+        model:["Alt+1","Alt+2","Alt+3","Alt+4","Alt+5","Alt+6"]
+        delegate:Shortcut {
+            required property int index
+            required property string modelData
+            sequence:modelData
+            autoRepeat:false
+            enabled:win.freeKeys&&(station.viewing||backend.broadcast.active||voiceBoard.managing)
+            onActivated:voiceBoard.fire(index)
+        }
+    }
+    Shortcut {
+        sequence:"Ctrl+Shift+X"
+        enabled:backend.broadcast.voiceId>0||voiceBoard.pending>0
+        autoRepeat:false
+        onActivated:{voiceBoard.cancelQueue();backend.broadcast.stopVoice()}
     }
     Shortcut {sequence:"Ctrl+0";enabled:!win.modalOpen;onActivated:win.go("podcast")}
     Shortcut {sequence:"Ctrl+Shift+M";enabled:!win.modalOpen;onActivated:smartDialog.show()}

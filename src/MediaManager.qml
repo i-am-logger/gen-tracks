@@ -359,6 +359,12 @@ ColumnLayout {
             }
         }
     }
+    VoicePads {
+        media:true
+        Layout.topMargin:ui.px(7)
+        Layout.bottomMargin:ui.px(13)
+        visible:manager.mediaKind==="speech"&&manager.scope==="active"
+    }
     MediaTable {
         id:table
         Layout.fillWidth:true;Layout.fillHeight:true

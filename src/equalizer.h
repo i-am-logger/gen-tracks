@@ -60,13 +60,15 @@ public:
     QVariantList monitors() const {return m_monitors;}
     QString monitorId() const {return m_monitorId;}
     bool monitorAvailable() const {return m_available;}
+    QAudioDevice selectedDevice() const;
     void setMonitorId(const QString &id);
     void setOnAir(bool active);
+    void lowerForVoice(double depth,int milliseconds);
     Q_INVOKABLE void setLevel(double volume);
     Q_INVOKABLE bool playFile(const QString &path, double seconds);
     Q_INVOKABLE bool playDj(const QString &path, double seconds, const QVariantMap &request);
     Q_INVOKABLE void djCommand(const QVariantMap &command);
-    Q_INVOKABLE bool holdBlend();
+    Q_INVOKABLE bool holdBlend(bool interruption=false);
     Q_INVOKABLE bool resumeBlend();
     QVariantMap dj() const { return m_dj; }
     void setProgram(const QString &program) { m_program=program; }
@@ -77,6 +79,7 @@ public:
     qint64 bytesAvailable() const override;
 signals:
     void programAudio(QByteArray samples);
+    void programLayers(QByteArray music,QByteArray cues);
     void positionChanged();
     void monitorsChanged();
     void monitorIdChanged();
@@ -99,7 +102,6 @@ private:
     void startMonitor();
     void closeMonitor();
     void monitorError();
-    QAudioDevice selectedDevice() const;
     void readEvents();
     void deliverEvents(qint64 played);
     void releasePipe();
@@ -125,8 +127,10 @@ private:
     bool m_pending=false;
     qint64 m_frames=0;
     double m_volume=.72, m_position=0, m_start=0;
+    double m_localMusic=1.,m_localTarget=1.,m_localStep=0.;
+    int m_localRamp=0;
     QString m_program;
-    bool m_mixing=false;
+    bool m_mixing=false,m_radio=false;
     double m_speed=1;
     QVariantMap m_dj;
     QList<QVariantMap> m_events;

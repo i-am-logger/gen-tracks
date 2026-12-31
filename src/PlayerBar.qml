@@ -7,6 +7,9 @@ Rectangle {
     objectName: "player"
     property int idNow: 0
     property int sourcePlaylist: 0
+    // Sorted and filtered queues keep their own order but still use the
+    // voice placements of the playlist they came from.
+    property int cuePlaylist: 0
     property var order: []
     property var originalOrder: []
     property bool shuffle: false
@@ -30,7 +33,7 @@ Rectangle {
     property real unmuted: 0.72
     property bool failed: false
     readonly property var sound: loader.item
-    readonly property var current: win.availableTracks.find(t=>t.id===idNow) || (win.isCollection && !collection.bin && collection.rows.length ? collection.rows[0] : win.activeTracks[0]) || null
+    readonly property var current: win.availableTracks.find(t=>t.id===idNow) || (win.isCollection && !collection.bin && collection.rows.length ? collection.first : win.activeTracks[0]) || null
     readonly property bool playing: !!sound && sound.playing
     readonly property real position: sound && current && sound.trackId===current.id ? sound.position : 0
     readonly property real fraction: current && current.duration>0 ? position/current.duration : 0
@@ -105,8 +108,9 @@ Rectangle {
     function refreshOrder() {
         if(!sourcePlaylist)return
         const p=win.playlists.find(pl=>pl.id===sourcePlaylist)
-        if(!p){if(autoDj.active)stop();else sourcePlaylist=0;return}
-        const available=p.members.filter(id=>win.trackMap[id] && !win.trackMap[id].meta.trashed && win.trackMap[id].meta.review!=="archive")
+        if(!p){if(autoDj.active)stop();else {sourcePlaylist=0;cuePlaylist=0}return}
+        const plan=autoDj.makePlan(p.id,false)
+        const available=p.members.filter(id=>!plan.placed.has(id)&&win.trackMap[id] && !win.trackMap[id].meta.trashed && win.trackMap[id].meta.review!=="archive")
         if(win.party&&!available.length){
             stop()
             win.leaveStage()
@@ -119,12 +123,28 @@ Rectangle {
             order=order.filter(id=>existing.has(id)).concat(permute(available.filter(id=>!before.has(id)),0))
         } else order=available
     }
-    function play(track, at, songs) {
+    function firstIn(songs,id){
+        if(!id||!songs.length)return songs[0]
+        const placed=autoDj.makePlan(id,false).placed
+        return songs.find(t=>!placed.has(t.id))||songs[0]
+    }
+    function play(track, at, songs,listId=0) {
         if(!track || track.meta.trashed)return
+        voiceBoard.cancelContinuation()
+        if(voiceBoard.pending)voiceBoard.cancelQueue()
         if(autoDj.active&&!autoDj.song(track))autoDj.disable(false)
         win.stopMonitor()
         if(songs){
-            sourcePlaylist=collection.inPlaylist && songs===collection.rows && !collection.hasFilter && collection.sortMode==="position" ? win.playlistId : 0
+            const shelf=collection.inPlaylist&&songs===collection.rows
+            sourcePlaylist=listId||(shelf&&!collection.hasFilter&&collection.sortMode==="position"?win.playlistId:0)
+            cuePlaylist=listId||(shelf?win.playlistId:0)
+            if(cuePlaylist){
+                const plan=autoDj.makePlan(cuePlaylist,false)
+                if(plan.placed.has(track.id)){
+                    // Explicitly playing the recording itself is a solo audition.
+                    sourcePlaylist=0;cuePlaylist=0;songs=[track]
+                }else songs=songs.filter(t=>!plan.placed.has(t.id))
+            }
             originalOrder=songs.map(t=>t.id)
             order=shuffle?permute(originalOrder,track.id):originalOrder
             if(autoDj.active)autoDj.heard=[]
@@ -143,13 +163,13 @@ Rectangle {
         else {win.stopMonitor();sound.resume()}
     }
     function playOnly(track) {
-        sourcePlaylist=0
+        sourcePlaylist=0;cuePlaylist=0
         originalOrder=[track.id]
         order=originalOrder
     }
     function toggleCurrent() {
         const useCollection=win.isCollection && !idNow && !collection.bin && collection.rows.length
-        if(useCollection)toggle(collection.rows[0],collection.rows)
+        if(useCollection)toggle(collection.first,collection.rows)
         else toggle(current,win.activeTracks)
     }
     function seekTrack(track, at, songs) {
@@ -199,15 +219,17 @@ Rectangle {
     }
     function clearUpcoming() {
         if(autoDj.active||broadcasting||win.party)return
-        sourcePlaylist=0
+        sourcePlaylist=0;cuePlaylist=0
         repeatMode=0
         originalOrder=idNow?[idNow]:[]
         order=originalOrder
     }
     function stop() {
+        voiceBoard.cancelQueue()
+        voiceBoard.cancelContinuation()
         autoDj.disable(false)
         if(sound)sound.stop()
-        idNow=0;sourcePlaylist=0;order=[];originalOrder=[]
+        idNow=0;sourcePlaylist=0;cuePlaylist=0;order=[];originalOrder=[]
     }
 
     Loader {
@@ -222,11 +244,18 @@ Rectangle {
         ignoreUnknownSignals:true
         function onPlayed(id){ if(id)backend.request({op:"played",id:id}) }
         function onTransitioned(id,newPass){
+            const oldId=playerBar.idNow
             playerBar.idNow=id
             win.selectedId=id
             autoDj.remember(id,newPass)
+            if(voiceBoard.pending)Qt.callLater(()=>{if(playerBar.idNow===id&&autoDj.active)voiceBoard.boundary(oldId,true)})
         }
-        function onFinished(){ Qt.callLater(()=>playerBar.skip(1,true)) }
+        function onFinished(){
+            const oldId=playerBar.idNow
+            Qt.callLater(()=>{
+                if(oldId&&oldId===playerBar.idNow&&!voiceBoard.boundary(oldId,false))playerBar.skip(1,true)
+            })
+        }
         function onErrorMessage(message){playerBar.failed=true;win.error(qsTr("Playback failed. %1").arg(message))}
     }
     onShuffleChanged: order=shuffle?permute(originalOrder,idNow):originalOrder
@@ -247,6 +276,8 @@ Rectangle {
             HoverHandler {cursorShape:Qt.PointingHandCursor}
         }
         ColumnLayout {
+            id:details
+            readonly property var drop:voiceBoard.onDeck||voiceBoard.cue
             Layout.preferredWidth:Math.min(ui.px(264),playerBar.width*(playerBar.narrow?0.21:0.144))
             Layout.minimumWidth:ui.px(65)
             Layout.leftMargin:playerBar.tight?ui.px(4):0
@@ -259,20 +290,28 @@ Rectangle {
             }
             Txt {
                 Layout.fillWidth:true
-                text:playerBar.current?[playerBar.current.meta.artist||playerBar.current.meta.genre,ui.model(playerBar.current.recipe.model)].filter(Boolean).join("  ·  ") : qsTr("Choose a track")
-                color:ui.muted;font.pixelSize:ui.sm
+                text:details.drop?(backend.broadcast.privateVoice?qsTr("Preview"):qsTr("Voice-over"))+"  ·  "+details.drop.meta.title:
+                    playerBar.current?[playerBar.current.meta.artist||playerBar.current.meta.genre,ui.model(playerBar.current.recipe.model)].filter(Boolean).join("  ·  ") : qsTr("Choose a track")
+                color:details.drop?ui.active:ui.muted;font.pixelSize:ui.sm
             }
             TapHandler { onTapped: if(playerBar.current)win.inspect(playerBar.current) }
             HoverHandler {cursorShape:Qt.PointingHandCursor}
         }
         Btn {
-            visible:!playerBar.compact
+            visible:!playerBar.compact&&!voiceBoard.onDeck
             enabled:playerBar.hasSong
             objectName:"nowHeart"
             symbol:"heart";solid:!!playerBar.current && playerBar.current.meta.favorite
             ink:solid?ui.pink:ui.muted
             hint:qsTr("Toggle favorite")
             onClicked:win.favorite(playerBar.current)
+        }
+        Btn {
+            visible:!playerBar.compact&&!!voiceBoard.onDeck
+            objectName:"playerStopDrop"
+            symbol:"square";solid:true;ink:ui.danger
+            hint:qsTr("Stop voice drops")+"  ·  Ctrl+Shift+X"
+            onClicked:backend.broadcast.stopVoice()
         }
         RowLayout {
             spacing:ui.px(playerBar.tight?1:3)

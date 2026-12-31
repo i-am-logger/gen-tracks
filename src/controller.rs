@@ -118,6 +118,14 @@ pub enum Action {
     DeletePlaylist {
         id: i64,
     },
+    VoiceCue {
+        list: i64,
+        cue: crate::voice_cues::Cue,
+    },
+    RemoveVoiceCue {
+        list: i64,
+        id: i64,
+    },
     Membership {
         list: i64,
         #[serde(flatten)]
@@ -138,6 +146,9 @@ pub enum Action {
         id: i64,
     },
     Draft {
+        value: Value,
+    },
+    VoiceBoards {
         value: Value,
     },
     Tour {
@@ -539,6 +550,7 @@ impl Desk<'_> {
                     self.finish_podcast = matches!(
                         request.as_ref(),
                         crate::podcast::Task::Render { .. }
+                            | crate::podcast::Task::SaveVoice { .. }
                             | crate::podcast::Task::Install { .. }
                             | crate::podcast::Task::InstallWriter { .. }
                     );
@@ -668,6 +680,13 @@ impl Desk<'_> {
                 self.lib.remove_playlist(id)?;
                 self.queue()?;
             }
+            VoiceCue { list, cue } => {
+                let id = self.lib.save_cue(list, &cue)?;
+                self.library()?;
+                (self.ui)(json!({"event":"voiceCueSaved","id":id,"list":list}));
+                return Ok(());
+            }
+            RemoveVoiceCue { list, id } => self.lib.remove_cue(list, id)?,
             Membership {
                 list,
                 selection,
@@ -694,6 +713,7 @@ impl Desk<'_> {
             }
             DeletePreset { id } => self.lib.remove_preset(id)?,
             Draft { value } => return self.lib.set("draft", &value),
+            VoiceBoards { value } => return self.lib.set("voice.boards", &value),
             PodcastDraft { value } => {
                 value.check_limits()?;
                 return self.lib.set("podcast.draft", &value);
@@ -906,6 +926,7 @@ impl Desk<'_> {
                 self.library()?;
             }
             Some("imported" | "audioSaved" | "relinked") => self.library()?,
+            Some("localResult") if e["value"]["savedVoice"] == true => self.library()?,
             Some("index") if e["refresh"] == true => self.library()?,
             _ => {}
         }
@@ -970,6 +991,7 @@ fn run(
     ui(
         json!({"event":"draft","value":desk.lib.get::<Value>("draft")?.unwrap_or(Value::Null),
         "podcast":desk.lib.get::<Value>("podcast.draft")?,
+        "voiceBoards":desk.lib.get::<Value>("voice.boards")?,
         "tour":tour_step(&desk.lib)?}),
     );
     let updates = crate::updates::status();

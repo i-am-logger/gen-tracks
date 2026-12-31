@@ -177,7 +177,8 @@ ColumnLayout {
         list.positionViewAtBeginning()
         tiles.positionViewAtBeginning()
     }
-    function playFromStart() { if(rows.length)player.play(rows[0],0,rows) }
+    readonly property var first:player.firstIn(rows,inPlaylist?win.playlistId:0)
+    function playFromStart() { if(first)player.play(first,0,rows) }
     spacing:0
     readonly property int barHeight: ui.barHeight(win.compactHeight?42:studio?(win.shortWindow?56:74):58)
     readonly property int mixBatch:mixBar.visible?mixBar.master?.batch||0:0
@@ -289,6 +290,16 @@ ColumnLayout {
             objectName:"albumExport"
             symbol:"download";hint:qsTr("Export tracks");enabled:shelf.ids.length>0
             onClicked:exportSet.show(shelf.ids,win.albumName)
+        }
+        Btn {
+            objectName:"playlistVoiceButton"
+            visible:win.manualPage
+            symbol:"mic"
+            text:shelf.compact?"":qsTr("Voice-overs")
+            hint:qsTr("Voice-overs")
+            active:!!win.playlist?.cues?.length
+            kind:active?"plain":"outline"
+            onClicked:playlistVoices.show(win.playlist,null)
         }
         Btn {
             visible:shelf.inPlaylist

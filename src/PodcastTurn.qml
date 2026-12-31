@@ -75,6 +75,19 @@ Modal{
         Layout.fillWidth:true;visible:!turnBox.recorded&&line.text.length>3000
         text:qsTr("Split this line into shorter parts.");color:ui.orange
     }
+    RowLayout{
+        visible:!turnBox.recorded&&!!turnBox.desk.previewId&&!turnBox.desk.busy
+        Layout.fillWidth:true
+        Txt {
+            Layout.fillWidth:true;color:ui.soft;font.pixelSize:ui.sm
+            text:turnBox.desk.previewTrack?.meta.title||""
+        }
+        Btn {
+            objectName:"saveTurnVoice";symbol:"bookmark";text:qsTr("Save voice-over")
+            kind:"outline";ink:ui.active
+            onClicked:voiceStudio.useTake()
+        }
+    }
     Tagline{visible:!!turnBox.song;Layout.fillWidth:true;text:qsTr("Placement on %1").arg(turnBox.song?.meta.title||"")}
     Pick{
         objectName:"turnPlacement";Layout.fillWidth:true;visible:!!turnBox.song||turnBox.placement!=="after"

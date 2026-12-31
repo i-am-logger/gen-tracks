@@ -109,7 +109,9 @@ def carriers(path, frequencies):
 def check_inputs(path):
     # The fixture sends 700 Hz from the library, 1400 Hz from a virtual
     # microphone and 2100 Hz from a browser. A second app must stay private.
-    levels = carriers(path, (700, 1400, 2100, 2800))
+    measured = carriers(path, (700, 1400, 2100, 2800, 3400, 3100, 2500))
+    levels = [row[:4] for row in measured]
+    assert max(row[5] for row in measured) < .008, "A private voice preview was broadcast"
     assert max(other for *_,other in levels) < .008, "An unselected app was broadcast"
     with_voice = [music for music,mic,app,_ in levels if mic > .05 and app > .05 and music > .01]
     restored = [music for music,mic,app,_ in levels if mic < .003 and app > .05 and music > .06]
@@ -121,9 +123,33 @@ def check_inputs(path):
     # Mono decoding changes absolute amplitude. Compare the manual dip to
     # the same receiver's unducked carrier, exactly as for automatic dipping.
     baseline = median(restored)
+    drops = [music for music, mic, app, _, clip, _, _ in measured
+             if mic > .05 and app > .05 and clip > .05]
+    assert len(drops) >= 5, "Missing voice drop over microphone and app audio"
+    assert .20 < median(drops) / baseline < .31, "Mic and voice reductions stacked"
+    assert all(row[4] < .002 for row in measured[-5:]), "Stop left a voice drop on air"
     assert sum(.20 < music / baseline < .31 and mic < .002 and app < .002
                for music,mic,app,_ in levels) >= 3, "Manual music dip missing"
     assert all(mic < .002 and app < .002 for _,mic,app,_ in levels[-5:]), "Mute leaked audio"
+    # A 44.1 kHz mono AAC test signal enters the MP4 during the live source
+    # switch. It should join the music only for the enabled second.
+    film = [i for i, row in enumerate(measured) if row[6] > .035]
+    assert 6 <= len(film) <= 17, ("Unexpected MP4 audio duration", film)
+    assert all(measured[i][0] > .05 for i in film), "The MP4 silenced the music"
+    assert all(row[6] < .008 for row in measured[-5:]), "Muted MP4 audio leaked"
+
+
+def check_movie(path):
+    # The moving MP4 carries known corner markers. Decode the received
+    # picture so a frozen preview, cropped source or desk UI fails the test.
+    data = sp.check_output(["ffmpeg", "-v", "error", "-i", path, "-an",
+        "-vf", "fps=8,scale=24:14:flags=area", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
+    stride = 24 * 14 * 3
+    def near(pixel, color):
+        return all(abs(x-y) < 16 for x,y in zip(pixel, color))
+    images = [data[i:i+stride] for i in range(0, len(data), stride)]
+    clip = [im for im in images if near(im[:3], (59, 212, 195)) and near(im[-3:], (236, 109, 168))]
+    assert len(clip) >= 11 and len(set(clip)) >= 6, ("Missing moving MP4", path.name, len(clip))
 
 
 def inspect(path, audio, video=False, gop=0):
@@ -162,6 +188,8 @@ def inspect(path, audio, video=False, gop=0):
             check_mix(pcm)
             if os.getenv("GEN_TRACKS_TEST_SERVER"):
                 check_inputs(path)
+                if video:
+                    check_movie(path)
         if os.getenv("GEN_TRACKS_TEST_AUTODJ") and not gop:
             levels = carriers(path, (700, 1100))
             assert any(a > .04 and b < .01 for a,b in levels[:15]), "Missing first deck"
@@ -188,10 +216,10 @@ def run(directory, executable):
                 # Explicit IPv4 loopback. The client is never given any public URL.
                 url = f"rtmp://{HOST}:{ports[i]}/live/{TOKEN}"
                 receivers.append(sp.Popen(["ffmpeg", "-nostdin", "-v", "error", "-y",
-                    "-listen", "1", "-timeout", "35", "-i", url, "-c", "copy",
+                    "-listen", "1", "-timeout", "40", "-i", url, "-c", "copy",
                     directory / f"video{i}.flv"], stderr=sp.DEVNULL))
             sp.run([executable, "-nocrashhandler", "broadcastReceivers", "broadcastRecovery"],
-                   env=env, check=True, timeout=45)
+                   env=env, check=True, timeout=55)
             for proc in receivers:
                 proc.wait(timeout=6)
             source.join(6)

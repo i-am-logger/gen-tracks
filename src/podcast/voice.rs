@@ -402,7 +402,7 @@ pub fn sample(
     cpu: bool,
     seed: Option<u32>,
     report: &mut Report<'_>,
-) -> Result<(Value, tempfile::TempDir)> {
+) -> Result<(crate::domain::Track, tempfile::TempDir)> {
     validate(host)?;
     ensure!(
         !text.trim().is_empty() && text.chars().count() <= 320,
@@ -422,9 +422,86 @@ pub fn sample(
         seed,
         ..Default::default()
     };
-    synthesize(lib, &project, temp.path(), report)?;
+    let seeds = synthesize(lib, &project, temp.path(), report)?;
     let path = temp.path().join("preview.flac");
     super::mix::normalize_voice(lib, &file(temp.path(), 0), &path, host.speed, report)?;
-    let track = audio::inspect(&path)?;
-    Ok((json!({"track":track}), temp))
+    let mut track = audio::inspect(&path)?;
+    track.source = "voice".into();
+    track.meta.title = text
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
+        .chars()
+        .take(60)
+        .collect();
+    track.meta.artist = host.name.trim().into();
+    track.meta.genre = "Voice-over".into();
+    track.meta.kind = "speech".into();
+    track.meta.cover = audio::cover_for("Speech", &host.name);
+    track.recipe.model = host.engine.clone();
+    track.recipe.seed = seeds[0];
+    track.recipe.same_seed = seeds[0].is_some() && seed.is_some();
+    track.recipe.lyrics = text.into();
+    track.recipe.prompt = format!("{} · {} · {}×", host.name, host.voice, host.speed);
+    track.recipe.instrumental = false;
+    track.recipe.genre.clone_from(&track.meta.genre);
+    track.recipe.seconds = track.duration.ceil() as u32;
+    track.wave = audio::waveform(&track)?;
+    Ok((track, temp))
+}
+
+// Save the exact audition, including the randomly chosen seed. The UI
+// supplies a take token, never a source filename or a destination path.
+pub(super) fn save(
+    lib: &Library,
+    take: &super::Preview,
+    title: &str,
+    playlist: Option<i64>,
+) -> Result<Value> {
+    use crate::library::{checked_name, store_new, update_members};
+    let title = checked_name(title)?;
+    let mut track = take
+        .parts
+        .first()
+        .filter(|t| {
+            take.parts.len() == 1
+                && t.source == "voice"
+                && t.meta.kind == "speech"
+                && t.path == take._temp.path().join("preview.flac")
+        })
+        .context("Choose a generated voice preview first.")?
+        .clone();
+    let dir = lib.config()?.music.join("Voice-overs");
+    fs::create_dir_all(&dir)?;
+    let mut copy = tempfile::NamedTempFile::new_in(&dir)?;
+    std::io::copy(&mut fs::File::open(&track.path)?, copy.as_file_mut())?;
+    copy.as_file().sync_all()?;
+    track.added = crate::domain::now();
+    track.meta.title = title.into();
+    track.recipe.title = title.into();
+    let file = audio::safe_name(title);
+    let tx = lib.db.unchecked_transaction()?;
+    // Same titles are valid, including two different takes of one line.
+    let mut number = 1;
+    loop {
+        let leaf = if number == 1 {
+            format!("{file}.flac")
+        } else {
+            format!("{file} ({number}).flac")
+        };
+        track.path = dir.join(leaf);
+        if !track.path.try_exists()? && lib.by_path(&track.path)?.is_none() {
+            break;
+        }
+        number += 1;
+    }
+    let id = store_new(&tx, &track)?.context("A track already uses this file path.")?;
+    if let Some(list) = playlist {
+        update_members(&tx, list, &[id], true)?;
+    }
+    copy.into_temp_path().persist_noclobber(&track.path)?;
+    tx.commit()
+        .context("The take was saved but could not be indexed. Import the Voice-overs folder.")?;
+    track.id = id;
+    Ok(json!({"id":id,"track":track,"savedVoice":true}))
 }

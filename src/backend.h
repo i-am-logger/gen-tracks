@@ -51,6 +51,7 @@ public:
     Q_INVOKABLE void pickReference();
     Q_INVOKABLE void pickArtwork(quint64 token);
     Q_INVOKABLE void pickStationCover();
+    Q_INVOKABLE void pickStationVideo();
     Q_INVOKABLE void artworkUrl(const QUrl &url, quint64 token);
     Q_INVOKABLE void pickLyrics();
     Q_INVOKABLE void referenceUrl(const QUrl &url);
@@ -63,6 +64,7 @@ public:
     Q_INVOKABLE void openFolder(const QString &path);
 
 signals:
+    void stationVideoPicked(QUrl url);
     void libraryChanged();
     void statusChanged();
     void queueChanged();

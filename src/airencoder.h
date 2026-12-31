@@ -17,6 +17,11 @@ public:
     AirEncoder(int height,int bitrate,int keySeconds,bool radio,QObject *parent=nullptr,double adjustment=0);
     ~AirEncoder() override;
     void pushAudio(const QByteArray &bytes);
+    void pushLayers(const QByteArray &music,const QByteArray &cues);
+    void pushVoice(const QByteArray &bytes);
+    void endVoice(bool discard);
+    void pushVideoAudio(const QByteArray &bytes);
+    void flushVideoAudio();
     void pushImage(const QImage &image);
     void setMix(AirSettings settings,AirFeeds feeds);
     void visualize(bool enabled);
@@ -36,7 +41,11 @@ private:
     QMutex m_lock;
     QWaitCondition m_ready;
     QImage m_image;
-    QByteArray m_audio;
+    QByteArray m_audio,m_cues;
+    QByteArray m_voice;
+    bool m_voiceReady=false;
+    QByteArray m_soundtrack;
+    bool m_soundtrackReady=false;
     QByteArray m_visual;
     AirSettings m_settings;
     AirFeeds m_feeds;

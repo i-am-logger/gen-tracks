@@ -350,6 +350,50 @@ private slots:
         QVERIFY(meter.right==0 && meter.left==0 && meter.mic>0 && meter.desktop>0);
     }
 
+    void talkOverAndVoiceDropsShareOneCut() {
+        AirMix mix;
+        AirSettings s;
+        s.duckAmount=14.5;s.attack=100;s.release=200;s.voiceGain=-6;
+        std::array<float,AirMix::frames*2> song{},mic{},clip{};
+        std::array<float,AirMix::frames*3> cue{};
+        const auto block=[&](bool dropping,bool speaking,double cut=0.) {
+            for(int i=0;i<AirMix::frames;++i) {
+                song[2*i]=.4f;song[2*i+1]=0;
+                mic[2*i+1]=speaking?.125f:0.f;
+                clip[2*i+1]=.125f;
+                cue[3*i+1]=.08f;
+                cue[3*i+2]=float(1.-std::pow(10.,-cut/20));
+            }
+            mix.process(song.data(),s,mic.data(),nullptr,dropping?clip.data():nullptr,cut>0?cue.data():nullptr);
+            return mix.takeMeter();
+        };
+        block(false,false);
+        s.lowerMusic=true;
+        for(int i=1;i<=10;++i)QVERIFY(std::abs(block(true,true).ducking-i*1.45)<1.e-6);
+        for(int i=0;i<3;++i)block(true,true,9.);
+        auto levels=block(true,true,9.);
+        QVERIFY(std::abs(levels.music-.4*std::pow(10.,-14.5/20))<1.e-6);
+        QVERIFY(std::abs(levels.voice-(.08+.125*std::pow(10.,-.3)))<1.e-6);
+        QVERIFY(std::abs(levels.right-(.125+levels.voice))<1.e-6);
+        // The deeper scheduled reduction wins, without multiplying cuts.
+        for(int i=0;i<3;++i)levels=block(true,true,22.);
+        QVERIFY(std::abs(levels.left-.4*std::pow(10.,-1.1))<1.e-6);
+        s.musicMuted=true;
+        for(int i=0;i<3;++i)levels=block(true,true,22.);
+        QCOMPARE(levels.left,0.);
+        QVERIFY(levels.right>.26);
+        // A zero depth is valid, even with all triggers still engaged.
+        s.musicMuted=false;s.duckAmount=0;
+        for(int i=0;i<20;++i)levels=block(true,true);
+        QCOMPARE(levels.ducking,0.);
+        QVERIFY(std::abs(block(true,true).left-.4)<1.e-6);
+        s.lowerMusic=false;s.autoDuck=false;s.duckAmount=7.5;
+        for(int i=0;i<11;++i)levels=block(true,false);
+        QCOMPARE(levels.ducking,7.5);
+        for(int i=0;i<26;++i)levels=block(false,false);
+        QCOMPARE(levels.ducking,0.);
+    }
+
     void inputMixProtectsPeaksAndBoundsStaleAudio() {
         AirMix mix;
         AirSettings s;

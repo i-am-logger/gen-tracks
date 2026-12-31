@@ -35,6 +35,7 @@ mod stems;
 mod step;
 mod tuning;
 mod updates;
+mod voice_cues;
 
 use anyhow::{Context, Result, ensure};
 use clap::{Parser, Subcommand};

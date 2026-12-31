@@ -40,6 +40,7 @@ public:
     QUrl saved;
     void openAudio(bool multiple) override { multi = multiple; }
     void openArtwork() override { multi = false; }
+    void openVideo() override { multi = false; }
     void openLyrics() override { multi = false; }
     void saveAudio(const QUrl &url) override { saved = url; }
     void folder(const QString &) override {}
@@ -212,6 +213,59 @@ class StudioTests : public QObject {
     void finishCover(QString model="flux") {
         backend->receive({{"event","localResult"},{"token",last("local")["token"]},{"value",sampleCover(model)}});
         QTest::qWait(45);
+    }
+
+    QString movieFixture(bool sound=true){
+        const auto path=temp.filePath(sound?"Night drive.mp4":"Portrait.MP4");
+        if(QFile::exists(path))return path;
+        QStringList args{"-nostdin","-loglevel","error","-f","lavfi","-i",
+            sound?"testsrc2=size=640x360:rate=30,drawbox=0:0:96:52:0x3bd4c3:t=fill,"
+                  "drawbox=544:308:96:52:0xec6da8:t=fill":"color=c=0x219bc2:s=270x480:r=25"};
+        if(sound)args<<QStringList{"-f","lavfi","-i","sine=f=2500:sample_rate=44100","-c:a","aac"};
+        args<<QStringList{"-c:v","libx264","-preset","ultrafast","-pix_fmt","yuv420p","-t","3.2",path};
+        return QProcess::execute("ffmpeg",args)==0?path:QString();
+    }
+    void voiceFixture(const QString &audio={},double duration=3.5){
+        const auto file=audio.isEmpty()?temp.filePath("station-id.flac"):audio;
+        if(audio.isEmpty()&&!QFile::exists(file)){
+            const bool isolated=qEnvironmentVariableIsSet("GEN_TRACKS_TEST_ISOLATED")&&
+                QMediaDevices::defaultAudioOutput().description()=="Isolated Gen Tracks Test";
+            const auto source=isolated?"sine=frequency=3400:sample_rate=48000":"anullsrc=channel_layout=stereo:sample_rate=48000";
+            QCOMPARE(QProcess::execute("ffmpeg",{"-nostdin","-v","error","-f","lavfi","-i",source,
+                "-ac","2","-t",QString::number(duration),file}),0);
+        }
+        auto songs=tracks["tracks"].toList();
+        const QStringList titles{"Night Radio","Station ID","Back in five","Weather update","Good morning","Sign off"};
+        for(int i=0;i<titles.size();++i){
+            auto t=songs[0].toMap();
+            auto meta=t["meta"].toMap();
+            meta["title"]=titles[i];meta["artist"]="Alex";meta["genre"]="Voice-over";
+            meta["kind"]="speech";meta["bpm"]=0;meta["key"]="";meta["cover"]=i;
+            t["id"]=7+i;t["source"]="voice";t["path"]=file;t["meta"]=meta;
+            t["duration"]=duration;t["added"]=1770001000000LL-i*60000;
+            auto r=recipe;r["model"]="kokoro";r["instrumental"]=false;
+            r["lyrics"]="You are listening to Night Radio.";t["recipe"]=r;
+            songs<<t;
+        }
+        tracks["tracks"]=songs;
+        receive("library",tracks);
+        status["podcast"]=QVariantMap{{"engines",QVariantList{
+            QVariantMap{{"id","kokoro"},{"name","Kokoro"},{"ready",true},{"voices",QStringList{"af_heart","bf_emma"}}},
+            QVariantMap{{"id","qwen"},{"name","Qwen3-TTS"},{"ready",true},{"voices",QStringList{"aiden","vivian"}}}}}};
+        receive("status",status);
+    }
+    void boardFixture(){
+        const QVariantMap board{{"name","Night shift"},{"pads",QVariantList{7,8,9,10,11,12}}};
+        const QVariantMap boards{{"index",0},{"boards",QVariantList{board}},{"expanded",true}};
+        backend->receive({{"event","draft"},{"value",QVariantMap{{"volume",0.}}},{"voiceBoards",boards}});
+    }
+    QVariantList savedPads()const{
+        const auto saved=last("voiceBoards").value("value").toMap();
+        return saved["boards"].toList().value(saved["index"].toInt()).toMap()["pads"].toList();
+    }
+    void voiceLibrary(QVariantList members,QVariantList cues={}){
+        tracks["playlists"]=QVariantList{QVariantMap{{"id",7},{"name","Morning"},{"members",members},{"cues",cues}}};
+        receive("library",tracks);
     }
 
 signals:
@@ -3871,6 +3925,314 @@ private slots:
         QVERIFY(air.channels()[2]->remembered());
     }
 
+    void createVoiceOver(){
+        voiceFixture();
+        window->resize(1320,905);
+        control(Qt::Key_9);
+        page("broadcast");
+        QVERIFY(click("newDrop"));
+        QTRY_VERIFY(popup("voiceStudio"));
+        QVERIFY(click("dropEngine"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Qwen3-TTS"));
+        QTRY_VERIFY(item("dropSpeaker")->property("value").toString()=="aiden");
+        QVERIFY(click("dropTitle"));
+        type("Night Radio");
+        QVERIFY(click("dropWords"));
+        type("You are listening to Night Radio.");
+        QVERIFY(click("dropPlaylist"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Morning"));
+        QTRY_VERIFY(!popup("options"));
+        capture("voice-create");
+        QVERIFY(click("voiceStudioAccept"));
+        const auto sampleCall=last("local");
+        const auto request=sampleCall["task"].toMap()["request"].toMap();
+        QCOMPARE(request["action"].toString(),"sample");
+        QCOMPARE(request["text"].toString(),"You are listening to Night Radio.");
+        QCOMPARE(request["host"].toMap()["engine"].toString(),"qwen");
+        const auto take=tracks["tracks"].toList().at(6).toMap();
+        backend->receive({{"event","localResult"},{"token",sampleCall["token"]},{"value",QVariantMap{{"track",take}}}});
+        QTRY_VERIFY(item("listenDrop"));
+        QCOMPARE(backend->broadcast()->voiceId(),0);
+        QCOMPARE(item("listenDrop")->property("text").toString(),"Unmute monitor");
+        QTest::qWait(130); // let the modal resize from the editor to the shorter preview
+        QVERIFY(item("player")->property("unmuted").toDouble()>0);
+        QVERIFY(click("listenDrop"));
+        QTRY_COMPARE(item("listenDrop")->property("text").toString(),"Preview in headphones");
+        QCOMPARE(backend->broadcast()->voiceId(),0);
+        QVERIFY(click("listenDrop"));
+        QTRY_VERIFY(backend->broadcast()->privateVoice());
+        QVERIFY(click("listenDrop"));
+        QTRY_COMPARE(backend->broadcast()->voiceId(),0);
+        QVERIFY(click("listenDrop"));
+        QTRY_VERIFY(backend->broadcast()->privateVoice());
+        capture("voice-save");
+        QVERIFY(click("voiceStudioAccept"));
+        QCOMPARE(backend->broadcast()->voiceId(),0);
+        const auto save=last("local");
+        const auto task=save["task"].toMap()["request"].toMap();
+        QCOMPARE(task["action"].toString(),"saveVoice");
+        QCOMPARE(task["previewToken"],sampleCall["token"]);
+        QCOMPARE(task["title"].toString(),"Night Radio");
+        QCOMPARE(task["playlist"].toInt(),7);
+        QVERIFY(!task.contains("path"));
+        backend->receive({{"event","localResult"},{"token",save["token"]},{"value",
+            QVariantMap{{"track",take},{"id",7},{"savedVoice",true}}}});
+        QTRY_VERIFY(!modal());
+        QTRY_COMPARE(savedPads().value(0).toInt(),7);
+        QVERIFY(item("padMenu0"));
+        // Promote the exact take from Podcast without a second sample call.
+        control(Qt::Key_0);page("podcast");
+        QVERIFY(click("podcastTab1"));
+        QTRY_VERIFY(item("previewHost0"));
+        QVERIFY(click("previewHost0"));
+        const auto token=last("local")["token"];
+        backend->receive({{"event","localResult"},{"token",token},{"value",QVariantMap{{"track",take}}}});
+        QTRY_COMPARE(item("podcastVoiceOver")->property("hint").toString(),"Save voice-over");
+        QVERIFY(click("podcastVoiceOver"));
+        QTRY_VERIFY(popup("voiceStudio"));
+        QVERIFY(item("listenDrop"));
+        QVERIFY(last("closeEdit")["token"]!=token);
+        QVERIFY(click("voiceStudioAccept"));
+        const auto fromPodcast=last("local");
+        QCOMPARE(fromPodcast["task"].toMap()["request"].toMap()["previewToken"],token);
+        backend->receive({{"event","localResult"},{"token",fromPodcast["token"]},{"value",
+            QVariantMap{{"track",take},{"id",7},{"savedVoice",true}}}});
+        QTRY_VERIFY(!modal());
+    }
+
+    void voiceSoundboard(){
+        if(qEnvironmentVariable("GEN_TRACKS_TEST_SERVER").isEmpty())QSKIP("Run with tests/ci-audio");
+        window->resize(1390,945);
+        meterFixture();
+        voiceFixture();
+        control(Qt::Key_9);
+        page("broadcast");
+        auto *air=backend->broadcast();
+        QVERIFY(click("voiceDrops"));
+        QTRY_VERIFY(item("voicePad0"));
+        QVERIFY(click("voicePad0"));
+        QTRY_VERIFY(popup("voicePicker"));
+        QVERIFY(click("dropSearch"));
+        type("Station ID");
+        QTRY_VERIFY(!item("pickDrop1")&&item("pickDrop0"));
+        QVERIFY(click("pickDrop0"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(savedPads().value(0).toInt(),8);
+        QVERIFY(click("selectBoard"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("New soundboard"));
+        QTRY_VERIFY(popup("boardName"));
+        type("Weekends");
+        QVERIFY(click("boardNameAccept"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(savedPads().value(0).toInt(),0);
+        QVERIFY(click("selectBoard"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Main"));
+        QTRY_VERIFY(!modal());
+        QCOMPARE(savedPads().value(0).toInt(),8);
+        boardFixture();
+        QTRY_VERIFY(item("padMenu5"));
+        air->setMusicMuted(true);
+        QTRY_VERIFY(item("broadcastPage")->property("padsOnly").toBool());
+        QVERIFY(item("broadcastPage")->property("hasAudio").toBool());
+        air->setMusicMuted(false);
+        QVERIFY(click("broadcastPlay"));
+        QTRY_VERIFY(playing()&&air->musicPeak()>.01);
+        const auto music=item("player")->property("idNow");
+        QVERIFY(click("monitorVolume",.4));
+        QVERIFY(click("dropMonitor"));
+        QVERIFY(click("voicePad0"));
+        QTRY_VERIFY(air->voiceId()==7&&air->privateVoice()&&air->voicePosition()>.15);
+        QCOMPARE(air->voicePeak(),0.);
+        QCOMPARE(air->ducking(),0.);
+        QVERIFY(click("dropMonitor"));
+        QTRY_COMPARE(air->voiceId(),0);
+        QTest::keyClick(window,Qt::Key_2,Qt::AltModifier);
+        QTRY_VERIFY(air->voiceId()==8&&!air->privateVoice()&&air->voicePeak()>.02&&air->ducking()==12.);
+        QVERIFY(playing()&&item("player")->property("idNow")==music);
+        capture("voice-drops");
+        QTest::keyClick(window,Qt::Key_X,Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_COMPARE(air->voiceId(),0);
+        QTRY_COMPARE(air->ducking(),0.);
+        QVERIFY(click("padMenu4"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("After current track"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(item("stopDrop")->isEnabled());
+        QVERIFY(click("stopDrop"));
+        QVERIFY(!item("stopDrop")->isEnabled());
+        QVERIFY(click("padMenu3"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Clear pad"));
+        QTRY_COMPARE(savedPads().value(3).toInt(),0);
+        QVERIFY(click("dropVolume",.55));
+        QVERIFY(air->voiceGain()<-9);
+        connect(translator.get(),&Translator::changed,engine.get(),&QQmlEngine::retranslate);
+        QFile lang(temp.filePath("language"));
+        for(const auto &language:QStringList{"da","ar","en"}){
+            QVERIFY(lang.open(QIODevice::WriteOnly|QIODevice::Truncate));
+            lang.write(language.toLatin1());lang.close();
+            QTRY_COMPARE(translator->language(),language);
+            window->resize(language=="en"?615:1120,805);
+            capture("voice-board-"+language);
+        }
+    }
+
+    void voiceMediaDrag(){
+        window->resize(1410,880);
+        voiceFixture();
+        QVERIFY(click("navMedia"));page("media");
+        QVERIFY(click("mediaKind"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Speech"));
+        QTRY_VERIFY(!modal()&&item("speechGrip0")&&item("mediaPad3"));
+        auto center=[&](const QString &name){
+            auto *target=item(name);
+            return target->mapToScene({target->width()/2,target->height()/2}).toPoint();
+        };
+        const auto start=center("speechGrip0"),end=center("mediaPad3");
+        const auto id=item("mediaRow0")->property("track").toMap()["id"].toInt();
+        QVERIFY(id>0);
+        QTest::mousePress(window,Qt::LeftButton,{},start);
+        for(int i=1;i<=10;i++)QTest::mouseMove(window,start+(end-start)*i/10,12);
+        QTest::mouseRelease(window,Qt::LeftButton,{},end);
+        QTRY_COMPARE(savedPads().value(3).toInt(),id);
+        QVERIFY(click("mediaCheck1"));
+        QVERIFY(click("mediaPad1"));
+        QTRY_VERIFY(savedPads().value(1).toInt()!=0);
+        capture("voice-media");
+        QVERIFY(click("mediaMore2"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Add to soundboard"));
+        QTRY_VERIFY(popup("voicePicker"));
+        QVERIFY(click("pinPad5"));
+        QTRY_VERIFY(!modal()&&savedPads().value(5).toInt()!=0);
+        QVERIFY(click("mediaPadMenu5"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Add to playlist"));
+        QTRY_VERIFY(popup("addDialog"));
+    }
+
+    void voiceBetweenSongs_data(){
+        QTest::addColumn<bool>("mix");
+        QTest::newRow("in order")<<false;
+        QTest::newRow("Auto DJ")<<true;
+    }
+    void voiceBetweenSongs(){
+        QFETCH(bool,mix);
+        if(qEnvironmentVariable("GEN_TRACKS_TEST_SERVER").isEmpty())QSKIP("Run with tests/ci-audio");
+        QCOMPARE(QMediaDevices::defaultAudioOutput().description(),"Isolated Gen Tracks Test");
+        const auto song=temp.filePath("handoff-song.flac"),tag=temp.filePath("handoff-tag.flac");
+        const auto tone=[](int hz,const QString &file,const QString &length){
+            return QProcess::execute("ffmpeg",{"-nostdin","-v","error","-y","-f","lavfi","-i",
+                QString("sine=frequency=%1:sample_rate=48000").arg(hz),"-ac","2","-t",length,file});
+        };
+        QCOMPARE(tone(700,song,"7.2"),0);
+        QCOMPARE(tone(1500,tag,"1.1"),0);
+        auto songs=tracks["tracks"].toList();
+        for(int i=0;i<2;++i){
+            auto t=songs[i].toMap();
+            t["path"]=song;t["duration"]=7.2;
+            songs[i]=t;
+        }
+        tracks["tracks"]=songs;
+        voiceFixture(tag,1.1);
+        boardFixture();
+        voiceLibrary({2,1});
+        window->resize(1420,960);
+        control(Qt::Key_9);
+        page("broadcast");
+        auto *air=backend->broadcast();
+        auto *player=item("player");
+        QVERIFY(click("broadcastPlaylist"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Morning"));
+        QTRY_VERIFY(playing());
+        QTRY_COMPARE(player->property("idNow").toInt(),2);
+        if(mix){
+            QVERIFY(click("broadcastAutoDj"));
+            QTRY_VERIFY(popup("autoDjDialog"));
+            QVERIFY(click("autoDjDialogAccept"));
+            QTRY_COMPARE_WITH_TIMEOUT(backend->equalizer()->dj().value("next").toInt(),1,5000);
+            QVERIFY(click("autoDjDialogAccept"));
+            QTRY_VERIFY(!modal());
+        }
+        QVERIFY(click("padMenu0"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("After current track"));
+        QTRY_VERIFY(!modal());
+        QVERIFY(playing()&&!air->voiceId());
+        QTRY_VERIFY_WITH_TIMEOUT(air->voiceId()==7&&!playing(),9500);
+        QTRY_VERIFY(air->voicePeak()>.02);
+        QTRY_VERIFY(!air->voiceId()&&playing()&&player->property("idNow").toInt()==1);
+        QTRY_VERIFY(air->musicPeak()>.01);
+    }
+    void playlistVoicePlacements(){
+        window->resize(1330,902);
+        voiceFixture();
+        voiceLibrary({7,2,1,8});
+        QVERIFY(click("playlist0"));page("playlist");
+        QVERIFY(click("playlistVoiceButton"));
+        QTRY_VERIFY(popup("playlistVoices"));
+        QVERIFY(click("voicePlacement"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Over intro"));
+        QTRY_VERIFY(!popup("options")&&item("cueCutSlider"));
+        QVERIFY(click("cueCutSlider",.65));
+        QVERIFY(click("cueGain",.70));
+        QVERIFY(click("playlistVoicesAccept"));
+        const auto call=last("voiceCue");
+        QCOMPARE(call["list"].toInt(),7);
+        auto first=call["cue"].toMap();
+        QCOMPARE(first["anchor"].toInt(),2);
+        QCOMPARE(first["placement"].toString(),"intro");
+        QCOMPARE(first["voice"].toInt(),7);
+        QVERIFY(first["gain"].toDouble()<-3&&first["duck"].toDouble()>17);
+        first["id"]=18;
+        voiceLibrary({7,2,1,8},{first});
+        backend->receive({{"event","voiceCueSaved"},{"list",7},{"id",18}});
+        QTRY_VERIFY(item("editPlacement0"));
+        QVERIFY(click("voicePlacement"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("After track"));
+        QTRY_VERIFY(!popup("options"));
+        QVERIFY(click("voiceSong"));
+        QTRY_VERIFY(popup("options"));
+        QVERIFY(clickOption("Night lights"));
+        QTRY_VERIFY(!popup("options"));
+        QVERIFY(click("playlistVoicesAccept"));
+        auto second=last("voiceCue")["cue"].toMap();
+        QCOMPARE(second["id"].toInt(),0);
+        QCOMPARE(second["voice"].toInt(),7);
+        QCOMPARE(second["anchor"].toInt(),1);
+        QCOMPARE(second["placement"].toString(),"after");
+        second["id"]=19;
+        voiceLibrary({7,2,1,8},{first,second});
+        backend->receive({{"event","voiceCueSaved"},{"list",7},{"id",19}});
+        QTRY_VERIFY(item("editPlacement1"));
+        QTest::qWait(80);
+        QVERIFY(click("editPlacement0"));
+        QTRY_VERIFY(item("cueCutSlider"));
+        capture("playlist-voices");
+        QVERIFY(click("removePlacement1"));
+        QTRY_COMPARE(last("removeVoiceCue")["id"].toInt(),19);
+        voiceLibrary({7,2,1,8},{first});
+        QTest::keyClick(window,Qt::Key_Escape);
+        QTRY_VERIFY(!modal());
+        QVERIFY(click("playAll"));
+        QTRY_VERIFY(playing());
+        QCOMPARE(item("player")->property("idNow").toInt(),2);
+        QTRY_COMPARE(backend->equalizer()->dj().value("voice").toInt(),7);
+        QTRY_COMPARE(item("player")->property("order").toList().size(),3);
+        QVERIFY(click("track0Play"));
+        QTRY_COMPARE(item("player")->property("idNow").toInt(),7);
+        QTRY_VERIFY(playing()&&backend->equalizer()->dj().isEmpty());
+        QCOMPARE(item("player")->property("sourcePlaylist").toInt(),0);
+    }
+
     void broadcastMixer() {
         auto *air=backend->broadcast();
         auto *bar=item("player");
@@ -4027,14 +4389,34 @@ private slots:
         QVERIFY(mic->gain()>3 && mic->gain()<7);
         QVERIFY(click("desktopGain",.63));
         QVERIFY(desktop->gain()<-3 && desktop->gain()>-9);
-        QVERIFY(click("duckAmount"));
-        QTRY_VERIFY(popup("options"));
-        QVERIFY(clickOption("18 dB"));
+        QVERIFY(click("duckAmountSlider",.48));
+        QTRY_COMPARE(air->duckAmount(),14.5);
+        QTRY_COMPARE(air->ducking(),14.5);
+        QVERIFY(click("duckAmountValue"));
+        control(Qt::Key_A);
+        type("11.5");
+        QTest::keyClick(window,Qt::Key_Return);
+        QTRY_COMPARE(air->duckAmount(),11.5);
+        QVERIFY(click("duckAmountValue"));
+        control(Qt::Key_A);
+        type("9.5");
+        QTest::keyClick(window,Qt::Key_Tab);
+        QTRY_COMPARE(air->duckAmount(),9.5);
+        QVERIFY(click("duckPreset18"));
         QTRY_COMPARE(air->ducking(),18.);
-        QVERIFY(click("duckSensitivity"));
-        QTRY_VERIFY(popup("options"));
-        QVERIFY(clickOption("High"));
-        QTRY_COMPARE(air->threshold(),-48);
+        QVERIFY(click("duckSensitivity",.82));
+        QTRY_VERIFY(air->threshold()<=-46 && air->threshold()>=-49);
+        window->resize(1380,1040);
+        QVERIFY(click("duckTiming"));
+        QTRY_VERIFY(item("duckRelease"));
+        QVERIFY(click("duckAttack",.5));
+        QVERIFY(air->attack()>=240&&air->attack()<=270);
+        QVERIFY(click("duckRelease",.35));
+        QVERIFY(air->release()>=1050&&air->release()<=1150);
+        air->setAttack(40);
+        air->setRelease(600);
+        QVERIFY(click("duckTiming"));
+        window->resize(1380,900);
         QVERIFY(click("inputMixerAccept"));
         QTRY_VERIFY(!modal());
         QVERIFY(click("broadcastPlay"));
@@ -4060,10 +4442,24 @@ private slots:
         QTRY_VERIFY(!modal());
         QVERIFY(click("musicDip"));
         QTRY_VERIFY(!air->lowerMusic() && air->ducking()==0.);
+        auto *talk=item("musicDip");
+        QVERIFY(talk);
+        const auto here=talk->mapToScene({talk->width()/2,talk->height()/2}).toPoint();
+        QTest::mousePress(window,Qt::LeftButton,{},here);
+        QTRY_VERIFY(air->lowerMusic());
+        QTest::qWait(430);
+        QTest::mouseRelease(window,Qt::LeftButton,{},here);
+        QTRY_VERIFY(!air->lowerMusic());
+        QTest::keyClick(window,Qt::Key_H,Qt::ControlModifier|Qt::ShiftModifier);
+        QTRY_VERIFY(air->lowerMusic());
+        QVERIFY(click("musicDip"));
+        QTRY_VERIFY(!air->lowerMusic());
         QVERIFY(click("streamLock"));
         QVERIFY(click("micMute"));
         QTRY_VERIFY(mic->muted() && !inputs->feeds().mic && air->micPeak()==0);
-        QVERIFY(air->locked() && desktop->open() && air->desktopPeak()>.01);
+        QVERIFY(air->locked() && desktop->open());
+        // Wait for the release ramp and the next meter update.
+        QTRY_VERIFY(air->ducking()==0 && air->desktopPeak()>.01);
         QVERIFY(click("desktopMute"));
         QTRY_VERIFY(inputs->feeds().desktop.isEmpty() && air->desktopPeak()==0);
         QVERIFY(click("desktopMute"));
@@ -4391,6 +4787,105 @@ private slots:
         QVERIFY(!air->active());
     }
 
+    void broadcastVideoFile() {
+        if(qEnvironmentVariable("GEN_TRACKS_TEST_SERVER").isEmpty())QSKIP("Run with tests/ci-audio");
+        QCOMPARE(QMediaDevices::defaultAudioOutput().description(),"Isolated Gen Tracks Test");
+        window->resize(1380,940);
+        auto *air=backend->broadcast();
+        auto *feed=air->feed();
+        auto *movie=feed->movie();
+        const auto clip=movieFixture();
+        const auto portrait=movieFixture(false);
+        QVERIFY(!clip.isEmpty()&&!portrait.isEmpty());
+        control(Qt::Key_9);
+        page("broadcast");
+        QTRY_VERIFY(feed->ready());
+        QVERIFY(click("broadcastSourcevideo"));
+        QTRY_COMPARE(feed->mode(),"video");
+        QVERIFY(!feed->ready());
+        capture("video-empty");
+        QVERIFY(click("broadcastAddVideo"));
+        QVERIFY(!picker.multi);
+        emit picker.openSelected({QUrl::fromLocalFile(clip)});
+        QTRY_VERIFY_WITH_TIMEOUT(movie->loaded()&&feed->ready(),7000);
+        QTRY_VERIFY(movie->hasAudio()&&movie->seekable()&&movie->playing()&&movie->position()>.12);
+        QVERIFY(movie->loop()&&!movie->sound()&&!movie->fill());
+        QCOMPARE(movie->name(),"Night drive.mp4");
+        QCOMPARE(feed->image().size(),QSize(960,540));
+        const auto still=feed->image();
+        QTRY_VERIFY(still!=feed->image());
+        QCOMPARE(air->videoPeak(),0.);
+        QCOMPARE(item("player")->property("volume").toDouble(),0.);
+        QVERIFY(click("videoSound"));
+        QTRY_VERIFY(movie->sound()&&air->videoPeak()>.04);
+        QVERIFY(!playing()&&air->left()>.04);
+        QVERIFY(click("videoGain",.48));
+        QTRY_VERIFY(movie->gain()<-13&&air->videoPeak()>0&&air->videoPeak()<.027);
+        QVERIFY(click("videoMusic"));
+        QTRY_VERIFY(air->musicMuted());
+        QVERIFY(air->videoPeak()>0);
+        capture("video-controls");
+        QVERIFY(click("videoPlay"));
+        QTRY_VERIFY(!movie->playing());
+        QTRY_COMPARE(air->videoPeak(),0.);
+        QVERIFY(click("videoTimeline",.44));
+        QTRY_VERIFY(movie->position()>1.2&&movie->position()<1.6);
+        QVERIFY(click("videoRestart"));
+        QTRY_VERIFY(movie->playing()&&movie->position()<.6);
+        movie->seek(2.9);
+        QTRY_VERIFY(movie->position()>2.75);
+        QTRY_VERIFY(movie->position()<1&&movie->playing());
+        QVERIFY(click("videoLoop"));
+        QVERIFY(!movie->loop());
+        movie->seek(2.9);
+        QTRY_VERIFY(!movie->playing());
+        QVERIFY(feed->ready());
+        QVERIFY(click("videoPlay"));
+        QTRY_VERIFY(movie->playing()&&movie->position()<.75);
+        QSignalSpy errors(movie,&StationVideo::failed);
+        feed->chooseVideo(QUrl("https://example.invalid/private.mp4"));
+        QCOMPARE(errors.size(),1);
+        const auto bad=temp.filePath("bad.mp4");
+        QFile file(bad);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("1234ftypisom");file.close();
+        feed->chooseVideo(QUrl::fromLocalFile(bad));
+        QTRY_VERIFY(errors.size()>=2);
+        QCOMPARE(movie->name(),"Night drive.mp4");
+        QVERIFY(feed->ready());
+        QVERIFY(click("broadcastSourceparty"));
+        QTRY_VERIFY(!movie->playing()&&!movie->sound());
+        QVERIFY(!feed->sharing());
+        QMimeData mime;mime.setUrls({QUrl::fromLocalFile(portrait)});
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+        const QPointF at(456,221);
+#else
+        const QPoint at(456,221);
+#endif
+        QDragEnterEvent enter(at,Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+        QCoreApplication::sendEvent(window,&enter);
+        QVERIFY(enter.isAccepted());
+        QDropEvent drop(at,Qt::CopyAction,&mime,Qt::LeftButton,Qt::NoModifier);
+        QCoreApplication::sendEvent(window,&drop);
+        QVERIFY(drop.isAccepted());
+        QTRY_VERIFY(movie->name()=="Portrait.MP4"&&feed->mode()=="video"&&feed->ready());
+        QVERIFY(!movie->hasAudio()&&!movie->sound()&&!item("videoSound")->isEnabled());
+        QTRY_VERIFY(feed->image().pixelColor(480,270).blue()>150);
+        QCOMPARE(feed->image().pixelColor(50,270),QColor(Qt::black));
+        QVERIFY(click("videoFill"));
+        QTRY_VERIFY(feed->image().pixelColor(50,270).blue()>150);
+        QVERIFY(feed->setOnAir(1080));
+        QCOMPARE(feed->image().size(),QSize(1920,1080));
+        feed->chooseVideo({});
+        QVERIFY(movie->loaded());
+        feed->view(false);
+        QVERIFY(movie->playing());
+        QVERIFY(feed->setOnAir(0));
+        QVERIFY(!movie->playing());
+        feed->view(true);
+        QVERIFY(click("videoRemove"));
+        QTRY_VERIFY(!feed->ready()&&!movie->loaded());
+    }
     void broadcastCropPrivacy() {
         // Even a smoothing filter must never read a pixel outside the crop.
         QImage screen(100,100,QImage::Format_RGB32);
@@ -4483,6 +4978,10 @@ private slots:
             }
             tracks["tracks"]=rows;
             receive("library",tracks);
+            if(hosts){
+                voiceFixture();
+                boardFixture();
+            }
         }
         QProcess voice,app,other;
         const auto cleanupInputs=qScopeGuard([&]{
@@ -4526,6 +5025,7 @@ private slots:
             QTRY_VERIFY(!ch->busy());
             QVERIFY2(ch->selected()&&ch->configured(),qPrintable(ch->error()));
         }
+        if(hosts)QVERIFY(click("dropMonitor"));
         QVERIFY(click("broadcastAction"));
         QTRY_VERIFY(popup("broadcastConfirm"));
         capture("broadcastConfirm");
@@ -4533,6 +5033,11 @@ private slots:
         QTRY_VERIFY(air->active());
         QTRY_VERIFY(!modal());
         QTRY_VERIFY(playing());
+        if(hosts){
+            // The private pad mode must survive the change to a live show.
+            QVERIFY(item("dropMonitor")->property("active").toBool());
+            QVERIFY(click("dropMonitor"));
+        }
         QCOMPARE(item("player")->property("repeatMode").toInt(),1);
         QVERIFY(click("broadcastRepeat"));
         QCOMPARE(item("player")->property("repeatMode").toInt(),0);
@@ -4618,6 +5123,14 @@ private slots:
             QVERIFY(air->locked());
             capture("broadcastHost");
             QTest::qWait(950);
+            // A recorded drop shares the same ducking envelope as the mic.
+            // The local output is still muted. Only the sender gets the clip.
+            QTest::keyClick(window,Qt::Key_1,Qt::AltModifier);
+            QTRY_VERIFY(air->voiceId()==7 && air->voicePeak()>.05 && air->micPeak()>.05);
+            QCOMPARE(air->ducking(),12.);
+            QTest::qWait(770);
+            QTest::keyClick(window,Qt::Key_X,Qt::ControlModifier|Qt::ShiftModifier);
+            QTRY_VERIFY(!air->voiceId() && air->voicePeak()==0.);
             // Pause only the player. The live talk and desktop continue.
             QVERIFY(click("broadcastPlay"));
             QTRY_VERIFY(!playing() && air->musicPeak()==0.);
@@ -4636,6 +5149,19 @@ private slots:
             QVERIFY(click("musicDip"));
             QTRY_COMPARE(air->ducking(),0.);
             QTest::qWait(480);
+            // Audition a different carrier. No receiver may hear this one.
+            const auto preview=temp.filePath("private-voice.wav");
+            QCOMPARE(QProcess::execute("ffmpeg",{"-nostdin","-v","error","-f","lavfi",
+                "-i","sine=f=3100:sample_rate=48000","-t","1","-ac","2",preview}),0);
+            QVERIFY(click("monitorMute"));
+            QVERIFY(air->playVoice(-82,preview,true));
+            QTRY_VERIFY(air->privateVoice()&&air->voicePosition()>.2);
+            QTRY_COMPARE(air->voiceId(),0);
+            QCOMPARE(air->voicePeak(),0.);
+            QCOMPARE(air->ducking(),0.);
+            QVERIFY(click("monitorMute"));
+            QVERIFY(click("voiceDrops"));
+            QTRY_VERIFY(!item("voicePad0"));
             QCOMPARE(air->liveCount(),3);
         }
         if(autoMix){
@@ -4670,6 +5196,36 @@ private slots:
         QVERIFY(click("broadcastSourceradio"));
         QTest::qWait(670);
         for(auto *c:channels)QVERIFY(c->bytes()>16000);
+        if(hosts){
+            // Switch to the new picture while live. Picking a video and
+            // enabling its soundtrack both need deliberate, separate actions.
+            auto *movie=feed->movie();
+            const auto file=movieFixture();
+            QVERIFY(!file.isEmpty());
+            QVERIFY(click("broadcastSourcevideo"));
+            emit picker.openSelected({QUrl::fromLocalFile(file)});
+            QTRY_VERIFY(popup("confirm"));
+            QCOMPARE(feed->mode(),"radio");
+            QVERIFY(!movie->loaded()&&!movie->loading());
+            QVERIFY(click("confirmAccept"));
+            QTRY_VERIFY(!modal());
+            QTRY_VERIFY(movie->loaded()&&movie->playing()&&feed->mode()=="video");
+            QTRY_VERIFY(movie->position()>.6);
+            QCOMPARE(air->videoPeak(),0.);
+            QVERIFY(!movie->sound());
+            QVERIFY(click("videoSound"));
+            QTRY_VERIFY(popup("confirm"));
+            QVERIFY(!movie->sound());
+            QVERIFY(click("confirmAccept"));
+            QTRY_VERIFY(!modal()&&movie->sound()&&air->videoPeak()>.04);
+            QCOMPARE(item("player")->property("volume").toDouble(),0.);
+            QCOMPARE(air->liveCount(),3);
+            QTest::qWait(940);
+            QVERIFY(click("videoSound"));
+            QTRY_COMPARE(air->videoPeak(),0.);
+            QTest::qWait(360);
+            QVERIFY(!movie->sound()&&air->musicPeak()>.05);
+        }
         QImage card(400,240,QImage::Format_RGB32);
         card.fill(QColor("#376492"));
         const auto file=temp.filePath("on-air.png");

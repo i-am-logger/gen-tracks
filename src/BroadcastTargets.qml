@@ -151,7 +151,9 @@ ColumnLayout {
             Layout.fillWidth:true;wrapMode:Text.Wrap
             color:ui.orange;font.pixelSize:ui.sm
             visible:!!text
-            text:panel.air.error||(!panel.desk.hasAudio?qsTr("Choose a track or enable a source in Inputs."):
+            text:panel.air.error||(panel.desk.videoSound&&!panel.desk.sendsVideo?
+                qsTr("Choose YouTube or X to stream this video."):
+                !panel.desk.hasAudio?qsTr("Choose a track or enable a source in Inputs."):
                 panel.desk.sendsVideo&&!panel.desk.feed.ready?qsTr("Set up a video source to go live."):"")
         }
         Txt {
@@ -186,15 +188,30 @@ ColumnLayout {
                 onClicked:player.toggleCurrent()
             }
         }
-        Pick {
-            objectName:"broadcastPlaylist"
+        RowLayout {
             Layout.fillWidth:true
-            menuWidth:ui.px(293)
-            items:panel.listChoices
-            value:player.sourcePlaylist||(!player.order.length?"":player.order.length===win.activeTracks.length?0:"")
-            placeholder:qsTr("Current queue")
-            hint:qsTr("Play a playlist")
-            onSelected:id=>panel.desk.playList(id)
+            spacing:ui.px(6)
+            Pick {
+                objectName:"broadcastPlaylist"
+                Layout.fillWidth:true;Layout.preferredWidth:1
+                menuWidth:ui.px(293)
+                items:panel.listChoices
+                value:player.sourcePlaylist||(!player.order.length?"":player.order.length===win.activeTracks.length?0:"")
+                placeholder:qsTr("Current queue")
+                hint:qsTr("Play a playlist")
+                onSelected:id=>panel.desk.playList(id)
+            }
+            Btn {
+                objectName:"broadcastRepeat"
+                symbol:"repeat";hint:qsTr("Loop queue on air")
+                active:panel.air.active?player.repeatMode===1:panel.desk.loop
+                kind:active?"plain":"outline"
+                Accessible.role:Accessible.CheckBox;Accessible.checked:active
+                onClicked:{
+                    if(panel.air.active)player.repeatMode=active?0:1
+                    else panel.desk.loop=!active
+                }
+            }
         }
         RowLayout {
             Layout.fillWidth:true
@@ -221,16 +238,6 @@ ColumnLayout {
             visible:!!autoDj.next
             text:qsTr("Up next · %1").arg(autoDj.next?.meta.title||"")
             color:ui.muted;font.pixelSize:ui.sm
-        }
-        Flip {
-            Layout.fillWidth:true
-            objectName:"broadcastRepeat"
-            text:qsTr("Loop queue on air")
-            on:panel.air.active?player.repeatMode===1:panel.desk.loop
-            onToggledTo:value=>{
-                if(panel.air.active)player.repeatMode=value?1:0
-                else panel.desk.loop=value
-            }
         }
     }
     Card {

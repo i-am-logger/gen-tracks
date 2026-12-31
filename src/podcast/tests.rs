@@ -313,6 +313,118 @@ fn build_radio_show_measure_ducking_and_reopen_it() -> Result<()> {
 }
 
 #[test]
+#[ignore = "requires an installed offline voice under GEN_TRACKS_MODELS"]
+fn voice_preview_and_save_on_cpu() -> Result<()> {
+    let (_root, mut lib) = library()?;
+    let mut config = lib.config()?;
+    config.models = std::env::var_os("GEN_TRACKS_MODELS")
+        .context("Set GEN_TRACKS_MODELS")?
+        .into();
+    lib.set("config", &config)?;
+    let list = lib.playlist(None, "Station IDs", &[])?;
+    let mut take = None;
+    let mut report = |_: &str, _: f32| Ok(());
+    let text = "Welcome back to Night Radio. You're listening to Gen Tracks.";
+    let engine = std::env::var("GEN_TRACKS_TEST_SPEECH").unwrap_or_else(|_| "kokoro".into());
+    let voice = match engine.as_str() {
+        "qwen" => "ryan",
+        "chatterbox" => "default",
+        _ => "af_heart",
+    };
+    let sample = Task::Sample {
+        host: Host {
+            engine: engine.clone(),
+            voice: voice.into(),
+            ..Host::default()
+        },
+        text: text.into(),
+        seed: Some(704),
+        cpu: true,
+    };
+    let heard = execute(&lib, &sample, 71, &mut report, &mut take)?;
+    let path = PathBuf::from(heard["track"]["path"].as_str().unwrap());
+    let preview = fs::read(&path)?;
+    assert!(preview.starts_with(b"fLaC"));
+    assert!(lib.tracks()?.is_empty());
+    let save = Task::SaveVoice {
+        preview_token: 71,
+        title: "Night Radio".into(),
+        playlist: Some(list),
+    };
+    let event = execute(&lib, &save, 72, &mut report, &mut take)?;
+    let stored = lib.track(event["id"].as_i64().unwrap())?;
+    assert!(stored.duration > 1.);
+    assert_eq!(stored.meta.kind, "speech");
+    assert_eq!(stored.recipe.lyrics, text);
+    assert_eq!(stored.recipe.model, engine);
+    assert_eq!(stored.recipe.seed, (engine != "kokoro").then_some(704));
+    assert!(!stored.wave.is_empty());
+    assert_eq!(lib.playlists()?[0].members, [stored.id]);
+    assert!(!path.exists());
+    assert_eq!(fs::read(&stored.path)?, preview);
+    Ok(())
+}
+
+#[test]
+fn save_voice_preserves_the_preview_and_retries_without_synthesis() -> Result<()> {
+    let (_root, mut lib) = library()?;
+    let (_, source) = signal(&lib, "short-id", 0.7, true)?;
+    let original = fs::read(&source)?;
+    let list = lib.playlist(None, "Radio", &[])?;
+    let preview = |token| -> Result<Preview> {
+        let temp = tempfile::tempdir_in(&lib.dir)?;
+        let path = temp.path().join("preview.flac");
+        fs::copy(&source, &path)?;
+        let mut track = audio::inspect(&path)?;
+        track.source = "voice".into();
+        track.recipe.seed = Some(731);
+        track.recipe.model = "kokoro".into();
+        track.recipe.lyrics = "Welcome back.".into();
+        Ok(Preview {
+            token,
+            parts: vec![track],
+            _temp: temp,
+        })
+    };
+    let save = |token, playlist| -> Result<Task> {
+        Ok(serde_json::from_value(
+            json!({"action":"saveVoice","title":"Station ID",
+            "previewToken":token,"playlist":playlist}),
+        )?)
+    };
+    let mut take = Some(preview(4)?);
+    let mut report = |_: &str, _: f32| Ok(());
+    assert!(execute(&lib, &save(3, list)?, 5, &mut report, &mut take).is_err());
+    assert!(execute(&lib, &save(4, 999)?, 6, &mut report, &mut take).is_err());
+    let dir = lib.config()?.music.join("Voice-overs");
+    assert_eq!(fs::read_dir(&dir)?.count(), 0);
+    assert_eq!(lib.tracks()?.len(), 1);
+    let mut ids = Vec::new();
+    for token in [4, 8] {
+        if take.is_none() {
+            take = Some(preview(token)?);
+        }
+        let result = execute(&lib, &save(token, list)?, token + 1, &mut report, &mut take)?;
+        assert!(take.is_none());
+        assert_eq!(result["savedVoice"], true);
+        let id = result["id"].as_i64().unwrap();
+        ids.push(id);
+        let stored = lib.track(id)?;
+        assert_eq!(stored.meta.kind, "speech");
+        assert_eq!(stored.meta.title, "Station ID");
+        assert_eq!(stored.recipe.model, "kokoro");
+        assert_eq!(stored.recipe.seed, Some(731));
+        assert_eq!(stored.recipe.lyrics, "Welcome back.");
+        assert_eq!(fs::read(&stored.path)?, original);
+        assert_eq!(result["track"]["path"], json!(stored.path));
+        assert!(execute(&lib, &save(token, list)?, token + 2, &mut report, &mut take).is_err());
+    }
+    assert_eq!(lib.playlists()?[0].members, ids);
+    assert_eq!(fs::read_dir(dir)?.count(), 2);
+    Ok(())
+}
+
+#[test]
 fn short_phrases_encode_cleanly_and_media_type_is_editable() -> Result<()> {
     let (_root, mut lib) = library()?;
     let (id, src) = signal(&lib, "short", 2.92, true)?;

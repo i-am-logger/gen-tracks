@@ -30,7 +30,9 @@ Backend::Backend(Hooks hooks, FilePicker *picker, QObject *parent, const QString
     m_equalizer.setProgram(broadcastWorker);
     connect(m_picker, &FilePicker::failed, this, &Backend::failed);
     connect(m_picker, &FilePicker::openSelected, this, [this](const QList<QUrl> &urls) {
-        if (m_kind == "station" && !urls.isEmpty()) {
+        if (m_kind == "stationVideo" && !urls.isEmpty()) {
+            emit stationVideoPicked(urls.first());
+        } else if (m_kind == "station" && !urls.isEmpty()) {
             m_broadcast.feed()->chooseCover(urls.first());
         } else if (m_kind == "artwork" && !urls.isEmpty()) {
             artworkUrl(urls.first(), m_artworkToken);
@@ -118,6 +120,10 @@ void Backend::pickLyrics() { m_kind="lyrics"; m_picker->openLyrics(); }
 void Backend::pickStationCover() {
     m_kind="station";
     m_picker->openArtwork();
+}
+void Backend::pickStationVideo() {
+    m_kind="stationVideo";
+    m_picker->openVideo();
 }
 void Backend::pickArtwork(quint64 token) {
     m_kind="artwork";

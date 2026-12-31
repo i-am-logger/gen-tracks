@@ -458,6 +458,8 @@ pub struct Playlist {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mix: Option<i64>,
     pub members: Vec<i64>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub cues: Vec<crate::voice_cues::Cue>,
     pub rule: Option<crate::rules::Rule>,
 }
 

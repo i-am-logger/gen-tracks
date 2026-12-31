@@ -139,14 +139,14 @@ ColumnLayout {
 
     RowLayout {
         id:quick
-        visible:mixer.desk.hasInputs||mixer.air.musicMuted||mixer.air.lowerMusic
+        visible:mixer.desk.hasInputs||mixer.air.musicMuted
         Layout.fillWidth:true
         spacing:ui.px(6)
         component ChannelButton:Btn {
             required property var input
             required property color tint
             visible:input.enabled
-            Layout.fillWidth:!dip.visible
+            Layout.fillWidth:true
             implicitHeight:ui.px(32)
             pad:ui.px(9)
             textSize:ui.sm
@@ -169,21 +169,15 @@ ColumnLayout {
             hint:input.muted?qsTr("Unmute desktop audio"):qsTr("Mute desktop audio")
         }
         Btn {
-            id:dip
-            objectName:"musicDip"
-            visible:player.hasSong||mixer.desk.appsOpen&&mixer.air.duckDesktop
-            Layout.fillWidth:true
-            implicitHeight:ui.px(32)
-            pad:ui.px(5);textSize:ui.sm
-            symbol:mixer.air.musicMuted?"volume-x":mixer.air.lowerMusic?"arrow-up":"arrow-down"
-            active:mixer.air.lowerMusic||mixer.air.ducking>.1||mixer.air.musicMuted
-            kind:"outline"
-            text:mixer.air.musicMuted?qsTr("Unmute music"):mixer.air.lowerMusic?qsTr("Restore music"):
-                mixer.air.ducking>.1?qsTr("Auto · −%1 dB").arg(mixer.air.duckAmount):qsTr("Lower music")
-            hint:mixer.air.musicMuted?qsTr("Unmute music"):mixer.air.lowerMusic?qsTr("Restore music"):qsTr("Lower music")
-            onClicked:if(mixer.air.musicMuted)mixer.air.musicMuted=false;else mixer.air.lowerMusic=!mixer.air.lowerMusic
+            objectName:"resumeMusic"
+            visible:mixer.air.musicMuted
+            text:qsTr("Unmute music")
+            implicitHeight:ui.px(32);textSize:ui.sm;pad:ui.px(6)
+            ink:ui.orange;fill:ui.alpha(ink,.12)
+            onClicked:mixer.air.musicMuted=false
         }
     }
+    TalkOver {air:mixer.air}
     BroadcastInputs {id:inputs;desk:mixer.desk}
 
     Modal {

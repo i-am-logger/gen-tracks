@@ -193,9 +193,49 @@ void AirEncoder::pushImage(const QImage &image) {
 }
 
 void AirEncoder::pushAudio(const QByteArray &bytes) {
+    pushLayers(bytes,{});
+}
+
+void AirEncoder::pushLayers(const QByteArray &bytes,const QByteArray &cues) {
     QMutexLocker guard(&m_lock);
+    // No extra allocation on the normal stereo path. On a change of
+    // decoder, pad the other lane for exactly the queued frame count.
+    if(!cues.isEmpty() && m_cues.isEmpty())m_cues.resize(m_audio.size()/stride*12,0);
+    if(cues.size()==bytes.size()/stride*12)m_cues.append(cues);
+    else if(!m_cues.isEmpty())m_cues.append(QByteArray(bytes.size()/stride*12,0));
     m_audio.append(bytes);
-    if(m_audio.size()>maxCache)m_audio.remove(0,m_audio.size()-maxCache);
+    if(m_audio.size()>maxCache){
+        const auto trim=m_audio.size()-maxCache;
+        m_audio.remove(0,trim);
+        if(!m_cues.isEmpty())m_cues.remove(0,trim/stride*12);
+    }
+}
+
+void AirEncoder::pushVideoAudio(const QByteArray &bytes) {
+    QMutexLocker guard(&m_lock);
+    m_soundtrack.append(bytes);
+    if(m_soundtrack.size()>maxCache)m_soundtrack.remove(0,m_soundtrack.size()-maxCache);
+    if(m_soundtrack.size()>=block*stride*4)m_soundtrackReady=true;
+}
+
+void AirEncoder::flushVideoAudio() {
+    QMutexLocker guard(&m_lock);
+    m_soundtrack.clear();
+    m_soundtrackReady=false;
+}
+
+void AirEncoder::pushVoice(const QByteArray &bytes) {
+    QMutexLocker guard(&m_lock);
+    m_voice.append(bytes);
+    if(m_voice.size()>maxCache)m_voice.remove(0,m_voice.size()-maxCache);
+    if(m_voice.size()>=block*stride*4)m_voiceReady=true;
+}
+
+void AirEncoder::endVoice(bool discard) {
+    QMutexLocker guard(&m_lock);
+    if(discard)m_voice.clear();
+    // Drain even the final partial block on a natural ending.
+    m_voiceReady=!m_voice.isEmpty();
 }
 
 void AirEncoder::setMix(AirSettings settings,AirFeeds feeds) {
@@ -256,7 +296,9 @@ void AirEncoder::run() {
         QImage image;
         AirSettings settings;
         AirFeeds feeds;
-        float pcm[block*2]={},mic[block*2]={},desktop[block*2]={};
+        float pcm[block*2]={},mic[block*2]={},desktop[block*2]={},voice[block*2]={};
+        float cue[block*3]={},soundtrack[block*2]={};
+        bool speaking=false,cued=false,film=false;
         {
             QMutexLocker guard(&m_lock);
             if(m_video && m_image.isNull()){
@@ -272,7 +314,27 @@ void AirEncoder::run() {
                 const int take=std::min<qsizetype>(sizeof(pcm),m_audio.size());
                 std::memcpy(pcm,m_audio.constData(),take);
                 m_audio.remove(0,take);
+                if(!m_cues.isEmpty()) {
+                    const int count=take/stride*12;
+                    std::memcpy(cue,m_cues.constData(),count);
+                    m_cues.remove(0,count);
+                    cued=true;
+                }
                 if(take<int(sizeof(pcm)))buffered=false;
+            }
+            if(m_voiceReady) {
+                const auto take=std::min<qsizetype>(sizeof(voice),m_voice.size());
+                std::memcpy(voice,m_voice.constData(),take);
+                m_voice.remove(0,take);
+                speaking=take>0;
+                if(m_voice.isEmpty())m_voiceReady=false;
+            }
+            if(m_soundtrackReady){
+                const auto take=std::min<qsizetype>(sizeof(soundtrack),m_soundtrack.size());
+                std::memcpy(soundtrack,m_soundtrack.constData(),take);
+                m_soundtrack.remove(0,take);
+                film=take>0;
+                if(m_soundtrack.isEmpty())m_soundtrackReady=false;
             }
             image=m_image;
             settings=m_settings;
@@ -280,7 +342,8 @@ void AirEncoder::run() {
         }
         if(feeds.mic)feeds.mic->add(mic);
         for(const auto &app:feeds.desktop)app->add(desktop);
-        mix.process(pcm,settings,feeds.mic?mic:nullptr,feeds.desktop.isEmpty()?nullptr:desktop);
+        mix.process(pcm,settings,feeds.mic?mic:nullptr,feeds.desktop.isEmpty()?nullptr:desktop,
+                    speaking?voice:nullptr,cued?cue:nullptr,film?soundtrack:nullptr);
         if(m_visualize)visual.append(reinterpret_cast<const char *>(pcm),sizeof(pcm));
         bool ok=true;
         const qint64 videoIndex=played*fps/rate;

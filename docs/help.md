@@ -100,13 +100,29 @@ Press **F1** or choose **Help** in the sidebar to search these guides offline. P
 
 **Ctrl+9** · Connect Icecast, YouTube or X. Choose one or several destinations. For video, pick a Party mode effect, radio theme, image, screen or region. Review the preview and streaming rights before going live. Stop all connections when finished.
 
+## Stream an MP4
+
+**Ctrl+9** · In Broadcast, choose Video or drop an MP4 onto the desk. Check the preview, Loop and Fill frame. The video starts from the beginning when you go live. Video audio starts muted. Turn it on to mix in the soundtrack, then choose Mute music if you want it to replace the song. Icecast receives the same audio during a simulcast.
+
 ## Monitor and stream volume
 
 **Ctrl+9** · In Broadcast, Monitor changes what you hear. On air changes what listeners hear and locks when you go live. Unlock it to adjust or mute the stream. Open Audio settings to choose headphones or enable automatic leveling. The stereo meters show the signal after peak limiting. Pausing stops the music for everyone.
 
 ## Talk over music
 
-**Ctrl+Shift+B** · In Broadcast → Inputs, pick a microphone or a playing app and turn it on. Check the meters before going live. Lower music when I speak follows the microphone. Adjust the amount and sensitivity or lower the music manually. Use headphones. Muting an input closes its capture. Ending the broadcast switches both inputs off.
+**Ctrl+Shift+H** · In Broadcast, slide the reduction control or click the dB value to type a cut. Hold Talk over while speaking or tap it to keep music low. This leaves the mic as set. In Inputs, enable a mic or app, check the meters and set automatic lowering, sensitivity and fade timing. Use headphones.
+
+## Create a voice-over
+
+**Ctrl+9** · Choose New voice in Broadcast or Media manager → Speech. Type the words, choose a voice and generate. Preview in headphones, then save the take to your library, a playlist or a pad. In Podcast, Save voice-over keeps the take you just heard.
+
+## Voice drops
+
+**Alt+1–6** · Open Voice drops in Broadcast. Assign a recording to a pad or drag speech onto one in Media manager. Turn on Preview for headphones only. Otherwise a pad plays over music and goes on air when live. Use its menu to play after the current track. Stop clears the queued drop too.
+
+## Playlist voice-overs
+
+**Ctrl+P** · Open a manual playlist and choose Voice-overs. Place a recording before a song, over its intro or outro, or after it. Set the voice level and music reduction. Press Play all to hear it. Auto DJ keeps each placement with its song.
 
 ## Backups and recovery
 
@@ -210,6 +226,9 @@ Start in the main window unless a row names a player or dialog. Select a track t
 | Previous or next | `Ctrl+←` / `Ctrl+→` |
 | Auto DJ | `Ctrl+Shift+D` |
 | Mute or unmute an enabled broadcast microphone | `Ctrl+Shift+B` |
+| Toggle Talk over | `Ctrl+Shift+H` |
+| Play or stop a soundboard pad | `Alt+1–6` |
+| Stop voice drops and clear the queued drop | `Ctrl+Shift+X` |
 | Equalizer | `Ctrl+Alt+E` |
 | Reset the focused EQ band | `0` / `Delete` |
 | Full-screen player | `F11` |

@@ -11,6 +11,7 @@ Item {
     property real duration:0
     property bool pcm:false
     property bool mixing:false
+    property bool cued:false
     property real speed:1
     property bool streaming:false
     property bool countPlay:false
@@ -31,7 +32,10 @@ Item {
         listening.apply()
         const track=win.trackMap[trackId]
         mixing=autoDj.active&&autoDj.song(track)
+        const plan=!mixing&&player.cuePlaylist?autoDj.makePlan(player.cuePlaylist,false):null
+        cued=!!plan?.linked[trackId]?.length
         if(mixing)backend.equalizer.playDj(path,offset,autoDj.request(track,speed))
+        else if(cued)backend.equalizer.playDj(path,offset,autoDj.straight(track,plan))
         else backend.equalizer.playFile(path,offset)
     }
     function changeMode(play) {
@@ -72,20 +76,20 @@ Item {
         if(streaming||countPlay){
             if(!seekDelay.running)backend.equalizer.halt()
             seekDelay.restart()
-        }else if(mixing)backend.equalizer.halt()
+        }else if(mixing||cued)backend.equalizer.halt()
     }
     function resume() {
-        if(mixing&&backend.equalizer.resumeBlend()){streaming=true;return}
+        if((mixing||cued)&&backend.equalizer.resumeBlend()){streaming=true;return}
         if(pcm)start(offset>=duration?0:offset)
         else if(normal)normal.resume()
     }
-    function pause() {
+    function pause(interruption=false) {
         if(!pcm){if(normal)normal.pause();return}
         if(mixing&&backend.equalizer.dj.speed)speed=backend.equalizer.dj.speed
         offset=position
         streaming=false
         seekDelay.stop()
-        if(mixing&&backend.equalizer.holdBlend())return
+        if((mixing||cued)&&backend.equalizer.holdBlend(interruption))return
         backend.equalizer.halt()
     }
     function stop() {
@@ -95,6 +99,7 @@ Item {
         fallback.active=false
         countPlay=false
         mixing=false
+        cued=false
         speed=1
         offset=0
         streaming=false
@@ -157,6 +162,7 @@ Item {
                 audio.mixing=false
                 audio.speed=1
                 autoDj.disable(false)
+                voiceBoard.finalBreak(audio.trackId)
                 return
             }
             audio.finished()

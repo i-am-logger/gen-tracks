@@ -110,19 +110,61 @@ Item {
         }
         return links
     }
-    function item(t,parts) {
+    // Placements follow their songs in smart order. Unscheduled speech
+    // plays as its own row normally and becomes a break for Auto DJ.
+    function makePlan(id,dj){
+        const list=id?win.playlists.find(p=>p.id===id):null
+        const linked={},placed=new Set()
+        const add=(anchor,t,placement,gain=0,duck=12)=>{
+            if(!linked[anchor])linked[anchor]=[]
+            linked[anchor].push({id:t.id,path:t.path,duration:t.duration,placement:placement,gain:gain,duck:duck})
+        }
+        for(const cue of list?.cues||[]){
+            const voice=win.trackMap[cue.voice]
+            if(voice?.meta.kind!=="speech")continue
+            // A hidden or missing anchor must never turn a placed clip into an unscheduled break.
+            placed.add(voice.id)
+            if(!song(win.trackMap[cue.anchor]))continue
+            if(!voice.meta.trashed&&voice.meta.review!=="archive")add(cue.anchor,voice,cue.placement,cue.gain,cue.duck)
+        }
+        // Only a deliberately assembled playlist opts into speech. Never
+        // insert arbitrary library recordings when mixing All tracks.
+        if(dj&&list&&!list.rule){
+            let prior=0
+            const opening=[]
+            for(const n of list.members){
+                const t=win.trackMap[n]
+                if(!t||t.meta.trashed||t.meta.review==="archive")continue
+                if(song(t)){
+                    if(!prior)for(const clip of opening)add(n,clip,"before")
+                    prior=n
+                }else if(!placed.has(n)&&t.meta.kind==="speech"){
+                    if(prior)add(prior,t,"after")
+                    else opening.push(t)
+                }
+            }
+        }
+        return {linked:linked,placed:placed}
+    }
+    function item(t,parts,plan) {
         const linked=parts[t.id]
         return {id:t.id,path:t.path,duration:t.duration,bpm:Math.min(999,Math.max(0,Math.round(t.meta.bpm||0))),
             key:t.meta.key||"",vocal:linked?.vocal?.path||"",bass:linked?.bass?.path||"",
-            vocal_gain:linked?.vocal?.stem_gain||1,bass_gain:linked?.bass?.stem_gain||1}
+            vocal_gain:linked?.vocal?.stem_gain||1,bass_gain:linked?.bass?.stem_gain||1,
+            voices:plan?.linked[t.id]||[]}
     }
-    function queue(links) {
-        return {settings:settings,tracks:player.order.map(id=>win.trackMap[id]).filter(song).map(t=>item(t,links))}
+    function queue(links,plan=makePlan(player.cuePlaylist,true)) {
+        return {settings:settings,tracks:player.order.map(id=>win.trackMap[id]).filter(song).map(t=>item(t,links,plan))}
+    }
+    function straight(t,plan){
+        const defaults=Object.assign({},settings,{trim:false,level:false,stems:false,smart:false,repeat:0})
+        return {radio:true,straight:true,track:item(t,{},plan),queue:{settings:defaults,tracks:[]}}
     }
     function request(t,speed) {
         skipped=0
         const links=stemLinks()
-        return {track:item(t,links),speed:speed,history:heard,queue:queue(links)}
+        const plan=makePlan(player.cuePlaylist,true)
+        return {radio:true,track:item(t,links,plan),speed:speed,history:heard,queue:queue(links,plan)}
     }
     function changed() { if(active)refresh.restart() }
     Timer {
@@ -160,8 +202,7 @@ Item {
         if(reuse){
             player.sound.changeMode(true)
         }else{
-            player.play(tracks[0],0,tracks)
-            player.sourcePlaylist=id
+            player.play(tracks[0],0,tracks,id)
         }
         return active
     }

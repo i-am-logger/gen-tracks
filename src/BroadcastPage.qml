@@ -14,17 +14,21 @@ Item {
     readonly property bool appsOpen:apps.enabled&&!apps.muted
     readonly property bool hasInputs:mic.enabled||apps.enabled
     readonly property bool hasMusic:player.hasSong&&!air.musicMuted
-    readonly property bool hasAudio:hasMusic||micOpen||appsOpen
+    readonly property bool videoFile:feed.mode==="video"
+    readonly property var movie:feed.movie
+    readonly property bool videoSound:videoFile&&movie.sound
+    readonly property bool padsOnly:air.musicMuted&&!player.playing&&!micOpen&&!appsOpen&&!(videoSound&&sendsVideo)&&voiceBoard.ready
+    readonly property bool hasAudio:hasMusic||micOpen||appsOpen||padsOnly||(videoSound&&sendsVideo)
     // A host break must never publish a stopped track's title or a
     // potentially private app/device name. Use generic input labels.
-    readonly property bool inputsOnly:air.musicMuted||(!player.playing&&(micOpen||appsOpen))
+    readonly property bool inputsOnly:air.musicMuted||(!player.playing&&(micOpen||appsOpen||voiceOpen))||!!backend.equalizer.dj.break
     readonly property var programTrack:inputsOnly?null:player.current
     readonly property var programMeta:programTrack?.meta||null
-    readonly property string programTitle:programMeta?.title||(micOpen?
+    readonly property string programTitle:programMeta?.title||(voiceOpen||backend.equalizer.dj.break?qsTr("Voice-over"):micOpen?
         (appsOpen?qsTr("Microphone and desktop audio"):qsTr("Microphone")):
         appsOpen?qsTr("Desktop audio"):qsTr("Nothing playing"))
     readonly property string programDetail:[programMeta?.artist,programMeta?.genre].filter(Boolean).join("   ·   ")
-    readonly property bool animate:win.motion&&(!inputsOnly&&player.playing||micOpen||appsOpen)
+    readonly property bool animate:win.motion&&(!inputsOnly&&player.playing||micOpen||appsOpen||voiceOpen)
     readonly property bool visualizing:prepared&&animate&&(viewing||air.video)&&(!desktop||audioOnly)
     onVisualizingChanged:air.visualize(visualizing)
     readonly property var feed:air.feed
@@ -33,7 +37,10 @@ Item {
     readonly property bool sendsVideo:enabledChannels.some(c=>c.service!=="icecast")
     readonly property bool insecure:enabledChannels.some(c=>c.endpoint.startsWith("http:")||c.endpoint.startsWith("rtmp:"))
     readonly property bool viewing:visible&&win.visible&&win.visibility!==Window.Minimized&&!win.fullView
-    readonly property bool metering:prepared&&viewing&&(player.playing||micOpen||appsOpen)&&!air.active
+    readonly property bool voiceOpen:air.voiceId>0&&!air.privateVoice
+    readonly property bool metering:prepared&&viewing&&(player.playing||micOpen||appsOpen||voiceOpen||videoSound)&&!air.active
+    readonly property real monitorLevel:player.volume
+    onMonitorLevelChanged:air.monitorVolume(monitorLevel)
     onMeteringChanged:air.previewAudio(metering)
     readonly property bool audioWarning:air.active&&(air.streamMuted||air.silent)
     readonly property string warningText:air.streamMuted?qsTr("Stream muted"):qsTr("No signal")
@@ -43,12 +50,14 @@ Item {
     readonly property bool atTargets:viewport.contentY>targets.y*.60
     readonly property bool hasCover:!!String(feed.cover)
     readonly property bool canDrop:viewing&&!win.modalOpen&&!(air.active&&desktop)
-    readonly property bool canStart:!air.active&&!air.loading&&enabledChannels.length>0&&hasAudio&&
+    readonly property bool canDropVideo:canDrop&&!audioOnly
+    readonly property bool canStart:!air.active&&!air.loading&&!movie.loading&&enabledChannels.length>0&&hasAudio&&
         !channels.some(c=>c.busy||c.selected&&!c.configured)&&(!sendsVideo||feed.ready)
     readonly property var sources:[
         {key:"party",label:qsTr("Party mode"),icon:"sparkles"},
         {key:"radio",label:qsTr("Radio"),icon:"radio"},
         {key:"cover",label:qsTr("Cover"),icon:"image"},
+        {key:"video",label:qsTr("Video"),icon:"video"},
         {key:"screen",label:qsTr("Screen"),icon:"monitor"},
         {key:"area",label:qsTr("Area"),icon:"area"}
     ]
@@ -84,10 +93,12 @@ Item {
         sources.find(s=>s.key===feed.mode)?.label||""
     readonly property var saved:({
         effect:effect,skin:skin,quality:quality,titles:titles,fillCover:fillCover,
-        loop:loop,name:name,mode:desktop?"party":feed.mode,
+        loop:loop,name:name,mode:desktop||videoFile?"party":feed.mode,
+        loopVideo:movie.loop,fillVideo:movie.fill,videoGain:movie.gain,
         streamGain:air.streamGain,autoLevel:air.autoLevel,monitorId:backend.equalizer.monitorId,
         musicGain:air.musicGain,micGain:mic.gain,desktopGain:apps.gain,autoDuck:air.autoDuck,
-        duckAmount:air.duckAmount,threshold:air.threshold,duckDesktop:air.duckDesktop
+        duckAmount:air.duckAmount,threshold:air.threshold,duckDesktop:air.duckDesktop,
+        attack:air.attack,release:air.release,voiceGain:air.voiceGain
     })
     onSavedChanged:if(win.ready&&prepared)draftTimer.restart()
     function restore(p) {
@@ -98,12 +109,18 @@ Item {
         titles=p.titles!==false
         loop=p.loop!==false
         fillCover=!!p.fillCover
+        movie.loop=p.loopVideo!==false
+        movie.fill=!!p.fillVideo
+        if(Number.isFinite(p.videoGain))movie.gain=p.videoGain
         if(typeof p.name==="string")name=p.name.slice(0,80)
         if(Number.isFinite(p.streamGain))air.streamGain=p.streamGain
         if(Number.isFinite(p.musicGain))air.musicGain=p.musicGain
         if(Number.isFinite(p.micGain))mic.gain=p.micGain
         if(Number.isFinite(p.desktopGain))apps.gain=p.desktopGain
-        if(Number.isInteger(p.duckAmount))air.duckAmount=p.duckAmount
+        if(Number.isFinite(p.duckAmount))air.duckAmount=p.duckAmount
+        if(Number.isInteger(p.attack))air.attack=p.attack
+        if(Number.isInteger(p.release))air.release=p.release
+        if(Number.isFinite(p.voiceGain))air.voiceGain=p.voiceGain
         if(Number.isInteger(p.threshold))air.threshold=p.threshold
         air.autoDuck=p.autoDuck!==false
         air.duckDesktop=p.duckDesktop===true
@@ -132,13 +149,19 @@ Item {
         feed.chooseCover(path)
         if(String(feed.cover)===String(path))feed.choose("cover")
     }
+    function dropVideo(path){
+        if(!canDropVideo)return
+        if(air.active)win.ask(qsTr("Play this video on air?"),
+            qsTr("The video will replace the current picture on YouTube and X. Its audio starts muted."),
+            qsTr("Play on air"),()=>{if(viewing&&air.video&&!desktop)feed.chooseVideo(path)},false)
+        else feed.chooseVideo(path)
+    }
     function playList(id){
         const list=win.playlists.find(p=>p.id===id)
         const pool=list?list.members.map(n=>win.trackMap[n]).filter(t=>t&&!t.meta.trashed&&t.meta.review!=="archive"):win.activeTracks
         const songs=autoDj.active?pool.filter(autoDj.song):pool
         if(!songs.length){win.notice(qsTr("This playlist has no playable tracks."));return}
-        player.play(songs[0],0,songs)
-        player.sourcePlaylist=id
+        player.play(player.firstIn(songs,id),0,songs,id)
     }
     function review(){
         if(!enabledChannels.length){viewport.contentY=0;return}
@@ -163,10 +186,15 @@ Item {
             air.loadProfiles()
             backend.equalizer.watchMonitors()
             if(audioWarning)Qt.callLater(showMixer)
-        }else if(!air.active)air.closeInputs()
+        }else if(!air.active){
+            voiceBoard.cleanup()
+            air.closeInputs()
+        }
         feed.view(viewing&&!audioOnly)
     }
     onViewingChanged:showFeed()
+    readonly property bool live:air.active
+    onLiveChanged:if(prepared)voiceBoard.cleanup()
     onAudioOnlyChanged:showFeed()
     Component { id:program;BroadcastScene {desk:deskRoot} }
     Component.onCompleted:{
@@ -187,6 +215,14 @@ Item {
         }
     }
     property bool wasSilent:false
+    Connections {
+        target:backend
+        function onStationVideoPicked(url){deskRoot.dropVideo(url)}
+    }
+    Connections {
+        target:deskRoot.movie
+        function onFailed(message){win.notice(message)}
+    }
     Connections {
         target:deskRoot.feed
         function onCoverError(message){win.notice(message)}
@@ -213,14 +249,19 @@ Item {
                 Layout.preferredWidth:1
                 Layout.alignment:Qt.AlignTop
             }
-            Loader {
+            ColumnLayout {
                 visible:deskRoot.audioOnly
-                active:visible
                 Layout.fillWidth:true
                 Layout.preferredWidth:1
-                Layout.preferredHeight:Math.min(ui.px(545),width*.64)
                 Layout.alignment:Qt.AlignTop
-                sourceComponent:BroadcastRadio {desk:deskRoot}
+                spacing:ui.px(14)
+                Loader {
+                    active:deskRoot.audioOnly
+                    Layout.fillWidth:true
+                    Layout.preferredHeight:Math.min(ui.px(545),width*.64)
+                    sourceComponent:BroadcastRadio {desk:deskRoot}
+                }
+                VoicePads {}
             }
             BroadcastTargets {
                 id:targets
@@ -283,11 +324,19 @@ Item {
         }
         Txt {
             Layout.fillWidth:true;wrapMode:Text.Wrap
+            visible:deskRoot.sendsVideo&&deskRoot.videoFile
+            color:deskRoot.videoSound?ui.orange:ui.soft
+            text:deskRoot.videoSound?qsTr("The MP4 restarts from the beginning. Its audio joins every destination, including Icecast."):
+                qsTr("The MP4 restarts from the beginning with its audio muted.")
+        }
+        Txt {
+            Layout.fillWidth:true;wrapMode:Text.Wrap
             text:deskRoot.air.streamMuted?
                 qsTr("Listeners will hear silence. Unlock On air and unmute to send audio."):
+                deskRoot.padsOnly?qsTr("Music is muted. Listeners will hear silence until you play a voice drop on air or open an input."):
                 !deskRoot.hasMusic?qsTr("Only the active inputs will go live. On air will lock at %1.").arg(deskRoot.db(deskRoot.air.streamGain)):
                 qsTr("On air will lock at %1. The player will start or continue playing, even if your monitor is muted.").arg(deskRoot.db(deskRoot.air.streamGain))
-            color:deskRoot.air.streamMuted?ui.orange:ui.soft
+            color:deskRoot.air.streamMuted||deskRoot.padsOnly?ui.orange:ui.soft
         }
         Repeater {
             model:check.visible?deskRoot.enabledChannels:[]

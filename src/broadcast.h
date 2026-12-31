@@ -95,8 +95,16 @@ class Broadcast final : public QObject {
     Q_PROPERTY(bool lowerMusic READ lowerMusic WRITE setLowerMusic NOTIFY mixChanged)
     Q_PROPERTY(bool autoDuck READ autoDuck WRITE setAutoDuck NOTIFY mixChanged)
     Q_PROPERTY(bool duckDesktop READ duckDesktop WRITE setDuckDesktop NOTIFY mixChanged)
-    Q_PROPERTY(int duckAmount READ duckAmount WRITE setDuckAmount NOTIFY mixChanged)
+    Q_PROPERTY(double duckAmount READ duckAmount WRITE setDuckAmount NOTIFY mixChanged)
     Q_PROPERTY(int threshold READ threshold WRITE setThreshold NOTIFY mixChanged)
+    Q_PROPERTY(int attack READ attack WRITE setAttack NOTIFY mixChanged)
+    Q_PROPERTY(int release READ release WRITE setRelease NOTIFY mixChanged)
+    Q_PROPERTY(double voiceGain READ voiceGain WRITE setVoiceGain NOTIFY mixChanged)
+    Q_PROPERTY(double voicePeak READ voicePeak NOTIFY meter)
+    Q_PROPERTY(double videoPeak READ videoPeak NOTIFY meter)
+    Q_PROPERTY(int voiceId READ voiceId NOTIFY voiceChanged)
+    Q_PROPERTY(bool privateVoice READ privateVoice NOTIFY voiceChanged)
+    Q_PROPERTY(double voicePosition READ voicePosition NOTIFY voiceTime)
     Q_PROPERTY(double streamGain READ streamGain WRITE setStreamGain NOTIFY mixChanged)
     Q_PROPERTY(bool streamMuted READ streamMuted WRITE setStreamMuted NOTIFY mixChanged)
     Q_PROPERTY(bool autoLevel READ autoLevel WRITE setAutoLevel NOTIFY mixChanged)
@@ -133,14 +141,28 @@ public:
     bool lowerMusic()const{return m_settings.lowerMusic;}
     bool autoDuck()const{return m_settings.autoDuck;}
     bool duckDesktop()const{return m_settings.duckDesktop;}
-    int duckAmount()const{return m_settings.duckAmount;}
+    double duckAmount()const{return m_settings.duckAmount;}
     int threshold()const{return m_settings.threshold;}
+    int attack()const{return m_settings.attack;}
+    int release()const{return m_settings.release;}
+    double voiceGain()const{return m_settings.voiceGain;}
+    double voicePeak()const{return m_levels.voice;}
+    double videoPeak()const{return m_levels.video;}
+    int voiceId()const{return m_voiceId;}
+    bool privateVoice()const{return m_privateVoice;}
+    double voicePosition()const;
+    void setAttack(int value);
+    void setRelease(int value);
+    void setVoiceGain(double value);
+    Q_INVOKABLE void monitorVolume(double volume);
+    Q_INVOKABLE bool playVoice(int id,const QString &file,bool headphones);
+    Q_INVOKABLE void stopVoice();
     void setMusicGain(double value);
     void setMusicMuted(bool muted);
     void setLowerMusic(bool lower);
     void setAutoDuck(bool enabled);
     void setDuckDesktop(bool enabled);
-    void setDuckAmount(int value);
+    void setDuckAmount(double value);
     void setThreshold(int value);
     Q_INVOKABLE void closeInputs();
     double streamGain()const{return m_settings.gain;}
@@ -163,6 +185,9 @@ signals:
     void tick();
     void meter();
     void mixChanged();
+    void voiceChanged();
+    void voiceTime();
+    void voiceEnded(int id);
     void failed(QString text);
 private:
     friend class Destination;
@@ -172,12 +197,17 @@ private:
     void finish(bool reset);
     void checkProfiles(const QJsonArray &profiles);
     void updateMix();
+    void endVoice(bool discard);
     void attachAudio(AirEncoder *encoder);
     void releaseEncoder(AirEncoder *encoder);
     QString m_program,m_station,m_error;
     QList<Destination*> m_channels;
     Spectrum *m_spectrum,*m_visual;
     Equalizer *m_eq;
+    Equalizer *m_voice;
+    int m_voiceId=0;
+    double m_monitorVolume=.72;
+    bool m_privateVoice=false;
     ProgramFeed *m_feed;
     AirEncoder *m_encoder=nullptr,*m_preview=nullptr;
     QTimer m_timer;

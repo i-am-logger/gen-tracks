@@ -127,6 +127,17 @@ void PortalFilePicker::openArtwork() {
     }, Action::Open);
 }
 
+void PortalFilePicker::openVideo() {
+    const PortalFileFilters filters{
+        {tr("MP4 video"), {{1, "video/mp4"}, {0, "*.mp4"}, {0, "*.MP4"}}}
+    };
+    requestFile("OpenFile", tr("Choose video"), {
+        {"modal",true},{"multiple",false},
+        {"current_folder",portalPathBytes(QStandardPaths::writableLocation(QStandardPaths::MoviesLocation))},
+        {"filters",QVariant::fromValue(filters)},{"accept_label",tr("Choose")}
+    },Action::Open);
+}
+
 void PortalFilePicker::folder(const QString &where) {
     requestFile("OpenFile", tr("Choose folder"), {
         {"modal", true}, {"directory", true},

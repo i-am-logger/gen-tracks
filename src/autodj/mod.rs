@@ -4,6 +4,7 @@
 mod audio;
 mod plan;
 mod probe;
+mod voices;
 
 use anyhow::{Result, ensure};
 use audio::{BLOCK, Blend, Deck};
@@ -75,6 +76,7 @@ struct Song {
     bass: PathBuf,
     vocal_gain: f64,
     bass_gain: f64,
+    voices: Vec<voices::Clip>,
 }
 
 impl Song {
@@ -120,6 +122,10 @@ struct Queue {
 
 #[derive(Deserialize)]
 struct Start {
+    #[serde(default)]
+    radio: bool,
+    #[serde(default)]
+    straight: bool,
     track: Song,
     offset: f64,
     #[serde(default)]
@@ -131,6 +137,7 @@ struct Start {
 #[derive(Deserialize)]
 struct Control {
     queue: Option<Queue>,
+    reserve: Option<i64>,
     #[serde(default)]
     mix: bool,
 }
@@ -149,6 +156,17 @@ fn scan(cache: &mut Cache, song: &Song) -> Result<Profile> {
 }
 
 fn cue(song: Song, profile: Profile, s: &Settings, offset: f64, speed: f64) -> Info {
+    // Placement times refer to the original song. Preserve its clock and
+    // learned boundaries wherever the presenter has authored speech.
+    if !song.voices.is_empty() {
+        return Info {
+            from: offset.clamp(0., song.duration),
+            end: song.duration,
+            speed: 1.,
+            song,
+            profile,
+        };
+    }
     let from = if offset <= 0. && s.trim {
         profile.head
     } else {
@@ -325,6 +343,11 @@ impl Planner {
 }
 
 struct Show {
+    radio: bool,
+    reserved: bool,
+    timeline: voices::Timeline,
+    voice: i64,
+    in_break: bool,
     queue: Arc<Queue>,
     history: Vec<i64>,
     current: Deck,
@@ -343,6 +366,8 @@ struct Show {
 impl Show {
     fn new(start: Start) -> Result<Self> {
         let Start {
+            radio,
+            straight,
             track,
             queue,
             offset,
@@ -358,8 +383,11 @@ impl Show {
         };
         let mut skipped = HashSet::new();
         let mut open = |song: &Song, from, rate| {
-            if let Ok(profile) = scan(&mut cache, song)
-                && (!queue.settings.trim || !profile.silent)
+            if let Ok(profile) = if straight {
+                Ok(Profile::default())
+            } else {
+                scan(&mut cache, song)
+            } && (!queue.settings.trim || !profile.silent)
                 && let Ok(deck) = Deck::open(
                     cue(song.clone(), profile, &queue.settings, from, rate),
                     &queue.settings,
@@ -394,7 +422,13 @@ impl Show {
             history.push(current.info.song.id);
         }
         let planner = Planner::new(cache);
+        let timeline = voices::Timeline::for_song(&current.info, &mut skipped);
         Ok(Self {
+            radio,
+            reserved: false,
+            timeline,
+            voice: 0,
+            in_break: false,
             queue: Arc::new(queue),
             history,
             current,
@@ -428,7 +462,8 @@ impl Show {
         let source = |n: u64| now.info.from + seconds(n) * now.info.speed;
         let s = json!({
             "at":self.elapsed,"id":now.info.song.id,"offset":now.source_time(),
-            "speed":now.info.speed,"bpm":now.info.bpm(),"key":now.info.key(),
+            "speed":if self.in_break{0.}else{now.info.speed},"bpm":now.info.bpm(),"key":now.info.key(),
+            "voice":self.voice,"break":self.in_break,
             "layers":now.layers,"db":20.*now.gain.log10(),"pass":pass,"waiting":self.waiting,
             "skipped":self.skipped.len(),"fading":self.fading.is_some(),
             "stems":self.fading.as_ref().unwrap_or(&self.queue.settings).stems,
@@ -444,18 +479,42 @@ impl Show {
 
     fn plan_join(&mut self) {
         if let Some(next) = &self.next {
-            self.join = Some(plan::transition(
+            let plan = plan::transition(
                 &self.current.info,
                 &next.info,
                 self.current.played,
                 &self.queue.settings,
                 self.force,
-            ));
+            );
+            self.join = Some(
+                if self.radio
+                    && (self.reserved || voices::overlaps(&self.current.info, &next.info, &plan))
+                {
+                    Join {
+                        at: self.current.info.len(),
+                        length: 0,
+                        synced: false,
+                    }
+                } else {
+                    plan
+                },
+            );
         }
         self.announce(false);
     }
 
     fn on_control(&mut self, control: Control) -> Result<()> {
+        // A one-off pad queued by the host needs a clean handoff to the
+        // next deck. Do not rewind a crossfade that has already started.
+        if let Some(id) = control.reserve
+            && self.fading.is_none()
+            && (id == 0 || id == self.current.info.song.id)
+        {
+            self.reserved = id != 0;
+            if self.next.is_some() {
+                self.plan_join();
+            }
+        }
         if let Some(queue) = control.queue
             && queue.settings.valid()
             && queue != *self.queue
@@ -478,6 +537,9 @@ impl Show {
             return Ok(false);
         };
         self.current = deck;
+        self.reserved = false;
+        self.timeline = voices::Timeline::for_song(&self.current.info, &mut self.skipped);
+        self.voice = 0;
         self.force = false;
         self.fading = None;
         if self.reset {
@@ -487,8 +549,34 @@ impl Show {
         self.schedule(self.reset)?;
         Ok(true)
     }
+    fn breaks(&mut self, opening: bool, sink: &mut impl Write) -> Result<()> {
+        if !self.radio {
+            return Ok(());
+        }
+        let cues = if opening {
+            &mut self.timeline.before
+        } else {
+            &mut self.timeline.after
+        };
+        if cues.is_empty() {
+            return Ok(());
+        }
+        self.in_break = true;
+        for clip in std::mem::take(cues) {
+            self.voice = clip.id;
+            self.announce(false);
+            if !voices::play_break(&clip, sink, &mut self.elapsed)? {
+                self.skipped.insert(clip.id);
+            }
+        }
+        self.voice = 0;
+        self.in_break = false;
+        self.announce(false);
+        Ok(())
+    }
     fn run(&mut self, controls: Receiver<Control>, mut sink: impl Write) -> Result<()> {
         self.schedule(false)?;
+        self.breaks(true, &mut sink)?;
         let mut out = [0u8; BLOCK * 8];
         loop {
             loop {
@@ -511,9 +599,11 @@ impl Show {
             let mut n = self.current.remaining().min(BLOCK as u64);
             if let Some(join) = &self.join {
                 if position >= join.at + join.length || n == 0 {
+                    self.breaks(false, &mut sink)?;
                     if !self.advance()? {
                         break;
                     }
+                    self.breaks(true, &mut sink)?;
                     continue;
                 }
                 if position >= join.at {
@@ -527,6 +617,7 @@ impl Show {
                 }
             }
             if n == 0 {
+                self.breaks(false, &mut sink)?;
                 break;
             }
             let n = n as usize;
@@ -561,7 +652,18 @@ impl Show {
                     audio::encode([frame[0], frame[1]], bytes);
                 }
             }
-            sink.write_all(&out[..n * 8])?;
+            if self.radio {
+                let mut lane = [voices::EMPTY; BLOCK];
+                let at = frames(self.current.info.from) + position;
+                let voice = self.timeline.fill(at, &mut lane[..n], &mut self.skipped);
+                if self.voice != voice {
+                    self.voice = voice;
+                    self.announce(false);
+                }
+                voices::write(&mut sink, &out[..n * 8], &lane)?;
+            } else {
+                sink.write_all(&out[..n * 8])?;
+            }
             sink.flush()?;
             self.elapsed += n as u64;
         }

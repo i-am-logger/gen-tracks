@@ -146,6 +146,17 @@ void Equalizer::setLevel(double volume) {
     if (m_sink) m_sink->setVolume(m_volume*m_volume);
 }
 
+// A live pad has its own decoder and monitor. Make room for it on the
+// local music copy only, after sending the clean stems to the encoder.
+void Equalizer::lowerForVoice(double depth,int milliseconds) {
+    const auto target=std::pow(10.,-qBound(0.,depth,30.)/20.);
+    if(target==m_localTarget)return;
+    m_localTarget=target;
+    m_localRamp=std::max(1,milliseconds*(ToneFilter::rate/1000));
+    m_localStep=(target-m_localMusic)/m_localRamp;
+    if(!m_running){m_localMusic=target;m_localRamp=0;}
+}
+
 QAudioDevice Equalizer::selectedDevice() const {
     if(m_monitorId.isEmpty())return QMediaDevices::defaultAudioOutput();
     for(const auto &output:QMediaDevices::audioOutputs())
@@ -284,6 +295,7 @@ bool Equalizer::playDj(const QString &path, double seconds, const QVariantMap &r
     }
     m_start=m_position=std::max(0.,seconds);
     m_mixing=!request.isEmpty();
+    m_radio=m_mixing&&request.value("radio").toBool();
     m_filter.reset();
     emit positionChanged();
     open(QIODevice::ReadOnly|QIODevice::Unbuffered);
@@ -339,8 +351,8 @@ void Equalizer::djCommand(const QVariantMap &command){
 
 // A single track can be reopened at its cursor after pausing. During a
 // blend, hold both decoder pipes at the exact same sample instead.
-bool Equalizer::holdBlend(){
-    if(!m_mixing || !m_dj.value("fading").toBool())return false;
+bool Equalizer::holdBlend(bool interruption){
+    if(!m_mixing || (!interruption && !m_dj.value("fading").toBool() && !m_dj.value("voice").toLongLong()))return false;
     m_held=true;
     m_pace.stop();
     if(m_sink)m_sink->suspend();
@@ -400,6 +412,8 @@ void Equalizer::releasePipe() {
 void Equalizer::halt() {
     m_pace.stop();
     m_held=false;
+    m_localMusic=m_localTarget;
+    m_localRamp=0;
     closeMonitor();
     releasePipe();
     if (m_process) {
@@ -425,15 +439,15 @@ void Equalizer::halt() {
 void Equalizer::fill() {
     if (m_fd<0) return;
     char data[16384];
-    while (m_data.size()<cacheBytes) {
+    while (inputBytes()<cacheBytes) {
         const auto n=::read(m_fd,data,sizeof(data));
         if (n>0) m_data.append(data,n);
         else if (!n) { releasePipe(); break; }
         else if (errno==EAGAIN) break;
         else if (errno!=EINTR) { fail(tr("Could not decode this recording.")); return; }
     }
-    if (m_notifier) m_notifier->setEnabled(m_data.size()<cacheBytes);
-    if (!m_running && (m_data.size()>=startup || (m_fd<0 && inputBytes()))) {
+    if (m_notifier) m_notifier->setEnabled(inputBytes()<cacheBytes);
+    if (!m_running && (inputBytes()>=startup || (m_fd<0 && inputBytes()))) {
         m_running=true;
         if(m_onAir)startClock();
         startMonitor();
@@ -442,7 +456,7 @@ void Equalizer::fill() {
 }
 
 qint64 Equalizer::inputBytes() const {
-    return m_data.size()/frameSize*frameSize;
+    return m_data.size()/(m_radio?5*int(sizeof(float)):frameSize)*frameSize;
 }
 
 qint64 Equalizer::bytesAvailable() const {
@@ -452,13 +466,38 @@ qint64 Equalizer::bytesAvailable() const {
 qint64 Equalizer::render(char *data,qint64 size) {
     const qint64 bytes=qMin(size,inputBytes())/frameSize*frameSize;
     if (!bytes) return 0;
-    std::memcpy(data,m_data.constData(),bytes);
-    m_data.remove(0,bytes);
-    m_filter.process(reinterpret_cast<float *>(data),int(bytes/frameSize));
+    const int frames=int(bytes/frameSize);
+    auto *pcm=reinterpret_cast<float *>(data);
+    QByteArray cues;
+    if(m_radio){
+        // The radio worker sends stereo music, stereo voice and a per-frame
+        // reduction. Keep them aligned through arbitrary pipe read sizes.
+        cues.resize(frames*3*sizeof(float));
+        const char *raw=m_data.constData();
+        for(int i=0;i<frames;++i){
+            std::memcpy(pcm+2*i,raw+5*i*sizeof(float),frameSize);
+            std::memcpy(cues.data()+3*i*sizeof(float),raw+(5*i+2)*sizeof(float),3*sizeof(float));
+        }
+        m_data.remove(0,frames*5*sizeof(float));
+    }else{
+        std::memcpy(data,m_data.constData(),bytes);
+        m_data.remove(0,bytes);
+    }
+    m_filter.process(pcm,frames);
+    if(receivers(SIGNAL(programLayers(QByteArray,QByteArray))))emit programLayers(QByteArray(data,bytes),cues);
+    if(m_radio||m_localMusic!=1.||m_localRamp){
+        const auto *lane=m_radio?reinterpret_cast<const float *>(cues.constData()):nullptr;
+        for(int i=0;i<frames;++i){
+            if(m_localRamp)m_localMusic=--m_localRamp?m_localMusic+m_localStep:m_localTarget;
+            const auto scale=lane?std::min(m_localMusic,1.-lane[i*3+2]):m_localMusic;
+            if(scale==1. && (!lane||(!lane[i*3] && !lane[i*3+1])))continue;
+            for(int c=0;c<2;++c)pcm[i*2+c]=protect(pcm[i*2+c]*scale+(lane?lane[i*3+c]:0.));
+        }
+    }
     // The broadcast tap is post-EQ and independent of speaker volume.
     if (receivers(SIGNAL(programAudio(QByteArray)))) emit programAudio(QByteArray(data,bytes));
     m_frames+=bytes/frameSize;
-    if (m_visualize) m_spectrum->receive(QAudioBuffer(QByteArray(data,bytes),m_format));
+    if (m_visualize && m_spectrum) m_spectrum->receive(QAudioBuffer(QByteArray(data,bytes),m_format));
     return bytes;
 }
 
@@ -514,7 +553,7 @@ qint64 Equalizer::readData(char *data,qint64 size) {
 void Equalizer::pump() {
     m_pending=false;
     if (!m_running || m_held || (!m_sink && !m_onAir)) return;
-    if (m_notifier && !m_notifier->isEnabled() && m_data.size()<cacheBytes/2)
+    if (m_notifier && !m_notifier->isEnabled() && inputBytes()<cacheBytes/2)
         m_notifier->setEnabled(true);
     const qint64 pending=m_onAir?0:qMax<qint64>(0,m_sink->bufferSize()-m_sink->bytesFree()+m_monitorPcm.size())/frameSize;
     const auto played=qMax<qint64>(0,m_frames-pending);

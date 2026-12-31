@@ -232,6 +232,7 @@ impl Library {
             .db
             .prepare("SELECT track FROM members WHERE playlist=?1 ORDER BY position, track")?;
         let mut lists = vec![];
+        let mut cues = crate::voice_cues::read_all(&self.db)?;
         // Build searchable text at most once per matching track, even with
         // several smart lists. Metadata-only rules skip text indexing.
         let search = vec![std::cell::OnceCell::new(); tracks.len()];
@@ -251,6 +252,7 @@ impl Library {
                 rule,
                 mix,
                 members: tracks,
+                cues: cues.remove(&id).unwrap_or_default(),
             });
         }
         Ok(lists)
@@ -384,7 +386,12 @@ pub enum Destination {
     Adjacent(bool),
 }
 
-fn update_members(db: &Connection, list: i64, tracks: &[i64], present: bool) -> Result<()> {
+pub(crate) fn update_members(
+    db: &Connection,
+    list: i64,
+    tracks: &[i64],
+    present: bool,
+) -> Result<()> {
     if tracks.is_empty() {
         return Ok(());
     }

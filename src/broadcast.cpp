@@ -5,6 +5,7 @@
 #include "spectrum.h"
 
 #include <QCoreApplication>
+#include <QFileInfo>
 #include <QAudioBuffer>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -222,7 +223,38 @@ void Destination::end(bool clear){
 
 Broadcast::Broadcast(Spectrum *spectrum,Equalizer *eq,QObject *parent,const QString &program)
     :QObject(parent),m_program(program.isEmpty()?QCoreApplication::applicationFilePath():program),
-      m_spectrum(spectrum),m_visual(new Spectrum(this)),m_eq(eq),m_feed(new ProgramFeed(this)){
+      m_spectrum(spectrum),m_visual(new Spectrum(this)),m_eq(eq),
+      m_voice(new Equalizer(nullptr,this)),m_feed(new ProgramFeed(this)){
+    // A second, bounded decoder keeps announcements independent of both
+    // decks. Auditions stop at the chosen monitor, even during a live show.
+    if(m_eq)connect(m_eq,&Equalizer::monitorIdChanged,this,[this]{
+        m_voice->setMonitorId(m_eq->monitorId());
+        m_feed->movie()->setMonitor(m_eq->selectedDevice(),m_monitorVolume);
+    });
+    if(m_eq)connect(m_eq,&Equalizer::monitorsChanged,this,[this]{
+        m_feed->movie()->setMonitor(m_eq->selectedDevice(),m_monitorVolume);
+    });
+    connect(m_feed->movie(),&StationVideo::prepared,this,[this]{
+        if(m_eq)m_feed->movie()->setMonitor(m_eq->selectedDevice(),m_monitorVolume);
+    });
+    connect(m_feed->movie(),&StationVideo::gainChanged,this,[this]{
+        m_settings.videoGain=m_feed->movie()->gain();
+        updateMix();
+    });
+    connect(m_voice,&Equalizer::positionChanged,this,&Broadcast::voiceTime);
+    connect(m_voice,&Equalizer::started,this,[this]{
+        if(m_eq && m_voiceId>0 && !m_privateVoice)
+            m_eq->lowerForVoice(m_settings.duckAmount,m_settings.attack);
+    });
+    connect(m_voice,&Equalizer::programAudio,this,[this](const QByteArray &audio) {
+        if(!m_voiceId || m_privateVoice)return;
+        if(auto *target=m_encoder?m_encoder:m_preview)target->pushVoice(audio);
+    });
+    connect(m_voice,&Equalizer::ended,this,[this]{endVoice(false);});
+    connect(m_voice,&Equalizer::failure,this,[this](const QString &message) {
+        endVoice(true);
+        emit failed(message);
+    });
     for(const auto &name:{"icecast","youtube","x"}){
         auto *channel=new Destination(name,this);
         m_channels<<channel;
@@ -246,6 +278,7 @@ Broadcast::Broadcast(Spectrum *spectrum,Equalizer *eq,QObject *parent,const QStr
 }
 
 Broadcast::~Broadcast(){
+    m_voice->halt();
     previewAudio(false);
     if(active())finish(true);
     for(auto *proc:findChildren<QProcess *>()){
@@ -367,9 +400,12 @@ void Broadcast::setDuckDesktop(bool enabled) {
     updateMix();
 }
 
-void Broadcast::setDuckAmount(int value) {
-    value=qBound(6,value,24);
+void Broadcast::setDuckAmount(double value) {
+    if(!std::isfinite(value))return;
+    value=std::round(qBound(0.,value,30.)*2.)/2.;
     if(value==m_settings.duckAmount)return;
+    if(m_eq && m_voiceId>0 && !m_privateVoice)
+        m_eq->lowerForVoice(value,value>m_settings.duckAmount?m_settings.attack:m_settings.release);
     m_settings.duckAmount=value;
     updateMix();
 }
@@ -381,7 +417,80 @@ void Broadcast::setThreshold(int value) {
     updateMix();
 }
 
+void Broadcast::setAttack(int value) {
+    value=qBound(10,value,500);
+    if(value==m_settings.attack)return;
+    m_settings.attack=value;
+    updateMix();
+}
+
+void Broadcast::setRelease(int value) {
+    value=qBound(100,value,3000);
+    if(value==m_settings.release)return;
+    m_settings.release=value;
+    updateMix();
+}
+
+void Broadcast::setVoiceGain(double value) {
+    if(!std::isfinite(value))return;
+    value=std::round(qBound(-36.,value,6.)*2.)/2.;
+    if(value==m_settings.voiceGain)return;
+    m_settings.voiceGain=value;
+    monitorVolume(m_monitorVolume);
+    updateMix();
+}
+
+void Broadcast::monitorVolume(double volume) {
+    m_monitorVolume=qBound(0.,volume,1.);
+    if(m_eq)m_feed->movie()->setMonitor(m_eq->selectedDevice(),m_monitorVolume);
+    // Equalizer squares the knob before passing it to the audio sink.
+    m_voice->setLevel(m_monitorVolume*std::pow(10.,voiceGain()/40.));
+}
+
+double Broadcast::voicePosition()const {
+    return m_voiceId?m_voice->position():0.;
+}
+
+bool Broadcast::playVoice(int id,const QString &file,bool headphones) {
+    if(!id || (id<0 && !headphones) || !QFileInfo(file).isFile()) {
+        emit failed(tr("Voice clip unavailable. Choose an existing recording."));
+        return false;
+    }
+    if(headphones && (m_monitorVolume==0 || (m_eq && !m_eq->monitorAvailable()))) {
+        emit failed(tr("Turn up Monitor and connect headphones to preview."));
+        return false;
+    }
+    stopVoice();
+    m_voiceId=id;
+    m_privateVoice=headphones;
+    if(m_eq)m_voice->setMonitorId(m_eq->monitorId());
+    m_voice->setOnAir(active() && !headphones);
+    monitorVolume(m_monitorVolume);
+    emit voiceChanged();
+    return m_voice->playFile(file,0.);
+}
+
+void Broadcast::stopVoice() {
+    endVoice(true);
+}
+
+void Broadcast::endVoice(bool discard) {
+    if(!m_voiceId)return;
+    const int id=m_voiceId;
+    if(discard)m_voice->halt();
+    if(!m_privateVoice) {
+        if(m_eq)m_eq->lowerForVoice(0,m_settings.release);
+        if(auto *target=m_encoder?m_encoder:m_preview)target->endVoice(discard);
+    }
+    m_privateVoice=false;
+    m_voiceId=0;
+    emit voiceChanged();
+    emit voiceTime();
+    emit voiceEnded(id);
+}
+
 void Broadcast::closeInputs() {
+    stopVoice();
     m_inputs.reset();
     setLowerMusic(false);
     setMusicMuted(false);
@@ -408,8 +517,10 @@ void Broadcast::attachAudio(AirEncoder *encoder) {
     encoder->setMix(m_settings,feeds);
     encoder->visualize(m_visualize);
     m_visual->listen(m_visualize);
-    if(m_eq)connect(m_eq,&Equalizer::programAudio,encoder,&AirEncoder::pushAudio);
+    if(m_eq)connect(m_eq,&Equalizer::programLayers,encoder,&AirEncoder::pushLayers);
     if(m_spectrum)connect(m_spectrum,&Spectrum::programAudio,encoder,&AirEncoder::pushAudio);
+    connect(m_feed->movie(),&StationVideo::samples,encoder,&AirEncoder::pushVideoAudio);
+    connect(m_feed->movie(),&StationVideo::flushAudio,encoder,&AirEncoder::flushVideoAudio);
     connect(encoder,&AirEncoder::meter,this,[this,encoder](AirMeter levels,int drops){
         if(encoder!=m_encoder && encoder!=m_preview)return;
         if(m_visualize) {
@@ -434,6 +545,7 @@ void Broadcast::attachAudio(AirEncoder *encoder) {
 void Broadcast::releaseEncoder(AirEncoder *encoder) {
     if(m_eq)disconnect(m_eq,nullptr,encoder,nullptr);
     if(m_spectrum)disconnect(m_spectrum,nullptr,encoder,nullptr);
+    disconnect(m_feed->movie(),nullptr,encoder,nullptr);
     connect(encoder,&QThread::finished,encoder,&QObject::deleteLater);
     encoder->finish();
     if(encoder->isFinished())encoder->deleteLater();
@@ -466,6 +578,9 @@ bool Broadcast::start(int height,int bitrate,const QString &station) {
         else{video=true;x|=c->service()=="x";}
     }
     if(!radio && !video)return false;
+    // A video being auditioned at the desk is never an implicit source
+    // when starting an Icecast-only show.
+    if(!video)m_feed->movie()->standby();
     if(video && ((height!=720 && height!=1080) || bitrate<1500 || bitrate>10000 || !m_feed->ready()))return false;
     m_station=station.trimmed().left(80);
     m_height=video?height:0;
@@ -477,6 +592,7 @@ bool Broadcast::start(int height,int bitrate,const QString &station) {
         return false;
     }
     const auto adjustment=m_levels.adjustment;
+    stopVoice();
     previewAudio(false);
     // X uses a three-second GOP, also within YouTube's four-second limit.
     auto *encoder=m_encoder=new AirEncoder(m_height,bitrate,x?3:2,radio,this,adjustment);

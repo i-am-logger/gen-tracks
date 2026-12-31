@@ -127,7 +127,13 @@ public:
     }
 };
 
-ProgramFeed::ProgramFeed(QObject *parent):QObject(parent){
+ProgramFeed::ProgramFeed(QObject *parent):QObject(parent),m_movie(new StationVideo(this)){
+    connect(m_movie,&StationVideo::frame,this,[this]{if(m_mode=="video")refresh();});
+    connect(m_movie,&StationVideo::prepared,this,[this]{
+        if(m_mode!="video")choose("video");
+        else updateRendering();
+        if(!m_visible&&!onAir())m_movie->standby();
+    });
     m_timer.setTimerType(Qt::PreciseTimer);
     m_timer.setSingleShot(true);
     connect(&m_timer,&QTimer::timeout,this,&ProgramFeed::render);
@@ -140,6 +146,7 @@ ProgramFeed::ProgramFeed(QObject *parent):QObject(parent){
 ProgramFeed::~ProgramFeed(){
     m_height=0;m_visible=false;
     release();
+    m_movie->reset();
     m_scene.reset();
 }
 
@@ -148,6 +155,7 @@ void ProgramFeed::prepare(QQmlComponent *component,QQuickWindow *host){
     m_host=host;
     connect(host,&QObject::destroyed,this,[this]{
         m_timer.stop();m_visible=false;m_height=0;
+        m_movie->reset();
         m_scene.reset();
         release();
     });
@@ -169,18 +177,22 @@ void ProgramFeed::view(bool visible){
     if(m_visible==visible)return;
     m_visible=visible;
     if(!visible && !onAir() && sharing())release();
+    if(!visible && !onAir())m_movie->standby();
     updateRendering();
 }
 
 void ProgramFeed::choose(const QString &mode){
     if(mode==m_mode)return;
     if(onAir() && (screenMode() || mode=="screen" || mode=="area"))return;
-    if(mode!="party" && mode!="radio" && mode!="cover" && mode!="screen" && mode!="area")return;
+    if(mode!="party" && mode!="radio" && mode!="cover" && mode!="screen" && mode!="area" && mode!="video")return;
+    if(mode=="video" && onAir() && !m_movie->loaded())return;
+    if(mode!="video")m_movie->standby();
     if(sharing())release();
     m_mode=mode;
     m_error.clear();
     m_image={};
     m_scene.reset();
+    if(mode=="video" && m_movie->loaded() && !m_movie->playing())m_movie->restart();
     emit changed();
     updateRendering();
 }
@@ -197,6 +209,11 @@ void ProgramFeed::refresh(){
 bool ProgramFeed::setOnAir(int height){
     if(m_height==height)return !height || ready();
     m_height=height;
+    m_movie->cancel();
+    if(m_mode=="video"){
+        if(height)m_movie->restart();
+        else m_movie->standby();
+    }
     if(!height && sharing())release();
     m_scene.reset();
     updateRendering();
@@ -217,7 +234,7 @@ void ProgramFeed::updateRendering(){
         emit programFrame({});emit changed();
         return;
     }
-    if(screenMode() && !sharing()){
+    if((screenMode() && !sharing()) || (m_mode=="video" && !m_movie->loaded())){
         m_image={};
         emit programFrame({});
         emit changed();
@@ -228,6 +245,7 @@ void ProgramFeed::updateRendering(){
 
 void ProgramFeed::render(){
     if(m_rendering || (!m_visible && !onAir()))return;
+    if(m_mode=="video"&&!m_movie->loaded())return;
     if(screenMode() && (m_raw.isNull() || (m_mode=="area" && !m_crop.isValid())))return;
     m_lastFrame.start();
     m_rendering=true;
@@ -235,7 +253,9 @@ void ProgramFeed::render(){
     const int h=m_height?m_height:540;
     const QSize size(h*16/9,h);
     QImage frame;
-    if(screenMode()){
+    if(m_mode=="video"){
+        frame=m_movie->picture(size);
+    }else if(screenMode()){
         frame=fitScreen(m_raw,m_mode=="area"?m_crop:QRectF(0,0,1,1),size);
     }else if(m_component && m_host){
         if(!m_scene){
@@ -257,6 +277,15 @@ void ProgramFeed::render(){
     m_image=std::move(frame);
     emit programFrame(m_image);
     if(ready()!=wasReady)emit changed();
+}
+
+void ProgramFeed::chooseVideo(const QUrl &url){
+    if(onAir()&&screenMode())return;
+    if(url.isEmpty()){
+        if(onAir()&&m_mode=="video")return;
+        m_movie->reset();
+        if(m_mode=="video")updateRendering();
+    }else m_movie->stage(url);
 }
 
 void ProgramFeed::chooseCover(const QUrl &url){

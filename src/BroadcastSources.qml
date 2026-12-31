@@ -11,6 +11,7 @@ ColumnLayout {
     readonly property bool area:feed.mode==="area"
     readonly property bool party:feed.mode==="party"
     readonly property bool radio:feed.mode==="radio"
+    readonly property bool film:desk.videoFile
     property bool awaitingArea:false
     spacing:ui.px(14)
 
@@ -52,15 +53,24 @@ ColumnLayout {
             spacing:ui.px(11)
             Glyph {
                 Layout.alignment:Qt.AlignHCenter
-                name:panel.feed.error?"circle-alert":panel.area?"area":"monitor"
+                name:panel.feed.error?"circle-alert":panel.film?"video":panel.area?"area":"monitor"
                 edge:ui.px(36);tint:"#c2c7db"
             }
             Txt {
                 Layout.fillWidth:true;wrapMode:Text.Wrap
                 horizontalAlignment:Text.AlignHCenter
                 color:"#e7e9f7";font.weight:Font.DemiBold
-                text:panel.feed.error||(panel.feed.selecting?qsTr("Waiting for a screen…"):panel.area?
+                text:panel.feed.error||(panel.film?(panel.desk.movie.loading?qsTr("Loading video…"):qsTr("Drop an MP4 here or choose a file.")):
+                    panel.feed.selecting?qsTr("Waiting for a screen…"):panel.area?
                     qsTr("Choose a display, then draw a rectangle."):panel.desk.desktop?qsTr("Choose a screen to preview it here."):qsTr("Preparing preview…"))
+            }
+            Btn {
+                visible:panel.film&&!panel.desk.movie.loading
+                objectName:"broadcastAddVideo"
+                Layout.alignment:Qt.AlignHCenter
+                text:qsTr("Choose video")
+                symbol:"plus";kind:"primary"
+                onClicked:backend.pickStationVideo()
             }
             Btn {
                 visible:panel.desk.desktop&&!panel.air.active
@@ -94,17 +104,27 @@ ColumnLayout {
                     enabled:!panel.air.active||(!capture&&!panel.desk.desktop&&panel.air.video)
                     active:panel.feed.mode===modelData.key
                     pad:ui.px(5);textSize:ui.px(13)
-                    symbol:panel.width>=ui.px(475)?modelData.icon:""
-                    text:modelData.label
-                    onClicked:panel.feed.choose(modelData.key)
+                    symbol:panel.width>=ui.px(585)||panel.width<ui.px(466)?modelData.icon:""
+                    text:panel.width<ui.px(466)?"":modelData.label
+                    hint:modelData.label
+                    onClicked:{
+                        if(panel.air.active&&modelData.key==="video"&&!panel.desk.movie.loaded)
+                            backend.pickStationVideo()
+                        else panel.feed.choose(modelData.key)
+                    }
                 }
             }
         }
     }
 
+    BroadcastVideo {
+        desk:panel.desk
+        visible:panel.film&&panel.desk.movie.loaded
+    }
+    VoicePads {}
     RowLayout {
         Layout.fillWidth:true
-        visible:!panel.desk.desktop
+        visible:!panel.desk.desktop&&!panel.film
         Layout.topMargin:ui.px(1)
         Txt {
             Layout.fillWidth:true
@@ -192,7 +212,7 @@ ColumnLayout {
         }
     }
     ColumnLayout {
-        visible:!panel.desk.desktop
+        visible:!panel.desk.desktop&&!panel.film
         Layout.fillWidth:true;spacing:ui.px(8)
         RowLayout {
             Layout.fillWidth:true

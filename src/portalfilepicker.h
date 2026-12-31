@@ -16,6 +16,7 @@ public:
 
     void openAudio(bool multiple = true) override;
     void openArtwork() override;
+    void openVideo() override;
     void openLyrics() override;
     void saveAudio(const QUrl &suggestedUrl) override;
     void folder(const QString &where) override;

@@ -98,7 +98,8 @@ void AirMix::limit(float *stereo,double gain) {
     m_ceiling=next;
 }
 
-void AirMix::combine(float *stereo,const AirSettings &s,const float *mic,const float *desktop) {
+void AirMix::combine(float *stereo,const AirSettings &s,const float *mic,const float *desktop,
+                     const float *voice,const float *cue,const float *video) {
     const double voiceGain=mic?amplitude(s.micGain):0;
     // Use a short RMS gate after microphone trim. A single impulse should
     // not duck a song. Hysteresis and a hold bridge pauses between words.
@@ -120,38 +121,66 @@ void AirMix::combine(float *stereo,const AirSettings &s,const float *mic,const f
         }
     }else m_attack=m_hold=0;
 
-    // Move in dB over 40 ms down and 600 ms back up. The manual switch
-    // and the microphone share one envelope, so they never double the cut.
-    const double target=s.lowerMusic || m_hold?s.duckAmount:0.;
-    const double step=s.duckAmount;
-    m_ducking+=std::clamp(target-m_ducking,-step/60.,step/4.);
+    // A pad, a manual press and the mic share one envelope. A brief hold
+    // bridges decoder jitter. Retain the old range while turning down the
+    // depth so dragging all the way to zero can never leave a stuck cut.
+    if(voice)m_voiceHold=6;
+    else if(m_voiceHold)--m_voiceHold;
+    const double target=s.lowerMusic || m_hold || m_voiceHold?s.duckAmount:0.;
+    m_depth=std::max(m_depth,target);
+    const double step=std::max(.5,m_depth)*10;
+    m_ducking+=std::clamp(target-m_ducking,-step/std::max(10,s.release),step/std::max(10,s.attack));
+    if(std::abs(m_ducking-target)<1.e-8)m_depth=m_ducking=target;
+    const double dropGain=amplitude(s.voiceGain);
     const double musicGain=s.musicMuted?0:amplitude(s.musicGain+m_adjustment-m_ducking);
+    const double baseline=s.musicMuted?0:amplitude(s.musicGain+m_adjustment);
     const double appGain=desktop?amplitude(s.desktopGain-(s.duckDesktop?m_ducking:0)):0;
+    const double appBase=desktop?amplitude(s.desktopGain):0;
+    const double filmGain=video?amplitude(s.videoGain-m_ducking):0;
+    const double filmBase=video?amplitude(s.videoGain):0;
+    double scheduled=1.;
     for(int frame=0;frame<frames;++frame) {
-        const auto music=ramp(m_music,musicGain,frame);
-        const auto voice=ramp(m_mic,voiceGain,frame);
-        const auto app=ramp(m_desktop,appGain,frame);
+        auto music=ramp(m_music,musicGain,frame);
+        const auto trim=ramp(m_mic,voiceGain,frame);
+        auto app=ramp(m_desktop,appGain,frame);
+        auto film=ramp(m_video,filmGain,frame);
+        if(cue&&cue[frame*3+2]>0) {
+            const auto gain=1.-std::clamp(clean(cue[frame*3+2]),0.,1.);
+            music=std::min(music,baseline*gain);
+            film=std::min(film,filmBase*gain);
+            if(s.duckDesktop)app=std::min(app,appBase*gain);
+            scheduled=std::min(scheduled,gain);
+        }
+        const auto drop=ramp(m_voice,dropGain,frame);
         for(int i=frame*2;i<frame*2+2;++i) {
             const double song=stereo[i]*music;
-            const double speech=mic?clean(mic[i])*voice:0.;
+            const double speech=mic?clean(mic[i])*trim:0.;
             const double other=desktop?clean(desktop[i])*app:0.;
+            const double soundtrack=video?clean(video[i])*film:0.;
+            const double clip=(voice?clean(voice[i])*drop:0.)+(cue?clean(cue[frame*3+i%2]):0.);
             m_meter.music=std::max(m_meter.music,std::abs(song));
             m_meter.mic=std::max(m_meter.mic,std::abs(speech));
             m_meter.desktop=std::max(m_meter.desktop,std::abs(other));
-            stereo[i]=float(song+speech+other);
+            m_meter.voice=std::max(m_meter.voice,std::abs(clip));
+            m_meter.video=std::max(m_meter.video,std::abs(soundtrack));
+            stereo[i]=float(song+speech+other+clip+soundtrack);
         }
     }
     m_music=musicGain;
     m_mic=voiceGain;
     m_desktop=appGain;
+    m_voice=dropGain;
+    m_video=filmGain;
+    m_meter.ducking=scheduled<1.?-20.*std::log10(std::max(.001,scheduled)):0.;
 }
 
-void AirMix::process(float *stereo,const AirSettings &settings,const float *mic,const float *desktop) {
+void AirMix::process(float *stereo,const AirSettings &settings,const float *mic,const float *desktop,
+                     const float *voice,const float *cue,const float *video) {
     // Malformed float files can contain infinities or enormous samples.
     // Keep them out of the filter state and leave room for gain in float.
     for(int i=0;i<frames*2;++i)stereo[i]=float(clean(stereo[i]));
     measure(stereo,settings.autoLevel);
-    combine(stereo,settings,mic,desktop);
+    combine(stereo,settings,mic,desktop,voice,cue,video);
     const auto gain=settings.muted?0.:amplitude(settings.gain);
     if(m_gain<0)m_gain=gain;
     limit(stereo,(m_gain+gain)/2);
@@ -169,7 +198,7 @@ void AirMix::process(float *stereo,const AirSettings &settings,const float *mic,
 AirMeter AirMix::takeMeter() {
     auto result=m_meter;
     result.adjustment=m_adjustment;
-    result.ducking=m_ducking;
+    result.ducking=std::max(result.ducking,m_ducking);
     result.silent=m_quiet>=silenceBlocks;
     m_meter={};
     return result;
