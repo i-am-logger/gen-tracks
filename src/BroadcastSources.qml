@@ -39,10 +39,12 @@ ColumnLayout {
     Rectangle {
         id:preview
         objectName:"broadcastPreview"
-        // Only the monitor is resized. Reserve the source controls above the
-        // transport even when the window is wide enough for two columns.
+        // Only the monitor is resized. Keep the source picker and the active
+        // sharing or video controls above the player, even in two columns.
+        readonly property real controlsHeight:panel.desk.desktop?sharingControls.implicitHeight:
+            videoControls.visible?videoControls.implicitHeight:0
         readonly property real availableHeight:Math.max(1,panel.desk.height-tools.implicitHeight-panel.spacing-ui.px(8)
-            -(panel.desk.desktop?sharingControls.implicitHeight+panel.spacing:0))
+            -(controlsHeight>0?controlsHeight+panel.spacing:0))
         readonly property real fitWidth:Math.min(panel.width,availableHeight*16/9)
         // A shared desktop, region or MP4 must show the full program frame.
         readonly property bool zoomable:panel.feed.ready&&(panel.party||panel.radio||panel.feed.mode==="cover")
@@ -179,7 +181,39 @@ ColumnLayout {
         }
     }
 
+    // Keep Stop sharing above the soundboard even when all pads are open.
+    ColumnLayout {
+        visible:panel.desk.desktop
+        Layout.fillWidth:true;spacing:ui.px(9)
+        RowLayout {
+            id:sharingControls
+            objectName:"broadcastSharingControls"
+            Layout.fillWidth:true
+            Txt {
+                Layout.fillWidth:true
+                text:panel.area?qsTr("Selected area"):qsTr("Screen sharing")
+                font.weight:Font.Bold;font.pixelSize:ui.px(17)
+            }
+            Btn {
+                visible:panel.area&&panel.feed.ready&&!panel.air.active
+                symbol:"area";kind:"outline";text:qsTr("Redraw")
+                onClicked:region.select()
+            }
+            Btn {
+                objectName:"broadcastRelease"
+                visible:panel.feed.sharing
+                symbol:"square";text:qsTr("Stop sharing");kind:"danger"
+                onClicked:panel.feed.release()
+            }
+        }
+        Txt {
+            Layout.fillWidth:true;wrapMode:Text.Wrap
+            text:qsTr("Choose desktop sound in Inputs. Move this window outside the shared area to avoid a repeating image.")
+            color:ui.soft
+        }
+    }
     BroadcastVideo {
+        id:videoControls
         desk:panel.desk
         visible:panel.film&&panel.desk.movie.loaded
     }
@@ -302,35 +336,6 @@ ColumnLayout {
             font.pixelSize:ui.sm;color:ui.muted
             text:panel.feed.mode==="cover"?qsTr("Drop an image here or use the current track’s artwork."):
                 qsTr("Add a station image to the overlay. Track artwork stays unchanged.")
-        }
-    }
-    ColumnLayout {
-        visible:panel.desk.desktop
-        Layout.fillWidth:true;spacing:ui.px(9)
-        RowLayout {
-            id:sharingControls
-            Layout.fillWidth:true
-            Txt {
-                Layout.fillWidth:true
-                text:panel.area?qsTr("Selected area"):qsTr("Screen sharing")
-                font.weight:Font.Bold;font.pixelSize:ui.px(17)
-            }
-            Btn {
-                visible:panel.area&&panel.feed.ready&&!panel.air.active
-                symbol:"area";kind:"outline";text:qsTr("Redraw")
-                onClicked:region.select()
-            }
-            Btn {
-                objectName:"broadcastRelease"
-                visible:panel.feed.sharing
-                symbol:"square";text:qsTr("Stop sharing");kind:"danger"
-                onClicked:panel.feed.release()
-            }
-        }
-        Txt {
-            Layout.fillWidth:true;wrapMode:Text.Wrap
-            text:qsTr("Choose desktop sound in Inputs. Move this window outside the shared area to avoid a repeating image.")
-            color:ui.soft
         }
     }
 }

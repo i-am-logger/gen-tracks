@@ -5375,6 +5375,18 @@ private slots:
             capture("broadcast-fit-"+dimensions);
         }
         QCOMPARE(feed->image().size(),QSize(960,540));
+        // Check the sharing row without opening a desktop portal. An expanded
+        // soundboard must never sit between the picture and Stop sharing.
+        QVERIFY(click("broadcastSourcescreen"));
+        QTRY_VERIFY(item("broadcastSharingControls") && item("voiceDrops"));
+        auto *sharing = item("broadcastSharingControls");
+        auto *pads = item("voiceDrops");
+        window->resize(1650,548);
+        QTRY_VERIFY(desk->height()<548);
+        QTRY_VERIFY(sharing->height()>0 && desk->boundingRect().contains(
+            sharing->mapRectToItem(desk,sharing->boundingRect())));
+        QTRY_VERIFY(sharing->mapToItem(desk,QPointF(0,sharing->height())).y()
+                    <= pads->mapToItem(desk,QPointF()).y());
     }
 
     void broadcastPreviewZoom() {
@@ -6753,6 +6765,15 @@ private slots:
         QVERIFY(!movie->hasAudio()&&!movie->sound()&&!item("videoSound")->isEnabled());
         QTRY_VERIFY(feed->image().pixelColor(480,270).blue()>150);
         QCOMPARE(feed->image().pixelColor(50,270),QColor(Qt::black));
+        window->resize(1650,548);
+        auto *desk = item("broadcastPage");
+        QVERIFY(desk);
+        QTRY_VERIFY(desk->height()<548);
+        for (const auto *name : {"videoFill","videoPlay","videoTimeline","videoSound"}) {
+            auto *control = item(name);
+            QVERIFY(control && !control->size().isEmpty());
+            QTRY_VERIFY(desk->boundingRect().contains(control->mapRectToItem(desk,control->boundingRect())));
+        }
         QVERIFY(click("videoFill"));
         QTRY_VERIFY(feed->image().pixelColor(50,270).blue()>150);
         QVERIFY(feed->setOnAir(1080));
@@ -6814,6 +6835,11 @@ private slots:
         QTRY_VERIFY(!modal());
         QTRY_VERIFY(feed->ready());
         QVERIFY(!item("broadcastZoomIn"));
+        QTRY_VERIFY(item("broadcastRelease"));
+        auto *release = item("broadcastRelease");
+        auto *desk = item("broadcastPage");
+        QVERIFY(desk);
+        QTRY_VERIFY(desk->boundingRect().contains(release->mapRectToItem(desk,release->boundingRect())));
         QVERIFY(qAbs(feed->crop().width()-.59)<.01);
         QVERIFY(qAbs(feed->crop().height()-.46)<.01);
         capture("broadcastCropped");
