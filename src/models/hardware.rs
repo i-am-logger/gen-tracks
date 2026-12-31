@@ -98,6 +98,7 @@ pub(crate) fn cuda_runtime(id: &str) -> bool {
 
 pub(crate) fn audio_device(id: &str, cpu_only: bool) -> Result<gguf::Device> {
     let (ram_gib, vram_mib) = audio_requirements(id)?;
+    let free = memory::check_start(id)?;
     if !cpu_only
         && let Some(min) = vram_mib
         && let Some(gpu) = gguf::nvidia()
@@ -105,10 +106,9 @@ pub(crate) fn audio_device(id: &str, cpu_only: bool) -> Result<gguf::Device> {
     {
         return Ok(gpu);
     }
-    let free = memory::available().context("Could not check available system memory.")?;
     ensure!(
         free >= ram_gib << 30,
-        "Free at least {ram_gib} GiB of system memory for CPU audio processing."
+        "Not enough system memory for CPU audio processing. Free at least {ram_gib} GiB."
     );
     Ok(gguf::Device {
         backend: "CPU",
@@ -118,6 +118,7 @@ pub(crate) fn audio_device(id: &str, cpu_only: bool) -> Result<gguf::Device> {
         total: memory::total().unwrap_or(free),
         pci: String::new(),
         shared: false,
+        fallback: None,
     })
 }
 
@@ -142,10 +143,11 @@ fn check_cuda_memory(id: &str, gpu: &gguf::Device) -> Result<()> {
 }
 
 pub(crate) fn cuda_profile(id: &str) -> Result<memory::Profile> {
+    memory::check_start(id).map_err(crate::process::DeviceBlocked::from_error)?;
     gguf::rescan();
     let profile = memory::Profile::new(id);
     if let Some(gpu) = gguf::nvidia() {
-        check_cuda_memory(id, &gpu)?;
+        check_cuda_memory(id, &gpu).map_err(crate::process::DeviceBlocked::from_error)?;
         return Ok(profile.with_device(&gpu));
     }
     // Existing external runtimes may provide CUDA without nvidia-smi.
@@ -188,16 +190,23 @@ pub(crate) fn describe(cfg: &Config, id: &str, info: &mut Value) {
         ),
     };
     info["kind"] = json!(kind);
+    if bundled(id)
+        && let Ok((vram, ram)) = gguf::requirements(id)
+    {
+        info["minimumVram"] = json!(vram);
+        info["minimumRam"] = json!(ram);
+        info["stagingBytes"] = json!(super::staging_bytes(id));
+    }
     info["hardware"] = json!(targets);
     let needs_tools = info["requires"]
         .as_array()
         .is_some_and(|list| !list.is_empty());
     let cuda = targets == [Nvidia, Cuda];
-    let memory_error = device
-        .as_ref()
-        .ok()
-        .filter(|_| cuda)
-        .and_then(|gpu| check_cuda_memory(id, gpu).err());
+    let memory_error = device.as_ref().ok().filter(|_| cuda).and_then(|gpu| {
+        memory::check_start(id)
+            .and_then(|_| check_cuda_memory(id, gpu))
+            .err()
+    });
     let busy = memory_error
         .as_ref()
         .or_else(|| device.as_ref().err())

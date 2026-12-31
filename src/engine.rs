@@ -3,6 +3,7 @@ use crate::{
     config::Config,
     domain::{Job, Metadata, Track, now},
     flash::Flash,
+    jobs::Claim,
     library::Library,
     step::Step,
 };
@@ -232,14 +233,22 @@ fn drain_ready(
     }
     let mut failures = 0;
     loop {
-        let Some(job) = lib.claim()? else {
-            // Keep consecutive audio takes warm. Unload the whole music
-            // session before drawing, and check for new audio between covers.
-            session = None;
-            if crate::pictures::next(&mut lib, notify)? {
-                continue;
+        let job = match lib.claim_next(crate::process::memory::render_room())? {
+            Claim::LowMemory => {
+                notify(json!({"event":"queue"}));
+                notify(json!({"event":"autoPaused","systemMemory":true}));
+                break;
             }
-            break;
+            Claim::Idle => {
+                // Unload the music session before drawing, and check for new
+                // audio between covers.
+                session = None;
+                if crate::pictures::next(&mut lib, notify)? {
+                    continue;
+                }
+                break;
+            }
+            Claim::Started(id) => lib.job(id)?,
         };
         notify(json!({"event":"queue","started":job.id}));
         match run_one(&lib, &mut session, &job, notify) {
@@ -251,21 +260,29 @@ fn drain_ready(
                 failures = 0;
             }
             Err(e) => {
+                if e.is::<crate::process::DeviceBlocked>() && lib.pause_blocked(job.id)? {
+                    notify(json!({"event":"queue","ended":job.id}));
+                    notify(
+                        json!({"event":"deviceBlocked","model":job.recipe.model,"message":e.to_string()}),
+                    );
+                    break;
+                }
                 let was_running = lib.running(job.id)?;
-                lib.failed(
-                    job.id,
-                    &format!("{e:#}").chars().take(2500).collect::<String>(),
-                )?;
+                let message = format!("{e:#}");
+                lib.failed(job.id, &message.chars().take(2500).collect::<String>())?;
                 if was_running {
                     failures += 1;
-                    let memory = runtime::memory_failure(&format!("{e:#}"));
+                    let memory = runtime::memory_failure(&message);
+                    let system_memory = message.contains("Not enough system memory");
                     if (memory || failures >= 2) && lib.jobs()?.iter().any(|j| j.state == "queued")
                     {
                         lib.set("paused", &true)?;
-                        notify(json!({"event":"autoPaused","memory":memory}));
+                        notify(
+                            json!({"event":"autoPaused","memory":memory,"systemMemory":system_memory}),
+                        );
                     }
                     notify(
-                        json!({"event":"jobFailed","job":job.id,"model":job.recipe.model,"memory":memory}),
+                        json!({"event":"jobFailed","job":job.id,"model":job.recipe.model,"memory":memory,"systemMemory":system_memory}),
                     );
                 }
                 notify(json!({"event":"queue","ended":job.id}));

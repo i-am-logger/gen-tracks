@@ -28,6 +28,9 @@ pub struct Device {
     pub shared: bool,
     pub free: u64,
     pub total: u64,
+    /// Why a higher-ranked device was skipped for this specific model.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) fallback: Option<String>,
 }
 
 unsafe extern "C" {
@@ -94,6 +97,7 @@ fn parse_device(line: &str, free_ram: Option<u64>) -> Option<Device> {
         id: id.into(),
         free: free.min(total),
         total,
+        fallback: None,
         pci,
         shared,
         name,
@@ -141,7 +145,16 @@ fn ranked_gpus(output: &str, free_ram: Option<u64>) -> Vec<Device> {
         .collect();
     // A large unified heap is shared with the system. Never let its size
     // outrank a discrete device that can handle the current model.
-    devices.sort_by_key(|d| (d.shared, std::cmp::Reverse(d.free)));
+    // The Vulkan ordinal can change after a driver update or hotplug.
+    // Break equal memory budgets by capacity, then by physical address.
+    devices.sort_by(|a, b| {
+        a.shared
+            .cmp(&b.shared)
+            .then_with(|| b.free.cmp(&a.free))
+            .then_with(|| b.total.cmp(&a.total))
+            .then_with(|| a.pci.cmp(&b.pci))
+            .then_with(|| a.id.cmp(&b.id))
+    });
     devices
 }
 
@@ -158,9 +171,33 @@ fn matches(device: &Device, key: &str) -> bool {
     key.is_empty() || key == device.pci || key == device.id
 }
 
-fn fits(device: &Device, min_vram: u64, min_ram: u64, free_ram: Option<u64>) -> bool {
-    device.free >= min_vram
-        && (!device.shared || free_ram.is_some_and(|free| free >= min_ram.max(min_vram)))
+fn rejection(
+    device: &Device,
+    min_vram: u64,
+    min_ram: u64,
+    free_ram: Option<u64>,
+) -> Option<String> {
+    let name = &device.name;
+    let needed = min_vram >> 20;
+    if device.total < min_vram {
+        return Some(format!(
+            "{name} has {} MiB total. This model needs at least {needed} MiB on the GPU.",
+            device.total >> 20
+        ));
+    }
+    if device.shared && free_ram.is_none_or(|free| free < min_ram.max(min_vram)) {
+        return Some(format!(
+            "Not enough system memory for {name}. Shared graphics require {} MiB of available RAM for this model.",
+            min_ram.max(min_vram) >> 20
+        ));
+    }
+    if device.free < min_vram {
+        return Some(format!(
+            "Not enough free Vulkan memory on {name}. {} MiB free, {needed} MiB required.",
+            device.free >> 20
+        ));
+    }
+    None
 }
 
 // Estimate for the quantized language model, KV cache and working buffers.
@@ -177,48 +214,51 @@ fn select(
     mut verify: impl FnMut(&Device) -> Option<Device>,
     cpu: impl FnOnce() -> Option<Device>,
 ) -> Result<Device> {
+    let mut skipped = None;
     if backend != Backend::Cpu {
-        let mut found = false;
-        let mut attempted = false;
         for gpu in gpus.iter().filter(|d| matches(d, key)) {
-            found = true;
-            if fits(gpu, min_vram, min_ram, free_ram) {
-                attempted = true;
-                if let Some(ready) = verify(gpu)
-                    && matches(&ready, key)
-                    && fits(&ready, min_vram, min_ram, free_ram)
-                {
+            let reason = if let Some(reason) = rejection(gpu, min_vram, min_ram, free_ram) {
+                reason
+            } else if let Some(mut ready) =
+                verify(gpu).filter(|d| d.id == gpu.id && d.pci == gpu.pci && d.name == gpu.name)
+            {
+                if let Some(reason) = rejection(&ready, min_vram, min_ram, free_ram) {
+                    reason
+                } else {
+                    ready.fallback = skipped;
                     return Ok(ready);
                 }
-            }
+            } else {
+                format!(
+                    "Vulkan could not initialize {}. Rescan devices or check the driver.",
+                    gpu.name
+                )
+            };
+            skipped.get_or_insert(reason);
         }
         if backend == Backend::Vulkan {
+            if let Some(reason) = skipped {
+                bail!("{reason} Choose another device in Local models.");
+            }
             ensure!(
-                key.is_empty() || found,
+                key.is_empty(),
                 "The selected GPU is unavailable. Choose another device in Local models."
             );
-            ensure!(
-                found && !attempted,
-                "Vulkan could not initialize a graphics device. Select CPU or check the driver."
-            );
-            ensure!(
-                gpus.iter().any(|d| matches(d, key) && d.total >= min_vram),
-                "The selected Vulkan hardware needs at least {} MiB of memory for this model. Choose CPU or another GPU.",
-                min_vram >> 20
-            );
             bail!(
-                "Not enough free Vulkan memory. This model needs {} MiB free on the GPU, and {} GiB of available RAM on shared graphics. Close other workloads or select CPU.",
-                min_vram >> 20,
-                min_ram >> 30
+                "Vulkan could not find a usable graphics device. Select CPU or check the driver."
             );
         }
     }
-    let cpu = cpu().context("The embedded CPU backend could not start.")?;
-    ensure!(
-        cpu.free >= min_ram,
-        "Free at least {} GiB of system memory for CPU generation.",
-        min_ram >> 30
-    );
+    let mut cpu = cpu().context("The embedded CPU backend could not start.")?;
+    if cpu.free < min_ram {
+        let cause = skipped.map(|s| format!("{s} ")).unwrap_or_default();
+        bail!(
+            "{cause}Not enough system memory for CPU generation. {} MiB available, {} MiB required.",
+            cpu.free >> 20,
+            min_ram >> 20
+        );
+    }
+    cpu.fallback = skipped;
     Ok(cpu)
 }
 
@@ -298,6 +338,7 @@ fn parse_nvidia(data: &str) -> Option<Device> {
     Some(Device {
         backend: "CUDA",
         id: "CUDA0".into(),
+        fallback: None,
         name: name.to_owned(),
         pci: String::new(),
         shared: false,
@@ -341,6 +382,11 @@ pub(crate) fn has_cuda_runner(cfg: &Config) -> bool {
 }
 
 pub fn device(cfg: &Config, id: &str, refresh: bool) -> Result<Device> {
+    check_device(cfg, id, refresh).map_err(crate::process::DeviceBlocked::from_error)
+}
+
+fn check_device(cfg: &Config, id: &str, refresh: bool) -> Result<Device> {
+    memory::check_start(id)?;
     if refresh {
         rescan();
     }
@@ -354,27 +400,47 @@ pub fn device(cfg: &Config, id: &str, refresh: bool) -> Result<Device> {
         return Ok(gpu);
     }
     cpu_check()?;
-    let choose = |min_vram, min_ram| choose(backend, &key, min_vram, min_ram);
+    let (min_vram, min_ram) = requirements(id)?;
+    let mut device = choose(backend, &key, min_vram, min_ram)?;
+    // NVIDIA's driver can report a card even when the Vulkan loader cannot
+    // see it. Do this after choose has released the probe cache mutex.
+    if cfg!(ggml_vulkan)
+        && backend != Backend::Cpu
+        && key.is_empty()
+        && device.fallback.is_none()
+        && (device.shared || device.backend == "CPU")
+        && let Some(nv) = nvidia()
+        && nv.name != device.name
+    {
+        device.fallback = Some(format!(
+            "The NVIDIA driver reports {}, but Vulkan did not list it as a usable GPU. Check the Vulkan driver and rescan.",
+            nv.name
+        ));
+    }
+    Ok(device)
+}
+
+pub(crate) fn requirements(id: &str) -> Result<(u64, u64)> {
     // The XL diffusion model and the 4B planner run in separate processes.
     if id == "gguf-xl-sft" {
-        return choose(9 << 30, 12 << 30);
+        return Ok((9 << 30, 12 << 30));
     }
     if super::is_ace_gguf(id) {
-        return choose(5 << 30, 8 << 30);
+        return Ok((5 << 30, 8 << 30));
     }
     if super::is_stable_audio(id) {
         // The sampler releases its encoder and denoiser before decoding.
         let (vram, ram) = if id == "sa3-medium" { (8, 12) } else { (4, 6) };
-        return choose(vram << 30, ram << 30);
+        return Ok((vram << 30, ram << 30));
     }
     if super::is_artwork(id) {
         // sd.cpp can offload layers to the host. CPU rendering needs enough
         // space for all three files plus intermediate tensors.
         let ram = if id == "flux" { 10 } else { 24 };
-        return choose(3 << 30, ram << 30);
+        return Ok((3 << 30, ram << 30));
     }
     ensure!(id == "minimax-gguf", "Unknown built-in model.");
-    choose(MIN_VRAM, MIN_RAM)
+    Ok((MIN_VRAM, MIN_RAM))
 }
 
 fn choose(backend: Backend, key: &str, min_vram: u64, min_ram: u64) -> Result<Device> {
@@ -390,11 +456,12 @@ fn choose(backend: Backend, key: &str, min_vram: u64, min_ram: u64) -> Result<De
     } else {
         gpu.get_or_insert_with(enumerate).as_slice()
     };
+    let room = memory::render_room();
     select(
         backend,
         key,
         (min_vram, min_ram),
-        memory::available(),
+        Some(room),
         gpus,
         |gpu| {
             initialized
@@ -404,7 +471,7 @@ fn choose(backend: Backend, key: &str, min_vram: u64, min_ram: u64) -> Result<De
         },
         || {
             let mut cpu = cpu.get_or_insert_with(|| probe("CPU")).clone()?;
-            cpu.free = memory::available().unwrap_or(cpu.free);
+            cpu.free = room.min(cpu.total);
             Some(cpu)
         },
     )
@@ -423,6 +490,7 @@ mod tests {
             shared: false,
             free,
             total: free,
+            fallback: None,
         })
     }
 
@@ -494,8 +562,8 @@ mod tests {
         assert_eq!(pick("0000:04:00.0").unwrap().name, "APU");
         assert_eq!(pick("Vulkan1").unwrap().name, "RTX");
         assert!(pick("0000:03:00.0").is_err());
-        assert!(!fits(&gpus[1], MIN_VRAM, MIN_RAM, Some(MIN_RAM - 1)));
-        assert!(fits(&gpus[0], MIN_VRAM, MIN_RAM, Some(0)));
+        assert!(rejection(&gpus[1], MIN_VRAM, MIN_RAM, Some(MIN_RAM - 1)).is_some());
+        assert!(rejection(&gpus[0], MIN_VRAM, MIN_RAM, Some(0)).is_none());
         let fallback = super::select(
             Backend::Auto,
             "",
@@ -506,6 +574,80 @@ mod tests {
             || panic!(),
         );
         assert_eq!(fallback.unwrap().name, "APU");
+    }
+
+    #[test]
+    fn automatic_explains_a_laptop_fallback_and_a_pin_never_substitutes() {
+        let gpus = ranked_gpus(
+            "Vulkan0\t16000000000\t16000000000\t0000:00:02.0\t1\tIntel\n\
+             Vulkan1\t5905580032\t6442450944\t0000:01:00.0\t0\tRTX 3060",
+            Some(16 << 30),
+        );
+        let pick = |model, key: &str| {
+            select(
+                if key.is_empty() {
+                    Backend::Auto
+                } else {
+                    Backend::Vulkan
+                },
+                key,
+                requirements(model).unwrap(),
+                Some(16 << 30),
+                &gpus,
+                |d| Some(d.clone()),
+                || panic!(),
+            )
+        };
+        for id in ["sa3-small", "gguf-turbo", "gguf-sft", "flux"] {
+            let selected = pick(id, "").unwrap();
+            assert_eq!(selected.name, "RTX 3060");
+            assert!(selected.fallback.is_none());
+        }
+        for id in ["sa3-medium", "minimax-gguf", "gguf-xl-sft"] {
+            let selected = pick(id, "").unwrap();
+            assert_eq!(selected.name, "Intel");
+            assert!(selected.fallback.unwrap().contains("RTX 3060 has 6144 MiB"));
+            let error = pick(id, "0000:01:00.0").unwrap_err();
+            assert!(error.to_string().contains("RTX 3060 has 6144 MiB"));
+        }
+    }
+
+    #[test]
+    fn verify_cannot_replace_a_gpu_after_a_rescan() {
+        let gpus = ranked_gpus(
+            "Vulkan0\t10000000000\t12000000000\t0000:01:00.0\t0\tGPU",
+            Some(MIN_RAM),
+        );
+        let reindexed = |d: &Device| {
+            Some(Device {
+                pci: "0000:04:00.0".into(),
+                ..d.clone()
+            })
+        };
+        let fallback = select(
+            Backend::Auto,
+            "",
+            (MIN_VRAM, MIN_RAM),
+            Some(MIN_RAM),
+            &gpus,
+            reindexed,
+            || device("CPU", MIN_RAM),
+        )
+        .unwrap();
+        assert_eq!(fallback.backend, "CPU");
+        assert!(fallback.fallback.unwrap().contains("could not initialize"));
+        assert!(
+            select(
+                Backend::Vulkan,
+                "0000:01:00.0",
+                (MIN_VRAM, MIN_RAM),
+                Some(MIN_RAM),
+                &gpus,
+                reindexed,
+                || panic!()
+            )
+            .is_err()
+        );
     }
 
     #[test]

@@ -218,7 +218,7 @@ fn serve_until(
                     Err(error) => {
                         idle(version);
                         notify(
-                            json!({"event":"modelFailure","model":model,"message":format!("{error:#}")}),
+                            json!({"event":"modelFailure","model":model,"message":format!("{error:#}"),"blocked":error.is::<crate::process::DeviceBlocked>()}),
                         );
                     }
                 }

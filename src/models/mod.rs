@@ -126,6 +126,17 @@ fn groups(id: &str) -> impl Iterator<Item = &'static Group> {
     names.iter().map(|key| &CATALOG[*key])
 }
 
+// A GPU still needs host memory during loading. Use the largest individual
+// checkpoint as a conservative staging estimate. The catalog can be read
+// before installation and does not require opening any of the weights.
+pub(crate) fn staging_bytes(id: &str) -> u64 {
+    groups(id)
+        .flat_map(|group| group.files.values())
+        .map(|(bytes, _)| *bytes)
+        .max()
+        .unwrap_or(0)
+}
+
 fn files(id: &str, root: &Path) -> impl Iterator<Item = (PathBuf, u64)> {
     groups(id).flat_map(move |group| {
         let base = root.join(&group.prefix);

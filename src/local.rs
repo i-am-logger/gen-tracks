@@ -176,7 +176,11 @@ impl Helper {
             .tempdir_in(data)?;
         let script = root.path().join("process.py");
         std::fs::write(&script, code)?;
-        let mut cmd = Command::new(python);
+        let mut cmd = if model.is_some() {
+            Worker::model_command(python)
+        } else {
+            Command::new(python)
+        };
         cmd.current_dir(project)
             .args(["-I", "-B", "-u"])
             .arg(script)
@@ -213,6 +217,7 @@ impl Helper {
         writeln!(input, "{}", json!({"prepare":true}))?;
         input.flush()?;
         loop {
+            self.worker.check_memory()?;
             match self.rx.recv_timeout(Duration::from_millis(200)) {
                 Ok(v) if v["ready"] == true => return Ok(()),
                 Ok(v) if v["error"].is_string() => bail!("{}", v["error"]),
@@ -249,6 +254,7 @@ impl Helper {
         let mut high_water = 0.;
         let mut done = None;
         loop {
+            worker.check_memory()?;
             ensure!(
                 last_activity.elapsed() < Duration::from_secs(14400),
                 "Local processing timed out."

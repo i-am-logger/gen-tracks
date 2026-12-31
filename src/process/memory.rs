@@ -1,13 +1,14 @@
 //! Read-only snapshots for this library's local inference processes. A record
 //! in the existing private work directory lets a second window or the CLI see
 //! a render. It is never used to decide which processes to signal.
+use super::limits::{self, Budget};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::{fs, io, path::Path};
 
 #[derive(Serialize, Deserialize)]
 pub struct Profile {
-    model: String,
+    pub(super) model: String,
     language_model: Option<String>,
     architecture: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -123,11 +124,49 @@ fn kb(data: &str, field: &str) -> Option<u64> {
 }
 
 pub fn available() -> Option<u64> {
-    kb(&fs::read_to_string("/proc/meminfo").ok()?, "MemAvailable:")
+    let host = fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|s| kb(&s, "MemAvailable:"));
+    host.into_iter()
+        .chain(Budget::current().map(|b| b.available))
+        .min()
 }
 
 pub fn total() -> Option<u64> {
-    kb(&fs::read_to_string("/proc/meminfo").ok()?, "MemTotal:")
+    let host = fs::read_to_string("/proc/meminfo")
+        .ok()
+        .and_then(|s| kb(&s, "MemTotal:"));
+    host.into_iter()
+        .chain(Budget::current().map(|b| b.capacity))
+        .min()
+}
+
+pub fn render_room() -> u64 {
+    let resident = fs::read_to_string("/proc/self/status")
+        .ok()
+        .and_then(|status| kb(&status, "VmRSS:"))
+        .unwrap_or_default();
+    limits::render_room(available().unwrap_or_default(), resident)
+}
+
+pub fn check_start(model: &str) -> anyhow::Result<u64> {
+    let bytes = render_room();
+    let needed = crate::models::staging_bytes(model);
+    anyhow::ensure!(
+        bytes > 0 && bytes >= needed,
+        "Not enough system memory to load this model. {} MiB available for rendering, {} MiB estimated for loading.",
+        bytes >> 20,
+        needed.div_ceil(1 << 20)
+    );
+    Ok(bytes)
+}
+
+pub(super) fn check_running() -> anyhow::Result<()> {
+    anyhow::ensure!(
+        render_room() > 0,
+        "Not enough system memory. Stopped the local model to keep the desktop responsive."
+    );
+    Ok(())
 }
 
 fn ram(pid: u32) -> Option<u64> {
